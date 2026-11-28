@@ -178,9 +178,13 @@ Future<Map<String, dynamic>> _siteSnapshot(
   Duration maxAge,
   Future<Map<String, dynamic>> Function() load, {
   bool waitForRefresh = false,
+  bool Function(Map<String, dynamic>)? shouldSave,
 }) async {
   final file = File('$_cacheDirectoryName/companion/$key.json');
-  final saved = await _readSiteSnapshot(key);
+  final previous = await _readSiteSnapshot(key);
+  final saved = previous != null && shouldSave?.call(previous) != false
+      ? previous
+      : null;
   final now = DateTime.now();
   final timestamp = DateTime.tryParse(saved?['_cachedAt'] as String? ?? '');
   if (timestamp != null && now.difference(timestamp) < maxAge) {
@@ -200,6 +204,7 @@ Future<Map<String, dynamic>> _siteSnapshot(
             : load()),
         '_cachedAt': DateTime.now().toIso8601String(),
       };
+      if (shouldSave?.call(value) == false) return saved ?? value;
       try {
         await file.parent.create(recursive: true);
         final temporary = File('${file.path}.tmp');
@@ -895,20 +900,24 @@ Future<void> _handleRequest(
         );
       }
       if (path == '/api/openskill') {
-        // Building a season's index can take minutes; answer with "updating" (the page shows
-        // that and asks again) while it carries on.
+        // A cold index may need another request. Keep its loading response out of both caches.
+        bool isPending(Map<String, dynamic> board) =>
+            board['updating'] == true && (board['rows'] as List).isEmpty;
         final board = await _siteSnapshot(
           'leaderboard-v3-$season-${grade.replaceAll(' ', '-')}',
           const Duration(minutes: 5),
           () => _openSkillLeaderboard(api, season, grade),
+          shouldSave: (board) => !isPending(board),
         ).timeout(
           const Duration(seconds: 12),
           onTimeout: () => {'rows': <Object>[], 'updating': true},
         );
+        final pending = isPending(board);
+        if (pending) request.response.headers.set('Cache-Control', 'no-store');
         return _writeJson(
           request.response,
           board,
-          maxAge: const Duration(minutes: 2),
+          maxAge: pending ? null : const Duration(minutes: 2),
         );
       }
       if (path == '/api/webcasts') {

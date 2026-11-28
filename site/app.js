@@ -445,7 +445,8 @@ function render() {
         ...(view === 'skills' ? [row.eventSku, skillsEvents.get(row.eventSku)?.name] : [])];
     return fields.join(' ').toLowerCase().includes(query);
   });
-  ui.count.textContent = loading || listError ? '' : filtered.length.toLocaleString() + (isEvents ? ' events' : ' teams');
+  const indexing = isTeams && ratingIndexUpdating && !rows.length;
+  ui.count.textContent = loading || listError || indexing ? '' : filtered.length.toLocaleString() + (isEvents ? ' events' : ' teams');
   const pageSize = pageSizeFor();
   const start = page * pageSize;
   if (view === 'insights') filtered.sort((a, b) =>
@@ -461,7 +462,7 @@ function render() {
     if (loading && !listError) { showListSkeleton(); return; }
     if (listError) status(listError, loadRows);
     else status(loading ? 'Loading ' + (isEvents ? 'events' : isTeams ? 'OpenSkill rankings' : 'Skills results') + '…' :
-      isTeams && ratingIndexUpdating ? 'Indexing season matches…' :
+      indexing ? 'Loading team rankings…' :
       query ? 'No results match your search.' : isEvents ? 'No events for this season.' : 'No Skills results for these filters.');
     return;
   }
