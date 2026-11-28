@@ -50,6 +50,32 @@
   };
   requestAnimationFrame(centreCurrent);
   addEventListener('hashchange', () => setTimeout(centreCurrent, 200));
+  // Swipeable tab rows (event sections, information pages): keep the chosen tab in view.
+  document.addEventListener('click', (event) => {
+    const tab = event.target.closest('.detail-tabs button, .info-nav button');
+    const row = tab?.parentElement;
+    if (!row || row.scrollWidth <= row.clientWidth) return;
+    row.scrollTo({left: tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth'});
+  });
+
+  // ---- Table labels ----------------------------------------------------------------------------
+  // Phone layouts show each table cell with its column name; label every table that was built
+  // without them (standings, rosters, scouting, ScoutVision boards) from its header row.
+  const labelTables = () => {
+    for (const table of document.querySelectorAll('table')) {
+      const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+      if (!heads.length) continue;
+      for (const row of table.querySelectorAll('tbody tr')) {
+        [...row.children].forEach((cell, index) => {
+          if (!cell.hasAttribute('data-label') && heads[index] != null) cell.setAttribute('data-label', heads[index]);
+        });
+      }
+    }
+  };
+  let labelFrame = 0;
+  new MutationObserver(() => { cancelAnimationFrame(labelFrame); labelFrame = requestAnimationFrame(labelTables); })
+    .observe(document.body, {childList: true, subtree: true});
+  labelTables();
 
   // ---- Nav pill ---------------------------------------------------------------------------------
   // The main site's app.js drives the pill itself; every other page gets it here.
