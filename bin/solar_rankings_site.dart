@@ -626,17 +626,36 @@ Future<void> _handleRequest(
         return _writeJson(request.response, information);
       }
       if (request.uri.queryParameters['roster'] == '1') {
-        final roster = await _siteSnapshot(
-          'roster-${event.id}',
-          const Duration(minutes: 10),
-          () async {
-            final teams = (await api.robotEvents.fetchEventTeams(
-              event.id,
-            )).toList()..sort((a, b) => a.number.compareTo(b.number));
-            return {'teams': teams.map((team) => team.toJson()).toList()};
-          },
-        );
-        return _writeJson(request.response, roster['teams'] as List);
+        try {
+          final roster = await _siteSnapshot(
+            'roster-${event.id}',
+            const Duration(minutes: 10),
+            () async {
+              final teams = (await api.robotEvents.fetchEventTeams(
+                event.id,
+              )).toList()..sort((a, b) => a.number.compareTo(b.number));
+              return {'teams': teams.map((team) => team.toJson()).toList()};
+            },
+          ).timeout(const Duration(seconds: 7));
+          return _writeJson(
+            request.response,
+            roster['teams'] as List,
+            maxAge: const Duration(minutes: 2),
+          );
+        } on TimeoutException {
+          return _writeError(
+            request.response,
+            HttpStatus.serviceUnavailable,
+            'VEX Events is taking too long to return the registered teams.',
+          );
+        } on SolarApiException catch (error) {
+          if (error.statusCode != 429) rethrow;
+          return _writeError(
+            request.response,
+            HttpStatus.serviceUnavailable,
+            'VEX Events is temporarily limiting roster requests.',
+          );
+        }
       }
       final division = divisionId == null
           ? event.divisions.firstOrNull
@@ -650,6 +669,21 @@ Future<void> _handleRequest(
       }
       final now = DateTime.now();
       final active = _eventToday(event, now);
+      final divisionKey = 'division-v6-${event.id}-${division?.id}';
+      final savedDivision = await _readSiteSnapshot(divisionKey);
+
+      Future<List<Map<String, dynamic>>> savedStandings() async {
+        final rows = savedDivision?['standings'];
+        if (rows is List && rows.isNotEmpty) {
+          return rows.cast<Map<String, dynamic>>();
+        }
+        final seed = await _readSiteSnapshot(
+          'standings-${event.id}-${division?.id}',
+        );
+        return (seed?['standings'] as List? ?? [])
+            .cast<Map<String, dynamic>>();
+      }
+
       Future<Map<String, dynamic>> indexedDivision() async {
         final cached = await _readSiteSnapshot(
           'rated-matches-${event.id}-${division?.id}',
@@ -663,9 +697,14 @@ Future<void> _handleRequest(
             indexed[entry.key] = entry.value;
           }
         }
+        final standings = await savedStandings();
         return {
           'event': event.toJson(),
           'division': division?.toJson(),
+          if (standings.isNotEmpty) ...{
+            'standings': standings,
+            'standingsSource': 'previous',
+          },
           'matches': SolarMatchAnalysis(
             indexed.values,
             now: now,
@@ -689,10 +728,8 @@ Future<void> _handleRequest(
           now.difference(event.end!) > const Duration(days: 2)) {
         return _writeJson(request.response, recordedVideos);
       }
-      final divisionKey = 'division-v6-${event.id}-${division?.id}';
       // When RobotEvents had no standings (or the request failed) the saved
       // snapshot is retried within a minute instead of being kept all day.
-      final savedDivision = await _readSiteSnapshot(divisionKey);
       final standingsPending =
           const {
             'previous',
@@ -752,11 +789,9 @@ Future<void> _handleRequest(
           var rows = standings.map((row) => row.toJson()).toList();
           String? source;
           if (rows.isEmpty) {
-            final previous = (await _readSiteSnapshot(
-              divisionKey,
-            ))?['standings'];
-            if (previous is List && previous.isNotEmpty) {
-              rows = previous.whereType<Map<String, dynamic>>().toList();
+            final previous = await savedStandings();
+            if (previous.isNotEmpty) {
+              rows = previous;
               source = 'previous';
             } else if (matches.any(
               (match) =>
@@ -786,7 +821,7 @@ Future<void> _handleRequest(
                   (row) => {
                     ...row,
                     'skill': divisionRatings[(row['team'] as Map)['id']]
-                        ?.toJson(),
+                        ?.toJson() ?? row['skill'],
                     ...?metrics[(row['team'] as Map)['id']],
                   },
                 )
