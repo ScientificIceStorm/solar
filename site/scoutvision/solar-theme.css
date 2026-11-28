@@ -174,3 +174,30 @@ body.sv-body::before,body.sv-replay::before{content:"";position:fixed;inset:0;z-
 [data-theme=dark] body.sv-replay .mode-switch button[aria-pressed="true"],[data-theme=dark] body.sv-replay .dashboard .mode-switch button[aria-pressed="true"]:not(.play):not(#play){background:#ffffff26;color:#fff;box-shadow:none}
 [data-theme=dark] body.sv-replay .match-search{background:#0b1630c4;color:#e4ecff}
 [data-theme=dark] body.sv-replay #play,[data-theme=dark] body.sv-replay .play{background:#3f6fe0;border-color:#3f6fe0}
+
+/* Phones: ScoutVision tables (scoring board, analytics) as labelled cards. */
+@media(max-width:640px){
+  body.sv-body .sv-main table,body.sv-body .sv-main tbody{display:block;width:100%!important;min-width:0!important}
+  body.sv-body .sv-main thead{display:none}
+  body.sv-body .sv-main tbody tr{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;padding:11px 4px;border-bottom:1px solid var(--line)}
+  body.sv-body .sv-main tbody td{display:block;padding:0;border:0;text-align:left;width:auto;white-space:normal}
+  body.sv-body .sv-main tbody td:nth-child(1){font-weight:750}
+  body.sv-body .sv-main tbody td:nth-child(2){flex:1 1 50%;min-width:0;color:var(--muted)}
+  body.sv-body .sv-main tbody td:nth-child(n+3){display:grid;gap:2px}
+  body.sv-body .sv-main tbody td:nth-child(n+3)::before{content:attr(data-label);font-size:9.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+}
+@media(max-width:760px){
+  body.sv-body .sv-nav{flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none}
+  body.sv-body .sv-nav::-webkit-scrollbar{display:none}
+  body.sv-body .sv-nav a{flex:none}
+}
+/* Phones: replay stat tables as labelled cards, so the page never grows wider than the screen. */
+@media(max-width:640px){
+  body.sv-replay .match-stats-table,body.sv-replay .match-stats-table tbody{display:block;width:100%!important;min-width:0!important}
+  body.sv-replay .match-stats-table thead{display:none}
+  body.sv-replay .match-stats-table tr{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:11px 2px;border-bottom:1px solid var(--line,#d9e3f7)}
+  body.sv-replay .match-stats-table td{display:block;padding:0;border:0;text-align:left;width:auto;white-space:normal}
+  body.sv-replay .match-stats-table td:first-child{flex:0 0 100%;font-weight:800}
+  body.sv-replay .match-stats-table td:nth-child(n+2){display:grid;gap:2px}
+  body.sv-replay .match-stats-table td:nth-child(n+2)::before{content:attr(data-label);font-size:9.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
+}

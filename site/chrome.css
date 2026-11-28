@@ -120,3 +120,5 @@
   .masthead>#profilePanel{right:12px;left:12px;width:auto;top:calc(100% + 2px)}
   .newsletter-form button{padding:10px 14px}
 }
+/* Small inline links get a bigger tap area without moving anything. */
+.newsletter-note a{display:inline-block;padding:8px 2px;margin:-8px -2px}

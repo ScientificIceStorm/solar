@@ -1818,3 +1818,4 @@ window.addEventListener('hashchange', () => {
 
 switchView();
 if (!location.pathname.startsWith('/event/')) initialize();
+
