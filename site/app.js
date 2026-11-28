@@ -45,14 +45,48 @@ function api(path, params) {
   return pendingApi.get(key);
 }
 
-async function fetchApi(path, query) {
-  const response = await fetch('/api/' + path + query, {signal: AbortSignal.timeout(25000)});
-  if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw new Error('Solar data is temporarily unavailable.');
+// Every API call retries quietly (the page keeps its loading skeleton) when the data service is
+// slow, rate-limited or briefly down, and falls back to the last copy this browser saw. Only a
+// request that keeps failing with nothing saved reaches the page as an error.
+const API_RETRY_DELAYS = [1200, 2500, 4500, 7000];
+const transientStatus = (status) => status === 0 || status === 408 || status === 425 || status === 429 || status >= 500;
+function savedApi(key) {
+  try { return JSON.parse(localStorage.getItem('solarApi:' + key) || 'null'); } catch { return null; }
+}
+function saveApi(key, data) {
+  try {
+    const text = JSON.stringify(data);
+    if (text.length < 400000) localStorage.setItem('solarApi:' + key, text);
+  } catch {
+    // Storage full: drop older saved responses and carry on.
+    try { Object.keys(localStorage).filter((k) => k.startsWith('solarApi:')).slice(0, 20).forEach((k) => localStorage.removeItem(k)); } catch {}
   }
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Could not load data.');
-  return data;
+}
+async function fetchApi(path, query) {
+  const key = path + query;
+  let lastError;
+  for (let attempt = 0; attempt <= API_RETRY_DELAYS.length; attempt++) {
+    let status = 0;
+    try {
+      const response = await fetch('/api/' + path + query, {signal: AbortSignal.timeout(25000)});
+      status = response.status;
+      const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
+      if (response.ok && data) {
+        if (!data.updating && !data.partial) saveApi(key, data);
+        return data;
+      }
+      lastError = new Error(data?.error || 'Could not load data.');
+      lastError.status = status;
+      if (!transientStatus(status)) throw lastError;
+    } catch (error) {
+      if (error === lastError && !transientStatus(status)) throw error;
+      lastError = error;
+    }
+    if (attempt < API_RETRY_DELAYS.length) await new Promise((resolve) => setTimeout(resolve, API_RETRY_DELAYS[attempt]));
+  }
+  const saved = savedApi(key);
+  if (saved) return saved;
+  throw lastError || new Error('Could not load data.');
 }
 
 // Shimmering placeholder rows while a list loads, shaped like the table that's coming.
@@ -245,14 +279,25 @@ async function loadRows() {
     if (id === loadId) {
       loading = false;
       render();
+      // A season whose ratings are still being indexed fills in by itself.
+      if (ratingIndexUpdating && !rows.length) {
+        clearTimeout(browseRefreshTimer);
+        browseRefreshTimer = setTimeout(() => { if (id === loadId && isRatingView() && !ui.browse.hidden) loadRows(); }, 15000);
+      }
     }
   }
 }
 
 function table(columns, body) {
+  // Each cell carries its column name, so phones can lay rows out as labelled cards.
+  const labels = columns.map(([label]) => escape(String(label).replace(/<[^>]*>/g, '')));
+  const labelled = body.map((row) => {
+    let column = 0;
+    return row.replace(/<td/g, () => '<td data-label="' + (labels[column++] || '') + '"');
+  });
   return '<div class="table-wrap"><table><thead><tr>' +
     columns.map(([label, className = '']) => '<th scope="col" class="' + className + '">' + label + '</th>').join('') +
-    '</tr></thead><tbody>' + body.join('') + '</tbody></table></div>';
+    '</tr></thead><tbody>' + labelled.join('') + '</tbody></table></div>';
 }
 
 function eventRow(event) {
@@ -1803,3 +1848,4 @@ window.addEventListener('hashchange', () => {
 
 switchView();
 if (!location.pathname.startsWith('/event/')) initialize();
+
