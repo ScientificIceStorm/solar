@@ -14,11 +14,19 @@ class WorldSkillsClient {
     required int seasonId,
     required String gradeLevel,
   }) async {
-    final payload = await _jsonClient.getJson(
-      baseUrl: baseUrl,
-      path: '/seasons/$seasonId/skills',
-      query: <String, Object?>{'grade_level': gradeLevel},
-    );
+    final Object? payload;
+    try {
+      payload = await _jsonClient.getJson(
+        baseUrl: baseUrl,
+        path: '/seasons/$seasonId/skills',
+        query: <String, Object?>{'grade_level': gradeLevel},
+      );
+    } on SolarApiException catch (error) {
+      // VEX has no World Skills standings for older seasons (it answers 404): that's an
+      // empty list, not a failure.
+      if (error.statusCode == 404) return const <WorldSkillsEntry>[];
+      rethrow;
+    }
 
     if (payload is! List) {
       throw SolarApiException('World skills response was not a JSON array');
