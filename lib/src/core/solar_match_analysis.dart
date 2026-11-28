@@ -36,7 +36,6 @@ class SolarMatchAnalysis {
     this.openSkill = false,
     this.previousSeason = const {},
     Map<int, double> eventWeights = const {},
-    void Function(int, Map<int, SolarSkillRating>)? onEventStart,
   }) {
     for (final entry
         in prior?.ratings.entries ??
@@ -85,7 +84,6 @@ class SolarMatchAnalysis {
       }
     }
 
-    final observedEvents = <int>{};
     for (final match in ordered) {
       if (!seen.add((match.event.id, match.division.id, match.id))) continue;
       final time = _time(match);
@@ -122,13 +120,6 @@ class SolarMatchAnalysis {
       final contest = red == null || blue == null ? null : _contest(red, blue);
       final countedRound =
           match.round != MatchRound.practice && match.round != MatchRound.none;
-      if (onEventStart != null &&
-          countedRound &&
-          time != null &&
-          !time.isAfter(now) &&
-          observedEvents.add(eventId)) {
-        onEventStart(eventId, ratings);
-      }
       final completed =
           countedRound &&
           time != null &&

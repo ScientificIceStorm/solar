@@ -6,7 +6,7 @@ Explore VEX V5 Robotics Competition results and scout teams on [skyloft.tech](ht
 
 - **World Skills leaderboards** with combined, driver, and autonomous scores. Filter by season, grade level, region, or team.
 - **Team rankings** based on season OpenSkill ratings. Search by team number, name, or school.
-- **Season Insights** with interactive correlation plots and a correlation matrix, win-rate distributions, country breakdowns, and OpenSkill trends for up to four teams. Compare results, scoring averages, Skills, awards, and available OPR, DPR, and CCWM estimates.
+- **Season Insights** with sortable team stats and side-by-side charts for up to four teams. Compare results, scoring averages, Skills, awards, and available OPR, DPR, and CCWM estimates.
 - **Team profiles** with season ratings, records, Autonomous Win Points, Skills results, event history, match scores, win estimates, and upcoming competitions.
 - **Team scouting reports** for individual events, including division standings, performance ratings, Skills, awards, match results, and score charts.
 
@@ -15,7 +15,6 @@ Explore VEX V5 Robotics Competition results and scout teams on [skyloft.tech](ht
 - **Searchable event calendar** organized by week, with season and region filters and a shortcut to this week.
 - **Interactive U.S. event map** with zoom, city and event search, and filters for upcoming and past events.
 - **Division pages** with team rosters, standings, match schedules, elimination brackets, event Skills results, awards, event details, and links to organizer information and webcasts when available.
-- **Event difficulty rankings** based on teams' pre-event OpenSkill, with field coverage, scores, scoring margins, and comparisons by event size and level.
 - **Match schedules and results** with assigned fields, alliance lineups, winning scores, disqualifications when reported, and estimated win probabilities.
 - **Match video shortcuts** that open available broadcasts at the match time. Play replays inline, change playback speed, or open the video in a new tab.
 
