@@ -32,7 +32,6 @@ let browseRefreshTimer;
 let webcastIndex = {};
 let ratingIndexUpdating = false;
 let insightMetric = 'score';
-let insightSection = 'overview';
 const comparedTeams = new Set();
 const pendingApi = new Map();
 const isRatingView = () => view === 'teams' || view === 'insights';
@@ -456,11 +455,6 @@ function render() {
   ui.range.textContent = (start + 1) + '–' + Math.min(start + pageSize, filtered.length) + ' of ' + filtered.length.toLocaleString();
   ui.previous.disabled = !page;
   ui.next.disabled = start + pageSize >= filtered.length;
-  if (view === 'insights' && (!loading || visible.length) && !listError) {
-    status('');
-    renderInsights(visible, filtered);
-    return;
-  }
   if (!visible.length) {
     $('eventSearchFallback').hidden = !isEvents;
     ui.results.replaceChildren();
@@ -477,6 +471,10 @@ function render() {
     return;
   }
   if (isTeams) {
+    if (view === 'insights') {
+      renderInsights(visible, filtered);
+      return;
+    }
     ui.results.innerHTML = table(
       [['Rank'], ['Team'], ['Name'], ['Region', 'hide-small'], ['Solar score', 'numeric'], ['OpenSkill', 'numeric'], ['Rated', 'numeric']],
       visible.map((row) => '<tr data-row-link><td>' + shown(row.rank) + '</td><td>' +
@@ -1389,33 +1387,6 @@ function comparisonBars(title, entries) {
 }
 
 function renderInsights(visible, filtered) {
-  const sections = {overview:'Overview', teams:'Teams', events:'Events', correlations:'Correlations'};
-  ui.results.innerHTML = '<div class="analysis-dashboard"><nav class="analysis-tabs" aria-label="Insights views">' +
-    Object.entries(sections).map(([id,label]) => '<button type="button" data-insight-section="' + id +
-      '" aria-pressed="' + (id === insightSection) + '">' + label + '</button>').join('') +
-    '</nav><div id="insightWorkspace"></div></div>';
-  const workspace = $('insightWorkspace');
-  for (const button of ui.results.querySelectorAll('[data-insight-section]')) {
-    button.onclick = () => {
-      if (insightSection === button.dataset.insightSection) return;
-      insightSection = button.dataset.insightSection;
-      render();
-      scrollListToTop();
-      ui.results.querySelector('[data-insight-section="' + insightSection + '"]')?.focus({preventScroll:true});
-    };
-  }
-  if (insightSection !== 'teams') {
-    ui.pagination.hidden = true;
-    const season = String(ui.season.value);
-    window.solarInsights.render(workspace, insightSection, {
-      season, rows:filtered, value:insightValue,
-      load:() => api('insights/events', {seasonId:season}),
-      eventHref:(sku) => '/event/' + encodeURIComponent(sku) + '?season=' + encodeURIComponent(season),
-      teamHref:(team) => '/team/' + encodeURIComponent(team) + '?season=' + encodeURIComponent(season),
-    });
-    return;
-  }
-  workspace.className = 'insights-team-table';
   const label = insightColumns.find(([key]) => key === insightMetric)[1];
   const value = (row, key) => {
     const number = insightValue(row, key);
@@ -1424,15 +1395,14 @@ function renderInsights(visible, filtered) {
       oneDecimal(number) : shown(Math.round(number)) + (key === 'winRate' ? '%' : '');
   };
   const compared = rows.filter((row) => comparedTeams.has(row.teamNumber));
-  workspace.innerHTML = '<div class="insights-top"><div><h2>Season scouting</h2><p>Select up to four teams to compare. Points are alliance averages; OPR, DPR and CCWM average available division estimates.</p>' +
+  ui.results.innerHTML = '<div class="insights-top"><div><h2>Season scouting</h2><p>Select up to four teams to compare. Points are alliance averages; OPR, DPR and CCWM average available division estimates.</p>' +
     '<details><summary>How Solar ranks teams</summary><p>Solar ranks teams by OpenSkill: a rating learned from every match each team played this season, across all events, where beating a highly rated alliance counts for more than beating a weak one. Solar score is that rating as a percentile (0–100). Results from only one event are pulled toward the middle, since one run through a single field says less than results across several events.</p></details></div>' +
     '<label>Sort by <select id="insightMetric">' +
     insightColumns.map(([key, name]) => '<option value="' + key + '"' +
       (key === insightMetric ? ' selected' : '') + '>' + name + '</option>').join('') +
     '</select></label></div>' +
     (compared.length ? comparisonBars(label + ' · selected teams', compared.map((row) =>
-      ({label: row.teamNumber, value: insightValue(row, insightMetric)}))) +
-      '<div id="insightTrends" data-season="' + escape(ui.season.value) + '"></div>' : '') +
+      ({label: row.teamNumber, value: insightValue(row, insightMetric)}))) : '') +
     table([['Compare'], ['Rank'], ['Team'], ['Record'], ...insightColumns.map(([, name]) => [name, 'numeric'])],
       visible.map((row) => '<tr data-row-link><td><input type="checkbox" data-compare="' + escape(row.teamNumber) +
         '" aria-label="Compare ' + escape(row.teamNumber) + '"' + (comparedTeams.has(row.teamNumber) ? ' checked' :
@@ -1441,11 +1411,6 @@ function renderInsights(visible, filtered) {
         escape(row.teamName || row.organization) + '</small></td><td>' +
         [row.skill?.wins, row.skill?.losses, row.skill?.draws].map(shown).join('–') +
         '</td>' + insightColumns.map(([key]) => '<td class="numeric">' + value(row, key) + '</td>').join('') + '</tr>'));
-  if (compared.length) {
-    const seasonId = ui.season.value;
-    window.solarInsights.teamTrends($('insightTrends'), compared.map((row) => row.teamNumber),
-      (number) => api('team', {seasonId, number, history:1}));
-  }
   $('insightMetric').onchange = (event) => {
     insightMetric = event.target.value;
     page = 0;

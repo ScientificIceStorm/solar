@@ -13,7 +13,7 @@ import 'solar_division_metrics.dart';
 import 'solar_streams.dart';
 
 part 'solar_season_index.dart';
-part 'solar_insights.dart';
+part 'solar_team_standings.dart';
 
 const _defaultPort = 8787;
 const _siteDirectoryName = 'site';
@@ -871,7 +871,6 @@ Future<void> _handleRequest(
 
     if (const {
       '/api/skills',
-      '/api/insights/events',
       '/api/events',
       '/api/team',
       '/api/openskill',
@@ -894,10 +893,6 @@ Future<void> _handleRequest(
           HttpStatus.badRequest,
           'Invalid filters.',
         );
-      }
-      if (path == '/api/insights/events') {
-        final result = await _seasonEventInsights(api, season);
-        return _writeJson(request.response, result, maxAge: const Duration(minutes: 5));
       }
       if (path == '/api/openskill') {
         // Building a season's index can take minutes; answer with "updating" (the page shows
