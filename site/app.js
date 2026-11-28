@@ -282,9 +282,15 @@ async function loadRows() {
 }
 
 function table(columns, body) {
+  // Each cell carries its column name, so phones can lay rows out as labelled cards.
+  const labels = columns.map(([label]) => escape(String(label).replace(/<[^>]*>/g, '')));
+  const labelled = body.map((row) => {
+    let column = 0;
+    return row.replace(/<td/g, () => '<td data-label="' + (labels[column++] || '') + '"');
+  });
   return '<div class="table-wrap"><table><thead><tr>' +
     columns.map(([label, className = '']) => '<th scope="col" class="' + className + '">' + label + '</th>').join('') +
-    '</tr></thead><tbody>' + body.join('') + '</tbody></table></div>';
+    '</tr></thead><tbody>' + labelled.join('') + '</tbody></table></div>';
 }
 
 function eventRow(event) {
