@@ -36,16 +36,16 @@ const comparedTeams = new Set();
 const pendingApi = new Map();
 const isRatingView = () => view === 'teams' || view === 'insights';
 
-function api(path, params) {
+function api(path, params, {quick = false} = {}) {
   const query = params ? '?' + new URLSearchParams(params) : '';
   const key = path + query;
   if (!pendingApi.has(key)) {
-    pendingApi.set(key, fetchApi(path, query).finally(() => pendingApi.delete(key)));
+    pendingApi.set(key, fetchApi(path, query, quick).finally(() => pendingApi.delete(key)));
   }
   return pendingApi.get(key);
 }
 
-// Every API call retries quietly (the page keeps its loading skeleton) when the data service is
+// Most API calls retry quietly (the page keeps its loading skeleton) when the data service is
 // slow, rate-limited or briefly down, and falls back to the last copy this browser saw. Only a
 // request that keeps failing with nothing saved reaches the page as an error.
 const API_RETRY_DELAYS = [1200, 2500, 4500, 7000];
@@ -62,13 +62,14 @@ function saveApi(key, data) {
     try { Object.keys(localStorage).filter((k) => k.startsWith('solarApi:')).slice(0, 20).forEach((k) => localStorage.removeItem(k)); } catch {}
   }
 }
-async function fetchApi(path, query) {
+async function fetchApi(path, query, quick) {
   const key = path + query;
+  const retryDelays = quick ? [] : API_RETRY_DELAYS;
   let lastError;
-  for (let attempt = 0; attempt <= API_RETRY_DELAYS.length; attempt++) {
+  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
     let status = 0;
     try {
-      const response = await fetch('/api/' + path + query, {signal: AbortSignal.timeout(25000)});
+      const response = await fetch('/api/' + path + query, {signal: AbortSignal.timeout(quick ? 10000 : 25000)});
       status = response.status;
       const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
       if (response.ok && data) {
@@ -82,7 +83,7 @@ async function fetchApi(path, query) {
       if (error === lastError && !transientStatus(status)) throw error;
       lastError = error;
     }
-    if (attempt < API_RETRY_DELAYS.length) await new Promise((resolve) => setTimeout(resolve, API_RETRY_DELAYS[attempt]));
+    if (attempt < retryDelays.length) await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
   }
   const saved = savedApi(key);
   if (saved) return saved;
@@ -1060,7 +1061,7 @@ function renderEvent(data, loadExtras) {
   let informationPending = false;
   let infoSelection = 0;
   let roster;
-  let rosterError = false;
+  let rosterError = '';
   let rosterLoading = false;
   let rosterOrder = 'number';
   let seasonRatings;
@@ -1129,7 +1130,9 @@ function renderEvent(data, loadExtras) {
       escape(team.teamName) + '</td><td>' + escape(team.organization) + '</td><td>' +
       escape(locationText(team.location)) + '</td>' + decimalCell(rating(team)) + '</tr>'),
   ) : '<p class="status" role="status">' + (rosterError
-    ? 'Could not load the team list. <button type="button" id="retryRoster">Retry</button>'
+    ? escape(rosterError) + ' <button type="button" id="retryRoster">Retry</button> ' +
+      externalLink('https://events.vex.com/robot-competitions/vex-robotics-competition/' +
+        encodeURIComponent(event.sku) + '.html', 'Open on VEX Events')
     : roster ? 'No registered teams have been posted.' : 'Loading registered teams…') + '</p>';
   };
   const renderAwards = () => {
@@ -1216,9 +1219,11 @@ function renderEvent(data, loadExtras) {
   const loadRoster = () => {
     if (rosterLoading || roster) return;
     rosterLoading = true;
-    rosterError = false;
-    api('event', {sku: event.sku, roster: 1}).then((teams) => { roster = teams; })
-      .catch(() => { rosterError = true; }).finally(() => {
+    rosterError = '';
+    api('event', {sku: event.sku, roster: 1}, {quick: true}).then((teams) => { roster = teams; })
+      .catch((error) => {
+        rosterError = error.status === 503 ? error.message : 'Could not load registered teams.';
+      }).finally(() => {
         rosterLoading = false;
         if (content.isConnected && section === 'roster') renderSection();
       });
@@ -1446,6 +1451,7 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
   let supplements;
   let supplementaryFailed = false;
   let detailPending = true;
+  let standingsPending = false;
   $('teamEventTitle').textContent = team.number + ' · ' + (event.name || event.sku);
   if (!dialog.open) dialog.showModal();
   const redraw = () => {
@@ -1477,7 +1483,9 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
       metric('Scored matches', scores.length) + metric('Avg alliance points', average(scores.map((entry) => entry.value))) +
       metric('Avg opponent points', average(opponents)) + '</div>' + tiles.join('') +
       (detailPending ? skeletonTable(['', '', '', ''], 3) : !tiles.length ?
-        '<p>Official team standings are unavailable.</p>' : '') +
+        (standingsPending
+          ? '<p role="status">Official qualification standings are still loading. <button type="button" id="retryTeamStandings">Retry</button></p>'
+          : '<p>This team has no posted qualification standing.</p>') : '') +
       '<h3>Robot Skills and awards</h3>' +
       (supplements ? '<div class="stats">' + (skills.length ? skills.map((row) =>
         metric((row.type || 'Skills') + ' skills', shown(row.score) + (row.rank > 0 ? ' · #' + escape(row.rank) : ''))).join('') :
@@ -1486,16 +1494,23 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
         '<p role="status">' + (supplementaryFailed ? 'Skills and awards are unavailable.' : 'Loading Skills and awards…') + '</p>') +
       '<h3>Match results and predictions</h3>' +
       matchTable(matches, season, true, team.id);
+    const retryStandings = $('retryTeamStandings');
+    if (retryStandings) retryStandings.onclick = loadDetails;
   };
-  redraw();
   const divisions = [...new Set(initialMatches.map((match) => match.division.id))];
   if (divisionId != null && !divisions.includes(divisionId)) divisions.push(divisionId);
-  Promise.allSettled((divisions.length ? divisions : [undefined]).map((division) =>
-    api('event', {sku:event.sku, ...(division == null ? {} : {division})}))).then((results) => {
+  const loadDetails = async () => {
+    detailPending = true;
+    redraw();
+    const results = await Promise.allSettled((divisions.length ? divisions : [undefined]).map((division) =>
+      api('event', {sku:event.sku, ...(division == null ? {} : {division})}, {quick: true})));
     divisionRows = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
+    standingsPending = results.length > divisionRows.length || divisionRows.some((data) =>
+      data.standingsSource === 'missing' || (data.partial && !data.standings?.length));
     detailPending = false;
     redraw();
-  });
+  };
+  void loadDetails();
   api('event', {sku:event.sku, scouting:1}).then((data) => { supplements = data; })
     .catch(() => { supplementaryFailed = true; }).finally(redraw);
 }
