@@ -931,6 +931,9 @@ async function loadDetail(kind, code) {
             }).catch(() => {});
           }
         }
+        // Standings RobotEvents hasn't sent yet (or a request that failed) are checked again
+        // here too, so they appear without a reload.
+        const waiting = (payload) => ['retrying', 'missing', 'previous'].includes(payload.standingsSource);
         const refresh = async () => {
           if (id !== detailId) return;
           let active = true;
@@ -938,7 +941,7 @@ async function loadDetail(kind, code) {
             if (!document.hidden) {
               const latest = await api('event', query);
               if (id !== detailId) return;
-              active = latest.active || latest.partial;
+              active = latest.active || latest.partial || waiting(latest);
               current = latest;
               update('event', latest);
             }
@@ -947,7 +950,7 @@ async function loadDetail(kind, code) {
           }
           if (active && id === detailId) eventRefreshTimer = setTimeout(refresh, 12000);
         };
-        if (data.active || data.partial) eventRefreshTimer = setTimeout(refresh, 12000);
+        if (data.active || data.partial || waiting(data)) eventRefreshTimer = setTimeout(refresh, 12000);
       }
     } else {
       await loadTeamDetail(code, season, id);
@@ -1113,6 +1116,7 @@ function renderEvent(data, loadExtras) {
       '</td><td class="numeric">' + (row.skill?.matches || '—') + '</td>' +
       decimalCell(row.opr) + decimalCell(row.dpr) + decimalCell(row.ccwm) + '</tr>')
   )
+    : data.standingsSource === 'retrying' ? skeletonTable(['Rank', 'Team', 'W–L–T', 'WP', 'AP', 'SP'], 8)
     : '<p class="status">' + (data.standingsSource === 'missing'
       ? 'Matches have been scored but RobotEvents hasn’t posted standings yet. Solar checks again every minute.'
       : 'Standings have not been posted.') + '</p>';
