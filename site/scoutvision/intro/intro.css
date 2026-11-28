@@ -108,3 +108,4 @@ html{overflow-x:clip}
 [data-theme=dark] .sv-menu-card .tag{background:#ffffff14;color:#a9c7ff}
 [data-theme=dark] .sv-menu-card p{color:#93a5c6}
 [data-theme=dark] .sv-menu-card b{color:#8cc2ff}
+@media(max-width:760px){.sv-hud #svPhase small{font-size:11px}.sv-intro-foot a{display:inline-block;padding:10px 6px}}

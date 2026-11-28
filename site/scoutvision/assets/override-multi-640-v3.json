@@ -1,6 +1,6 @@
 {
-  "name": "override-multi-640-v2",
-  "label": "Override robots \u00b7 multi-event",
+  "name": "override-multi-640-v3",
+  "label": "Override robots \u00b7 all events",
   "size": 640,
   "parts": 2,
   "bytes": 37910755,
@@ -34,7 +34,7 @@
     }
   ],
   "head": {
-    "file": "override-multi-640-v2-head.bin",
+    "file": "override-multi-640-v3-head.bin",
     "regMax": 16,
     "tensors": [
       {
@@ -447,5 +447,5 @@
       }
     ]
   },
-  "note": ""
+  "note": "One detector for every event: v2 fine-tuned on 858 more frames from 43 elimination clips (Great Planes, Harbor Havoc, Highlander Summit, Smoky Mountain Forge), labelled by RF-DETR. On two unseen clips it finds 95.5% of robots (v2: 89.6%)."
 }

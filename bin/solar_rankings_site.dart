@@ -190,10 +190,13 @@ Future<Map<String, dynamic>> _siteSnapshot(
     if (saved != null) return saved;
     throw SolarApiException('Snapshot refresh is cooling down');
   }
+  final refreshing = saved != null && !waitForRefresh;
   final pending = _snapshotLoads.putIfAbsent(key, () async {
     try {
       final value = {
-        ...await load(),
+        ...await (refreshing
+            ? runZoned(load, zoneValues: {#solarBackground: true})
+            : load()),
         '_cachedAt': DateTime.now().toIso8601String(),
       };
       try {
@@ -207,8 +210,9 @@ Future<Map<String, dynamic>> _siteSnapshot(
       return value;
     } on Exception catch (error) {
       final retry = error is SolarApiException ? error.retryAfter : null;
+      // Rate limits say how long to wait; anything else is retried soon.
       _snapshotRetryAt[key] = DateTime.now().add(
-        retry ?? const Duration(seconds: 30),
+        retry ?? const Duration(seconds: 8),
       );
       rethrow;
     } finally {
@@ -475,10 +479,17 @@ Future<void> main(List<String> arguments) async {
   server.autoCompress = true;
   stdout.writeln('Solar rankings site running at http://$host:$port');
   if (Platform.environment['RAILWAY_ENVIRONMENT'] != null) {
-    unawaited(_scanWebcastArchive(api));
-    unawaited(_warmCurrentRatings(api));
+    // Background work queues behind every visitor's request to VEX.
+    Future<void> background(Future<void> Function() work) =>
+        runZoned(work, zoneValues: {#solarBackground: true});
+    unawaited(background(() => _warmCurrentLists(api)));
+    unawaited(background(() => _warmCurrentRatings(api)));
+    unawaited(background(() => _scanWebcastArchive(api)));
+    Timer.periodic(const Duration(minutes: 10), (_) {
+      unawaited(background(() => _warmCurrentLists(api)));
+    });
     Timer.periodic(const Duration(days: 1), (_) {
-      unawaited(_scanWebcastArchive(api));
+      unawaited(background(() => _scanWebcastArchive(api)));
     });
   }
 
@@ -551,8 +562,16 @@ Future<void> _handleRequest(
           final season = int.tryParse(
             request.uri.queryParameters['seasonId'] ?? '',
           );
-          if (season != null && season > 0) {
-            final calendar = await _readSiteSnapshot('calendar-map-v1-$season');
+          // Most pages ask without a season, so look through every saved season calendar
+          // before asking VEX (which can be slow or rate-limited).
+          final seasons = <int>[
+            if (season != null && season > 0) season,
+            ...(await _siteSeasons(api).catchError((Object _) => <SeasonSummary>[]))
+                .map((item) => item.id)
+                .where((id) => id != season),
+          ];
+          for (final id in seasons) {
+            final calendar = await _readSiteSnapshot('calendar-map-v1-$id');
             final savedEvent = (calendar?['events'] as List? ?? [])
                 .whereType<Map<String, dynamic>>()
                 .where((event) => event['sku'] == sku)
@@ -562,7 +581,7 @@ Future<void> _handleRequest(
           final event =
               (await api.robotEvents
                       .fetchEvents(sku: sku)
-                      .timeout(const Duration(seconds: 6)))
+                      .timeout(const Duration(seconds: 15)))
                   .where((item) => item.sku == sku)
                   .firstOrNull;
           return {'event': event?.toJson()};
@@ -875,10 +894,15 @@ Future<void> _handleRequest(
         );
       }
       if (path == '/api/openskill') {
+        // Building a season's index can take minutes; answer with "updating" (the page shows
+        // that and asks again) while it carries on.
         final board = await _siteSnapshot(
           'leaderboard-v3-$season-${grade.replaceAll(' ', '-')}',
           const Duration(minutes: 5),
           () => _openSkillLeaderboard(api, season, grade),
+        ).timeout(
+          const Duration(seconds: 12),
+          onTimeout: () => {'rows': <Object>[], 'updating': true},
         );
         return _writeJson(
           request.response,
@@ -989,6 +1013,12 @@ Future<void> _handleRequest(
         return _writeJson(request.response, data, maxAge: const Duration(minutes: 10));
       }
       if (query['upcoming'] == '1') {
+        // Only the newest season can have upcoming events; don't ask VEX about the others.
+        final newest = (await _siteSeasons(api).catchError((Object _) => <SeasonSummary>[]))
+            .fold<int>(0, (best, item) => math.max(best, item.id));
+        if (newest > 0 && season < newest) {
+          return _writeJson(request.response, {'events': <Object>[]}, maxAge: const Duration(hours: 1));
+        }
         final data = await _siteSnapshot(
           'team-registrations-$season-$number',
           const Duration(minutes: 15),

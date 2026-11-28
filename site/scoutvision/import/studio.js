@@ -1,11 +1,11 @@
-import {access} from "./storage.js?v=load10";
-import {canFineTune, defaultDetector, detect, detectorNames, isYolo, onLoadingStatus} from "./detector.js?v=load10";
-import {forgetHead, loadHead, trainDetector} from "./finetune.js?v=load10";
+import {access} from "./storage.js?v=load11";
+import {canFineTune, defaultDetector, detect, detectorNames, isYolo, onLoadingStatus} from "./detector.js?v=load11";
+import {forgetHead, loadHead, trainDetector} from "./finetune.js?v=load11";
 import {analyze, robotPlacement, seekFrame} from "./tracking.js?v=fitted3";
-import {originalScoringReplay} from "./scoring-model.js?v=load10";
+import {originalScoringReplay} from "./scoring-model.js?v=load11";
 import {setupScoring} from "./scoring-studio.js?v=fitted3";
 import {setupScoringCheck} from "./scoring-check.js?v=fitted3";
-import {clipId, setSharing, share, sharingAvailable, sharingOn} from "./share.js?v=load10";
+import {clipId, setSharing, share, sharingAvailable, sharingOn} from "./share.js?v=load11";
 
 const $ = id => document.getElementById(id);
 const video = $("source-video");
@@ -33,7 +33,7 @@ const names = () => Array.from({length:4}, (_,i) => $("team-" + i).value.trim().
 const backendLabel = backend => ({webgl:"WebGL", webgpu:"WebGPU", wasm:"CPU"})[backend] || backend;
 const status = (id, text) => { $(id).textContent = text; };
 const autoYolo = () => defaultDetector;
-const selectedDetector = () => $("detector-choice").value === "auto" ? autoYolo() : $("detector-choice").value;
+const selectedDetector = () => isYolo($("detector-choice").value) ? $("detector-choice").value : autoYolo();
 const trainingDetector = () => canFineTune(selectedDetector()) ? selectedDetector() : defaultDetector;
 const trainedHeads = {};
 async function refreshHeads() {
@@ -487,7 +487,7 @@ $("train").onclick=async()=>{
     const where = `${result.checked} held-out ${result.heldOutClip?"frames from another video":"frames"}`;
     const base = `Base model: ${result.base.matched}/${result.base.expected} robots found, ${result.base.detected-result.base.matched} false alarms.`;
     if (result.saved) {
-      $("detector-choice").value=choice;
+      $("detector-choice").value="auto";
       $("adapted").checked=true;
       await refreshHeads();
       status("training-status",`Trained on ${result.frames} frames and saved in this browser. On ${where} it found ` +

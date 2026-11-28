@@ -22,7 +22,6 @@ class JsonApiClient {
   final Duration retryDelay;
   final DateTime Function() _now;
   final Map<String, Future<dynamic>> _pending = {};
-  final Map<String, Future<void>> _queues = {};
   final Map<String, DateTime> _nextRequestAt = {};
   final Map<String, DateTime> _blockedUntil = {};
   bool _closed = false;
@@ -57,7 +56,12 @@ class JsonApiClient {
               return _decodeResponse(response, uri);
             });
           } on SolarApiException catch (error) {
+            final shortLimit =
+                error.statusCode == 429 &&
+                (error.retryAfter ?? const Duration(minutes: 1)) <=
+                    const Duration(seconds: 15);
             final transient =
+                shortLimit ||
                 error.statusCode == null ||
                 const [502, 503, 504].contains(error.statusCode);
             if (!transient || attempt >= 1 || _closed) rethrow;
@@ -95,19 +99,50 @@ class JsonApiClient {
     });
   }
 
+  /// Requests made inside [background] wait behind every request made outside it, so cache
+  /// warming and stale-data refreshes never hold up a visitor's page.
+  static Future<T> background<T>(Future<T> Function() work) =>
+      runZoned(work, zoneValues: {#solarBackground: true});
+
+  static bool get _inBackground => Zone.current[#solarBackground] == true;
+
+  final Map<String, List<(bool, Completer<void>)>> _waiting = {};
+  final Set<String> _busy = {};
+
+  Future<void> _turn(String host) {
+    final ready = Completer<void>();
+    final line = _waiting.putIfAbsent(host, () => []);
+    final background = _inBackground;
+    // Foreground requests queue ahead of every background one.
+    final at = background ? line.length : line.indexWhere((entry) => entry.$1);
+    line.insert(at < 0 ? line.length : at, (background, ready));
+    _pump(host);
+    return ready.future;
+  }
+
+  void _pump(String host) {
+    if (_busy.contains(host)) return;
+    final line = _waiting[host];
+    if (line == null || line.isEmpty) return;
+    _busy.add(host);
+    line.removeAt(0).$2.complete();
+  }
+
+  void _done(String host) {
+    _busy.remove(host);
+    _pump(host);
+  }
+
   Future<dynamic> _scheduled(Uri uri, Future<dynamic> Function() send) async {
     final host = uri.authority;
-    final previous = _queues[host] ?? Future<void>.value();
-    final release = Completer<void>();
-    _queues[host] = release.future;
+    await _turn(host);
     try {
-      await previous;
-      _checkAvailable(uri);
+      await _waitIfBlocked(uri);
       final next = _nextRequestAt[host];
       if (next != null && next.isAfter(_now())) {
         await Future<void>.delayed(next.difference(_now()));
       }
-      _checkAvailable(uri);
+      await _waitIfBlocked(uri);
       _nextRequestAt[host] = _now().add(requestSpacing);
       return await send();
     } on SolarApiException {
@@ -119,9 +154,20 @@ class JsonApiClient {
         details: error,
       );
     } finally {
-      release.complete();
-      if (identical(_queues[host], release.future)) _queues.remove(host);
+      _done(host);
     }
+  }
+
+  /// A short rate-limit pause is waited out rather than failing the request.
+  Future<void> _waitIfBlocked(Uri uri) async {
+    final until = _blockedUntil[uri.authority];
+    if (until == null || !until.isAfter(_now())) return;
+    final wait = until.difference(_now());
+    if (wait <= const Duration(seconds: 15) && !_closed) {
+      await Future<void>.delayed(wait);
+      return;
+    }
+    _checkAvailable(uri);
   }
 
   void _checkAvailable(Uri uri) {
