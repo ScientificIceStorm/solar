@@ -832,12 +832,15 @@ Future<void> _handleRequest(
           const {
             'previous',
             'missing',
+            'retrying',
           }.contains(savedDivision?['standingsSource']) ||
           savedDivision?[_provisional] == true;
       final snapshotLoad = _siteSnapshot(
         divisionKey,
         active
             ? const Duration(seconds: 12)
+            : savedDivision?['standingsSource'] == 'retrying'
+            ? const Duration(seconds: 15)
             : standingsPending
             ? const Duration(minutes: 1)
             : event.end?.isBefore(now) == true
@@ -847,13 +850,19 @@ Future<void> _handleRequest(
           if (division == null) {
             return <String, Object?>{'event': event.toJson()};
           }
+          // A failed rankings request (VEX rate limits right after a restart) is not the
+          // same as RobotEvents having no standings: say so, and retry soon.
+          var standingsFailed = false;
           final (standings, matches) = await (
             api.robotEvents
                 .fetchDivisionRankings(
                   eventId: event.id,
                   divisionId: division.id,
                 )
-                .onError<Exception>((_, _) => <RankingRecord>[]),
+                .onError<Exception>((_, _) {
+                  standingsFailed = true;
+                  return <RankingRecord>[];
+                }),
             api.robotEvents.fetchDivisionMatches(
               eventId: event.id,
               divisionId: division.id,
@@ -891,6 +900,8 @@ Future<void> _handleRequest(
             if (previous.isNotEmpty) {
               rows = previous;
               source = 'previous';
+            } else if (standingsFailed) {
+              source = 'retrying';
             } else if (matches.any(
               (match) =>
                   match.round == MatchRound.qualification &&
@@ -1006,7 +1017,9 @@ Future<void> _handleRequest(
         });
       }
       if (active) request.response.headers.set('X-Solar-Live', '1');
-      if (data['partial'] == true) {
+      // Partial data and standings still to come must not sit in the edge cache.
+      if (data['partial'] == true ||
+          const {'retrying', 'missing'}.contains(data['standingsSource'])) {
         request.response.headers.set('Cache-Control', 'no-store');
       }
       return _writeJson(request.response, {
