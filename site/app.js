@@ -1443,6 +1443,19 @@ function renderInsights(visible, filtered) {
 let reportRequest = 0;
 $('closeTeamEvent').onclick = () => $('teamEventDialog').close();
 
+// Event data names a team by its number only; the team's own name comes from its summary.
+const teamNames = new Map();
+function teamNameOf(team, season) {
+  if (team.teamName) return Promise.resolve(team.teamName);
+  if (team.name && team.name.toUpperCase() !== String(team.number).toUpperCase()) return Promise.resolve(team.name);
+  const key = season + ':' + String(team.number).toUpperCase();
+  if (!teamNames.has(key)) {
+    teamNames.set(key, api('team', {seasonId: season, number: team.number, summary: 1})
+      .then((data) => data.team?.teamName || '', () => { teamNames.delete(key); return ''; }));
+  }
+  return teamNames.get(key);
+}
+
 function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
   const token = ++reportRequest;
   const dialog = $('teamEventDialog');
@@ -1452,7 +1465,14 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
   let supplementaryFailed = false;
   let detailPending = true;
   let standingsPending = false;
-  $('teamEventTitle').textContent = team.number + ' · ' + (event.name || event.sku);
+  const title = (name) => {
+    const heading = $('teamEventTitle');
+    heading.replaceChildren(document.createTextNode(team.number + (name ? ' ' : '')));
+    if (name) heading.append(Object.assign(document.createElement('span'), {className: 'team-event-name', textContent: name}));
+    heading.append(' · ' + (event.name || event.sku));
+  };
+  title('');
+  teamNameOf(team, season).then((name) => { if (token === reportRequest && name) title(name); });
   if (!dialog.open) dialog.showModal();
   const redraw = () => {
     if (token !== reportRequest || !dialog.open) return;

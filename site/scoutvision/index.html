@@ -61,7 +61,6 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--accent);font-size:.9re
 .sv-main .sv-hero h1{display:flex;align-items:center;gap:9px}
 .sv-main .event h2{font-size:17px}
 .sv-main .panel>div[id^="board-"] table{min-width:460px}
-.sv-main #analytics{margin:22px 0 10px;font-size:21px}
 .sv-main .section-title{margin:22px 0 2px;font-size:21px}
 body.sv-body .sv-main .section-title{color:#fff;text-shadow:0 1px 12px #0819368a}
 .sv-main>.why{font-size:.9rem;margin:2px 0 16px;color:#eef4ffe6;text-shadow:0 1px 10px #08193699}
@@ -78,9 +77,9 @@ body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-dec
 <script src="/scoutvision/intro/intro.js?v=7" type="module"></script>
 <script src="/scoutvision/sv-nav.js?v=1" defer></script>
 <script src="/newsletter.js?v=1" defer></script>
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-<link rel="stylesheet" href="/chrome.css?v=6">
-<script src="/theme.js?v=6" defer></script>
+<script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
+<link rel="stylesheet" href="/chrome.css?v=8">
+<script src="/theme.js?v=7" defer></script>
 </head>
 <body class="sv-body">
 <header class="masthead">
@@ -135,11 +134,11 @@ body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-dec
 </div>
 </section>
 <section class="sv-menu" id="menu" aria-labelledby="menuTitle">
-  <nav class="sv-nav" aria-label="ScoutVision"><a aria-current="page" href="/scoutvision/">Home</a><a href="/scoutvision/matches/">Matches</a><a href="/scoutvision/matches/#analytics">Analytics</a><a href="/scoutvision/import/">Match studio</a><a href="/scoutvision/import/?mode=train">Review &amp; train</a></nav>
+  <nav class="sv-nav" aria-label="ScoutVision"><a aria-current="page" href="/scoutvision/">Home</a><a href="/scoutvision/matches/">Matches</a><a href="/scoutvision/import/">Match studio</a><a href="/scoutvision/import/?mode=train">Review &amp; train</a></nav>
   <h2 id="menuTitle">Where to next?</h2>
   <div class="sv-menu-grid">
     <a class="sv-menu-card" href="/scoutvision/matches/"><span class="tag">Watch</span><h3>Match overview</h3><p>Every published replay, grouped by event, with the 3D field, team credit and match stats.</p><b id="menuMatches">Open matches →</b></a>
-    <a class="sv-menu-card" href="/scoutvision/matches/#analytics"><span class="tag">Compare</span><h3>Team analytics</h3><p>Points, toggle control and pace for every team ScoutVision has seen, side by side.</p><b>Open analytics →</b></a>
+    
     <a class="sv-menu-card" href="/scoutvision/import/"><span class="tag">Analyze</span><h3>Match studio</h3><p>Drop in your own match video and get a replay back, read right in your browser.</p><b>Analyze a match →</b></a>
     <a class="sv-menu-card" href="/scoutvision/import/?mode=train"><span class="tag">Teach</span><h3>Review &amp; train</h3><p>Check what the reader got wrong and correct it, so the next match reads better.</p><b>Review a match →</b></a>
   </div>
