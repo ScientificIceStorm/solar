@@ -773,6 +773,11 @@ function replayButton(match) {
 
 function matchTable(matches, season, showOdds = true, focusTeam) {
   if (!matches.length) return '<p class="status">No matches have been posted.</p>';
+  // Match number order (Qualifier #1, #2, …; R16 #1-1, #1-2, #2-1, …), not the schedule order the
+  // data arrives in, where matches on two fields interleave.
+  const stageOf = (match) => stages.findIndex(([key]) => key === match.round);
+  matches = [...matches].sort((a, b) => stageOf(a) - stageOf(b) ||
+    (a.instance ?? 0) - (b.instance ?? 0) || (a.matchNumber ?? 0) - (b.matchNumber ?? 0));
   const phases = [
     ['Qualifications', matches.filter((match) => match.round === 'qualification')],
     ['Playoffs', matches.filter((match) => stages.slice(0, -1).some(([key]) => key === match.round))],
