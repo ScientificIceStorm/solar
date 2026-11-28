@@ -7,9 +7,9 @@
 <link rel="stylesheet" href="/scoutvision/solar-theme.css?v=solar7">
 <script src="/profile.js?v=account-3" defer></script>
 <script src="/scoutvision/sv-nav.js?v=1" defer></script>
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-<link rel="stylesheet" href="/chrome.css?v=6">
-<script src="/theme.js?v=6" defer></script>
+<script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
+<link rel="stylesheet" href="/chrome.css?v=8">
+<script src="/theme.js?v=7" defer></script>
 </head>
 <body class="sv-body">
 <header class="masthead">
@@ -34,7 +34,7 @@
 <div class="sv-shell">
 <aside class="sv-sidebar">
 <a class="sv-brand" href="/scoutvision/"><span>ScoutVision<small>by SolarScout</small></span></a>
-<nav class="sv-nav" aria-label="ScoutVision"><a href="/scoutvision/">Home</a><a href="/scoutvision/matches/">Matches</a><a href="/scoutvision/matches/#analytics">Analytics</a><a aria-current="page" href="/scoutvision/import/">Match studio</a><a href="/scoutvision/import/?mode=train">Review &amp; train</a></nav>
+<nav class="sv-nav" aria-label="ScoutVision"><a href="/scoutvision/">Home</a><a href="/scoutvision/matches/">Matches</a><a aria-current="page" href="/scoutvision/import/">Match studio</a><a href="/scoutvision/import/?mode=train">Review &amp; train</a></nav>
 <div class="sv-foot"><a href="/">← Solar</a></div>
 </aside>
 <main class="sv-main">

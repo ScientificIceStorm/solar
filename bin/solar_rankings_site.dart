@@ -1024,13 +1024,38 @@ Future<void> _handleRequest(
         }
       }
 
-      Future<Object?> identity() async =>
-          savedProfile?['team'] ??
-          (await _readSiteSnapshot('team-identity-$number'))?['team'] ??
-          (indexedTeam == null
-              ? null
-              : {'id': indexedTeam.id, 'number': number}) ??
-          await lookup();
+      // Who the team is. The match index knows only its id and number, so before falling back
+      // to that, take the name, school and place from the season ratings list (saved, so no
+      // VEX request), and fetch the full record in the background for next time.
+      Future<Object?> identity() async {
+        final known =
+            savedProfile?['team'] ??
+            (await _readSiteSnapshot('team-identity-$number'))?['team'];
+        if (known != null) return known;
+        if (indexedTeam == null) return lookup();
+        unawaited(
+          runZoned(lookup, zoneValues: {#solarBackground: true})
+              .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+        );
+        final board = await _readSiteSnapshot('leaderboard-v3-$season-All');
+        final row = (board?['rows'] as List? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .where((row) => '${row['teamNumber']}'.toUpperCase() == number)
+            .firstOrNull;
+        return {
+          'id': indexedTeam.id,
+          'number': number,
+          if (row != null) ...{
+            'teamName': row['teamName'] ?? '',
+            'organization': row['organization'] ?? '',
+            'location': {
+              'city': row['city'] ?? '',
+              'region': row['region'] ?? '',
+              'country': row['country'] ?? '',
+            },
+          },
+        };
+      }
       if (query['awp'] == '1') {
         final data = await _siteSnapshot(
           'team-awp-v1-$season-$number',
