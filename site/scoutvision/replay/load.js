@@ -1,4 +1,4 @@
-import {access} from "../import/storage.js?v=load10";
+import {access} from "../import/storage.js?v=load11";
 
 // Two kinds of replay open here:
 //   ?id=<uuid>     a replay saved in this browser by the Match studio (with its video file);
