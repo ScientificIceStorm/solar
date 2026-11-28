@@ -660,6 +660,13 @@ ui.homeQuery.addEventListener('keydown', (event) => {
   }
   if (event.key === 'Escape') ui.suggestions.hidden = true;
 });
+// Pressing Search keeps focus where it is, so the bar does not move out from under the pointer.
+ui.homeForm.querySelector('button').addEventListener('mousedown', (event) => event.preventDefault());
+// Typing anywhere on the front page starts a search.
+document.addEventListener('keydown', (event) => {
+  if (ui.home.hidden || event.target !== document.body || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key.length === 1 && event.key !== ' ') ui.homeQuery.focus();
+});
 // Arrow keys step through the suggestions, scrolling their list rather than the page.
 ui.suggestions.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
