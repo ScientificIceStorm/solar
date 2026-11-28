@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Match studio · ScoutVision</title>
 <link rel="stylesheet" href="/scoutvision/dashboard.css">
-<link rel="stylesheet" href="/scoutvision/import/studio.css?v=load10">
+<link rel="stylesheet" href="/scoutvision/import/studio.css?v=load11">
 <script type="module" src="/scoutvision/import/studio.js?v=fitted3"></script><link rel="stylesheet" href="/scoutvision/solar-shell.css?v=solar1">
 <link rel="stylesheet" href="/scoutvision/solar-theme.css?v=solar7">
 <script src="/profile.js?v=account-3" defer></script>
@@ -48,11 +48,8 @@
 <p id="file-status" class="hint" role="status"></p>
 <video id="source-video" class="source-video" controls playsinline preload="metadata" hidden></video>
 <div class="tool-row" id="original-scoring" hidden><a class="sv-primary" id="open-original-replay">Open original scoring replay</a></div>
-<label class="studio-field">Robot detector <select id="detector-choice">
-  <option value="auto">Override robots · 3 events (recommended)</option>
-  <option value="speedway-yolo">Speedway · YOLO</option>
-  <option value="highlander">Highlander · YOLO</option>
-  <option value="speedway">Speedway · RF-DETR Large</option>
+<label class="studio-field" hidden>Robot detector <select id="detector-choice">
+  <option value="auto">Override robots</option>
 </select></label>
 <p id="detector-status" class="hint"></p>
 <div id="share-option" hidden><label class="studio-check"><input id="share-data" type="checkbox"> Share the frames I check and my answers to improve ScoutVision for everyone</label>
