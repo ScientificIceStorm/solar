@@ -36,6 +36,21 @@
     onScroll();
   }
 
+  // ---- Profile panel and phone nav --------------------------------------------------------------
+  // The panel moves out of the nav so the nav can scroll sideways on phones without clipping it.
+  const panel = document.getElementById('profilePanel');
+  const masthead = document.querySelector('.masthead');
+  if (panel && masthead && panel.parentElement !== masthead) masthead.append(panel);
+  // On a phone the nav is one swipeable row; start it with the current page in view.
+  const centreCurrent = () => {
+    const bar = document.querySelector('.top-nav');
+    const current = bar?.querySelector(':scope > [aria-current]');
+    if (!bar || !current || bar.scrollWidth <= bar.clientWidth) return;
+    bar.scrollLeft = current.offsetLeft - (bar.clientWidth - current.offsetWidth) / 2;
+  };
+  requestAnimationFrame(centreCurrent);
+  addEventListener('hashchange', () => setTimeout(centreCurrent, 200));
+
   // ---- Nav pill ---------------------------------------------------------------------------------
   // The main site's app.js drives the pill itself; every other page gets it here.
   const nav = document.querySelector('.top-nav');
