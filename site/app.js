@@ -32,6 +32,7 @@ let browseRefreshTimer;
 let webcastIndex = {};
 let ratingIndexUpdating = false;
 let insightMetric = 'score';
+let insightSection = 'overview';
 const comparedTeams = new Set();
 const pendingApi = new Map();
 const isRatingView = () => view === 'teams' || view === 'insights';
@@ -129,6 +130,7 @@ function switchView() {
   clearTimeout(browseRefreshTimer);
   const route = location.hash.slice(1);
   const detail = location.pathname.match(/^\/(team|event)\/([a-z0-9-]+)$/i);
+  if (!detail) document.title = 'solarscout.';
   const map = !detail && route === 'map';
   // Signed in, the front page is your dashboard (profile.js remembers the sign-in).
   const account = !detail && (route === 'account' || (!route && localStorage.getItem('solar-signed-in') === '1'));
@@ -139,6 +141,7 @@ function switchView() {
   ui.detail.hidden = !detail;
   // List pages hold the header still and scroll only their data (see styles.css).
   document.body.classList.toggle('list-view', !ui.browse.hidden);
+  ui.browsePanel.dataset.view = route;
   if (!detail) {
     detailId++;
     clearTimeout(eventRefreshTimer);
@@ -453,6 +456,11 @@ function render() {
   ui.range.textContent = (start + 1) + '–' + Math.min(start + pageSize, filtered.length) + ' of ' + filtered.length.toLocaleString();
   ui.previous.disabled = !page;
   ui.next.disabled = start + pageSize >= filtered.length;
+  if (view === 'insights' && (!loading || visible.length) && !listError) {
+    status('');
+    renderInsights(visible, filtered);
+    return;
+  }
   if (!visible.length) {
     $('eventSearchFallback').hidden = !isEvents;
     ui.results.replaceChildren();
@@ -469,10 +477,6 @@ function render() {
     return;
   }
   if (isTeams) {
-    if (view === 'insights') {
-      renderInsights(visible, filtered);
-      return;
-    }
     ui.results.innerHTML = table(
       [['Rank'], ['Team'], ['Name'], ['Region', 'hide-small'], ['Solar score', 'numeric'], ['OpenSkill', 'numeric'], ['Rated', 'numeric']],
       visible.map((row) => '<tr data-row-link><td>' + shown(row.rank) + '</td><td>' +
@@ -949,6 +953,7 @@ async function loadTeamDetail(code, season, id) {
   let identity;
   let skillsRequest;
   let rankingRequest;
+  let awpRequest;
   let failed = false;
   const show = (data, partial = false) => {
     if (id !== detailId) return;
@@ -961,6 +966,18 @@ async function loadTeamDetail(code, season, id) {
       renderTeamUpcoming(schedule, [...combined.values()], events === null);
     });
     const stats = $('officialStats');
+    const awp = stats.querySelector('[data-season-awp]');
+    awpRequest ||= api('team', {...query, awp: 1}).catch(() => null);
+    awpRequest.then((value) => {
+      if (id !== detailId || !awp.isConnected) return;
+      const missing = value?.missingDivisions || 0;
+      const count = Number.isInteger(value?.awp) && (!missing || value.countedDivisions)
+        ? value.awp + (missing ? '+' : '') : '—';
+      awp.querySelector('b').textContent = count;
+      awp.title = !value ? 'Qualification standings are temporarily unavailable.' : missing
+        ? 'Confirmed subtotal. Some division standings did not report enough information.'
+        : 'Autonomous Win Points from official qualification standings.';
+    });
     rankingRequest ||= api('openskill', {seasonId:season, gradeLevel:'All'}).catch(() => null);
     rankingRequest.then((leaderboard) => {
       if (id !== detailId || !stats.isConnected) return;
@@ -1009,6 +1026,7 @@ async function loadTeamDetail(code, season, id) {
           if (id !== detailId) return;
           if (latest._cachedAt !== lastVersion) {
             lastVersion = latest._cachedAt;
+            awpRequest = null;
             if (latest.team) show(latest);
           }
           if (!latest.active) return;
@@ -1043,15 +1061,17 @@ function renderEvent(data, loadExtras) {
   let awards;
   let awardsError = false;
   let awardsLoading = false;
+  // Skills runs come back with the awards (one request), so the two tabs share a loader.
+  let skills;
   const upcoming = Boolean(event.start && new Date(event.start) > new Date());
   const sections = [
     ...(upcoming ? [['roster', 'Teams']] : []),
-    ['standings', 'Standings'], ['matches', 'Matches'],
+    ['standings', 'Standings'], ['matches', 'Matches'], ['skills', 'Skills'],
     ...(!upcoming ? [['roster', 'Teams']] : []),
     ['bracket', '<span class="hide-narrow">Alliance bracket</span><span class="show-small">Bracket</span>'], ['awards', 'Awards'], ['information', 'Information'],
   ];
   let section = sections[0][0];
-  document.title = event.name + ' · Solar';
+  document.title = event.name + ' · solarscout.';
   const divPicker = event.divisions.length > 1 ? '<label>Division <select id="division">' +
     event.divisions.map((item) => '<option value="' + escape(item.id) + '"' +
       (item.id === division?.id ? ' selected' : '') + '>' + escape(item.name) + '</option>').join('') +
@@ -1131,11 +1151,42 @@ function renderEvent(data, loadExtras) {
     if (awardsLoading || awards) return;
     awardsLoading = true;
     awardsError = false;
-    api('event', {sku: event.sku, scouting: 1}).then((result) => { awards = result.awards || []; })
-      .catch(() => { awardsError = true; }).finally(() => {
+    api('event', {sku: event.sku, scouting: 1}).then((result) => {
+      awards = result.awards || [];
+      skills = result.skills || [];
+    }).catch(() => { awardsError = true; }).finally(() => {
         awardsLoading = false;
-        if (content.isConnected && section === 'awards') renderSection();
+        if (content.isConnected && ['awards', 'skills'].includes(section)) renderSection();
       });
+  };
+  // One row per team: driver and autonomous runs side by side, ranked as RobotEvents ranks them.
+  const renderSkills = () => {
+    if (!skills) {
+      return awardsError ? '<p class="status" role="status">Could not load skills. ' +
+        '<button type="button" id="retryAwards">Retry</button></p>' : skeletonTable(['Rank', 'Team', 'Skills', 'Driver', 'Autonomous'], 8);
+    }
+    if (!skills.length) {
+      return '<p class="status" role="status">' +
+        (upcoming ? 'Skills runs are posted once the event starts.' : 'No skills runs have been posted.') + '</p>';
+    }
+    const teams = new Map();
+    for (const run of skills) {
+      if (!run.team?.number || !['driver', 'programming'].includes(run.type)) continue;
+      const key = run.team?.number || String(run.team?.id);
+      const rank = run.rank > 0 ? run.rank : Infinity;
+      const row = teams.get(key) || {team: run.team, rank, driver: null, programming: null};
+      row.rank = Math.min(row.rank, rank);
+      if (!row[run.type] || run.score > row[run.type].score) row[run.type] = run;
+      teams.set(key, row);
+    }
+    const total = (row) => (row.driver?.score || 0) + (row.programming?.score || 0);
+    const rows = [...teams.values()].sort((a, b) => a.rank - b.rank || total(b) - total(a));
+    const run = (entry) => entry ? '<span class="skills-run"><b>' + escape(entry.score) + '</b><small>' +
+      escape(entry.attempts) + (entry.attempts === 1 ? ' attempt' : ' attempts') + '</small></span>' : '—';
+    return table([['Rank'], ['Team'], ['Skills', 'numeric'], ['Driver', 'numeric'], ['Autonomous', 'numeric']],
+      rows.map((row) => '<tr data-row-link><td>' + (Number.isFinite(row.rank) ? row.rank : '—') + '</td><td>' +
+        teamLink(row.team.number, event.seasonId) + '</td><td class="numeric"><span class="score">' + total(row) +
+        '</span></td><td class="numeric">' + run(row.driver) + '</td><td class="numeric">' + run(row.programming) + '</td></tr>'));
   };
   loadAnalyses({sku: event.sku}).then((added) => { if (added) markAnalyses(content); });
   const renderSection = (animate = false) => {
@@ -1144,6 +1195,7 @@ function renderEvent(data, loadExtras) {
       matches.map((match) => ({...match, webcast: match.completed ? information.webcasts[0] : null})) : matches;
     const html = section === 'information' ? eventInformation(event, information, informationPending, infoSelection) :
       section === 'awards' ? renderAwards() :
+      section === 'skills' ? renderSkills() :
       section === 'roster' ? renderRoster() :
       section === 'standings' ? standingsTable() :
       section === 'matches' ? (webcastLinks.length ?
@@ -1205,7 +1257,7 @@ function renderEvent(data, loadExtras) {
       tabs.querySelectorAll('[data-section]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
       section = button.dataset.section;
       if (section === 'roster') loadRoster();
-      if (section === 'awards') loadAwards();
+      if (section === 'awards' || section === 'skills') loadAwards();
       if (section === 'matches' || section === 'bracket') loadExtras?.();
       indicator.sync();
       if (['information', 'matches'].includes(section) && !information && !informationPending) {
@@ -1337,6 +1389,33 @@ function comparisonBars(title, entries) {
 }
 
 function renderInsights(visible, filtered) {
+  const sections = {overview:'Overview', teams:'Teams', events:'Events', correlations:'Correlations'};
+  ui.results.innerHTML = '<div class="analysis-dashboard"><nav class="analysis-tabs" aria-label="Insights views">' +
+    Object.entries(sections).map(([id,label]) => '<button type="button" data-insight-section="' + id +
+      '" aria-pressed="' + (id === insightSection) + '">' + label + '</button>').join('') +
+    '</nav><div id="insightWorkspace"></div></div>';
+  const workspace = $('insightWorkspace');
+  for (const button of ui.results.querySelectorAll('[data-insight-section]')) {
+    button.onclick = () => {
+      if (insightSection === button.dataset.insightSection) return;
+      insightSection = button.dataset.insightSection;
+      render();
+      scrollListToTop();
+      ui.results.querySelector('[data-insight-section="' + insightSection + '"]')?.focus({preventScroll:true});
+    };
+  }
+  if (insightSection !== 'teams') {
+    ui.pagination.hidden = true;
+    const season = String(ui.season.value);
+    window.solarInsights.render(workspace, insightSection, {
+      season, rows:filtered, value:insightValue,
+      load:() => api('insights/events', {seasonId:season}),
+      eventHref:(sku) => '/event/' + encodeURIComponent(sku) + '?season=' + encodeURIComponent(season),
+      teamHref:(team) => '/team/' + encodeURIComponent(team) + '?season=' + encodeURIComponent(season),
+    });
+    return;
+  }
+  workspace.className = 'insights-team-table';
   const label = insightColumns.find(([key]) => key === insightMetric)[1];
   const value = (row, key) => {
     const number = insightValue(row, key);
@@ -1345,14 +1424,15 @@ function renderInsights(visible, filtered) {
       oneDecimal(number) : shown(Math.round(number)) + (key === 'winRate' ? '%' : '');
   };
   const compared = rows.filter((row) => comparedTeams.has(row.teamNumber));
-  ui.results.innerHTML = '<div class="insights-top"><div><h2>Season scouting</h2><p>Select up to four teams to compare. Points are alliance averages; OPR, DPR and CCWM average available division estimates.</p>' +
+  workspace.innerHTML = '<div class="insights-top"><div><h2>Season scouting</h2><p>Select up to four teams to compare. Points are alliance averages; OPR, DPR and CCWM average available division estimates.</p>' +
     '<details><summary>How Solar ranks teams</summary><p>Solar ranks teams by OpenSkill: a rating learned from every match each team played this season, across all events, where beating a highly rated alliance counts for more than beating a weak one. Solar score is that rating as a percentile (0–100). Results from only one event are pulled toward the middle, since one run through a single field says less than results across several events.</p></details></div>' +
     '<label>Sort by <select id="insightMetric">' +
     insightColumns.map(([key, name]) => '<option value="' + key + '"' +
       (key === insightMetric ? ' selected' : '') + '>' + name + '</option>').join('') +
     '</select></label></div>' +
     (compared.length ? comparisonBars(label + ' · selected teams', compared.map((row) =>
-      ({label: row.teamNumber, value: insightValue(row, insightMetric)}))) : '') +
+      ({label: row.teamNumber, value: insightValue(row, insightMetric)}))) +
+      '<div id="insightTrends" data-season="' + escape(ui.season.value) + '"></div>' : '') +
     table([['Compare'], ['Rank'], ['Team'], ['Record'], ...insightColumns.map(([, name]) => [name, 'numeric'])],
       visible.map((row) => '<tr data-row-link><td><input type="checkbox" data-compare="' + escape(row.teamNumber) +
         '" aria-label="Compare ' + escape(row.teamNumber) + '"' + (comparedTeams.has(row.teamNumber) ? ' checked' :
@@ -1361,6 +1441,11 @@ function renderInsights(visible, filtered) {
         escape(row.teamName || row.organization) + '</small></td><td>' +
         [row.skill?.wins, row.skill?.losses, row.skill?.draws].map(shown).join('–') +
         '</td>' + insightColumns.map(([key]) => '<td class="numeric">' + value(row, key) + '</td>').join('') + '</tr>'));
+  if (compared.length) {
+    const seasonId = ui.season.value;
+    window.solarInsights.teamTrends($('insightTrends'), compared.map((row) => row.teamNumber),
+      (number) => api('team', {seasonId, number, history:1}));
+  }
   $('insightMetric').onchange = (event) => {
     insightMetric = event.target.value;
     page = 0;
@@ -1455,7 +1540,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   teamReplayObserver?.disconnect();
   const {team, events = [], skill, matches = []} = data;
   const stat = metric;
-  document.title = team.number + ' · ' + team.teamName + ' · Solar';
+  document.title = team.number + ' · ' + team.teamName + ' · solarscout.';
   const ratings = skill?.matches
     ? stat('OpenSkill', oneDecimal(skill.rating)) + stat('Skill mean', oneDecimal(skill.mean)) +
       stat('Uncertainty', '±' + oneDecimal(skill.uncertainty)) +
@@ -1495,7 +1580,8 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button><p>' +
     escape([team.organization, locationText(team.location)].filter(Boolean).join(' · ')) + '</p></div>' +
     '<section class="panel"><div class="detail-toolbar"><h2>Season overview</h2><label>Season <select id="teamSeason"></select>' +
-    '</label></div><div class="stats" id="officialStats">' + ratings +
+    '</label></div><div class="stats season-stats" id="officialStats">' + ratings +
+    '<span data-season-awp title="Autonomous Win Points"><small><abbr title="Autonomous Win Points">AWP</abbr></small><b>—</b></span>' +
     '</div>' + (partial ? '' : '<p class="status">Open a season event for its scouting report.</p>') + '</section>' +
     '<section class="panel upcoming-panel"><div class="detail-toolbar"><h2>Upcoming competitions</h2></div>' +
     '<div id="teamUpcomingList" aria-live="polite"></div></section>' +

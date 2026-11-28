@@ -5,15 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#103cbb">
   <meta name="description" content="Browse VEX V5 teams, events and official World Skills rankings.">
-  <title>Solar · VEX Robotics</title>
-  <link rel="stylesheet" href="/styles.css?v=refresh-15">
-  <link rel="stylesheet" href="/chrome.css?v=6">
+  <title>solarscout.</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css?v=insights-1">
+  <link rel="stylesheet" href="/chrome.css?v=7">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
   <script src="/theme.js?v=6" defer></script>
   <script src="/map.js?v=mapbox-5" defer></script>
-  <script src="/app.js?v=refresh-11" defer></script>
+  <script src="/insights.js?v=1" defer></script>
+  <script src="/app.js?v=insights-1" defer></script>
   <script src="/profile.js?v=account-3" defer></script>
-  <script src="/account.js?v=dash-3" defer></script>
+  <script src="/account.js?v=dash-4" defer></script>
   <style>html{overflow-x:clip}.home{position:relative}.home-search{z-index:1}</style>
 </head>
 <body>
@@ -46,7 +48,7 @@
         <p id="profileStatus" role="status"></p>
       </section>
     </nav>
-    <button type="button" class="theme-toggle" aria-pressed="false" aria-label="Dark mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg></button>
+    <button type="button" class="theme-toggle" aria-pressed="false" aria-label="Dark mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 15a8 8 0 0 1-11-11 8.5 8.5 0 1 0 11 11Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4"/></g></svg></button>
   </header>
   <main>
     <section id="home" class="home" aria-label="Solar search" hidden>

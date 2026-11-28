@@ -4,7 +4,8 @@ const routes = {
   '/api/events': ['seasonId'],
   '/api/webcasts': ['seasonId'],
   '/api/openskill': ['seasonId', 'gradeLevel'],
-  '/api/team': ['seasonId', 'number', 'summary', 'upcoming', 'history'],
+  '/api/insights/events': ['seasonId'],
+  '/api/team': ['seasonId', 'number', 'summary', 'upcoming', 'history', 'awp'],
   '/api/event': ['sku', 'division', 'information', 'roster', 'streams', 'history', 'scouting', 'seasonId'],
 };
 

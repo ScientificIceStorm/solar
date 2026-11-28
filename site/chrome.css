@@ -27,11 +27,11 @@
   .top-nav{flex-wrap:wrap;justify-content:center;row-gap:2px;border-radius:20px;max-width:calc(100vw - 16px)}
 }
 
-.theme-toggle{justify-self:end;position:relative;overflow:hidden;display:grid;place-items:center;width:40px;height:40px;padding:0;border-radius:50%;
-  border:1px solid #f0f5ff88;background:#edf4ff76;color:#112343;-webkit-backdrop-filter:blur(18px) saturate(145%);backdrop-filter:blur(18px) saturate(145%);
-  box-shadow:0 6px 20px #071d4430;cursor:pointer}
-.theme-toggle svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-.theme-toggle .moon{fill:currentColor;stroke:none}
+.theme-toggle{justify-self:end;position:relative;overflow:hidden;display:grid;place-items:center;width:40px;height:40px;padding:0;border-radius:8px;
+  border:1px solid transparent;background:transparent;color:#f1f5ff;box-shadow:none;cursor:pointer}
+.theme-toggle:hover{background:#ffffff20}
+.theme-toggle:focus-visible{outline:2px solid #b4ccff;outline-offset:2px}
+.theme-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .theme-toggle .sun,[data-theme=dark] .theme-toggle .moon{display:none}
 [data-theme=dark] .theme-toggle .sun{display:inline}
 @media(max-width:760px){.theme-toggle{position:absolute;right:12px;top:12px;width:36px;height:36px}}
@@ -62,7 +62,9 @@
 
 /* Dark */
 [data-theme=dark] .masthead::before{background:linear-gradient(180deg,#030816ee,#030816b3 55%,#03081600)}
-[data-theme=dark] .top-nav,[data-theme=dark] .theme-toggle{background:#0b1630a8;border-color:#ffffff24;color:#dbe6ff;box-shadow:0 6px 24px #0008}
+[data-theme=dark] .top-nav{background:#0b1630a8;border-color:#ffffff24;color:#dbe6ff;box-shadow:0 6px 24px #0008}
+[data-theme=dark] .theme-toggle{background:transparent;border-color:transparent;color:#dbe6ff;box-shadow:none}
+[data-theme=dark] .theme-toggle:hover{background:#ffffff20}
 [data-theme=dark] .top-nav>a:hover,[data-theme=dark] .top-nav>a[aria-current]{color:#fff}
 [data-theme=dark] .nav-indicator{background:#ffffff1f}
 [data-theme=dark] #profileToggle:hover,[data-theme=dark] #profileToggle[aria-expanded="true"]{background:#ffffff1a}

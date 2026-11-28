@@ -13,6 +13,7 @@ import 'solar_division_metrics.dart';
 import 'solar_streams.dart';
 
 part 'solar_season_index.dart';
+part 'solar_insights.dart';
 
 const _defaultPort = 8787;
 const _siteDirectoryName = 'site';
@@ -870,6 +871,7 @@ Future<void> _handleRequest(
 
     if (const {
       '/api/skills',
+      '/api/insights/events',
       '/api/events',
       '/api/team',
       '/api/openskill',
@@ -892,6 +894,10 @@ Future<void> _handleRequest(
           HttpStatus.badRequest,
           'Invalid filters.',
         );
+      }
+      if (path == '/api/insights/events') {
+        final result = await _seasonEventInsights(api, season);
+        return _writeJson(request.response, result, maxAge: const Duration(minutes: 5));
       }
       if (path == '/api/openskill') {
         // Building a season's index can take minutes; answer with "updating" (the page shows
@@ -986,6 +992,32 @@ Future<void> _handleRequest(
               ? null
               : {'id': indexedTeam.id, 'number': number}) ??
           await lookup();
+      if (query['awp'] == '1') {
+        final data = await _siteSnapshot(
+          'team-awp-v1-$season-$number',
+          liveHint ? const Duration(minutes: 2) : const Duration(hours: 2),
+          () async {
+            final team = await identity();
+            final teamId = team is Map ? team['id'] : null;
+            if (teamId is! int || teamId <= 0) {
+              throw SolarApiException('Could not look up team standings');
+            }
+            final ranks = await api.robotEvents.fetchTeamRankings(teamId, season: season);
+            if (ranks.isEmpty) return {'awp': 0, 'countedDivisions': 0, 'missingDivisions': 0};
+            final eventTypes = {
+              for (final event in eventsById.values) event.id: event,
+            };
+            if (ranks.any((row) => row.awp == null && (eventTypes[row.event.id]?.eventType.isEmpty ?? true))) {
+              for (final event in await api.robotEvents.fetchEvents(teamId: teamId, season: season)
+                  .catchError((Object _) => <EventSummary>[])) {
+                eventTypes[event.id] = event;
+              }
+            }
+            return _teamAutonomousWinPoints(ranks, eventTypes);
+          },
+        );
+        return _writeJson(request.response, data, maxAge: const Duration(minutes: 2));
+      }
       if (query['history'] == '1') {
         // The team's OpenSkill rating and rank after each event it played (account dashboard).
         final team = await identity();
