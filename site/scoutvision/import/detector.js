@@ -1,19 +1,14 @@
 const assets = "/scoutvision/assets/";
 const scriptLoads = new Map();
 
-// "override" is the multi-event model (Highlander, Mall of America, Smoky, Great Planes and
-// Maker Faire OC; v2 adds 506 frames from 18 match clips, labelled by RF-DETR). The older
-// single-event models stay selectable for comparison but cannot be fine-tuned.
+// One robot detector for every match: "override" is trained on robots from every event
+// ScoutVision has footage of (see manifest "note"). Analyses saved with the retired
+// single-event detectors are read with it too.
 export const detectorNames = {
-  override: "Override robots · 5 events",
-  speedway: "Speedway RF-DETR Large",
-  "speedway-yolo": "Speedway YOLO",
-  highlander: "Highlander YOLO",
+  override: "Override robots",
 };
 const yoloAssets = {
-  override:{manifest:"override-multi-640-v2"},
-  highlander:{prefix:"highlander-yolo-v2", size:480, parts:2},
-  "speedway-yolo":{prefix:"speedway-yolo-480-v1", size:480, parts:2},
+  override:{manifest:"override-multi-640-v3"},
 };
 export const defaultDetector = "override";
 export const isYolo = choice => Object.hasOwn(yoloAssets, choice);
@@ -195,10 +190,7 @@ const context = inferenceCanvas.getContext("2d", {willReadFrequently: true});
  * options.head - a fine-tuned head from finetune.js; its scores replace the base scores.
  */
 export async function detect(frame, minimum = .20, choice = defaultDetector, options = {}) {
-  if (choice === "speedway") {
-    const {detectSpeedway} = await import("./speedway.js?v=load10");
-    return detectSpeedway(frame, minimum);
-  }
+  if (!Object.hasOwn(yoloAssets, choice)) choice = defaultDetector;
   const {ort, session, name, manifest} = await detector(choice);
   const {size} = manifest;
   if (inferenceCanvas.width !== size) inferenceCanvas.width = inferenceCanvas.height = size;

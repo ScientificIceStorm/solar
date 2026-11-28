@@ -102,3 +102,23 @@
 [data-theme=dark] #profilePanel input:-webkit-autofill,[data-theme=dark] #profilePanel input:-webkit-autofill:hover,[data-theme=dark] #profilePanel input:-webkit-autofill:focus{
   -webkit-text-fill-color:#e4ecff;box-shadow:0 0 0 40px #0f1d3d inset}
 #profilePanel input:-webkit-autofill{box-shadow:0 0 0 40px #fff inset}
+
+/* Profile panel lives in the masthead (theme.js moves it there), under the right-hand side. */
+.masthead>#profilePanel{position:absolute;top:calc(100% - 12px);right:clamp(18px,5vw,72px);z-index:30}
+
+/* ==== Phones ==== */
+@media(max-width:760px){
+  .masthead{padding:12px 12px 6px;gap:8px}
+  .brand{font-size:27px}
+  /* One swipeable row instead of a two-line wrap. */
+  .top-nav{flex-wrap:nowrap;justify-content:flex-start;width:100%;max-width:calc(100vw - 24px);overflow-x:auto;overscroll-behavior-x:contain;
+    scrollbar-width:none;border-radius:999px;scroll-behavior:smooth;
+    -webkit-mask-image:linear-gradient(90deg,transparent,#000 12px,#000 calc(100% - 12px),transparent);mask-image:linear-gradient(90deg,transparent,#000 12px,#000 calc(100% - 12px),transparent)}
+  .top-nav::-webkit-scrollbar{display:none}
+  .top-nav>a,.top-nav>#profileToggle{flex:none;padding:8px 13px}
+  .theme-toggle{top:10px;right:12px;width:34px;height:34px}
+  .masthead>#profilePanel{right:12px;left:12px;width:auto;top:calc(100% + 2px)}
+  .newsletter-form button{padding:10px 14px}
+}
+/* Small inline links get a bigger tap area without moving anything. */
+.newsletter-note a{display:inline-block;padding:8px 2px;margin:-8px -2px}

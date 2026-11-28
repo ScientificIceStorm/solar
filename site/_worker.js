@@ -417,7 +417,7 @@ export default {
     const refresh = async () => {
     try {
       const response = await fetch(target, {
-        headers, redirect: 'manual', signal: AbortSignal.timeout(20000),
+        headers, redirect: 'manual', signal: AbortSignal.timeout(25000),
       });
       if ((response.status >= 300 && response.status < 400) ||
           !response.headers.get('Content-Type')?.includes('application/json')) {
@@ -433,7 +433,8 @@ export default {
       });
       if (response.ok && cache && !response.headers.get('Cache-Control')?.includes('no-store')) {
         const entry = result.clone();
-        entry.headers.set('Cache-Control', 'public, max-age=86400');
+        // Kept a week: it's the fallback whenever the data service is slow or down.
+        entry.headers.set('Cache-Control', 'public, max-age=604800');
         entry.headers.set('X-Solar-Cached-At', String(Date.now()));
         ctx.waitUntil(cache.put(cacheKey, entry).catch(() => {}));
       }

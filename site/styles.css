@@ -798,6 +798,85 @@ tbody tr:hover,[data-row-link]:hover{background:#e3edffb8}
 [data-theme=dark] .detail-tabs button{color:#c6d4ee}
 [data-theme=dark] .detail-tabs button[aria-pressed=true],[data-theme=dark] .detail-tabs button:hover:not(:disabled){color:#fff}
 
+/* Home: on wider screens the search bar sits a little above the middle; the suggestion list sizes itself from --home-top. */
+@media(min-width:761px){.home{--home-top:max(20px,calc((100svh - var(--mast-h,95px)) / 2 - 80px))}}
+
+/* ==== Phones: list rows become cards (rank, team, name, then the labelled numbers) ==== */
+@media(max-width:640px){
+  main{width:calc(100% - 20px)}
+  .intro{padding:22px 0 14px}
+  .intro h1{font-size:clamp(36px,11vw,48px)}
+  .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap){overflow:visible}
+  .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) table,.browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) tbody{display:block;white-space:normal}
+  .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) thead{display:none}
+  .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) tr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 14px;border-bottom:1px solid #d3deef8c}
+  .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) td{display:block;height:auto;padding:0;border:0;text-align:left;white-space:normal}
+  .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) td:nth-child(1){flex:0 0 24px;color:#53637e;font-variant-numeric:tabular-nums}
+  .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) td:nth-child(2){flex:0 0 auto;font-size:14px}
+  .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) td:nth-child(3){flex:1 1 calc(100% - 150px);min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) td:nth-child(n+4){flex:0 0 auto;display:grid;gap:2px;justify-items:start}
+  .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) td:nth-child(n+4)::before{content:attr(data-label);font-size:9.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:#6a7b98}
+  .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) .skills-run{justify-items:start}
+  .browse-body .hide-small{display:none!important}
+  .skills-name small{max-width:none}
+  #browsePanel>.toolbar{border-radius:20px}
+  .toolbar .count{width:100%;text-align:right}
+  [data-theme=dark] .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) tr{border-bottom-color:#ffffff14}
+  [data-theme=dark] .browse-body .table-wrap:not(.skeleton):not(.week-card .table-wrap) td:nth-child(n+4)::before{color:#8193b4}
+}
+
+/* ==== Phones: each match is a three-line card (name and field / red, score, blue / odds) ==== */
+@media(max-width:640px){
+  .match-tables{padding:0 6px 8px}
+  .match-tables table,.match-tables tbody{display:block}
+  .match-tables thead,.match-tables thead tr{display:block}
+  .match-tables thead th{display:none}
+  .match-tables thead th:first-child{display:block;width:auto!important;padding:9px 12px}
+  .match-tables tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"label label field" "red score blue" "odds odds odds";
+    align-items:center;gap:6px 10px;padding:10px 12px;border-bottom:1px solid #d3deef8c}
+  .match-tables tbody tr:last-child{border-bottom:0}
+  .match-tables tbody td{display:block;width:auto!important;height:auto;padding:0;border:0;text-align:left;font-size:13px}
+  .match-tables tbody td:nth-child(1){grid-area:label}
+  .match-tables tbody td:nth-child(2){grid-area:red}
+  .match-tables tbody td:nth-child(3){grid-area:score;text-align:center}
+  .match-tables tbody td:nth-child(4){grid-area:blue;text-align:right}
+  .match-tables tbody td:nth-child(5){grid-area:field;text-align:right;font-size:11.5px;color:#53637e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .match-tables tbody td:nth-child(6){grid-area:odds}
+  .match-tables tbody td:nth-child(6):empty,.match-tables tbody td.match-odds:has(> :only-child:empty){display:none}
+  .match-tables .match-label{font-size:13px}
+  .match-tables .odds{width:100%}
+  .match-tables .alliance-cell span{margin-right:6px}
+  .match-tables td:nth-child(4) span{margin:0 0 0 6px}
+  [data-theme=dark] .match-tables tbody tr{border-bottom-color:#ffffff12}
+  [data-theme=dark] .match-tables tbody td:nth-child(5){color:#93a5c6}
+  /* Small print readable, links easy to hit. */
+  .stats small,.eyebrow,.jump-list small,.section-heading>span,.odds-label,.match-field,.skills-run small,.skills-name small,.skills-event small,
+  .match-tables thead th,.week-card th{font-size:11px}
+  .team-link,.event-link{padding:9px 0;margin:-9px 0}
+}
+
+/* ==== Phones: event and team page tables (standings, rosters, scouting) as labelled cards too ==== */
+@media(max-width:640px){
+  #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap):not(.week-card .table-wrap){overflow:visible}
+  #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap) table,
+  #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap) tbody{display:block;white-space:normal;min-width:0}
+  #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap) thead{display:none}
+  #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap) tr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 14px;border-bottom:1px solid #d3deef8c}
+  #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap) td{display:block;height:auto;padding:0;border:0;text-align:left;white-space:normal;width:auto}
+  #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap) td:nth-child(1){flex:0 0 24px;color:#53637e}
+  #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap) td:nth-child(2){flex:1 1 calc(100% - 60px);min-width:0;font-weight:650}
+  #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap) td:nth-child(n+3){flex:0 0 auto;display:grid;gap:2px;justify-items:start}
+  #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap) td:nth-child(n+3)::before{content:attr(data-label);font-size:9.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:#6a7b98}
+  [data-theme=dark] #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap) tr{border-bottom-color:#ffffff14}
+  [data-theme=dark] #detail .table-wrap:not(.skeleton):not(.match-tables .table-wrap) td:nth-child(n+3)::before{color:#8193b4}
+  /* Event sections: a swipeable row at a readable size. */
+  .detail-tabs{overflow-x:auto;scrollbar-width:none;max-width:100%}
+  .detail-tabs::-webkit-scrollbar{display:none}
+  .detail-tabs button{flex:none;font-size:12.5px;padding:8px 12px}
+  .scout-report-link{padding:9px 0;margin:-9px 0}
+}
+@media(max-width:640px){footer{font-size:11px}}
+
 /* ==== Lists (Skills, Teams, Insights, Events): roomier spacing ==== */
 @media(min-width:761px){
   #browsePanel>.toolbar{gap:12px;padding:12px;margin-bottom:18px;border-radius:26px}
