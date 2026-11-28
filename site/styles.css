@@ -49,8 +49,10 @@ footer{display:flex;justify-content:space-between;gap:10px;padding:18px 0 25px;c
 footer a{text-decoration:none}footer a:hover{text-decoration:underline}.divider{opacity:.65;margin:0 5px}
 @media(max-width:760px){.masthead{grid-template-columns:auto auto;justify-content:space-between;padding:16px}.program{display:none}nav a{padding:7px 12px}main{width:calc(100% - 28px)}.intro{padding-top:46px}.toolbar{gap:6px}.toolbar form{flex-basis:100%}select{max-width:47%}td,th{padding-inline:10px}.hide-small{display:none}footer{font-size:10px}}
 
-/* The search sits in the upper part of the screen so its suggestions have room underneath. */
-.home{--home-top:clamp(20px,12vh,140px);min-height:calc(100svh - var(--mast-h,95px));display:flex;flex-direction:column;align-items:center;padding-top:var(--home-top)}
+/* The search rests near the bottom, then glides to the middle of the screen once it is in use.
+   --home-top is the in-use position: centred, or higher if suggestions would lack room underneath. */
+.home{--bar-h:56px;--home-top:max(12px,min(calc((var(--visible-h,100svh) - var(--bar-h))/2 - var(--mast-h,95px)),calc(var(--visible-h,100svh) - var(--mast-h,95px) - var(--bar-h) - 180px)));
+  min-height:calc(100svh - var(--mast-h,95px));display:flex;flex-direction:column;align-items:center;padding-top:var(--home-top);transition:padding-top .6s cubic-bezier(.22,.8,.25,1)}
 .home-search{position:relative;width:min(100%,550px)}
 .home-search form{display:flex;align-items:center;gap:7px;padding:6px;background:#f4f7fff2;border:1px solid #fff;border-radius:30px;box-shadow:0 12px 35px #06162f46}
 .home-search input{font-size:15px;padding:10px 6px}
@@ -86,7 +88,7 @@ footer a{text-decoration:none}footer a:hover{text-decoration:underline}.divider{
 .bracket article>div{display:flex;align-items:center;gap:5px;margin-top:5px;padding:4px;background:#f2f5fd;border-radius:4px}
 .bracket article>div>b{margin-left:auto}
 .bracket article p{margin:7px 3px 0}
-@media(max-width:760px){.detail-intro{padding-top:28px}.home{--home-top:clamp(12px,5vh,56px)}.stats span{min-width:85px}.stats b{font-size:18px}}
+@media(max-width:760px){.detail-intro{padding-top:28px}.stats span{min-width:85px}.stats b{font-size:18px}}
 @font-face{font-family:Manrope;src:url("/manrope.woff2") format("woff2");font-weight:400 800;font-style:normal;font-display:swap}
 :root{font-family:Manrope,system-ui,sans-serif;scroll-behavior:smooth}
 .masthead{position:sticky;top:0;z-index:5;pointer-events:none}
@@ -939,6 +941,10 @@ tbody tr:hover,[data-row-link]:hover{background:#e3edffb8}
 }
 
 /* ==== Home search ==== */
+/* At rest (empty and unfocused) the bar is shifted down from its in-use position. */
+.home-search{transition:translate .6s cubic-bezier(.22,.8,.25,1),border-color .2s ease,box-shadow .2s ease}
+.home-search:not(:focus-within):has(input:placeholder-shown){
+  translate:0 max(0px,calc(100svh - var(--mast-h,95px) - var(--bar-h) - clamp(28px,10vh,120px) - var(--home-top)))}
 /* While suggestions are open, only their list scrolls. */
 html:has(body.home-view #suggestions:not([hidden])){overflow:hidden}
 /* Dark mode: a lit rim, a solid field and a bright button, so the search stands out from the night sky. */
