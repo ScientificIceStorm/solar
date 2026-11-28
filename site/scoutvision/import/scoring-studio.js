@@ -1,8 +1,8 @@
 // "Teach scoring" card: label goal stacks and toggles on review frames, then train.
-import {access} from "./storage.js?v=load10";
+import {access} from "./storage.js?v=load11";
 import {goals} from "./scoring.js?v=fitted3";
 import {geometry, OWNER_NAMES, trainScoring, WALLS} from "./scoring-train.js?v=fitted3";
-import {clipId, share} from "./share.js?v=load10";
+import {clipId, share} from "./share.js?v=load11";
 
 const COLOR_NAMES = ["Red", "Blue", "Yellow"];
 const startingCounts = id => id === "midfield" || id.endsWith("neutral") ? [0, 0, 1] : [0, 0, 0];

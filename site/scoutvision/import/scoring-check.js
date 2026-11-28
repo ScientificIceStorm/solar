@@ -3,11 +3,11 @@
 // (the same labels Teach scoring makes), so scoring is trained from every match people check,
 // and the replay can be rebuilt with what was learned.
 
-import {access} from "./storage.js?v=load10";
+import {access} from "./storage.js?v=load11";
 import {analyze, seekFrame} from "./tracking.js?v=fitted3";
 import {goals} from "./scoring.js?v=fitted3";
 import {geometry, OWNER_NAMES, trainScoring, WALLS} from "./scoring-train.js?v=fitted3";
-import {clipId, share, sharingOn} from "./share.js?v=load10";
+import {clipId, share, sharingOn} from "./share.js?v=load11";
 
 const ROUNDS = 7;
 const WALL_GOALS = {far:["far-neutral", "far-blue"], left:["left-neutral", "left-red"],

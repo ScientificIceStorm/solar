@@ -123,6 +123,11 @@
     statShown = index;
     statShots.forEach((img, k) => img.classList.toggle("on", k === index));
     statTabs.forEach((li, k) => li.classList.toggle("now", k === index));
+    // On a phone the tab chips scroll sideways; keep the current one in view.
+    const row = document.getElementById("statTabs");
+    if (row.scrollWidth > row.clientWidth) {
+      row.scrollTo({left: statTabs[index].offsetLeft - (row.clientWidth - statTabs[index].offsetWidth) / 2, behavior: still ? "auto" : "smooth"});
+    }
     const left = (16 + 170 * index) / 872 * 100, right = (872 - 176 - 170 * index) / 872 * 100;
     barHighlight.style.clipPath = `inset(14.29% ${right.toFixed(2)}% 14.29% ${left.toFixed(2)}% round 7px)`;
   };
