@@ -309,6 +309,104 @@ Future<List<MatchSummary>> _seasonHistory(
   return history;
 }
 
+// ---- Fixed predictions ------------------------------------------------------------------------
+// A match's win probability is what Solar said before it started, and it never moves after.
+// The models rerun as results arrive (late results from other events, the real start time
+// replacing the schedule, the season index warming up), which would otherwise re-predict
+// matches that are already over. Per event, 'pending' keeps the latest forecast of each match
+// still to play; once a match has started, 'locked' keeps that forecast for good.
+final _forecastStores = <int, Future<Map<String, Map<String, dynamic>>>>{};
+final _forecastWrites = <int, Future<void>>{};
+
+bool _matchUnderway(Map<String, dynamic> row) =>
+    row['completed'] == true || row['started'] != null;
+
+Future<Map<String, Map<String, dynamic>>> _forecastStore(int eventId) =>
+    _forecastStores.putIfAbsent(eventId, () async {
+      final saved = await _readSiteSnapshot('forecast-locks-v1-$eventId');
+      Map<String, dynamic> part(String name) => {
+        ...?(saved?[name] as Map?)?.cast<String, dynamic>(),
+      };
+      return {'pending': part('pending'), 'locked': part('locked')};
+    });
+
+void _saveForecastStore(int eventId) {
+  _forecastWrites[eventId] ??= Future<void>.delayed(
+    const Duration(seconds: 2),
+    () async {
+      _forecastWrites.remove(eventId);
+      final store = await _forecastStore(eventId);
+      final file = File(
+        '$_cacheDirectoryName/companion/forecast-locks-v1-$eventId.json',
+      );
+      try {
+        await file.parent.create(recursive: true);
+        final temporary = File('${file.path}.tmp');
+        await temporary.writeAsString(jsonEncode(store));
+        await temporary.rename(file.path);
+      } on FileSystemException {
+        // The next request locks it again.
+      }
+    },
+  );
+}
+
+/// [rows] (match JSON with 'forecast') with each started match's forecast fixed. While
+/// [learn] is false (the season model is still loading, or the data is partial) forecasts
+/// are shown but not remembered, so a provisional number never becomes the fixed one.
+Future<List<Map<String, dynamic>>> _lockForecasts(
+  List<Map<String, dynamic>> rows, {
+  required bool learn,
+}) async {
+  final out = <Map<String, dynamic>>[];
+  final changed = <int>{};
+  for (final row in rows) {
+    final eventId = (row['event'] as Map?)?['id'];
+    if (eventId is! int || eventId <= 0) {
+      out.add(row);
+      continue;
+    }
+    final store = await _forecastStore(eventId);
+    final locked = store['locked']!, pending = store['pending']!;
+    final id = '${row['id']}';
+    final forecast = row['forecast'];
+    if (_matchUnderway(row)) {
+      var fixed = locked[id];
+      if (fixed == null && learn) {
+        fixed = pending.remove(id) ?? forecast;
+        if (fixed != null) {
+          locked[id] = fixed;
+          changed.add(eventId);
+        }
+      }
+      fixed ??= pending[id];
+      out.add(fixed == null ? row : {...row, 'forecast': fixed});
+    } else {
+      if (learn &&
+          forecast != null &&
+          jsonEncode(pending[id]) != jsonEncode(forecast)) {
+        pending[id] = forecast;
+        changed.add(eventId);
+      }
+      out.add(row);
+    }
+  }
+  changed.forEach(_saveForecastStore);
+  return out;
+}
+
+/// [profile] with its matches' forecasts fixed (see [_lockForecasts]).
+Future<Map<String, dynamic>> _lockProfile(
+  Map<String, dynamic> profile, {
+  required bool learn,
+}) async {
+  final rows = (profile['matches'] as List? ?? [])
+      .whereType<Map<String, dynamic>>()
+      .toList();
+  if (rows.isEmpty) return profile;
+  return {...profile, 'matches': await _lockForecasts(rows, learn: learn)};
+}
+
 /// [profile] with each match's forecast from the season model (see
 /// SolarSeasonForecast), rated against everyone in the season rather than
 /// only this team's own matches.
@@ -353,15 +451,15 @@ Future<Map<String, dynamic>> _withSeasonOdds(
       },
     ).timeout(const Duration(seconds: 4));
   } on Object {
-    return profile;
+    return _lockProfile(profile, learn: false);
   }
-  return {
+  return _lockProfile({
     ...profile,
     'matches': [
       for (final row in rows)
         {...row, 'forecast': odds['${row['id']}'] ?? row['forecast']},
     ],
-  };
+  }, learn: odds[_provisional] != true && profile['partial'] != true);
 }
 
 Future<Map<String, Object?>> _previousEventOdds(
@@ -896,7 +994,16 @@ Future<void> _handleRequest(
             };
           },
         );
-        return _writeJson(request.response, odds);
+        // Matches already under way keep the forecast they had before they started.
+        final fixed = await _lockForecasts([
+          for (final row in rows)
+            if (odds['${row['id']}'] != null)
+              {...row, 'forecast': odds['${row['id']}']},
+        ], learn: odds[_provisional] != true);
+        return _writeJson(request.response, {
+          ...odds,
+          for (final row in fixed) '${row['id']}': row['forecast'],
+        });
       }
       if (active) request.response.headers.set('X-Solar-Live', '1');
       if (data['partial'] == true) {
@@ -904,6 +1011,10 @@ Future<void> _handleRequest(
       }
       return _writeJson(request.response, {
         ...data,
+        'matches': await _lockForecasts(
+          rows,
+          learn: data[_provisional] != true && data['partial'] != true,
+        ),
         'active': active,
         'nextLiveCheck': event.start?.toIso8601String(),
       });
