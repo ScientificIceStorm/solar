@@ -2,6 +2,22 @@ part of 'solar_rankings_site.dart';
 
 bool _scanningWebcastArchive = false;
 
+/// Keeps the current season's lists (skills, events, webcasts) fresh so visitors never wait
+/// for VEX on them.
+Future<void> _warmCurrentLists(SolarApi api) async {
+  try {
+    final seasons = await _siteSeasons(api);
+    final current = seasons.reduce((a, b) => a.id > b.id ? a : b);
+    for (final grade in const ['High School', 'Middle School']) {
+      await _skillsRows(api, current.id, grade);
+    }
+    final events = await _calendar(api, current.id);
+    await _seasonWebcasts(current.id, events);
+  } on Exception catch (error) {
+    stderr.writeln('List warm-up skipped: ${error.runtimeType}');
+  }
+}
+
 Future<void> _warmCurrentRatings(SolarApi api) async {
   try {
     final seasons = await _siteSeasons(api);
