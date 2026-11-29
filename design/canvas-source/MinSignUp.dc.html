@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout create account</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column; padding: 22px 24px 34px">
+  <div style="display: flex; align-items: center; gap: 16px">
+    <a href="{{go.Welcome}}" aria-label="Back" style="width: 44px; height: 44px; flex: none; border-radius: 22px; background: {{t.chip}}; color: {{t.ink}}; display: grid; place-items: center; text-decoration: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
+    </a>
+    <span style="flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px" aria-label="Step 1 of 3">
+      <span style="height: 4px; border-radius: 2px; background: {{t.ink}}"></span>
+      <span style="height: 4px; border-radius: 2px; background: {{t.line}}"></span>
+      <span style="height: 4px; border-radius: 2px; background: {{t.line}}"></span>
+    </span>
+  </div>
+  <p style="margin: 28px 0 0; font-size: 13px; font-weight: 600; color: {{t.muted}}">Step 1 of 3</p>
+  <h1 style="margin: 6px 0 0; font-size: 34px; line-height: 1.12; font-weight: 500; letter-spacing: -0.03em">Create your account</h1>
+
+  <form style="display: grid; gap: 16px; margin-top: 26px">
+    <label style="display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: {{t.sub}}">Name
+      <input type="text" autocomplete="name" placeholder="What should we call you?" style="height: 52px; box-sizing: border-box; padding: 0 18px; border-radius: 16px; border: 1px solid {{t.line}}; background: {{t.soft}}; color: {{t.ink}}; font: 500 15px Manrope, system-ui, sans-serif; outline: none">
+    </label>
+    <label style="display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: {{t.sub}}">Email
+      <input type="email" autocomplete="email" placeholder="you@example.com" style="height: 52px; box-sizing: border-box; padding: 0 18px; border-radius: 16px; border: 1px solid {{t.line}}; background: {{t.soft}}; color: {{t.ink}}; font: 500 15px Manrope, system-ui, sans-serif; outline: none">
+    </label>
+    <label style="display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: {{t.sub}}">Password
+      <input type="password" autocomplete="new-password" placeholder="At least 8 characters" style="height: 52px; box-sizing: border-box; padding: 0 18px; border-radius: 16px; border: 1px solid {{t.line}}; background: {{t.soft}}; color: {{t.ink}}; font: 500 15px Manrope, system-ui, sans-serif; outline: none">
+    </label>
+  </form>
+
+  <a href="{{go.PickTeam}}" style="display: flex; align-items: center; justify-content: center; height: 54px; margin-top: 26px; border-radius: 27px; background: {{t.on}}; color: {{t.onInk}}; font-size: 15px; font-weight: 600; text-decoration: none">Create account</a>
+  <p style="margin: 14px 0 0; text-align: center; font-size: 12px; line-height: 1.5; color: {{t.muted}}">By continuing you agree to the Terms and Privacy Policy.</p>
+
+  <span style="flex: 1"></span>
+  <p style="margin: 0; text-align: center; font-size: 14px; color: {{t.muted}}">Have an account? <a href="{{go.SignIn}}" style="display: inline-block; padding: 10px 2px; margin: -10px 0; font-weight: 600; color: {{t.ink}}; text-decoration: none">Sign in</a></p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    return { t, go };
+  }
+}
+</script>
+</body>
+</html>

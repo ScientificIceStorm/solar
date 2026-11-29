@@ -252,23 +252,8 @@ class _Welcome extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: ink.chip,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.wb_sunny_outlined,
-                        color: ink.ink,
-                        size: 26,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
+                  // No logo here: the canvas Welcome leads with the words.
+                  const SizedBox(height: 48),
                   Text(
                     'SolarScout',
                     style: TextStyle(

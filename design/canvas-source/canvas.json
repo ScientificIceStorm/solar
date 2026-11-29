@@ -1,0 +1,558 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "DarkAlerts.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Notifications (step 3) (dark)",
+      "w": 390,
+      "x": 2350,
+      "y": 1400
+    },
+    "DarkAnnotate.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Field notes (dark)",
+      "w": 390,
+      "x": 940,
+      "y": 2800
+    },
+    "DarkEvent.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Event (dark)",
+      "w": 390,
+      "x": 1410,
+      "y": 0
+    },
+    "DarkEventDay.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Home on event day (dark)",
+      "w": 390,
+      "x": 470,
+      "y": 0
+    },
+    "DarkEvents.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Events (dark)",
+      "w": 390,
+      "x": 940,
+      "y": 0
+    },
+    "DarkForgot.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Reset password (dark)",
+      "w": 390,
+      "x": 1410,
+      "y": 1400
+    },
+    "DarkHome.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Home (dark)",
+      "w": 390,
+      "x": 0,
+      "y": 0
+    },
+    "DarkMatch.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Match: each team’s rankings (dark)",
+      "w": 390,
+      "x": 2350,
+      "y": 0
+    },
+    "DarkNotifications.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Notifications (dark)",
+      "w": 390,
+      "x": 3760,
+      "y": 0
+    },
+    "DarkPickTeam.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Find your team (step 2) (dark)",
+      "w": 390,
+      "x": 1880,
+      "y": 1400
+    },
+    "DarkProfile.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Profile and settings (dark)",
+      "w": 390,
+      "x": 4230,
+      "y": 0
+    },
+    "DarkRankings.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Rankings (dark)",
+      "w": 390,
+      "x": 1880,
+      "y": 0
+    },
+    "DarkScore.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Score calculator (dark)",
+      "w": 390,
+      "x": 470,
+      "y": 2800
+    },
+    "DarkSearch.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Search (dark)",
+      "w": 390,
+      "x": 3290,
+      "y": 0
+    },
+    "DarkSignIn.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Sign in (dark)",
+      "w": 390,
+      "x": 470,
+      "y": 1400
+    },
+    "DarkSignUp.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Create account (step 1) (dark)",
+      "w": 390,
+      "x": 940,
+      "y": 1400
+    },
+    "DarkTeam.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Team (dark)",
+      "w": 390,
+      "x": 2820,
+      "y": 0
+    },
+    "DarkTimer.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Skills timer (dark)",
+      "w": 390,
+      "x": 0,
+      "y": 2800
+    },
+    "DarkWelcome.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "dark",
+      "title": "Welcome (dark)",
+      "w": 390,
+      "x": 0,
+      "y": 1400
+    },
+    "Event.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "first",
+      "title": "Event · matches",
+      "w": 390,
+      "x": 470,
+      "y": 0
+    },
+    "LiveActivities.dc.html": {
+      "h": 720,
+      "page": "widgets",
+      "title": "Live Activities: lock screen and Dynamic Island",
+      "w": 840,
+      "x": 0,
+      "y": 0
+    },
+    "Main.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "first",
+      "title": "Home · your team",
+      "w": 390,
+      "x": 0,
+      "y": 0
+    },
+    "MinAlerts.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Notifications (step 3)",
+      "w": 390,
+      "x": 2350,
+      "y": 1400
+    },
+    "MinAnnotate.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Field notes",
+      "w": 390,
+      "x": 940,
+      "y": 2800
+    },
+    "MinEvent.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Event",
+      "w": 390,
+      "x": 1410,
+      "y": 0
+    },
+    "MinEventDay.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Home on event day",
+      "w": 390,
+      "x": 470,
+      "y": 0
+    },
+    "MinEvents.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Events",
+      "w": 390,
+      "x": 940,
+      "y": 0
+    },
+    "MinForgot.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Reset password",
+      "w": 390,
+      "x": 1410,
+      "y": 1400
+    },
+    "MinHome.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Home",
+      "w": 390,
+      "x": 0,
+      "y": 0
+    },
+    "MinMatch.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Match: each team’s rankings",
+      "w": 390,
+      "x": 2350,
+      "y": 0
+    },
+    "MinNav.dc.html": {
+      "h": 80,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Tab bar (shared by every screen)",
+      "w": 390,
+      "x": 2820,
+      "y": 1400
+    },
+    "MinNotifications.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Notifications",
+      "w": 390,
+      "x": 3760,
+      "y": 0
+    },
+    "MinPickTeam.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Find your team (step 2)",
+      "w": 390,
+      "x": 1880,
+      "y": 1400
+    },
+    "MinProfile.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Profile and settings",
+      "w": 390,
+      "x": 4230,
+      "y": 0
+    },
+    "MinRankings.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Rankings",
+      "w": 390,
+      "x": 1880,
+      "y": 0
+    },
+    "MinScore.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Score calculator",
+      "w": 390,
+      "x": 470,
+      "y": 2800
+    },
+    "MinSearch.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Search (from the search buttons)",
+      "w": 390,
+      "x": 3290,
+      "y": 0
+    },
+    "MinSignIn.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Sign in",
+      "w": 390,
+      "x": 470,
+      "y": 1400
+    },
+    "MinSignUp.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Create account (step 1)",
+      "w": 390,
+      "x": 940,
+      "y": 1400
+    },
+    "MinTeam.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Team",
+      "w": 390,
+      "x": 2820,
+      "y": 0
+    },
+    "MinTimer.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Skills timer",
+      "w": 390,
+      "x": 0,
+      "y": 2800
+    },
+    "MinWelcome.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "minimal",
+      "title": "Welcome",
+      "w": 390,
+      "x": 0,
+      "y": 1400
+    },
+    "Rankings.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "first",
+      "title": "Rankings · World Skills",
+      "w": 390,
+      "x": 940,
+      "y": 0
+    },
+    "Team.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "first",
+      "title": "Team page",
+      "w": 390,
+      "x": 1410,
+      "y": 0
+    },
+    "Widgets.dc.html": {
+      "h": 900,
+      "page": "widgets",
+      "title": "Home screen widgets: small, medium, large",
+      "w": 780,
+      "x": 920,
+      "y": 0
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-28T16:06:00-08:00",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "page": "minimal",
+    "view": "canvas"
+  },
+  "notes": {
+    "darkheading": {
+      "kind": "title1",
+      "maxW": 4620,
+      "page": "dark",
+      "text": "SolarScout, dark mode",
+      "w": 240,
+      "x": 0,
+      "y": -260
+    },
+    "darkonbheading": {
+      "kind": "title1",
+      "maxW": 2740,
+      "page": "dark",
+      "text": "Onboarding and sign in, dark",
+      "w": 240,
+      "x": 0,
+      "y": 1140
+    },
+    "darktoolsheading": {
+      "kind": "title1",
+      "maxW": 1330,
+      "page": "dark",
+      "text": "Tools, dark",
+      "w": 240,
+      "x": 0,
+      "y": 2540
+    },
+    "heading": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "first",
+      "text": "SolarScout, simplified: four tabs, one look with the website",
+      "w": 240,
+      "x": 0,
+      "y": -260
+    },
+    "minheading": {
+      "kind": "title1",
+      "maxW": 4620,
+      "page": "minimal",
+      "text": "SolarScout, minimal: white, one card, plain lists",
+      "w": 240,
+      "x": 0,
+      "y": -260
+    },
+    "onbheading": {
+      "kind": "title1",
+      "maxW": 2740,
+      "page": "minimal",
+      "text": "Onboarding and sign in",
+      "w": 240,
+      "x": 0,
+      "y": 1140
+    },
+    "toolsheading": {
+      "kind": "title1",
+      "maxW": 1330,
+      "page": "minimal",
+      "text": "Tools: skills timer, score calculator, field notes",
+      "w": 240,
+      "x": 0,
+      "y": 2540
+    },
+    "widgetsheading": {
+      "kind": "title1",
+      "maxW": 1700,
+      "page": "widgets",
+      "text": "Live Activities and widgets",
+      "w": 240,
+      "x": 0,
+      "y": -260
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Event.dc.html",
+    "Rankings.dc.html",
+    "Team.dc.html",
+    "MinHome.dc.html",
+    "MinEventDay.dc.html",
+    "MinEvents.dc.html",
+    "MinEvent.dc.html",
+    "MinRankings.dc.html",
+    "MinMatch.dc.html",
+    "MinTeam.dc.html",
+    "MinSearch.dc.html",
+    "MinNotifications.dc.html",
+    "MinProfile.dc.html",
+    "MinWelcome.dc.html",
+    "MinSignIn.dc.html",
+    "MinSignUp.dc.html",
+    "MinForgot.dc.html",
+    "MinPickTeam.dc.html",
+    "MinAlerts.dc.html",
+    "DarkHome.dc.html",
+    "DarkEventDay.dc.html",
+    "DarkEvents.dc.html",
+    "DarkEvent.dc.html",
+    "DarkRankings.dc.html",
+    "DarkMatch.dc.html",
+    "DarkTeam.dc.html",
+    "DarkSearch.dc.html",
+    "DarkNotifications.dc.html",
+    "DarkProfile.dc.html",
+    "DarkWelcome.dc.html",
+    "DarkSignIn.dc.html",
+    "DarkSignUp.dc.html",
+    "DarkForgot.dc.html",
+    "DarkPickTeam.dc.html",
+    "DarkAlerts.dc.html",
+    "MinNav.dc.html",
+    "MinTimer.dc.html",
+    "MinScore.dc.html",
+    "MinAnnotate.dc.html",
+    "DarkTimer.dc.html",
+    "DarkScore.dc.html",
+    "DarkAnnotate.dc.html",
+    "LiveActivities.dc.html",
+    "Widgets.dc.html"
+  ],
+  "pages": [
+    {
+      "id": "minimal",
+      "name": "Minimal"
+    },
+    {
+      "id": "dark",
+      "name": "Dark mode"
+    },
+    {
+      "id": "first",
+      "name": "First draft"
+    },
+    {
+      "id": "widgets",
+      "name": "Widgets and Live Activities"
+    }
+  ],
+  "title": "SolarScout app redesign concept"
+}
