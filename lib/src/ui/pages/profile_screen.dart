@@ -34,6 +34,7 @@ class ProfileScreen extends StatelessWidget {
             ? account.team.number.characters.first
             : account.fullName.trim().characters.first.toUpperCase();
         return SolarPage(
+          collapsedTitle: 'Profile',
           child: ListView(
             physics: const BouncingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),

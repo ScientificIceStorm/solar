@@ -281,6 +281,47 @@ void main() {
     expect(visible(CalendarScreen), findsNothing);
     expect(find.textContaining('Good ').hitTestable(), findsOneWidget);
   });
+
+  testWidgets('scrolling a page brings in the compact top bar', (tester) async {
+    await tester.pumpWidget(
+      SolarApp(controller: await _buildSignedInController()),
+    );
+    await tester.pump(const Duration(milliseconds: 1400));
+    await _pumpUntilVisible(
+      tester,
+      find.byKey(const ValueKey<String>('home-menu-button')),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('home-menu-button')));
+    await tester.pumpAndSettle();
+
+    // Not there before scrolling.
+    expect(find.text('Profile'), findsNothing);
+
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(ProfileScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Profile'), findsOneWidget);
+
+    // And it leaves again when scrolled back to the top.
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(ProfileScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, 600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Profile'), findsNothing);
+  });
 }
 
 Future<void> _pumpUntilVisible(

@@ -195,6 +195,17 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
           ),
         ];
         return SolarPage(
+          collapsedTitle: event.name,
+          collapsedActions: <Widget>[
+            SolarRoundButton(
+              icon: bookmarked
+                  ? Icons.star_rounded
+                  : Icons.star_outline_rounded,
+              tooltip: bookmarked ? 'Remove from saved' : 'Save event',
+              size: 36,
+              onTap: () => controller.toggleBookmarkedEvent(event),
+            ),
+          ],
           child: ListView(
             physics: const BouncingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),

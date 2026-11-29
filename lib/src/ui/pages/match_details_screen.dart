@@ -6,7 +6,6 @@ import '../services/skyloft_forecasts.dart';
 import '../services/skyloft_ratings.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
-import '../widgets/solar_event_subpage_scaffold.dart';
 import '../widgets/solar_match_row.dart';
 import '../widgets/solar_team_link.dart';
 import 'event_team_screen.dart';
@@ -44,15 +43,25 @@ class MatchDetailsScreen extends StatelessWidget {
       if (match.division.name.trim().isNotEmpty) match.division.name,
     ].join(' · ');
 
-    return SolarEventSubpageScaffold(
-      title: solarMatchScreenLabel(match),
-      subtitle: subtitle,
-      bodyPadding: EdgeInsets.zero,
-      headerBottom: _WhereAndWhen(
-        time: when == null ? 'Time pending' : _timeLabel(when.toLocal()),
-        field: match.field.trim().isEmpty ? null : match.field.trim(),
+    final ink = SolarInk.of(context);
+    return SolarPage(
+      collapsedTitle: '${solarMatchScreenLabel(match)} · $subtitle',
+      child: _MatchBody(
+        match: match,
+        event: event,
+        args: args,
+        header: <Widget>[
+          SolarBackHeader(caption: subtitle),
+          const SizedBox(height: 18),
+          Text(solarMatchScreenLabel(match), style: solarTitleStyle(ink)),
+          const SizedBox(height: 8),
+          _WhereAndWhen(
+            time: when == null ? 'Time pending' : _timeLabel(when.toLocal()),
+            field: match.field.trim().isEmpty ? null : match.field.trim(),
+          ),
+          const SizedBox(height: 8),
+        ],
       ),
-      body: _MatchBody(match: match, event: event, args: args),
     );
   }
 }
@@ -63,11 +72,15 @@ class _MatchBody extends StatefulWidget {
     required this.match,
     required this.event,
     required this.args,
+    required this.header,
   });
 
   final MatchSummary match;
   final EventSummary? event;
   final MatchDetailsScreenArgs args;
+
+  /// Back button, title and time; they scroll with the page.
+  final List<Widget> header;
 
   @override
   State<_MatchBody> createState() => _MatchBodyState();
@@ -87,8 +100,9 @@ class _MatchBodyState extends State<_MatchBody> {
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 128),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 128),
           children: <Widget>[
+            ...widget.header,
             AnimatedSize(
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,

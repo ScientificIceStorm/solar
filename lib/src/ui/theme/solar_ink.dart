@@ -161,6 +161,7 @@ class SolarRoundButton extends StatelessWidget {
     required this.onTap,
     this.style = SolarRoundButtonStyle.outline,
     this.badge = false,
+    this.size = 44,
     super.key,
   });
 
@@ -169,6 +170,9 @@ class SolarRoundButton extends StatelessWidget {
   final VoidCallback? onTap;
   final SolarRoundButtonStyle style;
   final bool badge;
+
+  /// 44 normally; 36 in the compact top bar.
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -188,12 +192,12 @@ class SolarRoundButton extends StatelessWidget {
             side: border == null ? BorderSide.none : BorderSide(color: border),
           ),
           child: SizedBox(
-            width: 44,
-            height: 44,
+            width: size,
+            height: size,
             child: Stack(
               alignment: Alignment.center,
               children: <Widget>[
-                Icon(icon, size: 20, color: fg),
+                Icon(icon, size: size * 0.45, color: fg),
                 if (badge)
                   Positioned(
                     top: 11,

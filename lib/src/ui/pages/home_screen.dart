@@ -86,85 +86,111 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Scaffold(
             extendBody: true,
             backgroundColor: ink.bg,
-            body: RefreshIndicator(
-              color: ink.ink,
-              onRefresh: () async {
-                await controller.refreshTeamStats();
-                await controller.fetchNotificationCenterSnapshot();
-              },
-              child: FutureBuilder<SolarNotificationCenterSnapshot>(
-                future: controller.fetchNotificationCenterSnapshot(),
-                builder: (context, snapshot) {
-                  final notifications = snapshot.data;
-                  return ListView(
-                    physics: const AlwaysScrollableScrollPhysics(
-                      parent: BouncingScrollPhysics(),
-                    ),
-                    padding: EdgeInsets.fromLTRB(
-                      0,
-                      topInset + 14,
-                      0,
-                      solarBottomNavBarClearance,
-                    ),
-                    children: <Widget>[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: _HomeHeader(
-                          account: account,
-                          unread: notifications == null
-                              ? 0
-                              : notifications.unreadCount(
-                                  controller.notificationCenterSeenAtMillis,
-                                ),
-                          onNotifications: () =>
-                              _openNotificationHub(controller),
-                        ),
+            body: SolarCollapsingHeader(
+              title: account.team.teamName.trim().isEmpty
+                  ? account.team.number
+                  : '${account.team.number} · ${account.team.teamName}',
+              actions: <Widget>[
+                SolarRoundButton(
+                  icon: Icons.search_rounded,
+                  tooltip: 'Search',
+                  size: 36,
+                  onTap: () => Navigator.of(context).pushNamed('/search'),
+                ),
+                SolarRoundButton(
+                  icon: Icons.notifications_none_rounded,
+                  tooltip: 'Notifications',
+                  size: 36,
+                  onTap: () => _openNotificationHub(controller),
+                ),
+                SolarRoundButton(
+                  icon: Icons.person_outline_rounded,
+                  tooltip: 'Profile',
+                  size: 36,
+                  style: SolarRoundButtonStyle.solid,
+                  onTap: () => Navigator.of(context).pushNamed('/profile'),
+                ),
+              ],
+              child: RefreshIndicator(
+                color: ink.ink,
+                onRefresh: () async {
+                  await controller.refreshTeamStats();
+                  await controller.fetchNotificationCenterSnapshot();
+                },
+                child: FutureBuilder<SolarNotificationCenterSnapshot>(
+                  future: controller.fetchNotificationCenterSnapshot(),
+                  builder: (context, snapshot) {
+                    final notifications = snapshot.data;
+                    return ListView(
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
                       ),
-                      const SizedBox(height: 26),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Text(
-                          '${_greeting(DateTime.now())},\n${_firstName(account)}',
-                          style: solarTitleStyle(ink),
-                        ),
+                      padding: EdgeInsets.fromLTRB(
+                        0,
+                        topInset + 14,
+                        0,
+                        solarBottomNavBarClearance,
                       ),
-                      if (controller.isRefreshingTeamStats)
+                      children: <Widget>[
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                          child: Text(
-                            'Updating your team…',
-                            style: TextStyle(color: ink.muted, fontSize: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: _HomeHeader(
+                            account: account,
+                            unread: notifications == null
+                                ? 0
+                                : notifications.unreadCount(
+                                    controller.notificationCenterSeenAtMillis,
+                                  ),
+                            onNotifications: () =>
+                                _openNotificationHub(controller),
                           ),
                         ),
-                      const SizedBox(height: 18),
-                      SolarChipRow(
-                        labels: const <String>[
-                          'All',
-                          'Upcoming',
-                          'Results',
-                          'Favorites',
-                        ],
-                        selected: _chip,
-                        onSelected: (chip) => setState(() => _chip = chip),
-                      ),
-                      if (_chip == 'All' || _chip == 'Upcoming')
-                        ..._upcomingSection(
-                          context,
-                          account: account,
-                          teamStats: teamStats,
-                          notifications: notifications,
+                        const SizedBox(height: 26),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Text(
+                            '${_greeting(DateTime.now())},\n${_firstName(account)}',
+                            style: solarTitleStyle(ink),
+                          ),
                         ),
-                      if (_chip == 'All' || _chip == 'Results')
-                        ..._resultsSection(
-                          context,
-                          account: account,
-                          teamStats: teamStats,
+                        if (controller.isRefreshingTeamStats)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                            child: Text(
+                              'Updating your team…',
+                              style: TextStyle(color: ink.muted, fontSize: 12),
+                            ),
+                          ),
+                        const SizedBox(height: 18),
+                        SolarChipRow(
+                          labels: const <String>[
+                            'All',
+                            'Upcoming',
+                            'Results',
+                            'Favorites',
+                          ],
+                          selected: _chip,
+                          onSelected: (chip) => setState(() => _chip = chip),
                         ),
-                      if (_chip == 'Favorites')
-                        ..._favoritesSection(context, controller),
-                    ],
-                  );
-                },
+                        if (_chip == 'All' || _chip == 'Upcoming')
+                          ..._upcomingSection(
+                            context,
+                            account: account,
+                            teamStats: teamStats,
+                            notifications: notifications,
+                          ),
+                        if (_chip == 'All' || _chip == 'Results')
+                          ..._resultsSection(
+                            context,
+                            account: account,
+                            teamStats: teamStats,
+                          ),
+                        if (_chip == 'Favorites')
+                          ..._favoritesSection(context, controller),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
             bottomNavigationBar: SolarBottomNavBar(
