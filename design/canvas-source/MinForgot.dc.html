@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout reset password</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column; padding: 22px 24px 34px">
+  <a href="{{go.SignIn}}" aria-label="Back" style="width: 44px; height: 44px; border-radius: 22px; background: {{t.chip}}; color: {{t.ink}}; display: grid; place-items: center; text-decoration: none">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
+  </a>
+
+  <sc-if value="{{asking}}" hint-placeholder-val="{{ true }}">
+    <h1 style="margin: 28px 0 0; font-size: 34px; line-height: 1.12; font-weight: 500; letter-spacing: -0.03em">Reset your password</h1>
+    <p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: {{t.muted}}">Enter the email you signed up with and we'll send you a link.</p>
+    <label style="display: grid; gap: 6px; margin-top: 26px; font-size: 13px; font-weight: 600; color: {{t.sub}}">Email
+      <input type="email" autocomplete="email" placeholder="you@example.com" style="height: 52px; box-sizing: border-box; padding: 0 18px; border-radius: 16px; border: 1px solid {{t.line}}; background: {{t.soft}}; color: {{t.ink}}; font: 500 15px Manrope, system-ui, sans-serif; outline: none">
+    </label>
+    <button type="button" onClick="{{send}}" style="height: 54px; margin-top: 24px; border-radius: 27px; border: 0; background: {{t.on}}; color: {{t.onInk}}; font: 600 15px Manrope, system-ui, sans-serif">Send reset link</button>
+  </sc-if>
+
+  <sc-if value="{{sent}}" hint-placeholder-val="{{ false }}">
+    <span style="width: 56px; height: 56px; margin-top: 40px; border-radius: 28px; background: {{t.chip}}; display: grid; place-items: center">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"></path></svg>
+    </span>
+    <h1 style="margin: 22px 0 0; font-size: 34px; line-height: 1.12; font-weight: 500; letter-spacing: -0.03em">Check your email</h1>
+    <p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: {{t.muted}}">If there's an account for that address, a reset link is on its way. It works for 30 minutes.</p>
+    <a href="{{go.SignIn}}" style="display: flex; align-items: center; justify-content: center; height: 54px; margin-top: 28px; border-radius: 27px; background: {{t.on}}; color: {{t.onInk}}; font-size: 15px; font-weight: 600; text-decoration: none">Back to sign in</a>
+    <button type="button" onClick="{{again}}" style="height: 48px; margin-top: 8px; border: 0; background: transparent; color: {{t.ink}}; font: 600 14px Manrope, system-ui, sans-serif">Use a different email</button>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sent: false };
+  }
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    return {
+      t, go,
+      asking: !this.state.sent, sent: this.state.sent,
+      send: () => this.setState({ sent: true }),
+      again: () => this.setState({ sent: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout rankings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; gap: 12px; padding: 22px 20px 0">
+    <span style="width: 44px; height: 44px; border-radius: 22px; background: {{t.chip}}; display: grid; place-items: center; flex: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"></path></svg>
+    </span>
+    <span style="flex: 1; min-width: 0">
+      <span style="display: block; font-size: 12px; color: {{t.muted}}">Season</span>
+      <span style="display: block; font-size: 15px; font-weight: 600">2026–27 Override · HS</span>
+    </span>
+    <a href="{{go.Profile}}" aria-label="Profile" style="width: 44px; height: 44px; border-radius: 22px; background: {{t.on}}; color: {{t.onInk}}; display: grid; place-items: center; text-decoration: none">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"></circle><path d="M5.5 20c1.2-3.4 3.6-5 6.5-5s5.3 1.6 6.5 5"></path></svg>
+    </a>
+  </header>
+
+  <h1 style="margin: 26px 20px 0; font-size: 34px; line-height: 1.12; font-weight: 500; letter-spacing: -0.03em">Rankings</h1>
+
+  <label style="display: flex; align-items: center; gap: 10px; height: 50px; margin: 16px 20px 0; padding: 0 18px; border-radius: 25px; background: {{t.chip}}; color: {{t.muted}}">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path></svg>
+    <input type="search" aria-label="Search teams" placeholder="Search for a team" style="flex: 1; min-width: 0; border: 0; background: transparent; color: {{t.ink}}; font: 500 15px Manrope, system-ui, sans-serif; outline: none">
+  </label>
+
+  <div role="tablist" aria-label="Ranking" style="display: flex; gap: 8px; padding: 14px 20px 6px">
+    <sc-for list="{{chips}}" as="c" hint-placeholder-count="2">
+      <button type="button" role="tab" aria-selected="{{c.on}}" onClick="{{c.pick}}" style="height: 40px; padding: 0 16px; border-radius: 20px; border: 0; font: 600 13px Manrope, system-ui, sans-serif; background: {{c.bg}}; color: {{c.ink}}">{{c.label}}</button>
+    </sc-for>
+  </div>
+
+  <a href="{{go.Team}}" style="display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 6px 20px 4px; padding: 14px 16px; border-radius: 22px; background: {{t.card}}; color: {{t.ink}}; text-decoration: none">
+    <span style="font-size: 12px; font-weight: 700; color: {{t.blue}}">You</span>
+    <span style="min-width: 0">
+      <span style="display: block; font-size: 15px; font-weight: 600">98601B</span>
+      <span style="display: block; font-size: 12.5px; color: {{t.sub}}">Basilisk (Troy)</span>
+    </span>
+    <span style="text-align: right">
+      <span style="display: block; font-size: 20px; font-weight: 500; letter-spacing: -0.02em">{{mine.rank}}</span>
+      <span style="display: block; font-size: 11.5px; color: {{t.sub}}">{{mine.value}}</span>
+    </span>
+  </a>
+
+  <sc-for list="{{rows}}" as="r" hint-placeholder-count="7">
+    <a href="{{go.Team}}" style="display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 0 20px; padding: 12px 0; border-bottom: 1px solid {{t.line}}; color: {{t.ink}}; text-decoration: none">
+      <span style="font-size: 24px; font-weight: 500; letter-spacing: -0.03em">{{r.rank}}</span>
+      <span style="min-width: 0">
+        <span style="display: block; font-size: 15px; font-weight: 600">{{r.number}}</span>
+        <span style="display: block; font-size: 12.5px; color: {{t.muted}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+      </span>
+      <span style="text-align: right">
+        <span style="display: block; font-size: 20px; font-weight: 500; letter-spacing: -0.02em">{{r.value}}</span>
+        <span style="display: block; font-size: 11.5px; color: {{t.muted}}">{{r.detail}}</span>
+      </span>
+    </a>
+  </sc-for>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="MinNav" active="Rankings" dark="{{dark}}" hint-size="390px,80px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'Skills' };
+  }
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts', 'Timer', 'Score', 'Annotate']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    const tab = this.state.tab;
+    const skills = [
+      { rank: 1, number: '11111Y', name: 'Astraea', value: 286, detail: '123 driver · 163 auto' },
+      { rank: 2, number: '2429A', name: 'Fundamental - Radiant', value: 266, detail: '138 driver · 128 auto' },
+      { rank: 3, number: '8737M', name: 'ROKKR', value: 256, detail: '128 driver · 128 auto' },
+      { rank: 4, number: '63780D', name: 'Starship', value: 256, detail: '128 driver · 128 auto' },
+      { rank: 5, number: '68678M', name: 'HAPPY HIPPO', value: 256, detail: '128 driver · 128 auto' },
+      { rank: 6, number: '1698Z', name: 'No Way', value: 251, detail: '125 driver · 126 auto' },
+      { rank: 7, number: '2145V', name: 'Pink Swirlee Unicorns', value: 248, detail: '124 driver · 124 auto' },
+      { rank: 8, number: '10102Z', name: 'Hard Drive', value: 246, detail: '126 driver · 120 auto' }
+    ];
+    const solar = [
+      { rank: 1, number: '1590A', name: 'Blue Army', value: '98.2', detail: 'Solar score' },
+      { rank: 2, number: '2145V', name: 'Pink Swirlee Unicorns', value: '97.9', detail: 'Solar score' },
+      { rank: 3, number: '1940H', name: 'Carbon', value: '97.8', detail: 'Solar score' },
+      { rank: 4, number: '1698Z', name: 'No Way', value: '97.8', detail: 'Solar score' },
+      { rank: 5, number: '10606A', name: '10th Gear', value: '97.8', detail: 'Solar score' },
+      { rank: 6, number: '11111Y', name: 'Astraea', value: '97.6', detail: 'Solar score' },
+      { rank: 7, number: '10102Z', name: 'Hard Drive', value: '97.5', detail: 'Solar score' },
+      { rank: 8, number: '2429A', name: 'Fundamental - Radiant', value: '97.3', detail: 'Solar score' }
+    ];
+    return {
+      t, go, dark,
+      chips: ['Skills', 'Solar score'].map((label) => ({
+        label, on: label === tab,
+        bg: label === tab ? t.on : t.chip, ink: label === tab ? t.onInk : t.chipInk,
+        pick: () => this.setState({ tab: label })
+      })),
+      rows: tab === 'Skills' ? skills : solar,
+      mine: tab === 'Skills' ? { rank: '#486', value: '88 skills' } : { rank: '#1,464', value: '71.8 score' }
+    };
+  }
+}
+</script>
+</body>
+</html>

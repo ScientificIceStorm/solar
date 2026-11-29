@@ -2,14 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+<<<<<<< HEAD
 import '../../app/app_session_controller.dart';
 import '../../app/solar_app_scope.dart';
 import '../../core/solar_event_freshness.dart';
+=======
+>>>>>>> efac47fd121a855e1c5cacf64aacaa8ecb7763e0
 import '../../models/robot_events_models.dart';
-import '../models/team_stats_snapshot.dart';
-import '../widgets/solar_event_subpage_scaffold.dart';
-import '../widgets/solar_match_row.dart';
-import 'match_details_screen.dart';
+import 'team_profile_screen.dart';
 
 class EventTeamScreenArgs {
   const EventTeamScreenArgs({
@@ -22,8 +22,6 @@ class EventTeamScreenArgs {
   final TeamSummary team;
   final String? highlightTeamNumber;
 }
-
-enum _EventTeamTab { schedule, stats }
 
 Future<void> openSolarEventTeamScreen(
   BuildContext context, {
@@ -41,7 +39,8 @@ Future<void> openSolarEventTeamScreen(
   );
 }
 
-class EventTeamScreen extends StatefulWidget {
+/// A team seen from an event: the team page with that event's matches first.
+class EventTeamScreen extends StatelessWidget {
   const EventTeamScreen({required this.args, super.key});
 
   static const routeName = '/event-team';
@@ -49,6 +48,7 @@ class EventTeamScreen extends StatefulWidget {
   final EventTeamScreenArgs args;
 
   @override
+<<<<<<< HEAD
   State<EventTeamScreen> createState() => _EventTeamScreenState();
 }
 
@@ -600,4 +600,8 @@ String _decimalLabel(double? value, {bool signed = false}) {
     return '+${value.toStringAsFixed(1)}';
   }
   return value.toStringAsFixed(1);
+=======
+  Widget build(BuildContext context) =>
+      TeamProfileScreen(team: args.team, event: args.event);
+>>>>>>> efac47fd121a855e1c5cacf64aacaa8ecb7763e0
 }

@@ -11,10 +11,6 @@ html{overflow-x:clip}
 
 .sv-intro-hero,.sv-intro-outro{position:absolute;inset:0;z-index:3;display:grid;align-content:start;justify-items:center;text-align:center;padding:calc(var(--mast,92px) + 9vh) 22px 0;pointer-events:none}
 .sv-intro-hero>*,.sv-intro-outro>*{pointer-events:auto}
-.sv-kicker{display:inline-flex;gap:8px;align-items:center;padding:6px 13px;border:1px solid #ffffff2b;border-radius:99px;background:#ffffff10;backdrop-filter:blur(12px);
-  font-size:13px;font-weight:650;letter-spacing:.02em;color:#cfe3ff}
-.sv-kicker i{width:7px;height:7px;border-radius:50%;background:#7cf2c8;box-shadow:0 0 12px #7cf2c8;animation:sv-blink 1.6s ease-in-out infinite}
-@keyframes sv-blink{50%{opacity:.35}}
 .sv-intro-hero h1{margin:18px 0 10px;font-size:clamp(58px,11.5vw,170px);line-height:.9;letter-spacing:-.07em;font-weight:800;
   background:linear-gradient(100deg,#fff 8%,#7cf2c8 38%,#5cb2ff 62%,#ffd23f 86%,#fff 98%);background-size:230% 100%;
   -webkit-background-clip:text;background-clip:text;color:transparent;animation:sv-sheen 10s ease-in-out infinite}

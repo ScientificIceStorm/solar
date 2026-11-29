@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout event day</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; gap: 12px; padding: 22px 20px 0">
+    <a href="{{go.Event}}" style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; color: {{t.ink}}; text-decoration: none">
+      <span style="width: 44px; height: 44px; border-radius: 22px; background: {{t.chip}}; display: grid; place-items: center; flex: none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.4-6-11a6 6 0 0 1 12 0c0 5.6-6 11-6 11z"></path><circle cx="12" cy="10" r="2.2"></circle></svg>
+      </span>
+      <span style="min-width: 0">
+        <span style="display: block; font-size: 12px; color: {{t.muted}}">At the event</span>
+        <span style="display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Beach Brawl · Long Beach</span>
+      </span>
+    </a>
+    <a href="{{go.Search}}" aria-label="Search" style="width: 44px; height: 44px; box-sizing: border-box; border-radius: 22px; border: 1px solid {{t.line}}; color: {{t.ink}}; display: grid; place-items: center; text-decoration: none">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path></svg>
+    </a>
+    <a href="{{go.Notifications}}" aria-label="Notifications" style="width: 44px; height: 44px; box-sizing: border-box; border-radius: 22px; border: 1px solid {{t.line}}; color: {{t.ink}}; display: grid; place-items: center; text-decoration: none">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"></path></svg>
+    </a>
+    <a href="{{go.Profile}}" aria-label="Profile" style="width: 44px; height: 44px; border-radius: 22px; background: {{t.on}}; color: {{t.onInk}}; display: grid; place-items: center; text-decoration: none">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"></circle><path d="M5.5 20c1.2-3.4 3.6-5 6.5-5s5.3 1.6 6.5 5"></path></svg>
+    </a>
+  </header>
+
+  <h1 style="margin: 24px 20px 0; font-size: 30px; line-height: 1.15; font-weight: 500; letter-spacing: -0.03em">Good afternoon, Albert</h1>
+
+  <a href="{{go.Match}}" style="display: block; margin: 18px 20px 0; padding: 20px 22px; border-radius: 28px; background: {{next.bg}}; color: {{t.ink}}; text-decoration: none">
+    <span style="display: flex; align-items: flex-start; justify-content: space-between">
+      <span>
+        <span style="display: block; font-size: 48px; line-height: 0.95; font-weight: 500; letter-spacing: -0.05em">Q50</span>
+        <span style="display: block; margin-top: 6px; font-size: 13px; color: {{t.sub}}">Next match · you're {{next.side}}</span>
+      </span>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+    </span>
+    <span style="display: flex; justify-content: space-between; margin-top: 14px; font-size: 17px; line-height: 1.35; font-weight: 500">
+      <span style="color: {{next.redInk}}; font-weight: {{next.redWeight}}">{{next.red1}}<br>{{next.red2}}</span>
+      <span style="text-align: right; color: {{next.blueInk}}; font-weight: {{next.blueWeight}}">{{next.blue1}}<br>{{next.blue2}}</span>
+    </span>
+    <span style="display: block; height: 1px; margin: 12px 0 10px; background: {{t.rule}}"></span>
+    <span style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); font-size: 13px">
+      <span><span style="font-weight: 600">Demogorgan</span><br><span style="color: {{t.sub}}">Field</span></span>
+      <span><span style="font-weight: 600">1:57 PM</span><br><span style="color: {{t.sub}}">Scheduled</span></span>
+      <span style="text-align: right"><span style="font-weight: 600">61%</span><br><span style="color: {{t.sub}}">Win chance</span></span>
+    </span>
+  </a>
+
+  <a href="{{go.Event}}" style="display: block; margin: 14px 20px 0; padding: 14px 16px; border-radius: 22px; border: 1px solid {{t.line}}; background: {{t.soft}}; color: {{t.ink}}; text-decoration: none">
+    <span style="display: flex; align-items: baseline; gap: 8px">
+      <span style="font-size: 28px; font-weight: 500; letter-spacing: -0.03em">#9</span>
+      <span style="flex: 1; font-size: 13px; color: {{t.muted}}">of 36 · your standing</span>
+      <span style="font-size: 15px; font-weight: 600">4–1–0</span>
+    </span>
+    <span style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 10px; padding-top: 10px; border-top: 1px solid {{t.line}}">
+      <sc-for list="{{standing}}" as="s" hint-placeholder-count="3">
+        <span><span style="display: block; font-size: 15px; font-weight: 600">{{s.value}}</span><span style="display: block; font-size: 11px; color: {{t.muted}}">{{s.label}}</span></span>
+      </sc-for>
+    </span>
+  </a>
+
+  <h2 style="margin: 22px 20px 4px; font-size: 22px; font-weight: 500; letter-spacing: -0.02em">Your matches</h2>
+  <sc-for list="{{matches}}" as="r" hint-placeholder-count="3">
+    <a href="{{go.Match}}" style="display: grid; grid-template-columns: 64px 86px minmax(0, 1fr) 18px; align-items: center; gap: 8px; margin: 0 20px; padding: 10px 0; border-bottom: 1px solid {{t.line}}; color: {{t.ink}}; text-decoration: none">
+      <span style="font-size: 22px; font-weight: 500; letter-spacing: -0.03em">{{r.round}}</span>
+      <span style="font-size: 12px; line-height: 1.35; color: {{t.muted}}">{{r.time}}<br>{{r.field}}</span>
+      <sc-if value="{{r.played}}" hint-placeholder-val="{{ true }}">
+        <span style="font-size: 15px; font-weight: 600"><span style="color: {{t.red}}">{{r.redScore}}</span> <span style="color: {{t.muted}}">–</span> <span style="color: {{t.blue}}">{{r.blueScore}}</span></span>
+      </sc-if>
+      <sc-if value="{{r.upcoming}}" hint-placeholder-val="{{ false }}">
+        <span style="font-size: 13px; font-weight: 600; color: {{r.sideInk}}">You're {{r.side}} · with {{r.partner}}</span>
+      </sc-if>
+      <span style="text-align: right; font-size: 12px; font-weight: {{r.weight}}; color: {{r.ink}}">{{r.result}}</span>
+    </a>
+  </sc-for>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="MinNav" active="Home" dark="{{dark}}" hint-size="390px,80px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"alliance":{"editor":"enum","options":["red","blue"],"default":"red"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24', redCard: '#3a1d26', blueCard: '#1b2944', redOnCard: '#ff95a2', blueOnCard: '#a3bcff' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726', redCard: '#ffe8e8', blueCard: '#dfe9ff', redOnCard: '#b42f40', blueOnCard: '#2752c7' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts', 'Timer', 'Score', 'Annotate']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    const side = this.props.alliance === 'blue' ? 'blue' : 'red';
+    const us = ['98601B', '8737H'], them = ['90262A', '3588T'];
+    const red = side === 'red' ? us : them, blue = side === 'red' ? them : us;
+    const next = {
+      side, bg: side === 'red' ? t.redCard : t.blueCard,
+      red1: red[0], red2: red[1], blue1: blue[0], blue2: blue[1],
+      redInk: t.redOnCard, blueInk: t.blueOnCard,
+      redWeight: side === 'red' ? 700 : 500, blueWeight: side === 'blue' ? 700 : 500
+    };
+    const played = (round, time, field, rs, bs, ours) => {
+      const won = ours === 'red' ? rs > bs : bs > rs;
+      return { round, time, field, redScore: rs, blueScore: bs, played: true, upcoming: false, result: won ? 'W' : 'L', ink: won ? t.ink : t.muted, weight: won ? 700 : 500 };
+    };
+    return {
+      t, go, dark, next,
+      standing: [
+        { value: '8', label: 'WP' }, { value: '34', label: 'AP' }, { value: '412', label: 'SP' }
+      ],
+      matches: [
+        { round: 'Q61', time: '3:05 PM', field: 'Vecna', played: false, upcoming: true, side: 'blue', sideInk: t.blue, partner: '1698Z', result: '', ink: t.muted, weight: 500 },
+        played('Q38', '1:15 PM', 'Demogorgan', 0, 172, 'blue'),
+        played('Q27', '11:51 AM', 'Mind Flayer', 5, 210, 'red')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

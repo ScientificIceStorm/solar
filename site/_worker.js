@@ -4,7 +4,7 @@ const routes = {
   '/api/events': ['seasonId'],
   '/api/webcasts': ['seasonId'],
   '/api/openskill': ['seasonId', 'gradeLevel'],
-  '/api/team': ['seasonId', 'number', 'summary', 'upcoming', 'history'],
+  '/api/team': ['seasonId', 'number', 'summary', 'upcoming', 'history', 'awp'],
   '/api/event': ['sku', 'division', 'information', 'roster', 'streams', 'history', 'scouting', 'seasonId'],
 };
 
@@ -354,7 +354,7 @@ async function newsletter(request, env) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return error('Enter a full email address, like you@example.com.', 400);
   const key = 'newsletter:' + email;
   if (await env.MATCHES.get(key) !== null) return Response.json({ok: true, already: true}, {headers: {'Cache-Control': 'no-store'}});
-  const source = ['vision-ui', 'scoutvision'].includes(body?.source) ? body.source : 'site';
+  const source = ['vision-ui', 'scoutvision', 'app'].includes(body?.source) ? body.source : 'site';
   await env.MATCHES.put(key, '', {metadata: {at: new Date().toISOString(), source}});
   return Response.json({ok: true}, {headers: {'Cache-Control': 'no-store'}});
 }
@@ -362,6 +362,65 @@ async function newsletter(request, env) {
 // An unexpected failure (a storage binding, say) still answers with JSON the pages understand.
 export default {
   async fetch(request, env, ctx) {
+<<<<<<< HEAD
+=======
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) {
+      if (/^\/(team\/[a-z0-9]+|event\/(?:RE|VE)-[a-z0-9-]+)\/?$/i.test(url.pathname)) {
+        return env.ASSETS.fetch(new URL('/', url));
+      }
+      return env.ASSETS.fetch(request);
+    }
+
+    if (url.pathname === '/api/newsletter') return newsletter(request, env);
+    if (url.pathname === '/api/youtube-relay') return youtubeRelay(request, env, url);
+    if (url.pathname === '/api/scoutvision/contribute') return contribute(request, env, ctx);
+    if (url.pathname === '/api/scoutvision/matches' || url.pathname.startsWith('/api/scoutvision/matches/')) {
+      return matches(request, env, url, ctx);
+    }
+    if (url.pathname === '/api/scoutvision/contributions' || url.pathname.startsWith('/api/scoutvision/contributions/')) {
+      return contributions(request, env, url);
+    }
+    if (request.method !== 'GET') return error('Method not allowed.', 405);
+    if (url.pathname === '/api/map-config') {
+      // A public (pk.) token only: it is sent to every visitor's browser.
+      const token = env.MAPBOX_PUBLIC_TOKEN;
+      if (!token?.startsWith('pk.')) return error('The map is awaiting setup.', 503);
+      return Response.json({token}, {headers: {'Cache-Control': 'no-store'}});
+    }
+    if (url.pathname === '/api/profile-config') {
+      if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) return error('Profile is awaiting setup.', 503);
+      return Response.json({url: env.SUPABASE_URL, key: env.SUPABASE_PUBLISHABLE_KEY},
+        {headers: {'Cache-Control': 'no-store'}});
+    }
+    const keys = routes[url.pathname];
+    if (!keys) return error('Unknown API route.', 404);
+    if (url.search.length > 300) return error('Invalid filters.', 400);
+    let origin;
+    try { origin = new URL(env.SOLAR_API_ORIGIN); } catch {}
+    const local = ['localhost', '127.0.0.1'].includes(url.hostname) &&
+      ['localhost', '127.0.0.1'].includes(origin?.hostname) && origin?.protocol === 'http:';
+    if (!origin || origin.username || origin.password || origin.host === url.host ||
+        (!local && (origin.protocol !== 'https:' || !env.SOLAR_ORIGIN_TOKEN))) {
+      return error('Solar’s data service is not configured.', 503);
+    }
+    const target = new URL(url.pathname, origin);
+    for (const key of keys) {
+      if (url.searchParams.has(key)) target.searchParams.set(key, url.searchParams.get(key));
+    }
+    const headers = {Accept: 'application/json'};
+    if (env.SOLAR_ORIGIN_TOKEN) headers['X-Solar-Origin-Token'] = env.SOLAR_ORIGIN_TOKEN;
+
+    const cacheNamespace = url.pathname === '/api/openskill' ? '/solar-ratings-v5' : '/solar-cache-v2';
+    const cacheUrl = new URL(cacheNamespace + target.pathname, url.origin);
+    cacheUrl.search = target.search;
+    const cacheKey = new Request(cacheUrl);
+    const cache = !local && globalThis.caches?.default;
+    const cached = cache ? await cache.match(cacheKey).catch(() => null) : null;
+    const freshFor = url.pathname === '/api/seasons' ? 900 :
+      url.pathname === '/api/openskill' ? 300 : 25;
+    const refresh = async () => {
+>>>>>>> efac47fd121a855e1c5cacf64aacaa8ecb7763e0
     try {
       return await route(request, env, ctx);
     } catch (cause) {

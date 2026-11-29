@@ -10,7 +10,9 @@ import 'package:solar_v6/src/ui/models/app_account.dart';
 import 'package:solar_v6/src/ui/models/team_stats_snapshot.dart';
 import 'package:solar_v6/src/ui/pages/calendar_screen.dart';
 import 'package:solar_v6/src/ui/pages/rankings_screen.dart';
-import 'package:solar_v6/src/ui/pages/settings_screen.dart';
+import 'package:solar_v6/src/ui/pages/search_screen.dart';
+import 'package:solar_v6/src/ui/pages/tools_screen.dart';
+import 'package:solar_v6/src/ui/pages/profile_screen.dart';
 import 'package:solar_v6/src/ui/services/in_memory_account_repository.dart';
 import 'package:solar_v6/src/ui/services/team_directory_service.dart';
 
@@ -83,24 +85,21 @@ void main() {
     expect(teamDirectory.lastLoadedPreferredSeasonId, 190);
   });
 
-  testWidgets('splash advances to onboarding and skip jumps to local setup', (
+  testWidgets('splash opens the welcome page, which leads to the team step', (
     tester,
   ) async {
     await tester.pumpWidget(SolarApp(controller: await _buildTestController()));
-
-    expect(find.bySemanticsLabel('Solar logo'), findsOneWidget);
-
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pumpAndSettle();
 
-    expect(find.text('Skip'), findsOneWidget);
-    expect(find.text('Everything Solar has right now'), findsOneWidget);
+    expect(find.text('Get started'), findsOneWidget);
+    expect(find.text('I already have an account'), findsOneWidget);
 
-    await _tapVisible(tester, find.text('Skip'));
+    await _tapVisible(tester, find.text('Get started'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Competition'), findsOneWidget);
-    expect(find.text('Primary team number'), findsOneWidget);
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    expect(find.text('Team number'), findsOneWidget);
   });
 
   testWidgets('onboarding creates a local team profile and opens home', (
@@ -109,33 +108,47 @@ void main() {
     await tester.pumpWidget(SolarApp(controller: await _buildTestController()));
 
     await tester.pump(const Duration(milliseconds: 1400));
-    await _pumpUntilVisible(tester, find.text('Skip'));
+    await _pumpUntilVisible(tester, find.text('Get started'));
+    await _tapVisible(tester, find.text('Get started'));
+    await _pumpUntilVisible(tester, find.text('Step 1 of 3'));
 
-    await _tapVisible(tester, find.text('Skip'));
-    await _pumpUntilVisible(tester, find.text('Competition'));
-
-    await tester.enterText(find.byType(TextField).first, '98601Y');
-    await _tapVisible(tester, find.text('Skip'));
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('onboarding-team')),
+        matching: find.byType(TextField),
+      ),
+      '98601Y',
+    );
+    await _tapVisible(tester, find.text('Continue').last);
+    await _pumpUntilVisible(tester, find.text('Step 2 of 3'));
+    await _tapVisible(tester, find.text('Continue').last);
+    await _pumpUntilVisible(tester, find.text('Step 3 of 3'));
+    await _tapVisible(tester, find.text('Finish'));
     await _pumpUntilVisible(
       tester,
       find.byKey(const ValueKey<String>('home-menu-button')),
       timeout: const Duration(seconds: 15),
     );
 
-    expect(find.text('Quickview'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey<String>('home-menu-button')),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Good '), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('home-menu-button')));
     await tester.pump();
-    await _pumpUntilVisible(tester, find.text('My Profile'));
+    await _pumpUntilVisible(tester, find.byType(ProfileScreen));
 
-    expect(find.text('Team '), findsOneWidget);
     expect(find.text('98601Y'), findsWidgets);
-    expect(find.text('My Profile'), findsOneWidget);
-    expect(find.text('Sign Out'), findsOneWidget);
+    expect(find.text('Appearance'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Sign out'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(ProfileScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Sign out'), findsOneWidget);
   });
 
   testWidgets('home search shows both team and event results', (tester) async {
@@ -153,22 +166,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pumpAndSettle();
 
-    expect(find.text('Quickview'), findsOneWidget);
+    expect(find.textContaining('Good '), findsOneWidget);
 
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('home-search-field')),
-      'm',
-    );
+    // Search now lives on its own page, opened from the round search button.
+    await tester.tap(find.byKey(const ValueKey<String>('home-search')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pumpAndSettle();
+    await _pumpUntilVisible(tester, find.byType(SearchScreen));
 
-    expect(find.textContaining('Search results for'), findsNothing);
-
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('home-search-field')),
-      'st. louis',
-    );
+    await tester.enterText(find.byType(TextField).first, 'st. louis');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -176,52 +181,147 @@ void main() {
     expect(find.text('Teams'), findsWidgets);
     expect(find.text('Events'), findsWidgets);
     expect(find.text('98601Y'), findsWidgets);
+    // Event results sit below the team results on the Search page.
+    await tester.scrollUntilVisible(
+      find.textContaining('World Championships'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('World Championships'), findsWidgets);
   });
 
-  testWidgets(
-    'calendar, rankings, and settings pages open from nav and drawer',
-    (tester) async {
-      await tester.pumpWidget(
-        SolarApp(controller: await _buildSignedInController()),
-      );
-      await tester.pump(const Duration(milliseconds: 1400));
-      await _pumpUntilVisible(
-        tester,
-        find.byKey(const ValueKey<String>('home-menu-button')),
-      );
+  testWidgets('profile, rankings and events open from the header and tabs', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      SolarApp(controller: await _buildSignedInController()),
+    );
+    await tester.pump(const Duration(milliseconds: 1400));
+    await _pumpUntilVisible(
+      tester,
+      find.byKey(const ValueKey<String>('home-menu-button')),
+    );
 
-      await tester.tap(find.byKey(const ValueKey<String>('home-menu-button')));
-      await tester.pump();
-      await _pumpUntilVisible(
-        tester,
-        find.byKey(const ValueKey<String>('drawer-settings')),
-      );
+    await tester.tap(find.byKey(const ValueKey<String>('home-menu-button')));
+    await tester.pump();
+    await _pumpUntilVisible(tester, find.byType(ProfileScreen));
+    expect(find.text('Appearance'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Season'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(ProfileScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Program'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey<String>('drawer-settings')));
-      await tester.pump();
-      await _pumpUntilVisible(tester, find.byType(SettingsScreen));
+    Navigator.of(tester.element(find.byType(ProfileScreen))).pop();
+    await tester.pumpAndSettle();
 
-      expect(find.byType(SettingsScreen), findsOneWidget);
-      expect(find.text('Settings'), findsWidgets);
-      await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('nav-rankings')));
+    await tester.pump();
+    await _pumpUntilVisible(tester, find.byType(RankingsScreen));
+    expect(find.text('Skills'), findsWidgets);
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey<String>('nav-rankings')));
-      await tester.pump();
-      await _pumpUntilVisible(tester, find.byType(RankingsScreen));
+    await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
+    await tester.pump();
+    await _pumpUntilVisible(tester, find.byType(CalendarScreen));
+    expect(find.text('Find events'), findsOneWidget);
+  });
 
-      expect(find.byType(RankingsScreen), findsOneWidget);
-      expect(find.text('SKILL'), findsWidgets);
-      await tester.pumpAndSettle();
+  testWidgets('tabs switch from Tools, and Back walks back through tabs', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      SolarApp(controller: await _buildSignedInController()),
+    );
+    await tester.pump(const Duration(milliseconds: 1400));
+    await _pumpUntilVisible(
+      tester,
+      find.byKey(const ValueKey<String>('home-menu-button')),
+    );
 
-      await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
-      await tester.pump();
-      await _pumpUntilVisible(tester, find.byType(CalendarScreen));
+    Finder visible(Type type) => find.byType(type).hitTestable();
 
-      expect(find.byType(CalendarScreen), findsOneWidget);
-      expect(find.text('Team Calendar'), findsOneWidget);
-    },
-  );
+    await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('nav-tools')));
+    await tester.pumpAndSettle();
+    expect(find.text('Skills timer').hitTestable(), findsOneWidget);
+
+    // The bar still works from Tools.
+    await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
+    await tester.pumpAndSettle();
+    expect(find.text('Find events').hitTestable(), findsOneWidget);
+    // The tab left behind is really gone, not painted over the new one.
+    expect(find.byType(ToolsScreen), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('nav-rankings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('nav-home')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RankingsScreen), findsNothing);
+    expect(find.textContaining('Good ').hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('nav-tools')));
+    await tester.pumpAndSettle();
+
+    // Back goes to the previous tab instead of leaving.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Find events').hitTestable(), findsOneWidget);
+    expect(find.byType(ToolsScreen), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(visible(CalendarScreen), findsNothing);
+    expect(find.textContaining('Good ').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('scrolling a page brings in the compact top bar', (tester) async {
+    await tester.pumpWidget(
+      SolarApp(controller: await _buildSignedInController()),
+    );
+    await tester.pump(const Duration(milliseconds: 1400));
+    await _pumpUntilVisible(
+      tester,
+      find.byKey(const ValueKey<String>('home-menu-button')),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('home-menu-button')));
+    await tester.pumpAndSettle();
+
+    // Not there before scrolling.
+    expect(find.text('Profile'), findsNothing);
+
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(ProfileScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Profile'), findsOneWidget);
+
+    // And it leaves again when scrolled back to the top.
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(ProfileScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, 600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Profile'), findsNothing);
+  });
 }
 
 Future<void> _pumpUntilVisible(

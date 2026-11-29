@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/robot_events_models.dart';
-import 'solar_team_link.dart';
+import '../theme/solar_ink.dart';
 
 class SolarMatchRow extends StatelessWidget {
   const SolarMatchRow({
@@ -23,100 +23,99 @@ class SolarMatchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
     final redAlliance = _allianceForColor(match, 'red');
     final blueAlliance = _allianceForColor(match, 'blue');
-    final teamResultColor =
-        stripeColorOverride ??
-        _highlightResultColor(
-          match: match,
-          highlightTeamNumber: highlightTeamNumber,
-        );
+    final redScore = redAlliance?.score ?? -1;
+    final blueScore = blueAlliance?.score ?? -1;
+    final scored =
+        redScore >= 0 && blueScore >= 0 && (redScore + blueScore) > 0;
+    final redFaded = scored && redScore < blueScore;
+    final blueFaded = scored && blueScore < redScore;
+    final result = scored
+        ? _resultLetter(match: match, highlightTeamNumber: highlightTeamNumber)
+        : null;
+    final field = match.field.trim();
 
     final content = Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
-      // Flat list treatment keeps the match rows crisp and avoids the
-      // over-designed card look the user called out.
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFFDADAE3))),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: ink.line)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          Container(
-            width: 6,
-            height: 52,
-            decoration: BoxDecoration(
-              color: teamResultColor,
-              borderRadius: BorderRadius.circular(999),
+          SizedBox(
+            width: 70,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                solarMatchScreenLabel(match),
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  color: ink.ink,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: -0.7,
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
           SizedBox(
-            width: 60,
+            width: 70,
+            child: Text(
+              field.isEmpty
+                  ? solarMatchTimeLabel(match)
+                  : '${solarMatchTimeLabel(match)}\n$field',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: ink.muted, fontSize: 12, height: 1.35),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text(
-                  solarMatchTimeLabel(match),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFFB6B7C2),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
+                _AllianceLine(
+                  teams: redAlliance?.teams ?? const <TeamReference>[],
+                  score: scoreTextOverride == null && redScore >= 0
+                      ? '$redScore'
+                      : '',
+                  color: ink.red,
+                  faded: redFaded,
+                  highlightTeamNumber: highlightTeamNumber,
                 ),
                 const SizedBox(height: 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    solarMatchScreenLabel(match),
-                    maxLines: 1,
-                    softWrap: false,
-                    style: const TextStyle(
-                      color: Color(0xFF191B35),
-                      fontSize: 27,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -1.1,
-                    ),
-                  ),
+                _AllianceLine(
+                  teams: blueAlliance?.teams ?? const <TeamReference>[],
+                  score: scoreTextOverride == null && blueScore >= 0
+                      ? '$blueScore'
+                      : '',
+                  color: ink.blue,
+                  faded: blueFaded,
+                  highlightTeamNumber: highlightTeamNumber,
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _AllianceColumn(
-              teams: redAlliance?.teams ?? const <TeamReference>[],
-              color: const Color(0xFFFF6B64),
-              alignEnd: false,
-              highlightTeamNumber: highlightTeamNumber,
-              onTeamTap: onTeamTap,
-            ),
-          ),
-          const SizedBox(width: 8),
+          if (scoreTextOverride != null) ...<Widget>[
+            const SizedBox(width: 8),
+            RichText(text: scoreTextOverride!),
+          ],
           SizedBox(
-            width: 94,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: RichText(
-                textAlign: TextAlign.center,
-                text:
-                    scoreTextOverride ??
-                    solarMatchScoreText(redAlliance, blueAlliance),
+            width: 22,
+            child: Text(
+              result ?? '',
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                color: result == 'W' ? ink.ink : ink.muted,
+                fontSize: 12,
+                fontWeight: result == 'W' ? FontWeight.w700 : FontWeight.w500,
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _AllianceColumn(
-              teams: blueAlliance?.teams ?? const <TeamReference>[],
-              color: const Color(0xFF7A9DFF),
-              alignEnd: true,
-              highlightTeamNumber: highlightTeamNumber,
-              onTeamTap: onTeamTap,
             ),
           ),
         ],
@@ -134,43 +133,85 @@ class SolarMatchRow extends StatelessWidget {
   }
 }
 
-Color _highlightResultColor({
+/// "W", "L" or "T" for the highlighted team, or null when no team is
+/// highlighted or it did not play.
+String? _resultLetter({
   required MatchSummary match,
   required String? highlightTeamNumber,
 }) {
   if (highlightTeamNumber == null || highlightTeamNumber.trim().isEmpty) {
-    final redAlliance = _allianceForColor(match, 'red');
-    final blueAlliance = _allianceForColor(match, 'blue');
-    final redScore = redAlliance?.score ?? -1;
-    final blueScore = blueAlliance?.score ?? -1;
-    if (redScore < 0 || blueScore < 0) {
-      return const Color(0xFFDADAE3);
-    }
-    if (redScore > blueScore) {
-      return const Color(0xFF3FCB73);
-    }
-    if (blueScore > redScore) {
-      return const Color(0xFFFF6B64);
-    }
-    return const Color(0xFFD6AF52);
+    return null;
   }
-
   final alliance = _allianceContainingTeam(match, highlightTeamNumber);
   final opponent = alliance == null ? null : _opposingAlliance(match, alliance);
-  if (alliance == null ||
-      opponent == null ||
-      alliance.score < 0 ||
-      opponent.score < 0) {
-    return const Color(0xFFDADAE3);
+  if (alliance == null || opponent == null) {
+    return null;
   }
-
   if (alliance.score > opponent.score) {
-    return const Color(0xFF3FCB73);
+    return 'W';
   }
   if (alliance.score < opponent.score) {
-    return const Color(0xFFFF6B64);
+    return 'L';
   }
-  return const Color(0xFFD6AF52);
+  return 'T';
+}
+
+class _AllianceLine extends StatelessWidget {
+  const _AllianceLine({
+    required this.teams,
+    required this.score,
+    required this.color,
+    required this.faded,
+    required this.highlightTeamNumber,
+  });
+
+  final List<TeamReference> teams;
+  final String score;
+  final Color color;
+  final bool faded;
+  final String? highlightTeamNumber;
+
+  @override
+  Widget build(BuildContext context) {
+    final highlight = highlightTeamNumber?.trim().toUpperCase();
+    final names = teams.take(2).toList(growable: false);
+    final style = TextStyle(
+      color: color,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+    );
+    return Opacity(
+      opacity: faded ? 0.45 : 1,
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: names.isEmpty
+                    ? <InlineSpan>[const TextSpan(text: 'TBD')]
+                    : <InlineSpan>[
+                        for (var i = 0; i < names.length; i++)
+                          TextSpan(
+                            text: (i == 0 ? '' : ' ') + names[i].number,
+                            style:
+                                names[i].number.trim().toUpperCase() ==
+                                    highlight
+                                ? const TextStyle(fontWeight: FontWeight.w800)
+                                : null,
+                          ),
+                      ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+          if (score.isNotEmpty) Text(score, style: style),
+        ],
+      ),
+    );
+  }
 }
 
 MatchAlliance? _allianceContainingTeam(MatchSummary match, String teamNumber) {
@@ -203,109 +244,6 @@ MatchAlliance? _opposingAlliance(
   }
 
   return null;
-}
-
-class _AllianceColumn extends StatelessWidget {
-  const _AllianceColumn({
-    required this.teams,
-    required this.color,
-    required this.alignEnd,
-    required this.highlightTeamNumber,
-    required this.onTeamTap,
-  });
-
-  final List<TeamReference> teams;
-  final Color color;
-  final bool alignEnd;
-  final String? highlightTeamNumber;
-  final void Function(TeamReference team)? onTeamTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final shownTeams = teams.take(2).toList(growable: false);
-
-    return Column(
-      crossAxisAlignment: alignEnd
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
-      children: shownTeams.isEmpty
-          ? <Widget>[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 1),
-                child: Text(
-                  'TBD',
-                  textAlign: alignEnd ? TextAlign.right : TextAlign.left,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    height: 1.18,
-                  ),
-                ),
-              ),
-            ]
-          : shownTeams
-                .map((team) {
-                  final isHighlighted =
-                      highlightTeamNumber != null &&
-                      team.number.trim().toUpperCase() ==
-                          highlightTeamNumber!.trim().toUpperCase();
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 1),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () {
-                          if (onTeamTap != null) {
-                            onTeamTap!(team);
-                            return;
-                          }
-                          openSolarTeamProfileForReference(
-                            context,
-                            teamNumber: team.number,
-                            teamId: team.id,
-                            teamName: team.name,
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 2,
-                            ),
-                            child: Text(
-                              team.number,
-                              textAlign: alignEnd
-                                  ? TextAlign.right
-                                  : TextAlign.left,
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: isHighlighted
-                                    ? const Color(0xFF191B35)
-                                    : color,
-                                fontSize: 14,
-                                fontWeight: isHighlighted
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                height: 1.18,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                })
-                .toList(growable: false),
-    );
-  }
 }
 
 MatchAlliance? _allianceForColor(MatchSummary match, String colorName) {

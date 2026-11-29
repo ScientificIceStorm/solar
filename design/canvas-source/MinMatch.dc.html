@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout match detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; gap: 12px; padding: 22px 20px 0">
+    <a href="{{go.EventDay}}" aria-label="Back" style="width: 44px; height: 44px; border-radius: 22px; background: {{t.chip}}; color: {{t.ink}}; display: grid; place-items: center; flex: none; text-decoration: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
+    </a>
+    <span style="flex: 1; min-width: 0; font-size: 13px; color: {{t.muted}}">Beach Brawl · Qualifications</span>
+    <button type="button" aria-label="Remind me before this match" style="width: 44px; height: 44px; box-sizing: border-box; border-radius: 22px; border: 1px solid {{t.line}}; background: {{t.bg}}; color: {{t.ink}}; display: grid; place-items: center; padding: 0">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"></path></svg>
+    </button>
+  </header>
+
+  <div style="display: flex; align-items: flex-end; justify-content: space-between; margin: 18px 20px 0">
+    <h1 style="margin: 0; font-size: 52px; line-height: 0.95; font-weight: 500; letter-spacing: -0.05em">Q50</h1>
+    <span style="text-align: right; font-size: 13px; line-height: 1.4; color: {{t.muted}}"><span style="font-weight: 600; color: {{t.ink}}">1:57 PM</span><br>Field Demogorgan</span>
+  </div>
+
+  <div style="margin: 18px 20px 0">
+    <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 600">
+      <span style="color: {{t.red}}">Red 61%</span>
+      <span style="color: {{t.muted}}; font-weight: 500">Predicted</span>
+      <span style="color: {{t.blue}}">39% Blue</span>
+    </div>
+    <div style="display: flex; gap: 3px; height: 4px; margin-top: 8px">
+      <span style="flex: 61; border-radius: 2px; background: {{t.red}}"></span>
+      <span style="flex: 39; border-radius: 2px; background: {{t.blue}}"></span>
+    </div>
+  </div>
+
+  <div style="display: flex; justify-content: flex-end; margin: 14px 20px 0">
+    <button type="button" aria-pressed="{{adv}}" onClick="{{toggleAdv}}" style="height: 40px; padding: 0 14px; box-sizing: border-box; border-radius: 20px; border: 1px solid {{advLine}}; font: 600 13px Manrope, system-ui, sans-serif; background: {{advBg}}; color: {{advInk}}">Advanced stats</button>
+  </div>
+
+  <sc-for list="{{alliances}}" as="a" hint-placeholder-count="2">
+    <h2 style="margin: 12px 20px 0; font-size: 13px; font-weight: 600; color: {{a.ink}}">{{a.label}}</h2>
+    <sc-for list="{{a.teams}}" as="m" hint-placeholder-count="2">
+      <a href="{{go.Team}}" style="display: block; margin: 0 20px; padding: 10px 0; border-bottom: 1px solid {{t.line}}; color: {{t.ink}}; text-decoration: none">
+        <span style="display: flex; align-items: baseline; gap: 8px">
+          <span style="font-size: 17px; font-weight: 600; letter-spacing: -0.01em">{{m.number}}</span>
+          <span style="flex: 1; min-width: 0; font-size: 13px; color: {{t.muted}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.name}}</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; align-self: center; color: {{t.muted}}"><path d="m9 6 6 6-6 6"></path></svg>
+        </span>
+        <span style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 6px; margin-top: 6px">
+          <sc-for list="{{m.stats}}" as="s" hint-placeholder-count="5">
+            <span><span style="display: block; font-size: 14px; font-weight: 600">{{s.value}}</span><span style="display: block; font-size: 11px; color: {{t.muted}}">{{s.label}}</span></span>
+          </sc-for>
+        </span>
+      </a>
+    </sc-for>
+  </sc-for>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="MinNav" active="Home" dark="{{dark}}" hint-size="390px,80px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { adv: false };
+  }
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts', 'Timer', 'Score', 'Annotate']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    const adv = this.state.adv;
+    const team = (number, name, rank, record, wp, ap, sp, opr, dpr, ccwm, solar, skills) => ({
+      number, name,
+      stats: [
+        { value: rank, label: 'Rank' }, { value: record, label: 'Record' }, { value: wp, label: 'WP' }, { value: ap, label: 'AP' }, { value: sp, label: 'SP' },
+        { value: opr, label: 'OPR' }, { value: dpr, label: 'DPR' }, { value: ccwm, label: 'CCWM' }, { value: solar, label: 'Solar' }, { value: skills, label: 'Skills' }
+      ].slice(0, adv ? 10 : 5)
+    });
+    return {
+      t, go, dark, adv,
+      toggleAdv: () => this.setState({ adv: !adv }),
+      advBg: adv ? t.on : 'transparent', advInk: adv ? t.onInk : t.ink, advLine: adv ? t.on : t.line,
+      alliances: [
+        { label: 'Red alliance · you', ink: t.red, teams: [
+          team('98601B', 'Basilisk (Troy)', '#9', '4–1–0', '8', '34', '412', '48.2', '31.5', '16.7', '#1,384', '#486'),
+          team('8737H', 'ROKKR', '#14', '3–2–0', '6', '30', '380', '41.0', '35.8', '5.2', '#2,210', '#912')
+        ] },
+        { label: 'Blue alliance', ink: t.blue, teams: [
+          team('90262A', 'Gear Grinders', '#6', '4–1–0', '8', '38', '455', '52.6', '30.1', '22.5', '#1,102', '#371'),
+          team('3588T', 'Torque', '#21', '2–3–0', '4', '22', '318', '33.4', '40.2', '−6.8', '#3,045', '#1,288')
+        ] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

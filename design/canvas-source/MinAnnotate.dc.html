@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout field notes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column">
+  <div role="tablist" aria-label="Tools" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 22px 20px 0; padding: 4px; border-radius: 24px; background: {{t.chip}}">
+    <a href="{{go.Timer}}" role="tab" aria-selected="false" style="display: grid; place-items: center; height: 40px; border-radius: 20px; color: {{t.chipInk}}; font-size: 13px; font-weight: 600; text-decoration: none">Timer</a>
+    <a href="{{go.Score}}" role="tab" aria-selected="false" style="display: grid; place-items: center; height: 40px; border-radius: 20px; color: {{t.chipInk}}; font-size: 13px; font-weight: 600; text-decoration: none">Score</a>
+    <a href="{{go.Annotate}}" role="tab" aria-selected="true" style="display: grid; place-items: center; height: 40px; border-radius: 20px; background: {{t.raised}}; color: {{t.ink}}; font-size: 13px; font-weight: 600; text-decoration: none">Field notes</a>
+  </div>
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; margin: 20px 20px 0">
+    <h1 style="margin: 0; font-size: 28px; line-height: 1.12; font-weight: 500; letter-spacing: -0.03em">Field notes</h1>
+    <span style="font-size: 12px; color: {{t.muted}}">Draw with your finger</span>
+  </div>
+
+  <div style="position: relative; width: 350px; height: 350px; margin: 14px auto 0">
+    <img src="/_blob/102a1c671ec7946747313c62c48a3aa7" alt="Override field from above" style="display: block; width: 350px; height: 350px; border-radius: 18px">
+    <svg viewBox="0 0 100 100" role="img" aria-label="Your drawing on the field" onPointerDown="{{down}}" onPointerMove="{{move}}" onPointerUp="{{up}}" onPointerLeave="{{up}}" style="position: absolute; inset: 0; width: 350px; height: 350px; touch-action: none; cursor: crosshair">
+      <sc-for list="{{strokes}}" as="s" hint-placeholder-count="2">
+        <path d="{{s.d}}" fill="none" stroke="{{s.color}}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+      </sc-for>
+    </svg>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 6px; margin: 14px 20px 0">
+    <sc-for list="{{pens}}" as="p" hint-placeholder-count="4">
+      <button type="button" aria-label="{{p.label}}" aria-pressed="{{p.on}}" onClick="{{p.pick}}" style="width: 44px; height: 44px; box-sizing: border-box; border-radius: 22px; border: {{p.ring}}; background: transparent; padding: 0; display: grid; place-items: center">
+        <span style="width: 22px; height: 22px; border-radius: 11px; background: {{p.color}}; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12)"></span>
+      </button>
+    </sc-for>
+    <span style="flex: 1"></span>
+    <button type="button" onClick="{{undo}}" style="height: 40px; padding: 0 14px; box-sizing: border-box; border-radius: 20px; border: 1px solid {{t.line}}; background: transparent; color: {{t.ink}}; font: 600 13px Manrope, system-ui, sans-serif">Undo</button>
+    <button type="button" onClick="{{clear}}" style="height: 40px; padding: 0 14px; box-sizing: border-box; border-radius: 20px; border: 1px solid {{t.line}}; background: transparent; color: {{t.ink}}; font: 600 13px Manrope, system-ui, sans-serif">Clear</button>
+  </div>
+
+  <label style="display: grid; gap: 6px; margin: 14px 20px 0; font-size: 13px; font-weight: 600; color: {{t.sub}}">Notes
+    <textarea rows="3" placeholder="Auton plan, who defends, what to watch for" style="box-sizing: border-box; padding: 12px 16px; border-radius: 16px; border: 1px solid {{t.line}}; background: {{t.soft}}; color: {{t.ink}}; font: 500 14px/1.45 Manrope, system-ui, sans-serif; resize: none; outline: none">Red auton: two pins in the near goal, then midfield. Watch 90262A on the right toggle.</textarea>
+  </label>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="MinNav" active="Tools" dark="{{dark}}" hint-size="390px,80px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      pen: '#e5484d',
+      strokes: [
+        { color: '#e5484d', d: 'M 33.7 90 L 33.7 84 L 26 72 L 18 67' },
+        { color: '#e5484d', d: 'M 18 67 L 35 58 L 48 51' },
+        { color: '#3b82f6', d: 'M 82 30 C 76 40, 70 46, 58 50' }
+      ],
+      live: null
+    };
+  }
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24', raised: '#2a303b' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726', raised: '#ffffff' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts', 'Timer', 'Score', 'Annotate']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    const point = (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      return ((e.clientX - r.left) / r.width * 100).toFixed(1) + ' ' + ((e.clientY - r.top) / r.height * 100).toFixed(1);
+    };
+    const { strokes, live, pen } = this.state;
+    return {
+      t, go, dark,
+      strokes: live ? strokes.concat([live]) : strokes,
+      down: (e) => {
+        if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
+        this.setState({ live: { color: pen, d: 'M ' + point(e) } });
+      },
+      move: (e) => {
+        if (!this.state.live) return;
+        this.setState({ live: { ...this.state.live, d: this.state.live.d + ' L ' + point(e) } });
+      },
+      up: () => {
+        if (!this.state.live) return;
+        this.setState({ strokes: this.state.strokes.concat([this.state.live]), live: null });
+      },
+      undo: () => this.setState({ strokes: strokes.slice(0, -1) }),
+      clear: () => this.setState({ strokes: [] }),
+      pens: [['#e5484d', 'Red pen'], ['#3b82f6', 'Blue pen'], ['#f5c400', 'Yellow pen'], ['#ffffff', 'White pen']].map(([color, label]) => ({
+        color, label, on: color === pen, ring: color === pen ? '2px solid ' + t.ink : '1px solid ' + t.line,
+        pick: () => this.setState({ pen: color })
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

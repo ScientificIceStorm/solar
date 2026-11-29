@@ -25,6 +25,34 @@
     setTimeout(() => root.classList.remove('theme-shift'), 450);
   });
 
+  // ---- Minimal mode ------------------------------------------------------------------------------
+  // A switch in the profile panel: a flat page with no photo, glass, glow, motion or extras. Saved
+  // in this browser; the <head> snippet applies it before first paint, like the theme.
+  const minimal = () => root.hasAttribute('data-minimal');
+  const profile = document.getElementById('profilePanel');
+  if (profile && !profile.querySelector('.minimal-switch')) {
+    const row = document.createElement('div');
+    row.className = 'profile-setting';
+    row.innerHTML = '<span id="minimalLabel">Minimal mode<small>Plain background, no effects or extras</small></span>' +
+      '<button type="button" class="minimal-switch" role="switch" aria-labelledby="minimalLabel"></button>';
+    profile.append(row);
+  }
+  const syncMinimal = () => document.querySelectorAll('.minimal-switch')
+    .forEach((button) => button.setAttribute('aria-checked', String(minimal())));
+  syncMinimal();
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('.minimal-switch')) return;
+    root.toggleAttribute('data-minimal', !minimal());
+    try { localStorage.setItem('solarMinimal', minimal() ? '1' : '0'); } catch {}
+    syncMinimal();
+  });
+  // Another tab changed it: follow along.
+  addEventListener('storage', (event) => {
+    if (event.key !== 'solarMinimal') return;
+    root.toggleAttribute('data-minimal', event.newValue === '1');
+    syncMinimal();
+  });
+
   // ---- Masthead: its height for sticky bars below it, and a fade once content slides under it --
   const mast = document.querySelector('.masthead');
   if (mast) {
@@ -267,7 +295,7 @@
   const RIPPLE = '.top-nav > a, #profileToggle, .theme-toggle, .select-button, .toolbar button, .table-footer button, .detail-tabs button, #profilePanel button, .home-search button, .event-search-trigger';
   document.addEventListener('pointerdown', (event) => {
     const host = event.target.closest(RIPPLE);
-    if (!host || host.disabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!host || host.disabled || minimal() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const box = host.getBoundingClientRect();
     const size = Math.hypot(box.width, box.height) * 2;
     const ripple = document.createElement('span');

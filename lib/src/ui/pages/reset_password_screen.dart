@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
-import '../widgets/solar_auth_shell.dart';
-import '../widgets/solar_primary_button.dart';
-import '../widgets/solar_text_field.dart';
+import '../../core/api_exception.dart';
+import '../theme/solar_ink.dart';
+import '../widgets/solar_kit.dart';
 import 'sign_in_screen.dart';
 import 'verification_screen.dart';
 
+/// Ask for a reset link, or (opened from that link) choose a new password.
 class ResetPasswordScreen extends StatefulWidget {
   const ResetPasswordScreen({super.key, this.forceRecoveryMode = false});
 
@@ -19,146 +20,107 @@ class ResetPasswordScreen extends StatefulWidget {
 }
 
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
-  final _emailController = TextEditingController();
-  final _newPasswordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
-  bool _isLoading = false;
+  final TextEditingController _email = TextEditingController();
+  final TextEditingController _password = TextEditingController();
+  final TextEditingController _confirm = TextEditingController();
+  bool _loading = false;
+
+  bool get _recovery =>
+      widget.forceRecoveryMode ||
+      SolarAppScope.of(context).isPasswordRecoveryActive;
 
   @override
   void dispose() {
-    _emailController.dispose();
-    _newPasswordController.dispose();
-    _confirmPasswordController.dispose();
+    _email.dispose();
+    _password.dispose();
+    _confirm.dispose();
     super.dispose();
   }
 
-  bool _isRecoveryMode(BuildContext context) {
-    return widget.forceRecoveryMode ||
-        SolarAppScope.of(context).isPasswordRecoveryActive;
-  }
-
-  Future<void> _sendResetEmail() async {
-    setState(() {
-      _isLoading = true;
-    });
-
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() => _loading = true);
     try {
-      await SolarAppScope.of(
-        context,
-      ).sendResetPassword(email: _emailController.text);
-
-      if (!mounted) {
-        return;
-      }
-
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => VerificationScreen(
-            details: VerificationDetails.resetPassword(
-              email: _emailController.text.trim(),
-            ),
-          ),
-        ),
-      );
+      await action();
+    } on SolarApiException catch (error) {
+      if (mounted) solarToast(context, error.userMessage);
     } on FormatException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      if (mounted) solarToast(context, error.message);
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _updatePassword() async {
-    setState(() {
-      _isLoading = true;
-    });
+  Future<void> _send() => _run(() async {
+    await SolarAppScope.of(context).sendResetPassword(email: _email.text);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacementNamed(
+      VerificationScreen.routeName,
+      arguments: VerificationDetails.resetPassword(email: _email.text.trim()),
+    );
+  });
 
-    try {
-      await SolarAppScope.of(context).updateRecoveryPassword(
-        newPassword: _newPasswordController.text,
-        confirmPassword: _confirmPasswordController.text,
-      );
-
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Password updated. Please sign in.')),
-      );
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
-        (route) => false,
-      );
-    } on FormatException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
-  }
+  Future<void> _save() => _run(() async {
+    await SolarAppScope.of(context).updateRecoveryPassword(
+      newPassword: _password.text,
+      confirmPassword: _confirm.text,
+    );
+    if (!mounted) return;
+    solarToast(context, 'Password updated. Sign in with it now.');
+    Navigator.of(
+      context,
+    ).pushNamedAndRemoveUntil(SignInScreen.routeName, (route) => false);
+  });
 
   @override
   Widget build(BuildContext context) {
-    final isRecoveryMode = _isRecoveryMode(context);
-
-    return SolarAuthShell(
-      title: isRecoveryMode ? 'Create New Password' : 'Reset Password',
-      subtitle: isRecoveryMode
-          ? 'Choose a new password for your Solar account.'
-          : 'Please enter your email address to request a password reset.',
-      showBackButton: !isRecoveryMode,
-      showBrand: false,
-      child: Column(
+    final ink = SolarInk.of(context);
+    final recovery = _recovery;
+    return SolarPage(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
         children: <Widget>[
-          if (!isRecoveryMode)
-            SolarTextField(
-              controller: _emailController,
-              hintText: 'abc@email.com',
-              icon: Icons.mail_outline_rounded,
+          if (!recovery) const SolarBackHeader(),
+          const SizedBox(height: 28),
+          Text(
+            recovery ? 'Choose a new password' : 'Reset your password',
+            style: solarTitleStyle(ink),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            recovery
+                ? 'Use at least 8 characters.'
+                : "Enter the email you signed up with and we'll send you a link.",
+            style: TextStyle(color: ink.muted, fontSize: 15, height: 1.5),
+          ),
+          const SizedBox(height: 26),
+          if (recovery) ...<Widget>[
+            SolarField(
+              label: 'New password',
+              controller: _password,
+              obscure: true,
+            ),
+            const SizedBox(height: 14),
+            SolarField(
+              label: 'Confirm password',
+              controller: _confirm,
+              obscure: true,
+              onSubmitted: (_) => _save(),
+            ),
+          ] else
+            SolarField(
+              label: 'Email',
+              controller: _email,
+              hint: 'you@example.com',
               keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.done,
-            ),
-          if (isRecoveryMode)
-            SolarTextField(
-              controller: _newPasswordController,
-              hintText: 'New password',
-              icon: Icons.lock_outline_rounded,
-              obscureText: true,
-              textInputAction: TextInputAction.next,
-            ),
-          if (isRecoveryMode) const SizedBox(height: 12),
-          if (isRecoveryMode)
-            SolarTextField(
-              controller: _confirmPasswordController,
-              hintText: 'Confirm new password',
-              icon: Icons.lock_outline_rounded,
-              obscureText: true,
-              textInputAction: TextInputAction.done,
+              autofillHints: const <String>[AutofillHints.email],
+              onSubmitted: (_) => _send(),
             ),
           const SizedBox(height: 24),
-          SolarPrimaryButton(
-            label: isRecoveryMode ? 'Update password' : 'Send',
-            isLoading: _isLoading,
-            onPressed: isRecoveryMode ? _updatePassword : _sendResetEmail,
+          SolarPillButton(
+            label: recovery ? 'Save password' : 'Send reset link',
+            loading: _loading,
+            onTap: recovery ? _save : _send,
           ),
-          const SizedBox(height: 18),
         ],
       ),
     );

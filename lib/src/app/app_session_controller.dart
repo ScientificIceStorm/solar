@@ -22,7 +22,7 @@ import '../ui/services/in_memory_account_repository.dart';
 import '../ui/services/local_account_repository.dart';
 import '../ui/services/solar_auth_service.dart';
 import '../ui/services/solar_disk_cache_store.dart';
-import '../ui/services/solar_match_prediction_service.dart';
+import '../ui/services/skyloft_forecasts.dart';
 import '../ui/services/solar_scrimmage_service.dart';
 import '../ui/services/solarize_history_service.dart';
 import '../ui/services/team_directory_service.dart';
@@ -76,7 +76,6 @@ class AppSessionController extends ChangeNotifier {
     );
   }
 
-  static const _matchPredictionService = SolarMatchPredictionService();
   static const _scrimmageService = SolarScrimmageService();
   static const _solarizeHistoryService = SolarizeHistoryService();
   static const _iosCompanionService = SolarIosCompanionService();
@@ -177,8 +176,6 @@ class AppSessionController extends ChangeNotifier {
   final Map<String, List<TeamSummary>> _liveSearchTeamsByQuery =
       <String, List<TeamSummary>>{};
   final Set<String> _solarizeCoverageInflight = <String>{};
-  final Map<String, Future<SolarMatchPrediction?>> _matchPredictionCache =
-      <String, Future<SolarMatchPrediction?>>{};
   final Map<String, Future<TeamStatsSnapshot>> _teamStatsCache =
       <String, Future<TeamStatsSnapshot>>{};
   Future<SolarQuickviewSnapshot?>? _quickviewSnapshotFuture;
@@ -2903,101 +2900,44 @@ class AppSessionController extends ChangeNotifier {
       }
     }
 
-    SolarMatchPrediction? upcomingPrediction;
+    // Same numbers the app shows on the match page.
+    SkyloftForecast? upcomingForecast;
     if (upcomingMatch != null) {
       try {
-        upcomingPrediction = await predictMatch(
-          match: upcomingMatch,
-          event: upcomingEvent,
+        upcomingForecast = await SkyloftForecasts.instance.forMatchOrEstimate(
+          this,
+          upcomingMatch,
         );
       } catch (_) {
-        upcomingPrediction = null;
+        upcomingForecast = null;
       }
     }
 
-    final rankingSummary = await _loadNotificationFocusRankingSummary(
+    final focus = await _loadNotificationFocusRanking(
       upcomingEvent: upcomingEvent,
       upcomingMatch: upcomingMatch,
       recentResults: recentResults,
     );
+
+    final upcomingSchedule = upcomingMatch == null
+        ? const <MatchSummary>[]
+        : <MatchSummary>[
+            upcomingMatch,
+            for (final match
+                in quickview?.futureMatches ?? const <MatchSummary>[])
+              if (match.id != upcomingMatch.id) match,
+          ].take(3).toList(growable: false);
 
     return SolarNotificationCenterSnapshot(
       upcomingEvent: upcomingEvent,
       upcomingMatch: upcomingMatch,
-      upcomingPrediction: upcomingPrediction,
-      focusRankingSummary: rankingSummary,
+      upcomingForecast: upcomingForecast,
+      upcomingSchedule: upcomingSchedule,
+      focusRankingSummary: focus?.summary,
+      focusRanking: focus?.ranking,
+      focusRankingTeamCount: focus?.teamCount,
       recentResults: recentResults,
     );
-  }
-
-  Future<SolarMatchPrediction?> predictMatch({
-    required MatchSummary match,
-    EventSummary? event,
-    bool force = false,
-  }) {
-    final knownEvent = event ?? resolveKnownEvent(match.event.id);
-    final cacheKey = '${match.id}:${knownEvent?.seasonId ?? 0}';
-    if (force) {
-      _matchPredictionCache.remove(cacheKey);
-    }
-
-    return _matchPredictionCache.putIfAbsent(cacheKey, () async {
-      final api = _api;
-      if (api == null || !api.config.hasRobotEventsApiKey) {
-        return null;
-      }
-
-      if (_preloadedSearchTeams.isEmpty &&
-          _currentAccount != null &&
-          !_isPreloadingSearchTeams) {
-        await preloadSearchTeams();
-      }
-
-      final divisionMatches = await fetchDivisionMatches(
-        eventId: match.event.id,
-        divisionId: match.division.id,
-      );
-      final seasonId = knownEvent?.seasonId;
-      final eventSkills = await fetchEventSkills(match.event.id);
-      final allTeams = <TeamReference>[
-        for (final alliance in match.alliances) ...alliance.teams,
-      ];
-      final uniqueTeams = <int, TeamReference>{};
-      for (final team in allTeams) {
-        if (team.id > 0) {
-          uniqueTeams[team.id] = team;
-        }
-      }
-
-      final seasonMatchEntries =
-          await Future.wait<MapEntry<int, List<MatchSummary>>>(
-            uniqueTeams.values.map((team) async {
-              final matches = await fetchTeamMatchesForReference(
-                team,
-                season: seasonId,
-              );
-              return MapEntry<int, List<MatchSummary>>(team.id, matches);
-            }),
-          );
-
-      final seasonMatchesByTeam = <int, List<MatchSummary>>{
-        for (final entry in seasonMatchEntries) entry.key: entry.value,
-      };
-      final worldSkillsByTeam = <String, WorldSkillsEntry>{
-        for (final entry in _preloadedWorldSkillsRankings)
-          entry.teamNumber.trim().toUpperCase(): entry,
-      };
-
-      return _matchPredictionService.predictMatch(
-        match: match,
-        event: knownEvent,
-        divisionMatches: divisionMatches,
-        seasonMatchesByTeamId: seasonMatchesByTeam,
-        openSkillByTeam: _preloadedOpenSkillEntriesByTeam,
-        worldSkillsByTeam: worldSkillsByTeam,
-        eventSkills: eventSkills,
-      );
-    });
   }
 
   TeamSummary resolveKnownTeamSummary({
@@ -3335,7 +3275,8 @@ class AppSessionController extends ChangeNotifier {
     return !hasOfficialScores && (anchor == null || !anchor.isBefore(now));
   }
 
-  Future<String?> _loadNotificationFocusRankingSummary({
+  Future<({String summary, RankingRecord ranking, int teamCount})?>
+  _loadNotificationFocusRanking({
     required EventSummary? upcomingEvent,
     required MatchSummary? upcomingMatch,
     required List<SolarRecentMatchResult> recentResults,
@@ -3361,7 +3302,12 @@ class AppSessionController extends ChangeNotifier {
         if (ranking.team.number.trim().toUpperCase() ==
             account.team.number.trim().toUpperCase()) {
           final rankLabel = ranking.rank > 0 ? '#${ranking.rank}' : '--';
-          return '$rankLabel | WP ${_livePointsLabel(ranking.wp)} | AP ${_livePointsLabel(ranking.ap)} | SP ${_livePointsLabel(ranking.sp)}';
+          return (
+            summary:
+                '$rankLabel | WP ${_livePointsLabel(ranking.wp)} | AP ${_livePointsLabel(ranking.ap)} | SP ${_livePointsLabel(ranking.sp)}',
+            ranking: ranking,
+            teamCount: rankings.length,
+          );
         }
       }
     } catch (_) {
@@ -3395,7 +3341,6 @@ class AppSessionController extends ChangeNotifier {
     _teamMatchHistoryCache.clear();
     _liveSearchTeamRequestCache.clear();
     _liveSearchTeamsByQuery.clear();
-    _matchPredictionCache.clear();
     _teamStatsCache.clear();
     _quickviewSnapshotFuture = null;
     _notificationCenterSnapshotFuture = null;

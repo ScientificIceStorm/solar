@@ -14,6 +14,9 @@ import workmanager_apple
       GeneratedPluginRegistrant.register(with: registry)
     }
     UNUserNotificationCenter.current().delegate = self
+    #if DEBUG
+    SolarCompanionCenter.shared.loadDemoIfRequested()
+    #endif
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

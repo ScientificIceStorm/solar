@@ -251,7 +251,10 @@ class TeamStatsSnapshot {
     return (momentum / matches) * 10;
   }
 
-  double? get ccwm => estimatedCcwm ?? openSkillEntry?.ccwm;
+  /// The CCWM skyloft.tech shows (from the Solar rating service). The
+  /// old fallback, a plain average of match scores, is [estimatedCcwm] and is
+  /// no longer passed off as CCWM.
+  double? get ccwm => openSkillEntry?.ccwm;
 
   double? get estimatedOpr {
     if (averageScored != null) {
@@ -264,7 +267,10 @@ class TeamStatsSnapshot {
     return ranking.averagePoints;
   }
 
-  double? get opr => estimatedOpr ?? openSkillEntry?.opr;
+  /// The OPR skyloft.tech shows (from the Solar rating service). The
+  /// old fallback, a plain average of match scores, is [estimatedOpr] and is
+  /// no longer passed off as OPR.
+  double? get opr => openSkillEntry?.opr;
 
   double? get estimatedDpr {
     if (averageAllowed != null) {
@@ -280,7 +286,10 @@ class TeamStatsSnapshot {
     return estimate < 0 ? 0 : estimate;
   }
 
-  double? get dpr => estimatedDpr ?? openSkillEntry?.dpr;
+  /// The DPR skyloft.tech shows (from the Solar rating service). The
+  /// old fallback, a plain average of match scores, is [estimatedDpr] and is
+  /// no longer passed off as DPR.
+  double? get dpr => openSkillEntry?.dpr;
 
   String get recordLabel {
     if (totalMatches == 0) {

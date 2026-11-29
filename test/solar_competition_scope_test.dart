@@ -12,14 +12,24 @@ void main() {
     expect(isSolarPrimaryProgramText('VEX IQ Robotics Competition'), isFalse);
   });
 
-  test('Push Back seasons stay ahead of other V5 seasons', () {
-    final comparison = compareSolarSeasonPriority(
-      leftName: 'VEX V5 Robotics Competition 2025-2026: Push Back',
-      leftId: 197,
-      rightName: 'VEX V5 Robotics Competition 2026-2027: New Game',
-      rightId: 205,
+  test('Override is the current season, ahead of older and newer seasons', () {
+    expect(
+      compareSolarSeasonPriority(
+        leftName: 'VEX V5 Robotics Competition 2026-2027: Override',
+        leftId: 205,
+        rightName: 'VEX V5 Robotics Competition 2025-2026: Push Back',
+        rightId: 197,
+      ),
+      lessThan(0),
     );
-
-    expect(comparison, lessThan(0));
+    expect(
+      compareSolarSeasonPriority(
+        leftName: 'VEX V5 Robotics Competition 2026-2027: Override',
+        leftId: 205,
+        rightName: 'VEX V5 Robotics Competition 2027-2028: New Game',
+        rightId: 212,
+      ),
+      lessThan(0),
+    );
   });
 }

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout notifications</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; gap: 12px; padding: 22px 20px 0">
+    <a href="{{go.Home}}" aria-label="Back" style="width: 44px; height: 44px; border-radius: 22px; background: {{t.chip}}; color: {{t.ink}}; display: grid; place-items: center; flex: none; text-decoration: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
+    </a>
+    <span style="flex: 1"></span>
+    <a href="{{go.Alerts}}" aria-label="Notification settings" style="width: 44px; height: 44px; box-sizing: border-box; border-radius: 22px; border: 1px solid {{t.line}}; color: {{t.ink}}; display: grid; place-items: center; text-decoration: none">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+    </a>
+  </header>
+
+  <h1 style="margin: 22px 20px 0; font-size: 34px; line-height: 1.12; font-weight: 500; letter-spacing: -0.03em">Notifications</h1>
+
+  <sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+    <h2 style="margin: 22px 20px 2px; font-size: 13px; font-weight: 600; color: {{t.muted}}">{{g.label}}</h2>
+    <sc-for list="{{g.items}}" as="n" hint-placeholder-count="2">
+      <a href="{{n.href}}" style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; margin: 0 20px; padding: 14px 0; border-bottom: 1px solid {{t.line}}; color: {{t.ink}}; text-decoration: none">
+        <span>
+          <span style="display: block; font-size: 15px; font-weight: {{n.weight}}; line-height: 1.35">{{n.title}}</span>
+          <span style="display: block; margin-top: 3px; font-size: 13px; line-height: 1.4; color: {{t.muted}}">{{n.body}}</span>
+        </span>
+        <span style="font-size: 12px; color: {{t.muted}}; white-space: nowrap">{{n.when}}</span>
+      </a>
+    </sc-for>
+  </sc-for>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="MinNav" active="None" dark="{{dark}}" hint-size="390px,80px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    const item = (title, body, when, href, unread) => ({ title, body, when, href, weight: unread ? 700 : 500 });
+    return {
+      t, go, dark,
+      groups: [
+        { label: 'Today', items: [
+          item('Q50 starts in 10 minutes', 'Field Demogorgan · with 8737H', '1:47 PM', go.Match, true),
+          item('Q38: you won 172–0', 'With 92821A against 687C and 90262B', '1:22 PM', go.Match, true),
+          item('Q27: you lost 5–210', 'With 2145V against 1698Z and 687B', '11:58 AM', go.Match, false)
+        ] },
+        { label: 'Earlier', items: [
+          item('98601B moved to #486 in Skills', 'Up 12 places after Beach Brawl', 'Nov 15', go.Rankings, false),
+          item('Beach Brawl schedule is out', 'Your first match is Q10 at 10:26 AM', 'Nov 14', go.Event, false)
+        ] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
