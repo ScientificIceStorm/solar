@@ -8,12 +8,21 @@ import '../../app/app_session_controller.dart';
 /// One team's season numbers exactly as skyloft.tech shows them.
 class SkyloftRating {
   const SkyloftRating({
+    this.teamNumber = '',
+    this.teamId = 0,
+    this.teamName = '',
+    this.organization = '',
     required this.rank,
     required this.opr,
     required this.dpr,
     required this.ccwm,
     required this.score,
   });
+
+  final String teamNumber;
+  final int teamId;
+  final String teamName;
+  final String organization;
 
   /// Solar rank in the season and grade.
   final int? rank;
@@ -78,6 +87,10 @@ class SkyloftRatings {
             final number = '${row['teamNumber'] ?? ''}'.trim().toUpperCase();
             if (number.isEmpty) continue;
             table[number] = SkyloftRating(
+              teamNumber: '${row['teamNumber']}'.trim(),
+              teamId: _int(row['teamId']) ?? 0,
+              teamName: '${row['teamName'] ?? ''}'.trim(),
+              organization: '${row['organization'] ?? ''}'.trim(),
               rank: _int(row['rank']),
               opr: _double(row['opr']),
               dpr: _double(row['dpr']),
@@ -114,6 +127,13 @@ class SkyloftRatings {
       if (hit != null) return hit;
     }
     return null;
+  }
+
+  /// The whole Solar score leaderboard for a season and grade, best first.
+  Future<List<SkyloftRating>> board(int seasonId, String grade) async {
+    final rows = (await _table(seasonId, grade)).values.toList()
+      ..sort((a, b) => (a.rank ?? 1 << 30).compareTo(b.rank ?? 1 << 30));
+    return rows;
   }
 
   /// Ratings for many teams at once (for standings and match pages).
