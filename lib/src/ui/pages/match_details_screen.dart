@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
+import '../services/skyloft_event_info.dart';
 import '../services/skyloft_forecasts.dart';
 import '../services/skyloft_ratings.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_match_row.dart';
 import '../widgets/solar_team_link.dart';
+import '../widgets/solar_video.dart';
 import 'event_team_screen.dart';
 
 class MatchDetailsScreenArgs {
@@ -123,12 +125,134 @@ class _MatchBodyState extends State<_MatchBody> {
                       padding: EdgeInsets.only(top: 8),
                     ),
             ),
+            _MatchVideo(match: widget.match, event: widget.event),
             _MatchTeamsSection(
               match: widget.match,
               event: widget.event,
               highlightTeamNumber: widget.args.highlightTeamNumber,
             ),
           ],
+        );
+      },
+    );
+  }
+}
+
+/// "Watch this match" when skyloft.tech has found the moment it was played in
+/// the event's YouTube stream; "Watch live" while the event is on. Nothing at
+/// all otherwise, so the page stays quiet.
+class _MatchVideo extends StatefulWidget {
+  const _MatchVideo({required this.match, required this.event});
+
+  final MatchSummary match;
+  final EventSummary? event;
+
+  @override
+  State<_MatchVideo> createState() => _MatchVideoState();
+}
+
+class _MatchVideoState extends State<_MatchVideo> {
+  late final Future<(String, bool)?> _video = _find();
+
+  Future<(String, bool)?> _find() async {
+    final sku = (widget.event?.sku ?? widget.match.event.sku).trim();
+    if (sku.isEmpty) return null;
+    final division = widget.match.division.id;
+    if (division > 0) {
+      final replays = await SkyloftEvents.instance.matchVideos(sku, division);
+      final replay = replays[widget.match.id];
+      if (replay != null) return (replay, false);
+    }
+    final event = widget.event;
+    if (event == null || !_eventIsOn(event)) return null;
+    final info = await SkyloftEvents.instance.info(sku);
+    final streams = <String>[
+      ...info.webcasts,
+      if (event.livestreamLink.trim().startsWith('http'))
+        event.livestreamLink.trim(),
+    ];
+    return streams.isEmpty ? null : (streams.first, true);
+  }
+
+  static bool _eventIsOn(EventSummary event) {
+    final now = DateTime.now();
+    final start = event.start?.toLocal();
+    final end = (event.end ?? event.start)?.toLocal();
+    if (start == null || end == null) return false;
+    return !now.isBefore(DateTime(start.year, start.month, start.day)) &&
+        now.isBefore(DateTime(end.year, end.month, end.day + 1));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return FutureBuilder<(String, bool)?>(
+      future: _video,
+      builder: (context, snapshot) {
+        final video = snapshot.data;
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: video == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: SolarCard(
+                    onTap: () => openSolarVideo(
+                      context,
+                      url: video.$1,
+                      title: video.$2
+                          ? 'Live stream'
+                          : solarMatchScreenLabel(widget.match),
+                      subtitle: widget.event?.name ?? widget.match.event.name,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: ink.on,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: ink.onInk,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            video.$2
+                                ? 'Watch the live stream'
+                                : 'Watch this match',
+                            style: TextStyle(
+                              color: ink.ink,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          youTubeId(video.$1) != null ? 'YouTube' : '',
+                          style: TextStyle(color: ink.muted, fontSize: 12.5),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: ink.muted,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
         );
       },
     );

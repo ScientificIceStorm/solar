@@ -70,11 +70,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
               controller.teamStats ?? TeamStatsSnapshot(team: account.team);
           final all = controller.preloadedSearchEvents;
           final loadingAll = controller.isPreloadingSearchEvents && all.isEmpty;
-          final events = _eventsFor(
-            _chip,
-            stats,
-            all,
-          ).where((e) => solarEventMatchesStatus(e, _status)).toList();
+          // "This week" and "Signature" cover every event in the season, so
+          // they wait for the full list instead of showing only yours.
+          final needsAll = _chip == 'This week' || _chip == 'Signature';
+          final waitingForAll = needsAll && !controller.hasSeasonEvents;
+          final events = waitingForAll
+              ? const <EventSummary>[]
+              : _eventsFor(
+                  _chip,
+                  stats,
+                  all,
+                ).where((e) => solarEventMatchesStatus(e, _status)).toList();
           final registered = <int>{for (final e in stats.upcomingEvents) e.id};
           final finishes = <int, String>{
             for (final r in stats.rankings) r.event.id: '#${r.rank}',
@@ -155,7 +161,28 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     child: Column(
                       key: ValueKey<String>('$_chip-$_status'),
                       children: <Widget>[
-                        if (events.isEmpty)
+                        if (waitingForAll &&
+                            controller.seasonEventsFailed &&
+                            !controller.isPreloadingSearchEvents) ...<Widget>[
+                          const SolarNote(
+                            'Every event this season couldn’t load.',
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                            child: SolarPillButton(
+                              label: 'Try again',
+                              primary: false,
+                              height: 46,
+                              onTap: () =>
+                                  controller.preloadSearchEvents(force: true),
+                            ),
+                          ),
+                        ] else if (waitingForAll)
+                          const SolarNote(
+                            'Loading every event this season…',
+                            loading: true,
+                          )
+                        else if (events.isEmpty)
                           SolarNote(
                             loadingAll &&
                                     (_chip == 'This week' ||
@@ -230,16 +257,27 @@ List<EventSummary> _eventsFor(
     case 'This week':
       final weekStart = today.subtract(Duration(days: today.weekday - 1));
       final weekEnd = weekStart.add(const Duration(days: 7));
-      return all.where((e) {
+      final week = all.where((e) {
         final start = e.start?.toLocal();
         final end = (e.end ?? e.start)?.toLocal();
         if (start == null || end == null) return false;
         return !end.isBefore(weekStart) && start.isBefore(weekEnd);
-      }).toList()..sort((a, b) => _startOf(a).compareTo(_startOf(b)));
+      });
+      // Tournaments that start this week first, by day; season-long leagues
+      // that are merely still running go after them.
+      bool startsThisWeek(EventSummary e) => !_startOf(e).isBefore(weekStart);
+      return week.toList()..sort((a, b) {
+        final first = (startsThisWeek(a) ? 0 : 1).compareTo(
+          startsThisWeek(b) ? 0 : 1,
+        );
+        return first != 0 ? first : _startOf(a).compareTo(_startOf(b));
+      });
     case 'Signature':
       return _upcomingThenPast(
         all.where(
-          (e) => '${e.name} ${e.eventType}'.toLowerCase().contains('signature'),
+          (e) =>
+              e.level.toLowerCase() == 'signature' ||
+              '${e.name} ${e.eventType}'.toLowerCase().contains('signature'),
         ),
       );
     default:

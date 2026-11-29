@@ -224,6 +224,7 @@ class EventSummary {
     required this.divisions,
     required this.livestreamLink,
     this.eventType = '',
+    this.level = '',
   });
 
   final int id;
@@ -236,6 +237,9 @@ class EventSummary {
   final List<DivisionSummary> divisions;
   final String livestreamLink;
   final String eventType;
+
+  /// RobotEvents' level: "Signature", "World", "National", "State", "Other".
+  final String level;
 
   factory EventSummary.fromJson(JsonMap json) {
     final season = asJsonMap(json['season']);
@@ -254,6 +258,7 @@ class EventSummary {
         json['livestream_link'] ?? json['livestreamLink'],
       ),
       eventType: readString(json['event_type'] ?? json['eventType']),
+      level: readString(json['level']),
     );
   }
 
@@ -266,6 +271,7 @@ class EventSummary {
       'end': end?.toIso8601String(),
       'seasonId': seasonId,
       if (eventType.isNotEmpty) 'eventType': eventType,
+      if (level.isNotEmpty) 'level': level,
       'location': location.toJson(),
       'divisions': divisions.map((division) => division.toJson()).toList(),
       'livestreamLink': livestreamLink,

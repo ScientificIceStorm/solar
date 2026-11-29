@@ -43,6 +43,8 @@ private struct SolarScheduledMatchPayload: Codable {
   let fieldName: String
   let scheduledAt: Int64?
   let allianceColor: String?
+  /// The user's alliance partners, e.g. "8737H" (alerts only).
+  let partners: String?
 }
 
 private struct SolarCompanionPayload: Codable {
@@ -454,7 +456,8 @@ private struct SolarEventDayView: View {
           matchLabel: $0.matchLabel ?? $0.matchName,
           fieldName: $0.fieldName,
           scheduledAt: $0.scheduledAt,
-          allianceColor: allianceOf(team: payload.teamNumber, red: $0.redAlliance, blue: $0.blueAlliance)
+          allianceColor: allianceOf(team: payload.teamNumber, red: $0.redAlliance, blue: $0.blueAlliance),
+          partners: nil
         )
       ]
     } ?? []

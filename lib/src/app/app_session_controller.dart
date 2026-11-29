@@ -274,6 +274,13 @@ class AppSessionController extends ChangeNotifier {
 
   bool get isPreloadingSearchEvents => _isPreloadingSearchEvents;
 
+  /// Whether the whole season's event list has arrived (not just the team's
+  /// own events, which are added to the list as soon as they're known).
+  bool get hasSeasonEvents => _seasonEventsLoaded;
+  bool get seasonEventsFailed => _seasonEventsFailed;
+  bool _seasonEventsLoaded = false;
+  bool _seasonEventsFailed = false;
+
   bool get isPreloadingSearchTeams => _isPreloadingSearchTeams;
 
   List<EventSummary> get preloadedSearchEvents => _preloadedSearchEvents;
@@ -879,6 +886,8 @@ class AppSessionController extends ChangeNotifier {
       if (sortedEvents.isNotEmpty) {
         _preloadedSearchSeasonId = seasonId;
         _preloadedSearchEvents = sortedEvents;
+        _seasonEventsLoaded = true;
+        _seasonEventsFailed = false;
       }
       _primeSearchEvents(
         _teamStats?.allEvents ??
@@ -886,7 +895,9 @@ class AppSessionController extends ChangeNotifier {
             const <EventSummary>[],
       );
     } catch (_) {
-      // Keep the locally primed events if the broader preload fails.
+      // Keep the locally primed events if the broader preload fails, but
+      // say so: lists that should cover every event can then offer a retry.
+      if (!_seasonEventsLoaded) _seasonEventsFailed = true;
     } finally {
       _isPreloadingSearchEvents = false;
       notifyListeners();
@@ -1724,9 +1735,7 @@ class AppSessionController extends ChangeNotifier {
             fromJson: fromJson,
           );
           final refreshKey = '$namespace|$cacheKey';
-          if (fresh == null &&
-              !awaitFresh &&
-              _cacheRefreshes.add(refreshKey)) {
+          if (fresh == null && !awaitFresh && _cacheRefreshes.add(refreshKey)) {
             _runInBackground(() async {
               try {
                 await _loadCachedList<T>(
@@ -2926,7 +2935,9 @@ class AppSessionController extends ChangeNotifier {
             for (final match
                 in quickview?.futureMatches ?? const <MatchSummary>[])
               if (match.id != upcomingMatch.id) match,
-          ].take(3).toList(growable: false);
+            // Every match left at the event: the widgets show the first few,
+            // and each gets its own 10 and 5 minute alerts.
+          ].take(24).toList(growable: false);
 
     return SolarNotificationCenterSnapshot(
       upcomingEvent: upcomingEvent,

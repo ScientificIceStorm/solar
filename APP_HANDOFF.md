@@ -94,6 +94,28 @@ Checks that should pass: `flutter analyze` (one existing info in a test),
   data and ignores the app's own sync while it runs. Debug builds only
   (`ios/Runner/SolarCompanionDemo.swift`, behind `#if DEBUG`).
 
+## Event streams, info and search (branch app/event-info-streams)
+
+- Event page has an **Info** tab: the stream (plays in the app when it's a
+  YouTube video, otherwise opens the channel), the organizer's agenda as time
+  rows, and the other organizer sections as collapsible blocks. Data comes from
+  `skyloft.tech/api/event?sku=…&information=1` (`skyloft_event_info.dart`).
+- Match page shows **Watch this match** when skyloft.tech has found the moment
+  in the event's YouTube stream (`…&division=…&streams=1`), or **Watch the live
+  stream** during the event. Video plays in a sheet (`solar_video.dart`,
+  `webview_flutter`), loaded as a skyloft.tech page so YouTube allows the embed.
+- Every event tab has a **Find a team** filter; Teams can be sorted **By Solar
+  score**.
+- Team pages work out OPR/DPR/CCWM from their event matches when skyloft.tech
+  has no season rating for them (teams with no skills runs) — `solar_opr.dart`.
+- Match alerts: iOS schedules "Q50 in 10 min" / "in 5 min" for every match the
+  team has left at the event (up to 28), with the field, time and partners, so
+  they arrive even if the app isn't opened in between. Times shift with the
+  event's running delay.
+- Events tab: This week and Signature wait for the whole season's list (with a
+  retry) instead of showing only your events; tournaments starting this week
+  come before long-running leagues; Signature also uses RobotEvents' `level`.
+
 ## Mac setup notes
 
 - Xcode is `/Applications/Xcode-27.2.0.app` (selected with `xcode-select`).

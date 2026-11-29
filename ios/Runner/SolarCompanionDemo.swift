@@ -65,7 +65,8 @@ enum SolarCompanionDemo {
         SolarScheduledMatchPayload(
           id: $0.id, matchLabel: $0.matchLabel ?? $0.matchName, fieldName: $0.fieldName,
           scheduledAt: $0.scheduledAt,
-          allianceColor: $0.redAlliance.contains("98601B") ? "red" : "blue")
+          allianceColor: $0.redAlliance.contains("98601B") ? "red" : "blue",
+          partners: $0.redAlliance.contains("98601B") ? "8737H" : "2011C")
       },
       recentResults: results,
       updatedAt: now

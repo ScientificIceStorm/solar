@@ -121,27 +121,49 @@ class SolarIosCompanionService {
     };
   }
 
-  /// The next few matches at the event, for the large widget.
+  /// The team's remaining matches at the event: the large widget shows the
+  /// first two, and iOS schedules alerts 10 and 5 minutes before each.
   List<Map<String, Object?>> _schedulePayload(
     String teamNumber,
     SolarNotificationCenterSnapshot snapshot,
   ) {
-    final upcomingId = snapshot.upcomingMatch?.id;
+    final upcoming = snapshot.upcomingMatch;
     final upcomingAt = _estimatedScheduledAt(snapshot);
+    // If the event is running late, later matches will be too.
+    final base = upcoming?.scheduled ?? upcoming?.started;
+    final delay = upcomingAt != null && base != null
+        ? upcomingAt.difference(base)
+        : Duration.zero;
     return snapshot.upcomingSchedule
         .map<Map<String, Object?>>((match) {
-          final at = match.id == upcomingId
+          final at = match.id == upcoming?.id
               ? upcomingAt
-              : match.scheduled ?? match.started;
+              : (match.scheduled ?? match.started)?.add(delay);
+          final color = _allianceColorOf(teamNumber, match);
           return <String, Object?>{
             'id': match.id,
             'matchLabel': _matchLabel(match),
             'fieldName': match.field,
             'scheduledAt': at?.millisecondsSinceEpoch,
-            'allianceColor': _allianceColorOf(teamNumber, match),
+            'allianceColor': color,
+            'partners': color == null
+                ? null
+                : _partnersOf(teamNumber, match, color),
           };
         })
         .toList(growable: false);
+  }
+
+  String _partnersOf(String teamNumber, MatchSummary match, String color) {
+    final key = teamNumber.trim().toUpperCase();
+    for (final alliance in match.alliances) {
+      if (!alliance.color.toLowerCase().contains(color)) continue;
+      return alliance.teams
+          .map((team) => team.number.trim())
+          .where((n) => n.isNotEmpty && n.toUpperCase() != key)
+          .join(' · ');
+    }
+    return '';
   }
 
   String? _allianceColorOf(String teamNumber, MatchSummary match) {

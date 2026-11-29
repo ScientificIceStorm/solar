@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
+import '../services/skyloft_event_info.dart';
 import '../services/skyloft_ratings.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_match_row.dart';
+import '../widgets/solar_video.dart';
 import 'event_team_screen.dart';
 import 'match_details_screen.dart';
 
-/// One event: its matches, standings, skills, awards and teams. Events with
-/// several divisions get a division picker.
+/// One event: its matches, standings, skills, awards, teams and the
+/// organizer's info (stream, agenda). Events with several divisions get a
+/// division picker, and every list can be narrowed to a team.
 class EventDetailsScreen extends StatefulWidget {
   const EventDetailsScreen({
     required this.event,
@@ -38,6 +41,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     'Skills',
     'Awards',
     'Teams',
+    'Info',
   ];
 
   late String _tab = _tabs.contains(widget.initialTab)
@@ -45,6 +49,15 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
       : 'Matches';
   late int _division = _startDivision();
   bool _advanced = false;
+
+  /// Narrows matches, standings, skills, awards and teams to matching teams.
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
+
+  /// Teams tab order: by number, or by Solar score (best first).
+  bool _teamsBySolar = false;
+  Future<Map<String, SkyloftRating>>? _teamRatings;
+  Future<SkyloftEventInfo>? _info;
 
   final Map<int, Future<List<MatchSummary>>> _matches =
       <int, Future<List<MatchSummary>>>{};
@@ -55,6 +68,20 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
   Future<List<SkillAttempt>>? _skills;
   Future<List<AwardSummary>>? _awards;
   Future<List<TeamSummary>>? _teams;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Whether a team matches the search box (number or name, any part).
+  bool _hit(String number, [String name = '']) {
+    final q = _query.trim();
+    if (q.isEmpty) return true;
+    return number.toUpperCase().contains(q.toUpperCase()) ||
+        name.toLowerCase().contains(q.toLowerCase());
+  }
 
   int _startDivision() {
     final divisions = widget.event.divisions;
@@ -154,6 +181,28 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
             selected: _tab,
             onSelected: (tab) => setState(() => _tab = tab),
           ),
+          if (_tab != 'Info')
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: SizedBox(
+                height: 46,
+                child: SolarSearchPill(
+                  key: const ValueKey<String>('event-team-search'),
+                  hint: 'Find a team',
+                  controller: _search,
+                  onChanged: (value) => setState(() => _query = value),
+                ),
+              ),
+            ),
+          if (_tab == 'Teams')
+            SolarChipRow(
+              key: const ValueKey<String>('event-teams-order'),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              labels: const <String>['By number', 'By Solar score'],
+              selected: _teamsBySolar ? 'By Solar score' : 'By number',
+              onSelected: (label) =>
+                  setState(() => _teamsBySolar = label == 'By Solar score'),
+            ),
           if (_tab == 'Standings')
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
@@ -183,12 +232,15 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               ),
             ),
             child: KeyedSubtree(
-              key: ValueKey<String>('$_tab-$_division-$_advanced'),
+              key: ValueKey<String>(
+                '$_tab-$_division-$_advanced-$_teamsBySolar-${_query.trim().isNotEmpty}',
+              ),
               child: switch (_tab) {
                 'Standings' => _standings(context, mine),
                 'Skills' => _skillsTab(context, mine),
                 'Awards' => _awardsTab(context),
                 'Teams' => _teamsTab(context, mine),
+                'Info' => _infoTab(context),
                 _ => _matchesTab(context, mine),
               },
             ),
@@ -240,8 +292,21 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         if (matches.isEmpty) {
           return const SolarNote('No matches posted yet.');
         }
+        final filtering = _query.trim().isNotEmpty;
+        final shown = filtering
+            ? matches
+                  .where(
+                    (m) => m.alliances.any(
+                      (a) => a.teams.any((t) => _hit(t.number, t.name)),
+                    ),
+                  )
+                  .toList()
+            : matches;
+        if (shown.isEmpty) {
+          return SolarNote('No matches for “${_query.trim()}”.');
+        }
         final groups = <String, List<MatchSummary>>{};
-        for (final match in matches) {
+        for (final match in shown) {
           groups
               .putIfAbsent(_roundGroup(match.round), () => <MatchSummary>[])
               .add(match);
@@ -262,9 +327,13 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
             for (final name in order)
               if (groups[name] != null)
                 SolarCollapsible(
+                  key: ValueKey<String>('$name-${_query.trim()}'),
                   title: name,
-                  subtitle: '${groups[name]!.length} matches',
+                  subtitle: groups[name]!.length == 1
+                      ? '1 match'
+                      : '${groups[name]!.length} matches',
                   initiallyOpen:
+                      filtering ||
                       name == order.firstWhere((n) => groups[n] != null) ||
                       (mineKey != null &&
                           groups[name]!.any(
@@ -344,10 +413,22 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
           return const SolarNote('Standings are not posted yet.');
         }
         final mineKey = mine?.trim().toUpperCase();
+        final shown = rankings
+            .where(
+              (r) => _hit(
+                r.team.number,
+                teams[r.team.number.trim().toUpperCase()]?.teamName ??
+                    r.team.name,
+              ),
+            )
+            .toList();
+        if (shown.isEmpty) {
+          return SolarNote('No teams match “${_query.trim()}”.');
+        }
         return Column(
           children: <Widget>[
             const SizedBox(height: 6),
-            for (final r in rankings)
+            for (final r in shown)
               _StandingRow(
                 ranking: r,
                 name:
@@ -405,10 +486,17 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         }
         final mineKey = mine?.trim().toUpperCase();
         final ink = SolarInk.of(context);
+        final places = <int>[
+          for (var i = 0; i < rows.length; i++)
+            if (_hit(rows[i].$1.number, rows[i].$1.name)) i,
+        ];
+        if (places.isEmpty) {
+          return SolarNote('No skills runs for “${_query.trim()}”.');
+        }
         return Column(
           children: <Widget>[
             const SizedBox(height: 6),
-            for (var i = 0; i < rows.length; i++)
+            for (final i in places)
               SolarRow(
                 leading: SizedBox(
                   width: 36,
@@ -465,8 +553,14 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         if (awards.isEmpty) {
           return const SolarNote('No awards posted yet.');
         }
-        final sorted = List<AwardSummary>.of(awards)
-          ..sort((a, b) => a.order.compareTo(b.order));
+        final sorted =
+            List<AwardSummary>.of(
+                awards,
+              ).where((a) => a.recipients.any((r) => _hit(r, r))).toList()
+              ..sort((a, b) => a.order.compareTo(b.order));
+        if (sorted.isEmpty) {
+          return SolarNote('No awards for “${_query.trim()}”.');
+        }
         return Column(
           children: <Widget>[
             const SizedBox(height: 6),
@@ -484,7 +578,6 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
   }
 
   Widget _teamsTab(BuildContext context, String? mine) {
-    final ink = SolarInk.of(context);
     return FutureBuilder<List<TeamSummary>>(
       future: _teams,
       builder: (context, snapshot) {
@@ -498,49 +591,286 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         if (teams.isEmpty) {
           return const SolarNote('No teams registered yet.');
         }
-        final sorted = List<TeamSummary>.of(teams)
-          ..sort((a, b) => _teamSortKey(a).compareTo(_teamSortKey(b)));
-        final mineKey = mine?.trim().toUpperCase();
+        _teamRatings ??= SkyloftRatings.instance.forTeams(
+          SolarAppScope.of(context),
+          teams.map((t) => t.number),
+        );
+        return FutureBuilder<Map<String, SkyloftRating>>(
+          future: _teamRatings,
+          builder: (context, rated) {
+            final ratings = rated.data ?? const <String, SkyloftRating>{};
+            double? score(TeamSummary t) =>
+                ratings[t.number.trim().toUpperCase()]?.score;
+            final sorted =
+                teams.where((t) => _hit(t.number, t.teamName)).toList()..sort((
+                  a,
+                  b,
+                ) {
+                  if (_teamsBySolar) {
+                    final byScore = (score(b) ?? -1).compareTo(score(a) ?? -1);
+                    if (byScore != 0) return byScore;
+                  }
+                  return _teamSortKey(a).compareTo(_teamSortKey(b));
+                });
+            return _teamList(
+              context,
+              teams: sorted,
+              total: teams.length,
+              mine: mine,
+              score: _teamsBySolar ? score : null,
+              loadingScores:
+                  _teamsBySolar &&
+                  rated.connectionState != ConnectionState.done,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _teamList(
+    BuildContext context, {
+    required List<TeamSummary> teams,
+    required int total,
+    required String? mine,
+    required double? Function(TeamSummary)? score,
+    required bool loadingScores,
+  }) {
+    final ink = SolarInk.of(context);
+    final mineKey = mine?.trim().toUpperCase();
+    final filtering = _query.trim().isNotEmpty;
+    if (teams.isEmpty) {
+      return SolarNote('No teams match “${_query.trim()}”.');
+    }
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              loadingScores
+                  ? 'Loading Solar scores…'
+                  : filtering
+                  ? '${teams.length} of $total teams'
+                  : '$total teams',
+              style: solarLabelStyle(ink),
+            ),
+          ),
+        ),
+        for (final team in teams)
+          SolarRow(
+            title: team.number,
+            subtitle: <String>[
+              team.teamName,
+              solarPlace(team.location),
+            ].where((p) => p.trim().isNotEmpty).join(' · '),
+            trailing: score != null
+                ? Text(
+                    score(team)?.toStringAsFixed(1) ?? '–',
+                    style: TextStyle(
+                      color: team.number.trim().toUpperCase() == mineKey
+                          ? ink.blue
+                          : ink.ink,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  )
+                : team.number.trim().toUpperCase() == mineKey
+                ? Text(
+                    'You',
+                    style: TextStyle(
+                      color: ink.blue,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : Icon(Icons.chevron_right_rounded, color: ink.muted, size: 18),
+            onTap: () => openSolarEventTeamScreen(
+              context,
+              event: widget.event,
+              team: team,
+              highlightTeamNumber: team.number,
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ---- Info: the stream, the agenda and the organizer's notes -------------
+
+  Widget _infoTab(BuildContext context) {
+    final event = widget.event;
+    _info ??= SkyloftEvents.instance.info(event.sku);
+    return FutureBuilder<SkyloftEventInfo>(
+      future: _info,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SolarNote('Loading event info…', loading: true);
+        }
+        final info = snapshot.data ?? const SkyloftEventInfo();
+        final ink = SolarInk.of(context);
+        final streams =
+            <String>{
+              ...info.webcasts,
+              if (event.livestreamLink.trim().startsWith('http'))
+                event.livestreamLink.trim(),
+            }.toList()..sort(
+              (a, b) => (youTubeId(a) != null ? 0 : 1).compareTo(
+                youTubeId(b) != null ? 0 : 1,
+              ),
+            );
+        final agenda = info.agenda;
+        final agendaLines = agenda == null
+            ? const <AgendaLine>[]
+            : parseAgenda(agenda.text);
+        final others = info.sections.where((s) => !s.isAgenda).toList();
+        final official =
+            'https://events.vex.com/robot-competitions/vex-robotics-competition/${event.sku}.html';
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '${teams.length} teams',
-                  style: solarLabelStyle(ink),
+            const SizedBox(height: 14),
+            // One main stream (a playable video first); any others as quiet
+            // links underneath.
+            if (streams.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _StreamCard(
+                  url: streams.first,
+                  live: _isOngoing(event),
+                  onTap: () => openSolarVideo(
+                    context,
+                    url: streams.first,
+                    title: _isOngoing(event) ? 'Live stream' : 'Event stream',
+                    subtitle: event.name,
+                  ),
                 ),
+              ),
+            for (final url in streams.skip(1))
+              SolarRow(
+                title: _streamLabel(url),
+                subtitle: youTubeId(url) != null
+                    ? 'Another stream'
+                    : 'Organizer’s channel',
+                trailing: Icon(
+                  youTubeId(url) != null
+                      ? Icons.play_arrow_rounded
+                      : Icons.north_east_rounded,
+                  color: ink.muted,
+                  size: 18,
+                ),
+                onTap: () => openSolarVideo(
+                  context,
+                  url: url,
+                  title: 'Event stream',
+                  subtitle: event.name,
+                ),
+              ),
+            if (agendaLines.isNotEmpty) ...<Widget>[
+              const SolarSectionTitle(title: 'Agenda'),
+              for (final line in agendaLines)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    line.heading ? 14 : 0,
+                    20,
+                    0,
+                  ),
+                  child: line.heading
+                      ? Text(
+                          line.text,
+                          style: TextStyle(
+                            color: ink.sub,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        )
+                      : Container(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          decoration: BoxDecoration(
+                            border: Border(bottom: BorderSide(color: ink.line)),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              SizedBox(
+                                width: 84,
+                                child: Text(
+                                  line.time ?? '',
+                                  style: TextStyle(
+                                    color: ink.ink,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  line.text,
+                                  style: TextStyle(
+                                    color: ink.sub,
+                                    fontSize: 14,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
+            ],
+            if (others.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 18),
+              for (final section in others)
+                SolarCollapsible(
+                  title: section.title.isEmpty ? 'Details' : section.title,
+                  children: <Widget>[
+                    if (section.text.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                        child: SelectableText(
+                          section.text,
+                          style: TextStyle(
+                            color: ink.sub,
+                            fontSize: 14,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    for (final link in section.links)
+                      if (!streams.contains(link.url))
+                        SolarRow(
+                          title: link.label.startsWith('http')
+                              ? (Uri.tryParse(link.url)?.host ?? link.label)
+                              : link.label,
+                          trailing: Icon(
+                            Icons.north_east_rounded,
+                            color: ink.muted,
+                            size: 16,
+                          ),
+                          onTap: () => openSolarLink(link.url),
+                        ),
+                  ],
+                ),
+            ],
+            if (streams.isEmpty && agendaLines.isEmpty && others.isEmpty)
+              const SolarNote(
+                'The organizer hasn’t posted a stream or agenda yet.',
+                padding: EdgeInsets.fromLTRB(20, 6, 20, 0),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+              child: SolarPillButton(
+                label: 'Open on VEX Events',
+                primary: false,
+                height: 46,
+                onTap: () => openSolarLink(official),
               ),
             ),
-            for (final team in sorted)
-              SolarRow(
-                title: team.number,
-                subtitle: <String>[
-                  team.teamName,
-                  solarPlace(team.location),
-                ].where((p) => p.trim().isNotEmpty).join(' · '),
-                trailing: team.number.trim().toUpperCase() == mineKey
-                    ? Text(
-                        'You',
-                        style: TextStyle(
-                          color: ink.blue,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      )
-                    : Icon(
-                        Icons.chevron_right_rounded,
-                        color: ink.muted,
-                        size: 18,
-                      ),
-                onTap: () => openSolarEventTeamScreen(
-                  context,
-                  event: widget.event,
-                  team: team,
-                  highlightTeamNumber: team.number,
-                ),
-              ),
           ],
         );
       },
@@ -741,4 +1071,113 @@ class _StandingRow extends StatelessWidget {
       ),
     );
   }
+}
+
+bool _isOngoing(EventSummary event) {
+  final now = DateTime.now();
+  final start = event.start?.toLocal();
+  final end = (event.end ?? event.start)?.toLocal();
+  if (start == null || end == null) return false;
+  return !now.isBefore(DateTime(start.year, start.month, start.day)) &&
+      now.isBefore(DateTime(end.year, end.month, end.day + 1));
+}
+
+/// "Watch the stream": a quiet card with a play button, marked Live during
+/// the event.
+class _StreamCard extends StatelessWidget {
+  const _StreamCard({
+    required this.url,
+    required this.live,
+    required this.onTap,
+  });
+
+  final String url;
+  final bool live;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final host = (Uri.tryParse(url)?.host ?? '').replaceFirst('www.', '');
+    final youtube = youTubeId(url) != null;
+    final channel = !youtube && host.contains('youtube');
+    return SolarCard(
+      onTap: onTap,
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: ink.on, shape: BoxShape.circle),
+            child: Icon(Icons.play_arrow_rounded, color: ink.onInk, size: 26),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Text(
+                      'Watch the stream',
+                      style: TextStyle(
+                        color: ink.ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (live) ...<Widget>[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: ink.redCard,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          'LIVE',
+                          style: TextStyle(
+                            color: ink.red,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: .6,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  youtube
+                      ? 'Plays here · YouTube'
+                      : channel
+                      ? 'Opens the organizer’s YouTube channel'
+                      : 'Opens $host',
+                  style: TextStyle(color: ink.muted, fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+          Icon(
+            youtube ? Icons.chevron_right_rounded : Icons.north_east_rounded,
+            color: ink.muted,
+            size: 18,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "@AlchemyGlobalSTEM" for a channel, "youtube.com/live" for a video.
+String _streamLabel(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null) return url;
+  final handle = uri.pathSegments.where((p) => p.startsWith('@')).firstOrNull;
+  if (handle != null) return handle;
+  return '${uri.host.replaceFirst('www.', '')}${uri.path}';
 }

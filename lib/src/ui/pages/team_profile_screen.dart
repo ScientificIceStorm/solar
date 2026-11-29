@@ -4,6 +4,7 @@ import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../models/team_stats_snapshot.dart';
 import '../services/skyloft_ratings.dart';
+import '../services/solar_opr.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
 import 'event_details_screen.dart';
@@ -37,9 +38,32 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
     if (_stats == null) {
       final controller = SolarAppScope.of(context);
       _stats = controller.fetchTeamStatsSnapshot(widget.team);
+      final stats = _stats!;
       SkyloftRatings.instance
           .forTeam(controller, widget.team.number, grade: widget.team.grade)
-          .then((rating) {
+          .then((rating) async {
+            // skyloft.tech only rates teams on its skills leaderboard. For
+            // anyone else, work OPR/DPR out from their events' matches so a
+            // single event is enough.
+            if (rating?.opr == null) {
+              final own = await _oprFromMatches(
+                stats,
+                (eventId, divisionId) => controller.fetchDivisionMatches(
+                  eventId: eventId,
+                  divisionId: divisionId,
+                ),
+              );
+              if (own != null) {
+                rating = SkyloftRating(
+                  teamNumber: widget.team.number,
+                  rank: rating?.rank,
+                  opr: own.opr,
+                  dpr: own.dpr,
+                  ccwm: own.ccwm,
+                  score: rating?.score,
+                );
+              }
+            }
             if (mounted) {
               setState(() {
                 _rating = rating;
@@ -47,6 +71,33 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
               });
             }
           });
+    }
+  }
+
+  Future<SolarOprRow?> _oprFromMatches(
+    Future<TeamStatsSnapshot> statsFuture,
+    Future<List<MatchSummary>> Function(int eventId, int divisionId) load,
+  ) async {
+    try {
+      final stats = await statsFuture;
+      final key = widget.team.number.trim().toUpperCase();
+      final divisions = <(int, int)>{
+        for (final match in stats.matchHistory)
+          if (match.round == MatchRound.qualification)
+            (match.event.id, match.division.id),
+      };
+      final perEvent = await Future.wait(
+        divisions.map((d) async {
+          try {
+            return computeOpr(await load(d.$1, d.$2))[key];
+          } catch (_) {
+            return null;
+          }
+        }),
+      );
+      return combineOpr(perEvent.whereType<SolarOprRow>());
+    } catch (_) {
+      return null;
     }
   }
 

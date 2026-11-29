@@ -88,6 +88,13 @@ final class SolarCompanionCenter: NSObject {
     let payload = SolarCompanionDemo.payload(mode: mode)
     persist(payload: payload)
     reloadWidgets()
+    requestAuthorizationIfNeeded { [weak self] authorized in
+      self?.scheduleNotifications(for: payload, authorized: authorized)
+      self?.center.getPendingNotificationRequests { requests in
+        let titles = requests.map { $0.content.title + " | " + $0.content.body }.sorted()
+        NSLog("SolarCompanionDemo pending alerts: %d %@", requests.count, titles.joined(separator: " ; "))
+      }
+    }
     // Live Activities can only start while the app is in the foreground.
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
       self?.updateLiveActivity(for: payload)
@@ -154,43 +161,64 @@ final class SolarCompanionCenter: NSObject {
 
     center.removeAllPendingNotificationRequests()
 
-    if let upcoming = payload.upcoming {
-      scheduleUpcomingNotifications(for: upcoming)
-    }
+    scheduleMatchAlerts(for: payload)
 
     scheduleResultNotifications(for: payload.recentResults)
   }
 
-  private func scheduleUpcomingNotifications(for upcoming: SolarUpcomingPayload) {
-    guard let scheduledAt = upcoming.scheduledAt else {
-      return
+  /// "Q50 in 10 min" and "Q50 in 5 min" for every match the team has left at
+  /// the event, so the alerts come even if the app isn't opened in between.
+  /// iOS keeps at most 64 pending requests; results use a few, so matches are
+  /// capped at 28 (56 alerts).
+  private func scheduleMatchAlerts(for payload: SolarCompanionPayload) {
+    var matches: [SolarScheduledMatchPayload] = payload.schedule ?? []
+    if matches.isEmpty, let upcoming = payload.upcoming {
+      let team = payload.teamNumber.uppercased()
+      let color = upcoming.redAlliance.uppercased().contains(team) ? "red"
+        : upcoming.blueAlliance.uppercased().contains(team) ? "blue" : nil
+      matches = [SolarScheduledMatchPayload(
+        id: upcoming.id, matchLabel: upcoming.matchLabel ?? upcoming.matchName,
+        fieldName: upcoming.fieldName, scheduledAt: upcoming.scheduledAt,
+        allianceColor: color, partners: nil)]
     }
+    let now = Date()
+    for match in matches.prefix(28) {
+      guard let millis = match.scheduledAt, millis > 0 else { continue }
+      let start = Date(timeIntervalSince1970: TimeInterval(millis) / 1000)
+      for minutes in [10, 5] {
+        let fireAt = start.addingTimeInterval(TimeInterval(-minutes * 60))
+        guard fireAt > now else { continue }
 
-    let eventDate = Date(timeIntervalSince1970: TimeInterval(scheduledAt) / 1000)
-    let offsets = [10, 5]
-    for offset in offsets {
-      let triggerDate = eventDate.addingTimeInterval(TimeInterval(-offset * 60))
-      guard triggerDate > Date() else {
-        continue
+        let content = UNMutableNotificationContent()
+        content.title = "\(match.matchLabel) in \(minutes) min"
+        var details: [String] = []
+        let field = match.fieldName.trimmingCharacters(in: .whitespaces)
+        if !field.isEmpty {
+          details.append(field.lowercased().hasPrefix("field") ? field : "Field \(field)")
+        }
+        details.append(start.formatted(date: .omitted, time: .shortened))
+        if let color = match.allianceColor {
+          let partners = match.partners?.trimmingCharacters(in: .whitespaces) ?? ""
+          details.append(partners.isEmpty ? "You're \(color)" : "You're \(color) with \(partners)")
+        }
+        content.body = details.joined(separator: " · ")
+        content.sound = .default
+        content.threadIdentifier = "solar.matches"
+        if #available(iOS 15.0, *) {
+          content.interruptionLevel = .active
+        }
+
+        let components = Calendar.current.dateComponents(
+          [.year, .month, .day, .hour, .minute, .second],
+          from: fireAt
+        )
+        let request = UNNotificationRequest(
+          identifier: "solar.upcoming.\(match.id).\(minutes)",
+          content: content,
+          trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        )
+        center.add(request)
       }
-
-      let content = UNMutableNotificationContent()
-      content.title = "\(upcoming.matchLabel ?? upcoming.matchName) in \(offset)m"
-      content.body =
-        "\(upcoming.eventName) • \(upcoming.divisionName)\(upcoming.fieldName.isEmpty ? "" : " • \(upcoming.fieldName)")"
-      content.sound = .default
-
-      let components = Calendar.current.dateComponents(
-        [.year, .month, .day, .hour, .minute, .second],
-        from: triggerDate
-      )
-      let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-      let request = UNNotificationRequest(
-        identifier: "solar.upcoming.\(upcoming.id).\(offset)",
-        content: content,
-        trigger: trigger
-      )
-      center.add(request)
     }
   }
 
@@ -222,7 +250,7 @@ final class SolarCompanionCenter: NSObject {
         ? "You won \(result.matchLabel ?? result.matchName)"
         : "You lost \(result.matchLabel ?? result.matchName)"
       content.body =
-        "\(result.eventName) • \(result.allianceScore)-\(result.opponentScore)"
+        "\(result.eventName) · \(result.allianceScore)–\(result.opponentScore)"
       content.sound = .default
 
       let request = UNNotificationRequest(
