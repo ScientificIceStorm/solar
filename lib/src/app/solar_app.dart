@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -25,7 +24,9 @@ import '../ui/pages/search_screen.dart';
 import '../ui/pages/sign_in_screen.dart';
 import '../ui/pages/sign_up_screen.dart';
 import '../ui/pages/splash_screen.dart';
-import '../ui/pages/settings_screen.dart';
+import '../ui/pages/notifications_screen.dart';
+import '../ui/shell/solar_shell.dart';
+import '../ui/widgets/solar_navigation.dart';
 import '../ui/pages/verification_screen.dart';
 import '../ui/pages/team_profile_screen.dart';
 import '../ui/pages/tools_screen.dart';
@@ -207,8 +208,10 @@ class _SolarAppState extends State<SolarApp> with WidgetsBindingObserver {
                 },
                 ResetPasswordScreen.routeName =>
                   (_) => const ResetPasswordScreen(),
-                HomeScreen.routeName => (_) => const HomeScreen(),
-                CalendarScreen.routeName => (_) => const CalendarScreen(),
+                HomeScreen.routeName => (_) => const SolarShell(),
+                CalendarScreen.routeName => (_) => const SolarShell(
+                  initialTab: SolarNavDestination.calendar,
+                ),
                 ProfileScreen.routeName => (_) => const ProfileScreen(),
                 SearchScreen.routeName => (_) {
                   final args = settings.arguments;
@@ -224,9 +227,15 @@ class _SolarAppState extends State<SolarApp> with WidgetsBindingObserver {
                   }
                   return TeamProfileScreen(team: team);
                 },
-                RankingsScreen.routeName => (_) => const RankingsScreen(),
-                ToolsScreen.routeName => (_) => const ToolsScreen(),
-                SettingsScreen.routeName => (_) => const SettingsScreen(),
+                RankingsScreen.routeName => (_) => const SolarShell(
+                  initialTab: SolarNavDestination.rankings,
+                ),
+                ToolsScreen.routeName => (_) => const SolarShell(
+                  initialTab: SolarNavDestination.tools,
+                ),
+                NotificationsScreen.routeName =>
+                  (_) => const NotificationsScreen(),
+                '/settings' => (_) => const ProfileScreen(),
                 EventDetailsScreen.routeName => (_) {
                   final event = settings.arguments;
                   if (event is! EventSummary) {
@@ -418,9 +427,7 @@ ThemeMode _themeModeForPreference(AppThemeModePreference preference) {
 const Set<String> _tabRouteNames = <String>{
   HomeScreen.routeName,
   RankingsScreen.routeName,
-  SearchScreen.routeName,
   CalendarScreen.routeName,
-  ProfileScreen.routeName,
   ToolsScreen.routeName,
 };
 
@@ -430,24 +437,25 @@ PageRoute<T> _buildPageRoute<T>({
 }) {
   final routeName = settings.name;
   if (routeName != null && _tabRouteNames.contains(routeName)) {
+    // Arriving at the tabs (after sign-in or onboarding): a soft fade.
     return PageRouteBuilder<T>(
       settings: settings,
       pageBuilder: (context, animation, secondaryAnimation) => builder(context),
-      transitionDuration: Duration.zero,
-      reverseTransitionDuration: Duration.zero,
+      transitionDuration: const Duration(milliseconds: 360),
+      reverseTransitionDuration: const Duration(milliseconds: 260),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          FadeTransition(
+            opacity: CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutCubic,
+            ),
+            child: child,
+          ),
     );
   }
-
-  switch (defaultTargetPlatform) {
-    case TargetPlatform.iOS:
-    case TargetPlatform.macOS:
-      return CupertinoPageRoute<T>(builder: builder, settings: settings);
-    case TargetPlatform.android:
-    case TargetPlatform.fuchsia:
-    case TargetPlatform.linux:
-    case TargetPlatform.windows:
-      return MaterialPageRoute<T>(builder: builder, settings: settings);
-  }
+  // Every other page slides in from the right with a parallax push (and can
+  // be swiped back on iPhone).
+  return CupertinoPageRoute<T>(builder: builder, settings: settings);
 }
 
 ThemeData _buildTheme({
@@ -476,12 +484,12 @@ ThemeData _buildTheme({
     splashFactory: InkSparkle.splashFactory,
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: <TargetPlatform, PageTransitionsBuilder>{
-        TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
         TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-        TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
-        TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
-        TargetPlatform.fuchsia: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.linux: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: CupertinoPageTransitionsBuilder(),
       },
     ),
     textTheme: baseTextTheme.copyWith(

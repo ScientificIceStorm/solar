@@ -180,14 +180,13 @@ class SolarRoundButton extends StatelessWidget {
     };
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: fill,
-        shape: CircleBorder(
-          side: border == null ? BorderSide.none : BorderSide(color: border),
-        ),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
+      child: _Pressed(
+        onTap: onTap,
+        child: Material(
+          color: fill,
+          shape: CircleBorder(
+            side: border == null ? BorderSide.none : BorderSide(color: border),
+          ),
           child: SizedBox(
             width: 44,
             height: 44,
@@ -286,37 +285,72 @@ class SolarChip extends StatelessWidget {
         : outlined
         ? Colors.transparent
         : ink.chip;
+    final fg = selected
+        ? ink.onInk
+        : outlined
+        ? ink.ink
+        : ink.chipInk;
     return Semantics(
       selected: selected,
       button: true,
-      child: Material(
-        color: fill,
-        shape: StadiumBorder(
-          side: outlined && !selected
-              ? BorderSide(color: ink.line)
-              : BorderSide.none,
-        ),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onTap,
-          child: Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            alignment: Alignment.center,
-            child: Text(
-              label,
-              style: TextStyle(
-                color: selected
-                    ? ink.onInk
-                    : outlined
-                    ? ink.ink
-                    : ink.chipInk,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+      child: _Pressed(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: ShapeDecoration(
+            color: fill,
+            shape: StadiumBorder(
+              side: outlined && !selected
+                  ? BorderSide(color: ink.line)
+                  : BorderSide.none,
             ),
           ),
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 220),
+            style: TextStyle(
+              color: fg,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+            ),
+            child: Center(widthFactor: 1, child: Text(label)),
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// Soft press: shrink a little while the finger is down.
+class _Pressed extends StatefulWidget {
+  const _Pressed({required this.child, required this.onTap});
+
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  State<_Pressed> createState() => _PressedState();
+}
+
+class _PressedState extends State<_Pressed> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _down = true),
+      onTapUp: (_) => setState(() => _down = false),
+      onTapCancel: () => setState(() => _down = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _down ? 0.95 : 1,
+        duration: const Duration(milliseconds: 130),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
       ),
     );
   }
@@ -338,39 +372,66 @@ class SolarSegments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
+    final index = labels.indexOf(selected);
     return Container(
+      height: 48,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: ink.chip,
         borderRadius: BorderRadius.circular(24),
       ),
-      child: Row(
-        children: <Widget>[
-          for (final label in labels)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelected(label),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: label == selected ? ink.raised : Colors.transparent,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: label == selected ? ink.ink : ink.chipInk,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final width = box.maxWidth / labels.length;
+          return Stack(
+            children: <Widget>[
+              // The selected segment slides under the labels.
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                left: (index < 0 ? 0 : index) * width,
+                top: 0,
+                bottom: 0,
+                width: width,
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 200),
+                  opacity: index < 0 ? 0 : 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: ink.raised,
+                      borderRadius: BorderRadius.circular(20),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+              Row(
+                children: <Widget>[
+                  for (final label in labels)
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onSelected(label),
+                        child: Center(
+                          child: AnimatedDefaultTextStyle(
+                            duration: const Duration(milliseconds: 220),
+                            style: TextStyle(
+                              color: label == selected ? ink.ink : ink.chipInk,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              fontFamily: DefaultTextStyle.of(
+                                context,
+                              ).style.fontFamily,
+                            ),
+                            child: Text(label),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -138,7 +138,7 @@ class SolarMlRankingService {
               final rating = baseRating + solarizeAdjustment;
               final stability =
                   ((1 - (openSkill.openSkillSigma / 12)).clamp(0.25, 1.0) *
-                      100);
+                  100);
               final projectedWinShare =
                   (46 +
                           ((ordinalNorm - 0.5) * 22) +
@@ -152,10 +152,8 @@ class SolarMlRankingService {
                       .toDouble();
               final ceilingScore =
                   ((((openSkill.opr ?? 32).clamp(10, 145)) * 0.45) +
-                          ((((openSkill.ccwm ?? 0) + 16).clamp(4, 34)) *
-                              0.21) +
-                          (((openSkill.awpPerMatch).clamp(0.0, 1.0)) *
-                              18) +
+                          ((((openSkill.ccwm ?? 0) + 16).clamp(4, 34)) * 0.21) +
+                          (((openSkill.awpPerMatch).clamp(0.0, 1.0)) * 18) +
                           (scheduleNorm * 10) +
                           (eliminationNorm * 15) +
                           (eventStrengthNorm * 14))

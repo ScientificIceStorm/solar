@@ -9,10 +9,10 @@ import '../../core/solar_competition_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../../models/world_skills_models.dart';
 import '../theme/solar_ink.dart';
+import '../widgets/solar_kit.dart';
 import '../widgets/solar_navigation.dart';
 import '../widgets/solar_screen_background.dart';
 import '../widgets/solar_team_link.dart';
-import 'onboarding_screen.dart';
 
 class RankingsScreen extends StatefulWidget {
   const RankingsScreen({super.key});
@@ -226,10 +226,13 @@ class _RankingsScreenState extends State<RankingsScreen>
 
         return StatefulBuilder(
           builder: (context, setModalState) {
+            final ink = SolarInk.of(context);
             return Container(
-              decoration: const BoxDecoration(
-                color: Color(0xFFF7F5F8),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+              decoration: BoxDecoration(
+                color: ink.bg,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
               ),
               child: SafeArea(
                 top: false,
@@ -244,46 +247,13 @@ class _RankingsScreenState extends State<RankingsScreen>
                             width: 48,
                             height: 5,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFD5D4DD),
+                              color: ink.line,
                               borderRadius: BorderRadius.circular(99),
                             ),
                           ),
                         ),
                         const SizedBox(height: 18),
-                        Row(
-                          children: <Widget>[
-                            const Expanded(
-                              child: Text(
-                                'Ranking Filters',
-                                style: TextStyle(
-                                  color: Color(0xFF24243A),
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.black,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size(88, 44),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                              onPressed: () {
-                                Navigator.of(context).pop(
-                                  _RankingsFilterSelection(
-                                    seasonId: tempSeasonId,
-                                    gradeLevel: tempGradeLevel,
-                                    region: tempRegion,
-                                  ),
-                                );
-                              },
-                              child: const Text('Apply'),
-                            ),
-                          ],
-                        ),
+                        Text('Filters', style: solarTitleStyle(ink, size: 26)),
                         const SizedBox(height: 18),
                         const _FilterSectionTitle('Season'),
                         const SizedBox(height: 10),
@@ -304,7 +274,7 @@ class _RankingsScreenState extends State<RankingsScreen>
                           runSpacing: 10,
                           children: _gradeOptions
                               .map((grade) {
-                                return _FilterChip(
+                                return SolarChip(
                                   label: grade,
                                   selected: tempGradeLevel == grade,
                                   onTap: () {
@@ -331,6 +301,17 @@ class _RankingsScreenState extends State<RankingsScreen>
                               tempRegion = region;
                             });
                           },
+                        ),
+                        const SizedBox(height: 24),
+                        SolarPillButton(
+                          label: 'Apply',
+                          onTap: () => Navigator.of(context).pop(
+                            _RankingsFilterSelection(
+                              seasonId: tempSeasonId,
+                              gradeLevel: tempGradeLevel,
+                              region: tempRegion,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -370,22 +351,34 @@ class _RankingsScreenState extends State<RankingsScreen>
   }
 
   Future<void> _showRankingSystemDialog() {
-    return showDialog<void>(
+    final ink = SolarInk.of(context);
+    return showModalBottomSheet<void>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('How Rankings Work'),
-          content: const Text(
-            'Official World Skills scores from VEX Events, filtered by season, grade, and region. Saved scores open immediately; pull down to refresh.',
+      showDragHandle: true,
+      backgroundColor: ink.bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text('How rankings work', style: solarTitleStyle(ink, size: 26)),
+              const SizedBox(height: 10),
+              Text(
+                'Official World Skills scores from VEX, by season, grade and '
+                'region. Saved scores open straight away; pull down to '
+                'refresh.',
+                style: TextStyle(color: ink.sub, fontSize: 15, height: 1.5),
+              ),
+            ],
           ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Close'),
-            ),
-          ],
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -421,25 +414,6 @@ class _RankingsScreenState extends State<RankingsScreen>
           child: Scaffold(
             extendBody: true,
             backgroundColor: Colors.transparent,
-            drawerEnableOpenDragGesture: true,
-            drawerEdgeDragWidth: 36,
-            drawer: SolarAppDrawer(
-              account: account,
-              onActionSelected: (action) {
-                Navigator.of(context).pop();
-                openSolarDrawerAction(context, action);
-              },
-              onSignOut: () async {
-                await controller.signOut();
-                if (!context.mounted) {
-                  return;
-                }
-                Navigator.of(context).pushNamedAndRemoveUntil(
-                  OnboardingScreen.routeName,
-                  (route) => false,
-                );
-              },
-            ),
             body: SolarScreenBackground(
               padding: EdgeInsets.zero,
               respectSafeArea: false,
@@ -863,49 +837,7 @@ class _FilterSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      title,
-      style: const TextStyle(
-        color: Color(0xFF24243A),
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-      ),
-    );
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? Colors.black : Colors.white,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : const Color(0xFF24243A),
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
+    return Text(title, style: solarLabelStyle(SolarInk.of(context)));
   }
 }
 
@@ -922,16 +854,18 @@ class _SeasonDropdownField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        color: ink.soft,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ink.line),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<int>(
           isExpanded: true,
-          dropdownColor: Colors.white,
+          dropdownColor: ink.bg,
           value: seasons.any((season) => season.id == selectedSeasonId)
               ? selectedSeasonId
               : (seasons.isEmpty ? null : seasons.first.id),
@@ -944,8 +878,8 @@ class _SeasonDropdownField extends StatelessWidget {
                     _seasonDisplayName(season),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF24243A),
+                    style: TextStyle(
+                      color: ink.ink,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
@@ -977,16 +911,18 @@ class _StringDropdownField extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = values.contains(selectedValue) ? selectedValue : null;
 
+    final ink = SolarInk.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        color: ink.soft,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ink.line),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           isExpanded: true,
-          dropdownColor: Colors.white,
+          dropdownColor: ink.bg,
           value: value,
           hint: Text(hint),
           items: values
@@ -997,8 +933,8 @@ class _StringDropdownField extends StatelessWidget {
                     entry,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF24243A),
+                    style: TextStyle(
+                      color: ink.ink,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),

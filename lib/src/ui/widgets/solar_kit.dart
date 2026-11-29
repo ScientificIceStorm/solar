@@ -1,0 +1,910 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../models/robot_events_models.dart';
+import '../theme/solar_ink.dart';
+import 'solar_match_row.dart';
+
+/// Shrinks its child slightly while pressed, so every tap has a soft,
+/// physical response instead of an instant flash.
+class SolarPressable extends StatefulWidget {
+  const SolarPressable({
+    required this.child,
+    required this.onTap,
+    this.scale = 0.97,
+    this.haptic = false,
+    super.key,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final double scale;
+  final bool haptic;
+
+  @override
+  State<SolarPressable> createState() => _SolarPressableState();
+}
+
+class _SolarPressableState extends State<SolarPressable> {
+  bool _down = false;
+
+  void _set(bool value) {
+    if (_down != value && mounted) {
+      setState(() => _down = value);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: enabled ? (_) => _set(true) : null,
+      onTapUp: enabled ? (_) => _set(false) : null,
+      onTapCancel: enabled ? () => _set(false) : null,
+      onTap: enabled
+          ? () {
+              if (widget.haptic) {
+                HapticFeedback.selectionClick();
+              }
+              widget.onTap!();
+            }
+          : null,
+      child: AnimatedScale(
+        scale: _down ? widget.scale : 1,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        child: AnimatedOpacity(
+          opacity: _down ? 0.86 : 1,
+          duration: const Duration(milliseconds: 140),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// A rounded card that can be tapped (soft scale on press).
+class SolarCard extends StatelessWidget {
+  const SolarCard({
+    required this.child,
+    this.color,
+    this.onTap,
+    this.radius = 22,
+    this.padding = const EdgeInsets.all(16),
+    this.border = false,
+    super.key,
+  });
+
+  final Widget child;
+  final Color? color;
+  final VoidCallback? onTap;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  final bool border;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final box = AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: color ?? ink.soft,
+        borderRadius: BorderRadius.circular(radius),
+        border: border ? Border.all(color: ink.line) : null,
+      ),
+      child: child,
+    );
+    return onTap == null ? box : SolarPressable(onTap: onTap, child: box);
+  }
+}
+
+/// Back button, a quiet caption and optional round buttons on the right.
+class SolarBackHeader extends StatelessWidget {
+  const SolarBackHeader({
+    this.caption = '',
+    this.actions = const <Widget>[],
+    this.onBack,
+    super.key,
+  });
+
+  final String caption;
+  final List<Widget> actions;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Row(
+      children: <Widget>[
+        SolarRoundButton(
+          key: const ValueKey<String>('subpage-back'),
+          icon: Icons.arrow_back_rounded,
+          tooltip: 'Back',
+          style: SolarRoundButtonStyle.filled,
+          onTap: onBack ?? () => Navigator.of(context).maybePop(),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: ink.muted, fontSize: 13),
+          ),
+        ),
+        for (final action in actions) ...<Widget>[
+          const SizedBox(width: 10),
+          action,
+        ],
+      ],
+    );
+  }
+}
+
+/// A plain full-page scaffold for pushed pages (no tab bar).
+class SolarPage extends StatelessWidget {
+  const SolarPage({required this.child, this.padTop = true, super.key});
+
+  final Widget child;
+  final bool padTop;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: ink.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: ink.bg,
+        body: padTop
+            ? Padding(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.paddingOf(context).top + 14,
+                ),
+                child: child,
+              )
+            : child,
+      ),
+    );
+  }
+}
+
+class SolarSectionTitle extends StatelessWidget {
+  const SolarSectionTitle({
+    required this.title,
+    this.trailing,
+    this.padding = const EdgeInsets.fromLTRB(20, 24, 20, 4),
+    super.key,
+  });
+
+  final String title;
+  final String? trailing;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Padding(
+      padding: padding,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: <Widget>[
+          Text(title, style: solarSectionStyle(ink)),
+          const SizedBox(width: 12),
+          if (trailing != null)
+            Expanded(
+              child: Text(
+                trailing!,
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: ink.muted, fontSize: 12),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Grey text for empty states, or a small spinner while loading.
+class SolarNote extends StatelessWidget {
+  const SolarNote(
+    this.text, {
+    this.loading = false,
+    this.padding = const EdgeInsets.fromLTRB(20, 20, 20, 0),
+    super.key,
+  });
+
+  final String text;
+  final bool loading;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Padding(
+      padding: padding,
+      child: Row(
+        children: <Widget>[
+          if (loading) ...<Widget>[
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: ink.muted,
+              ),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(color: ink.muted, fontSize: 14, height: 1.45),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Primary (solid) or secondary (outlined) full-width pill button.
+class SolarPillButton extends StatelessWidget {
+  const SolarPillButton({
+    required this.label,
+    required this.onTap,
+    this.primary = true,
+    this.loading = false,
+    this.height = 54,
+    super.key,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool primary;
+  final bool loading;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final fg = primary ? ink.onInk : ink.ink;
+    return SolarPressable(
+      onTap: loading ? null : onTap,
+      haptic: true,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        height: height,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: primary ? ink.on : Colors.transparent,
+          borderRadius: BorderRadius.circular(height / 2),
+          border: primary ? null : Border.all(color: ink.line),
+        ),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: loading
+              ? SizedBox(
+                  key: const ValueKey<String>('loading'),
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                )
+              : Text(
+                  label,
+                  key: ValueKey<String>(label),
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Labelled text field in the minimal style.
+class SolarField extends StatelessWidget {
+  const SolarField({
+    required this.label,
+    required this.controller,
+    this.hint,
+    this.obscure = false,
+    this.keyboardType,
+    this.autofillHints,
+    this.textCapitalization = TextCapitalization.none,
+    this.onSubmitted,
+    super.key,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final String? hint;
+  final bool obscure;
+  final TextInputType? keyboardType;
+  final Iterable<String>? autofillHints;
+  final TextCapitalization textCapitalization;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          label,
+          style: TextStyle(
+            color: ink.sub,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: controller,
+          obscureText: obscure,
+          keyboardType: keyboardType,
+          autofillHints: autofillHints,
+          textCapitalization: textCapitalization,
+          onSubmitted: onSubmitted,
+          style: TextStyle(color: ink.ink, fontSize: 15),
+          decoration: InputDecoration(hintText: hint),
+        ),
+      ],
+    );
+  }
+}
+
+/// A grey pill search field.
+class SolarSearchPill extends StatelessWidget {
+  const SolarSearchPill({
+    required this.hint,
+    this.controller,
+    this.onChanged,
+    this.onTap,
+    this.autofocus = false,
+    super.key,
+  });
+
+  final String hint;
+  final TextEditingController? controller;
+  final ValueChanged<String>? onChanged;
+
+  /// When set, the pill is a button (it opens search elsewhere).
+  final VoidCallback? onTap;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final icon = Icon(Icons.search_rounded, color: ink.muted, size: 20);
+    if (onTap != null) {
+      return SolarPressable(
+        onTap: onTap,
+        child: Container(
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(
+            color: ink.chip,
+            borderRadius: BorderRadius.circular(25),
+          ),
+          child: Row(
+            children: <Widget>[
+              icon,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  hint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ink.muted, fontSize: 15),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      autofocus: autofocus,
+      textInputAction: TextInputAction.search,
+      style: TextStyle(color: ink.ink, fontSize: 15),
+      decoration: InputDecoration(
+        hintText: hint,
+        prefixIcon: icon,
+        suffixIcon: controller == null || controller!.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear',
+                icon: Icon(Icons.close_rounded, color: ink.muted, size: 18),
+                onPressed: () {
+                  controller!.clear();
+                  onChanged?.call('');
+                },
+              ),
+        filled: true,
+        fillColor: ink.chip,
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(25),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(25),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(25),
+          borderSide: BorderSide(color: ink.ink),
+        ),
+      ),
+    );
+  }
+}
+
+/// A list row: leading widget, title + subtitle, trailing widget, hairline.
+class SolarRow extends StatelessWidget {
+  const SolarRow({
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.onTap,
+    this.divider = true,
+    this.padding = const EdgeInsets.symmetric(horizontal: 20),
+    super.key,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool divider;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final row = Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        border: divider ? Border(bottom: BorderSide(color: ink.line)) : null,
+      ),
+      child: Row(
+        children: <Widget>[
+          if (leading != null) ...<Widget>[leading!, const SizedBox(width: 12)],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: ink.ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                  ),
+                ),
+                if (subtitle != null && subtitle!.trim().isNotEmpty)
+                  Text(
+                    subtitle!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: ink.muted, fontSize: 12.5),
+                  ),
+              ],
+            ),
+          ),
+          if (trailing != null) ...<Widget>[
+            const SizedBox(width: 10),
+            trailing!,
+          ],
+        ],
+      ),
+    );
+    return Padding(
+      padding: padding,
+      child: onTap == null ? row : SolarPressable(onTap: onTap, child: row),
+    );
+  }
+}
+
+/// A heading that opens and closes its children with a smooth size change.
+class SolarCollapsible extends StatefulWidget {
+  const SolarCollapsible({
+    required this.title,
+    required this.children,
+    this.subtitle,
+    this.trailing,
+    this.initiallyOpen = false,
+    super.key,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String? trailing;
+  final List<Widget> children;
+  final bool initiallyOpen;
+
+  @override
+  State<SolarCollapsible> createState() => _SolarCollapsibleState();
+}
+
+class _SolarCollapsibleState extends State<SolarCollapsible> {
+  late bool _open = widget.initiallyOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SolarPressable(
+          scale: 0.99,
+          onTap: () => setState(() => _open = !_open),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        widget.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ink.ink,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                      if (widget.subtitle != null)
+                        Text(
+                          widget.subtitle!,
+                          style: TextStyle(color: ink.muted, fontSize: 12.5),
+                        ),
+                    ],
+                  ),
+                ),
+                if (widget.trailing != null) ...<Widget>[
+                  Text(
+                    widget.trailing!,
+                    style: TextStyle(
+                      color: ink.ink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                AnimatedRotation(
+                  turns: _open ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: ink.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: _open
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: widget.children,
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
+    );
+  }
+}
+
+/// Matches grouped by event (newest event first), each group collapsible.
+/// The newest group starts open.
+class SolarMatchesByEvent extends StatelessWidget {
+  const SolarMatchesByEvent({
+    required this.matches,
+    required this.onTapMatch,
+    this.highlightTeamNumber,
+    this.eventsById = const <int, EventSummary>{},
+    this.standingsByEvent = const <int, RankingRecord>{},
+    this.playedOnly = true,
+    super.key,
+  });
+
+  final List<MatchSummary> matches;
+  final String? highlightTeamNumber;
+  final Map<int, EventSummary> eventsById;
+  final Map<int, RankingRecord> standingsByEvent;
+  final bool playedOnly;
+  final void Function(MatchSummary match) onTapMatch;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = matches
+        .where(
+          (m) =>
+              !playedOnly ||
+              (m.alliances.length > 1 && m.alliances.any((a) => a.score > 0)),
+        )
+        .toList();
+    final groups = <int, List<MatchSummary>>{};
+    for (final match in shown) {
+      groups.putIfAbsent(match.event.id, () => <MatchSummary>[]).add(match);
+    }
+    DateTime when(MatchSummary m) => m.started ?? m.scheduled ?? DateTime(0);
+    for (final list in groups.values) {
+      list.sort((a, b) => when(b).compareTo(when(a)));
+    }
+    final ordered = groups.entries.toList()
+      ..sort((a, b) => when(b.value.first).compareTo(when(a.value.first)));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (var i = 0; i < ordered.length; i++)
+          _group(context, ordered[i].key, ordered[i].value, i == 0),
+      ],
+    );
+  }
+
+  Widget _group(
+    BuildContext context,
+    int eventId,
+    List<MatchSummary> list,
+    bool open,
+  ) {
+    final event = eventsById[eventId];
+    final name = event?.name ?? list.first.event.name;
+    final date = event?.start ?? list.first.started ?? list.first.scheduled;
+    final standing = standingsByEvent[eventId];
+    var wins = 0;
+    var losses = 0;
+    var ties = 0;
+    final mine = highlightTeamNumber?.trim().toUpperCase();
+    if (mine != null) {
+      for (final m in list) {
+        MatchAlliance? ours;
+        MatchAlliance? theirs;
+        for (final a in m.alliances) {
+          if (a.teams.any((t) => t.number.trim().toUpperCase() == mine)) {
+            ours = a;
+          } else {
+            theirs = a;
+          }
+        }
+        if (ours == null || theirs == null) continue;
+        if (ours.score > theirs.score) {
+          wins++;
+        } else if (ours.score < theirs.score) {
+          losses++;
+        } else {
+          ties++;
+        }
+      }
+    }
+    final parts = <String>[
+      if (date != null) solarShortDate(date),
+      '${list.length} match${list.length == 1 ? '' : 'es'}',
+      if (mine != null && wins + losses + ties > 0) '$wins–$losses–$ties',
+    ];
+    return SolarCollapsible(
+      key: PageStorageKey<String>('event-group-$eventId'),
+      title: name,
+      subtitle: parts.join(' · '),
+      trailing: standing == null ? null : '#${standing.rank}',
+      initiallyOpen: open,
+      children: <Widget>[
+        for (final match in list)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: SolarMatchRow(
+              match: match,
+              highlightTeamNumber: highlightTeamNumber,
+              onTap: () => onTapMatch(match),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+const List<String> solarMonths = <String>[
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+String solarShortDate(DateTime? date) {
+  if (date == null) {
+    return 'Date TBD';
+  }
+  final local = date.toLocal();
+  return '${solarMonths[local.month - 1]} ${local.day}';
+}
+
+String solarDateRange(DateTime? start, DateTime? end) {
+  if (start == null) {
+    return 'Date TBD';
+  }
+  final s = start.toLocal();
+  final e = (end ?? start).toLocal();
+  if (s.year == e.year && s.month == e.month && s.day == e.day) {
+    return '${solarShortDate(s)}, ${s.year}';
+  }
+  if (s.year == e.year && s.month == e.month) {
+    return '${solarMonths[s.month - 1]} ${s.day}–${e.day}, ${s.year}';
+  }
+  return '${solarShortDate(s)} – ${solarShortDate(e)}, ${e.year}';
+}
+
+String solarPlace(LocationSummary location) {
+  return <String>[
+    location.city,
+    location.region,
+  ].where((p) => p.trim().isNotEmpty).join(', ');
+}
+
+/// Calendar-style date tile: month above the day.
+class SolarDateTile extends StatelessWidget {
+  const SolarDateTile({required this.date, super.key});
+
+  final DateTime? date;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final d = date?.toLocal();
+    return SizedBox(
+      width: 52,
+      child: Column(
+        children: <Widget>[
+          Text(
+            d == null ? '' : solarMonths[d.month - 1].toUpperCase(),
+            style: TextStyle(
+              color: ink.muted,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
+            ),
+          ),
+          Text(
+            d == null ? 'TBD' : '${d.day}',
+            style: TextStyle(
+              color: ink.ink,
+              fontSize: 26,
+              height: 1.05,
+              fontWeight: FontWeight.w500,
+              letterSpacing: -0.8,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An event as a soft card (tinted when it is one of yours).
+class SolarEventCard extends StatelessWidget {
+  const SolarEventCard({
+    required this.event,
+    required this.onTap,
+    this.highlighted = false,
+    this.detail,
+    this.trailing,
+    super.key,
+  });
+
+  final EventSummary event;
+  final VoidCallback onTap;
+  final bool highlighted;
+  final String? detail;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final line = detail ?? solarPlace(event.location);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: SolarCard(
+        color: highlighted ? ink.card : ink.soft,
+        onTap: onTap,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: <Widget>[
+            SolarDateTile(date: event.start),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    event.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: ink.ink,
+                      fontSize: 15,
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (line.isNotEmpty)
+                    Text(
+                      line,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: highlighted ? ink.sub : ink.muted,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            if (trailing != null)
+              Text(
+                trailing!,
+                style: TextStyle(
+                  color: ink.ink,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              )
+            else
+              Icon(Icons.arrow_forward_rounded, color: ink.ink, size: 18),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+void solarToast(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+    );
+}

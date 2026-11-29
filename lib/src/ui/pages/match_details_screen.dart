@@ -4,7 +4,9 @@ import '../../app/solar_app_scope.dart';
 import '../../core/solar_competition_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../models/solar_match_prediction.dart';
+import '../services/skyloft_ratings.dart';
 import '../theme/solar_ink.dart';
+import '../widgets/solar_kit.dart';
 import '../widgets/solar_event_subpage_scaffold.dart';
 import '../widgets/solar_match_row.dart';
 import '../widgets/solar_team_link.dart';
@@ -51,47 +53,84 @@ class MatchDetailsScreen extends StatelessWidget {
         time: when == null ? 'Time pending' : _timeLabel(when.toLocal()),
         field: match.field.trim().isEmpty ? null : match.field.trim(),
       ),
-      body: FutureBuilder<SolarMatchPrediction?>(
-        future: controller.predictMatch(match: match, event: event),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const _CenteredLoader();
-          }
+      body: _MatchBody(match: match, event: event, args: args),
+    );
+  }
+}
 
-          final prediction = snapshot.data;
-          return ListView(
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
+/// The teams show at once; the prediction (odds bar and readout) fills in
+/// when it arrives.
+class _MatchBody extends StatefulWidget {
+  const _MatchBody({
+    required this.match,
+    required this.event,
+    required this.args,
+  });
+
+  final MatchSummary match;
+  final EventSummary? event;
+  final MatchDetailsScreenArgs args;
+
+  @override
+  State<_MatchBody> createState() => _MatchBodyState();
+}
+
+class _MatchBodyState extends State<_MatchBody> {
+  Future<SolarMatchPrediction?>? _prediction;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _prediction ??= SolarAppScope.of(context)
+        .predictMatch(match: widget.match, event: widget.event)
+        .catchError((Object _) => null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return FutureBuilder<SolarMatchPrediction?>(
+      future: _prediction,
+      builder: (context, snapshot) {
+        final done = snapshot.connectionState == ConnectionState.done;
+        final prediction = snapshot.data;
+        return ListView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 128),
+          children: <Widget>[
+            AnimatedSize(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: prediction != null
+                  ? _OddsBar(prediction: prediction)
+                  : done
+                  ? const SizedBox(width: double.infinity)
+                  : const SolarNote(
+                      'Working out the odds…',
+                      loading: true,
+                      padding: EdgeInsets.only(top: 8),
+                    ),
             ),
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 128),
-            children: <Widget>[
-              if (prediction != null) _OddsBar(prediction: prediction),
-              _MatchTeamsSection(
-                match: match,
-                event: event,
-                prediction: prediction,
-                highlightTeamNumber: args.highlightTeamNumber,
-              ),
-              if (prediction != null && prediction.insights.isNotEmpty) ...[
-                const SizedBox(height: 26),
-                Text(
-                  '$solarizeLabel readout',
-                  style: solarLabelStyle(SolarInk.of(context)),
-                ),
-                for (var i = 0; i < prediction.insights.length; i++)
-                  _ReadoutRow(
-                    text: prediction.insights[i],
-                    showDivider: i != prediction.insights.length - 1,
-                  ),
-              ],
-              if (prediction == null)
-                const _InlineMessage(
-                  'Predictions show up once Solar can reach the live event data.',
+            _MatchTeamsSection(
+              match: widget.match,
+              event: widget.event,
+              highlightTeamNumber: widget.args.highlightTeamNumber,
+            ),
+            if (prediction != null && prediction.insights.isNotEmpty) ...[
+              const SizedBox(height: 26),
+              Text('$solarizeLabel readout', style: solarLabelStyle(ink)),
+              for (var i = 0; i < prediction.insights.length; i++)
+                _ReadoutRow(
+                  text: prediction.insights[i],
+                  showDivider: i != prediction.insights.length - 1,
                 ),
             ],
-          );
-        },
-      ),
+          ],
+        );
+      },
     );
   }
 }
@@ -228,13 +267,11 @@ class _MatchTeamsSection extends StatefulWidget {
   const _MatchTeamsSection({
     required this.match,
     required this.event,
-    required this.prediction,
     required this.highlightTeamNumber,
   });
 
   final MatchSummary match;
   final EventSummary? event;
-  final SolarMatchPrediction? prediction;
   final String? highlightTeamNumber;
 
   @override
@@ -244,10 +281,23 @@ class _MatchTeamsSection extends StatefulWidget {
 class _MatchTeamsSectionState extends State<_MatchTeamsSection> {
   bool _advanced = false;
   Future<List<RankingRecord>>? _rankings;
+  Map<String, SkyloftRating> _ratings = const <String, SkyloftRating>{};
+  bool _ratingsLoaded = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_ratingsLoaded) {
+      _ratingsLoaded = true;
+      SkyloftRatings.instance
+          .forTeams(SolarAppScope.of(context), <String>[
+            for (final a in widget.match.alliances)
+              for (final t in a.teams) t.number,
+          ])
+          .then((ratings) {
+            if (mounted) setState(() => _ratings = ratings);
+          });
+    }
     final division = widget.match.division.id;
     if (_rankings == null && division > 0) {
       _rankings = SolarAppScope.of(context)
@@ -269,14 +319,6 @@ class _MatchTeamsSectionState extends State<_MatchTeamsSection> {
         final standings = <String, RankingRecord>{
           for (final r in snapshot.data ?? const <RankingRecord>[])
             r.team.number.trim().toUpperCase(): r,
-        };
-        final predictedTeams = <String, SolarTeamPrediction>{
-          for (final alliance in <SolarAlliancePrediction>[
-            if (widget.prediction != null) widget.prediction!.redAlliance,
-            if (widget.prediction != null) widget.prediction!.blueAlliance,
-          ])
-            for (final t in alliance.teams)
-              t.team.number.trim().toUpperCase(): t,
         };
 
         final children = <Widget>[
@@ -325,7 +367,7 @@ class _MatchTeamsSectionState extends State<_MatchTeamsSection> {
               _TeamStatsRow(
                 team: team,
                 standing: standings[key],
-                prediction: predictedTeams[key],
+                rating: _ratings[key],
                 advanced: _advanced,
                 loading: snapshot.connectionState != ConnectionState.done,
                 onTap: () => _openTeam(context, team),
@@ -370,7 +412,7 @@ class _TeamStatsRow extends StatelessWidget {
   const _TeamStatsRow({
     required this.team,
     required this.standing,
-    required this.prediction,
+    required this.rating,
     required this.advanced,
     required this.loading,
     required this.onTap,
@@ -378,7 +420,7 @@ class _TeamStatsRow extends StatelessWidget {
 
   final TeamReference team;
   final RankingRecord? standing;
-  final SolarTeamPrediction? prediction;
+  final SkyloftRating? rating;
   final bool advanced;
   final bool loading;
   final VoidCallback onTap;
@@ -396,13 +438,13 @@ class _TeamStatsRow extends StatelessWidget {
       ('AP', s == null ? blank : '${s.ap}'),
       ('SP', s == null ? blank : '${s.sp}'),
       if (advanced) ...<(String, String)>[
-        ('OPR', fixed(prediction?.openSkillOpr)),
-        ('DPR', fixed(prediction?.openSkillDpr)),
-        ('CCWM', fixed(prediction?.openSkillCcwm)),
-        ('Rating', fixed(prediction?.compositeRating)),
+        ('OPR', fixed(rating?.opr)),
+        ('DPR', fixed(rating?.dpr)),
+        ('CCWM', fixed(rating?.ccwm)),
+        ('Solar', rating?.rank == null ? blank : '#${rating!.rank}'),
         (
-          'Skills',
-          prediction?.worldRank == null ? blank : '#${prediction!.worldRank}',
+          'Score',
+          rating?.score == null ? blank : rating!.score!.toStringAsFixed(1),
         ),
       ],
     ];
@@ -482,45 +524,6 @@ class _ReadoutRow extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(color: ink.sub, fontSize: 14, height: 1.45),
-      ),
-    );
-  }
-}
-
-class _InlineMessage extends StatelessWidget {
-  const _InlineMessage(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: SolarInk.of(context).muted,
-          fontSize: 14,
-          height: 1.5,
-        ),
-      ),
-    );
-  }
-}
-
-class _CenteredLoader extends StatelessWidget {
-  const _CenteredLoader();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: SizedBox(
-        width: 28,
-        height: 28,
-        child: CircularProgressIndicator(
-          strokeWidth: 2.4,
-          color: SolarInk.of(context).ink,
-        ),
       ),
     );
   }
