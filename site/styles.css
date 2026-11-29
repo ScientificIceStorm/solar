@@ -891,23 +891,22 @@ tbody tr:hover,[data-row-link]:hover{background:#e3edffb8}
   .jump-list a+a{margin-top:3px}
 }
 
-/* ==== Lists: the page stays put and only the data scrolls ====
-   app.js sets .list-view on these four pages. Small or short screens keep ordinary page scrolling,
-   because the header and filters would leave too little room for a scrolling table. */
+/* ==== Lists: the data scrolls in a screen-height block, with the footer below it ====
+   app.js sets .list-view on these four pages. The block stops short of the bottom of the window so
+   the top of the footer shows; scrolling past the end of the data (or over the header or footer)
+   scrolls the page. Small or short screens keep ordinary page scrolling, because the header and
+   filters would leave too little room for a scrolling table. */
 @media screen and (min-width:761px) and (min-height:600px){
-  body.list-view{display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:0;overflow:hidden}
-  .list-view .masthead{flex:none;width:100%;padding-block:20px}
-  .list-view main{flex:1;min-height:0;display:flex;flex-direction:column}
-  .list-view #browse{flex:1;min-height:0;display:flex;flex-direction:column}
+  .list-view .masthead{padding-block:20px}
+  .list-view #browse{height:calc(100vh - var(--mast-h,95px) - 92px);height:calc(100dvh - var(--mast-h,95px) - 92px);display:flex;flex-direction:column}
   .list-view .intro{flex:none;padding:8px 0 18px}
   .list-view .intro h1{font-size:clamp(34px,7vh,64px);line-height:1.05}
   .list-view #browsePanel{flex:1;min-height:0;display:flex;flex-direction:column}
   .list-view #browsePanel>.toolbar{flex:none;position:static}
   .list-view .browse-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:clip}
-  .list-view #results{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#59719a90 transparent}
+  .list-view #results{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#59719a90 transparent}
   .list-view #results:focus-visible{outline-offset:-2px}
   .list-view #browsePanel .table-footer{flex:none;border-top:1px solid #d3deef8c}
-  .list-view footer{flex:none;padding:14px 0 16px}
   /* #results scrolls both ways, so the column headings can stick to its top edge. */
   .list-view #browsePanel:not(.calendar-mode) .table-wrap{overflow:visible}
   .list-view #browsePanel:not(.calendar-mode) th{position:sticky;top:0;z-index:2;background:#dfe9fa;box-shadow:0 1px 0 #c9d6ec}
@@ -923,7 +922,7 @@ tbody tr:hover,[data-row-link]:hover{background:#e3edffb8}
   .list-view .calendar-rail{position:static;min-height:0;display:flex;flex-direction:column;align-items:stretch}
   .list-view .calendar-rail>.event-search-trigger{flex:none;align-self:flex-start}
   .list-view .calendar-rail .jump-list{min-height:0;max-height:none}
-  .list-view .events-layout .split-content{display:flex;flex-direction:column;min-height:0;overflow:auto;overscroll-behavior:contain;
+  .list-view .events-layout .split-content{display:flex;flex-direction:column;min-height:0;overflow:auto;
     scrollbar-width:thin;scrollbar-color:#59719a90 transparent;padding-right:8px;border-radius:17px}
   .list-view .split-content>.week-card{flex:none;scroll-margin-top:0}
 }
@@ -935,7 +934,6 @@ tbody tr:hover,[data-row-link]:hover{background:#e3edffb8}
   .list-view .intro h1{font-size:34px}
   .list-view #browsePanel>.toolbar{padding:8px;margin-bottom:12px}
   .list-view #browsePanel .table-footer{padding-block:8px}
-  .list-view footer{padding:9px 0 10px}
 }
 
 /* ==== Home search ==== */
