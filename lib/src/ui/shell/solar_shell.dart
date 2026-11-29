@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../pages/calendar_screen.dart';
 import '../pages/home_screen.dart';
@@ -34,6 +35,10 @@ class _SolarShellState extends State<SolarShell> {
   late SolarNavDestination _tab = widget.initialTab;
   late final Set<SolarNavDestination> _visited = <SolarNavDestination>{_tab};
 
+  /// Tabs visited before this one, so Back returns to the previous tab
+  /// (Tools -> Events -> Home) before it leaves the app.
+  final List<SolarNavDestination> _history = <SolarNavDestination>[];
+
   @override
   void initState() {
     super.initState();
@@ -59,9 +64,20 @@ class _SolarShellState extends State<SolarShell> {
       return;
     }
     setState(() {
+      _history
+        ..remove(tab)
+        ..add(_tab);
       _tab = tab;
       _visited.add(tab);
     });
+  }
+
+  void _back() {
+    if (_history.isEmpty) {
+      return;
+    }
+    HapticFeedback.selectionClick();
+    setState(() => _tab = _history.removeLast());
   }
 
   Widget _page(SolarNavDestination tab) => switch (tab) {
@@ -77,25 +93,39 @@ class _SolarShellState extends State<SolarShell> {
     return SolarShellScope(
       state: this,
       current: _tab,
-      child: Scaffold(
-        backgroundColor: ink.bg,
-        extendBody: true,
-        body: Stack(
-          children: <Widget>[
-            for (final tab in SolarShell.tabs)
-              if (_visited.contains(tab))
-                _TabLayer(
-                  key: ValueKey<SolarNavDestination>(tab),
-                  active: tab == _tab,
-                  child: _page(tab),
-                ),
-          ],
-        ),
-        bottomNavigationBar: SolarBottomNavBar(
-          current: _tab,
-          shellBar: true,
-          onSelected: (destination) =>
-              navigateToSolarDestination(context, destination),
+      child: PopScope(
+        canPop: _history.isEmpty,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) {
+            _back();
+          }
+        },
+        child: Scaffold(
+          backgroundColor: ink.bg,
+          extendBody: true,
+          body: Stack(
+            children: <Widget>[
+              for (final tab in SolarShell.tabs)
+                if (_visited.contains(tab))
+                  _TabLayer(
+                    key: ValueKey<SolarNavDestination>(tab),
+                    active: tab == _tab,
+                    child: _page(tab),
+                  ),
+            ],
+          ),
+          bottomNavigationBar: SolarBottomNavBar(
+            current: _tab,
+            shellBar: true,
+            onSelected: (destination) {
+              if (SolarShell.tabs.contains(destination)) {
+                HapticFeedback.selectionClick();
+                select(destination);
+              } else {
+                navigateToSolarDestination(context, destination);
+              }
+            },
+          ),
         ),
       ),
     );

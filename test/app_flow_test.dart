@@ -192,7 +192,9 @@ void main() {
   testWidgets('profile, rankings and events open from the header and tabs', (
     tester,
   ) async {
-    await tester.pumpWidget(SolarApp(controller: await _buildSignedInController()));
+    await tester.pumpWidget(
+      SolarApp(controller: await _buildSignedInController()),
+    );
     await tester.pump(const Duration(milliseconds: 1400));
     await _pumpUntilVisible(
       tester,
@@ -228,6 +230,43 @@ void main() {
     await tester.pump();
     await _pumpUntilVisible(tester, find.byType(CalendarScreen));
     expect(find.text('Find events'), findsOneWidget);
+  });
+
+  testWidgets('tabs switch from Tools, and Back walks back through tabs', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      SolarApp(controller: await _buildSignedInController()),
+    );
+    await tester.pump(const Duration(milliseconds: 1400));
+    await _pumpUntilVisible(
+      tester,
+      find.byKey(const ValueKey<String>('home-menu-button')),
+    );
+
+    Finder visible(Type type) => find.byType(type).hitTestable();
+
+    await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('nav-tools')));
+    await tester.pumpAndSettle();
+    expect(find.text('Skills timer').hitTestable(), findsOneWidget);
+
+    // The bar still works from Tools.
+    await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
+    await tester.pumpAndSettle();
+    expect(find.text('Find events').hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('nav-tools')));
+    await tester.pumpAndSettle();
+
+    // Back goes to the previous tab instead of leaving.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Find events').hitTestable(), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(visible(CalendarScreen), findsNothing);
+    expect(find.textContaining('Good ').hitTestable(), findsOneWidget);
   });
 }
 
