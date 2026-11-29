@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../app/solar_app_scope.dart';
 import '../models/app_account.dart';
-import '../theme/solar_chrome_palette.dart';
+import '../theme/solar_ink.dart';
 import 'solar_team_link.dart';
 
-enum SolarNavDestination { home, rankings, search, calendar, profile }
+enum SolarNavDestination { home, rankings, search, calendar, profile, tools }
 
 enum SolarDrawerAction { profile, settings, calendar }
 
@@ -21,6 +20,8 @@ String solarRouteForDestination(SolarNavDestination destination) {
       return '/calendar';
     case SolarNavDestination.profile:
       return '/profile';
+    case SolarNavDestination.tools:
+      return '/tools';
   }
 }
 
@@ -179,62 +180,113 @@ class SolarBottomNavBar extends StatelessWidget {
   final SolarNavDestination? current;
   final ValueChanged<SolarNavDestination> onSelected;
 
+  static const List<(SolarNavDestination, String, IconData, String)> _tabs =
+      <(SolarNavDestination, String, IconData, String)>[
+        (SolarNavDestination.home, 'Home', Icons.home_outlined, 'nav-home'),
+        (
+          SolarNavDestination.calendar,
+          'Events',
+          Icons.calendar_today_outlined,
+          'nav-calendar',
+        ),
+        (
+          SolarNavDestination.rankings,
+          'Rankings',
+          Icons.emoji_events_outlined,
+          'nav-rankings',
+        ),
+        (SolarNavDestination.tools, 'Tools', Icons.timer_outlined, 'nav-tools'),
+      ];
+
   @override
   Widget build(BuildContext context) {
-    final controller = SolarAppScope.of(context);
-    final chromeColor = solarChromeAccentColor(
-      controller.chromeAccentPreference,
-      customAccentValue: controller.customChromeAccentValue,
-    );
-
-    return SafeArea(
-      minimum: const EdgeInsets.only(bottom: 18),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 22),
-        child: Container(
-          height: 74,
-          decoration: BoxDecoration(
-            color: chromeColor,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+    final ink = SolarInk.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: ink.bg,
+        border: Border(top: BorderSide(color: ink.line)),
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 8),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
+          child: Row(
+            children: <Widget>[
+              for (final (destination, label, icon, key) in _tabs)
+                Expanded(
+                  child: _BottomBarItem(
+                    key: ValueKey<String>(key),
+                    icon: icon,
+                    label: label,
+                    selected: current == destination,
+                    onTap: () => onSelected(destination),
+                  ),
+                ),
+            ],
           ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                _BottomBarIconButton(
-                  key: const ValueKey<String>('nav-home'),
-                  icon: Icons.home_outlined,
-                  selected: current == SolarNavDestination.home,
-                  onTap: () => onSelected(SolarNavDestination.home),
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomBarItem extends StatelessWidget {
+  const _BottomBarItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Semantics(
+      label: label,
+      selected: selected,
+      button: true,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 32,
+        child: SizedBox(
+          height: 52,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                width: 56,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: selected ? ink.pill : Colors.transparent,
+                  borderRadius: BorderRadius.circular(15),
                 ),
-                _BottomBarIconButton(
-                  key: const ValueKey<String>('nav-rankings'),
-                  icon: Icons.public_outlined,
-                  selected: current == SolarNavDestination.rankings,
-                  onTap: () => onSelected(SolarNavDestination.rankings),
+                child: Icon(
+                  icon,
+                  size: 21,
+                  color: selected ? ink.ink : ink.muted,
                 ),
-                _BottomBarIconButton(
-                  key: const ValueKey<String>('nav-search'),
-                  icon: Icons.search_rounded,
-                  selected: current == SolarNavDestination.search,
-                  onTap: () => onSelected(SolarNavDestination.search),
-                ),
-                _BottomBarIconButton(
-                  key: const ValueKey<String>('nav-calendar'),
-                  icon: Icons.calendar_month_outlined,
-                  selected: current == SolarNavDestination.calendar,
-                  onTap: () => onSelected(SolarNavDestination.calendar),
-                ),
-                _BottomBarIconButton(
-                  key: const ValueKey<String>('nav-profile'),
-                  icon: Icons.person_outline_rounded,
-                  selected: current == SolarNavDestination.profile,
-                  onTap: () => onSelected(SolarNavDestination.profile),
+              ),
+              if (selected) ...<Widget>[
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: ink.ink,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -290,70 +342,6 @@ class _DrawerItem extends StatelessWidget {
           ),
         ),
         onTap: onTap,
-      ),
-    );
-  }
-}
-
-class _BottomBarIconButton extends StatelessWidget {
-  const _BottomBarIconButton({
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-    super.key,
-  });
-
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = selected
-        ? Colors.white
-        : Colors.white.withValues(alpha: 0.76);
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(30),
-      child: SizedBox(
-        width: 52,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              width: 38,
-              height: 38,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: AnimatedScale(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutBack,
-                scale: selected ? 1.0 : 0.92,
-                child: Icon(icon, color: color, size: 28),
-              ),
-            ),
-            const SizedBox(height: 7),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              width: selected ? 22 : 12,
-              height: 3,
-              decoration: BoxDecoration(
-                color: selected ? const Color(0xFF6B73FF) : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            const SizedBox(height: 3),
-          ],
-        ),
       ),
     );
   }

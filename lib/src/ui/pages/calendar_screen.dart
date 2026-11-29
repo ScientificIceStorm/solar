@@ -8,12 +8,11 @@ import '../../models/robot_events_models.dart';
 import '../models/app_account.dart';
 import '../models/team_stats_snapshot.dart';
 import '../models/worlds_schedule_models.dart';
+import '../theme/solar_ink.dart';
 import '../widgets/solar_navigation.dart';
 import '../widgets/solar_page_scaffold.dart';
 import '../widgets/worlds_schedule_section.dart';
 import 'event_details_screen.dart';
-
-enum _CalendarView { team, worlds }
 
 enum _TeamCalendarPresentation { list, calendar }
 
@@ -28,7 +27,6 @@ class CalendarScreen extends StatefulWidget {
 
 class _CalendarScreenState extends State<CalendarScreen> {
   AppSessionController? _sessionController;
-  _CalendarView _selectedView = _CalendarView.team;
   _TeamCalendarPresentation _teamPresentation = _TeamCalendarPresentation.list;
   DateTime _focusedMonth = _monthStart(DateTime.now());
   DateTime _selectedDay = _dateOnly(DateTime.now())!;
@@ -56,13 +54,26 @@ class _CalendarScreenState extends State<CalendarScreen> {
     });
   }
 
+  String _chip = 'Yours';
+
+  static const List<String> _chips = <String>[
+    'Yours',
+    'This week',
+    'Registered',
+    'Signature',
+    'Calendar',
+    'Worlds',
+  ];
+
   @override
   Widget build(BuildContext context) {
     final controller = SolarAppScope.of(context);
+    final ink = SolarInk.of(context);
 
     return SolarPageScaffold(
-      title: 'Team Calendar',
+      title: 'Find events',
       currentDestination: SolarNavDestination.calendar,
+      bodyPadding: EdgeInsets.zero,
       body: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
@@ -73,66 +84,124 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
           final teamStats =
               controller.teamStats ?? TeamStatsSnapshot(team: account.team);
-          final teamEvents = _teamCalendarEvents(teamStats);
-          final mergedEvents = _mergeCalendarEvents(
-            teamEvents: teamEvents,
-            allEvents: controller.preloadedSearchEvents,
-          );
+          final allEvents = controller.preloadedSearchEvents;
+          final loadingAll =
+              controller.isPreloadingSearchEvents && allEvents.isEmpty;
+
+          final Widget body;
+          switch (_chip) {
+            case 'Calendar':
+              final teamEvents = _teamCalendarEvents(teamStats);
+              body = Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _TeamCalendarBody(
+                  key: const ValueKey<String>('team-calendar'),
+                  teamStats: teamStats,
+                  teamPresentation: _teamPresentation,
+                  onPresentationChanged: (presentation) {
+                    setState(() {
+                      _teamPresentation = presentation;
+                    });
+                  },
+                  focusedMonth: _focusedMonth,
+                  selectedDay: _selectedDay,
+                  mergedEvents: _mergeCalendarEvents(
+                    teamEvents: teamEvents,
+                    allEvents: allEvents,
+                  ),
+                  isLoadingAllEvents: loadingAll,
+                  onDisplayedMonthChanged: _setDisplayedMonth,
+                  onDaySelected: _selectDay,
+                ),
+              );
+            case 'Worlds':
+              body = Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _WorldsCalendarBody(
+                  key: const ValueKey<String>('worlds-calendar'),
+                  defaultTrack: _defaultWorldsTrack(
+                    controller.competitionPreference,
+                    teamStats.team.grade,
+                  ),
+                ),
+              );
+            default:
+              final events = _eventsFor(_chip, teamStats, allEvents);
+              final registered = <int>{
+                for (final e in teamStats.upcomingEvents) e.id,
+              };
+              final finishes = <int, String>{
+                for (final r in teamStats.rankings) r.event.id: '#${r.rank}',
+              };
+              body = Column(
+                children: <Widget>[
+                  if (events.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                      child: Text(
+                        loadingAll && _chip != 'Yours' && _chip != 'Registered'
+                            ? 'Loading events…'
+                            : _emptyMessage(_chip),
+                        style: TextStyle(color: ink.muted, fontSize: 14),
+                      ),
+                    ),
+                  for (final event in events)
+                    _FindEventCard(
+                      event: event,
+                      registered: registered.contains(event.id),
+                      trailing: finishes[event.id],
+                    ),
+                ],
+              );
+          }
 
           return RefreshIndicator(
-            color: Colors.white,
+            color: ink.ink,
             onRefresh: () async {
               await controller.refreshTeamStats();
               await controller.preloadSearchEvents(force: true);
             },
-            child: StretchingOverscrollIndicator(
-              axisDirection: AxisDirection.down,
-              child: ListView(
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
-                padding: const EdgeInsets.only(bottom: 28),
-                children: <Widget>[
-                  _CalendarViewBar(
-                    selectedView: _selectedView,
-                    onSelected: (view) {
-                      setState(() {
-                        _selectedView = view;
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 22),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    child: _selectedView == _CalendarView.team
-                        ? _TeamCalendarBody(
-                            key: const ValueKey<String>('team-calendar'),
-                            teamStats: teamStats,
-                            teamPresentation: _teamPresentation,
-                            onPresentationChanged: (presentation) {
-                              setState(() {
-                                _teamPresentation = presentation;
-                              });
-                            },
-                            focusedMonth: _focusedMonth,
-                            selectedDay: _selectedDay,
-                            mergedEvents: mergedEvents,
-                            isLoadingAllEvents:
-                                controller.isPreloadingSearchEvents &&
-                                controller.preloadedSearchEvents.isEmpty,
-                            onDisplayedMonthChanged: _setDisplayedMonth,
-                            onDaySelected: _selectDay,
-                          )
-                        : _WorldsCalendarBody(
-                            key: const ValueKey<String>('worlds-calendar'),
-                            defaultTrack: _defaultWorldsTrack(
-                              controller.competitionPreference,
-                              teamStats.team.grade,
-                            ),
-                          ),
-                  ),
-                ],
+            child: ListView(
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
               ),
+              padding: const EdgeInsets.only(top: 14, bottom: 128),
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Material(
+                    color: ink.chip,
+                    shape: const StadiumBorder(),
+                    child: InkWell(
+                      key: const ValueKey<String>('events-search'),
+                      customBorder: const StadiumBorder(),
+                      onTap: () => Navigator.of(context).pushNamed('/search'),
+                      child: SizedBox(
+                        height: 50,
+                        child: Row(
+                          children: <Widget>[
+                            const SizedBox(width: 18),
+                            Icon(Icons.search_rounded, color: ink.muted),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Search events, places or codes',
+                              style: TextStyle(color: ink.muted, fontSize: 15),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SolarChipRow(
+                  labels: _chips,
+                  selected: _chip,
+                  onSelected: (chip) => setState(() => _chip = chip),
+                ),
+                const SizedBox(height: 6),
+                body,
+              ],
             ),
           );
         },
@@ -141,65 +210,185 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 }
 
-class _CalendarViewBar extends StatelessWidget {
-  const _CalendarViewBar({
-    required this.selectedView,
-    required this.onSelected,
+String _emptyMessage(String chip) => switch (chip) {
+  'Yours' => 'Your team has no events this season yet.',
+  'This week' => 'No events this week.',
+  'Registered' => 'Your team is not registered for an upcoming event.',
+  _ => 'No signature events found this season.',
+};
+
+DateTime _startOf(EventSummary e) => (e.start ?? DateTime(2100)).toLocal();
+
+List<EventSummary> _eventsFor(
+  String chip,
+  TeamStatsSnapshot stats,
+  List<EventSummary> all,
+) {
+  final today = _dateOnly(DateTime.now())!;
+  switch (chip) {
+    case 'Registered':
+      return List<EventSummary>.of(stats.upcomingEvents)
+        ..sort((a, b) => _startOf(a).compareTo(_startOf(b)));
+    case 'This week':
+      final weekStart = today.subtract(Duration(days: today.weekday - 1));
+      final weekEnd = weekStart.add(const Duration(days: 7));
+      return all.where((e) {
+        final start = e.start?.toLocal();
+        final end = (e.end ?? e.start)?.toLocal();
+        if (start == null || end == null) {
+          return false;
+        }
+        return end.isAfter(weekStart) && start.isBefore(weekEnd);
+      }).toList()..sort((a, b) => _startOf(a).compareTo(_startOf(b)));
+    case 'Signature':
+      final signature = all.where((e) {
+        final text = '${e.name} ${e.eventType}'.toLowerCase();
+        return text.contains('signature');
+      }).toList();
+      // Upcoming first (soonest first), then finished ones (latest first).
+      final upcoming =
+          signature.where((e) => !_startOf(e).isBefore(today)).toList()
+            ..sort((a, b) => _startOf(a).compareTo(_startOf(b)));
+      final past = signature.where((e) => _startOf(e).isBefore(today)).toList()
+        ..sort((a, b) => _startOf(b).compareTo(_startOf(a)));
+      return <EventSummary>[...upcoming, ...past];
+    default:
+      final byId = <int, EventSummary>{
+        for (final e in stats.allEvents) e.id: e,
+        for (final e in stats.upcomingEvents) e.id: e,
+      };
+      final events = byId.values.toList();
+      final upcoming =
+          events.where((e) => !_startOf(e).isBefore(today)).toList()
+            ..sort((a, b) => _startOf(a).compareTo(_startOf(b)));
+      final past = events.where((e) => _startOf(e).isBefore(today)).toList()
+        ..sort((a, b) => _startOf(b).compareTo(_startOf(a)));
+      return <EventSummary>[...upcoming, ...past];
+  }
+}
+
+const List<String> _monthNames = <String>[
+  'JAN',
+  'FEB',
+  'MAR',
+  'APR',
+  'MAY',
+  'JUN',
+  'JUL',
+  'AUG',
+  'SEP',
+  'OCT',
+  'NOV',
+  'DEC',
+];
+
+class _FindEventCard extends StatelessWidget {
+  const _FindEventCard({
+    required this.event,
+    required this.registered,
+    this.trailing,
   });
 
-  final _CalendarView selectedView;
-  final ValueChanged<_CalendarView> onSelected;
+  final EventSummary event;
+  final bool registered;
+  final String? trailing;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF3F2F6),
+    final ink = SolarInk.of(context);
+    final start = event.start?.toLocal();
+    final place = <String>[
+      event.location.city,
+      event.location.region,
+    ].where((p) => p.trim().isNotEmpty).join(', ');
+    final detail = registered
+        ? (place.isEmpty ? 'Registered' : '$place · Registered')
+        : place;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Material(
+        color: registered ? ink.card : ink.soft,
         borderRadius: BorderRadius.circular(22),
-      ),
-      child: Row(
-        children: _CalendarView.values
-            .map((view) {
-              final selected = view == selectedView;
-              final label = view == _CalendarView.team ? 'Team' : 'Worlds 2026';
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () => onSelected(view),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    decoration: BoxDecoration(
-                      color: selected ? Colors.white : Colors.transparent,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: selected
-                          ? const <BoxShadow>[
-                              BoxShadow(
-                                color: Color(0x0E000000),
-                                blurRadius: 16,
-                                offset: Offset(0, 8),
-                              ),
-                            ]
-                          : const <BoxShadow>[],
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        color: selected
-                            ? const Color(0xFF24243A)
-                            : const Color(0xFF7A7F92),
-                        fontSize: 14,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w600,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: () => Navigator.of(
+            context,
+          ).pushNamed(EventDetailsScreen.routeName, arguments: event),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 52,
+                  child: Column(
+                    children: <Widget>[
+                      Text(
+                        start == null ? '' : _monthNames[start.month - 1],
+                        style: TextStyle(
+                          color: ink.muted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.9,
+                        ),
                       ),
-                    ),
+                      Text(
+                        start == null ? 'TBD' : '${start.day}',
+                        style: TextStyle(
+                          color: ink.ink,
+                          fontSize: 26,
+                          height: 1.05,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: -0.8,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              );
-            })
-            .toList(growable: false),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        event.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ink.ink,
+                          fontSize: 15,
+                          height: 1.3,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (detail.isNotEmpty)
+                        Text(
+                          detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: registered ? ink.sub : ink.muted,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                if (trailing != null)
+                  Text(
+                    trailing!,
+                    style: TextStyle(
+                      color: ink.ink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  )
+                else
+                  Icon(Icons.arrow_forward_rounded, color: ink.ink, size: 18),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -280,36 +469,42 @@ class _TeamPresentationBar extends StatelessWidget {
         border: Border.all(color: const Color(0xFFE3E6F0)),
       ),
       child: Row(
-        children: _TeamCalendarPresentation.values.map((presentation) {
-          final selected = presentation == selectedPresentation;
-          final label = presentation == _TeamCalendarPresentation.list
-              ? 'List'
-              : 'Calendar';
-          return Expanded(
-            child: InkWell(
-              onTap: () => onSelected(presentation),
-              borderRadius: BorderRadius.circular(11),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                decoration: BoxDecoration(
-                  color: selected ? const Color(0xFF16182C) : Colors.transparent,
+        children: _TeamCalendarPresentation.values
+            .map((presentation) {
+              final selected = presentation == selectedPresentation;
+              final label = presentation == _TeamCalendarPresentation.list
+                  ? 'List'
+                  : 'Calendar';
+              return Expanded(
+                child: InkWell(
+                  onTap: () => onSelected(presentation),
                   borderRadius: BorderRadius.circular(11),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: selected ? Colors.white : const Color(0xFF5F6478),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? const Color(0xFF16182C)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: selected
+                            ? Colors.white
+                            : const Color(0xFF5F6478),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          );
-        }).toList(growable: false),
+              );
+            })
+            .toList(growable: false),
       ),
     );
   }

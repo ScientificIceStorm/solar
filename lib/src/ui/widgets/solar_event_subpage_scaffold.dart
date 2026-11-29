@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/solar_app_scope.dart';
-import '../theme/solar_chrome_palette.dart';
+import '../theme/solar_ink.dart';
 import '../pages/onboarding_screen.dart';
 import 'solar_navigation.dart';
 import 'solar_scaffold_metrics.dart';
@@ -27,16 +27,13 @@ class SolarEventSubpageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = SolarAppScope.of(context);
-    final chromeColor = solarChromeAccentColor(
-      controller.chromeAccentPreference,
-      customAccentValue: controller.customChromeAccentValue,
-    );
+    final ink = SolarInk.of(context);
     final topInset = MediaQuery.paddingOf(context).top;
     final account = controller.currentAccount;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: ink.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: Colors.transparent,
+        backgroundColor: ink.bg,
         extendBody: true,
         drawer: account == null
             ? null
@@ -61,64 +58,42 @@ class SolarEventSubpageScaffold extends StatelessWidget {
           padding: EdgeInsets.zero,
           respectSafeArea: false,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Container(
-                padding: EdgeInsets.fromLTRB(20, topInset + 8, 20, 12),
-                decoration: BoxDecoration(
-                  color: chromeColor,
-                  borderRadius: const BorderRadius.only(
-                    bottomLeft: Radius.circular(solarHeaderCornerRadius),
-                    bottomRight: Radius.circular(solarHeaderCornerRadius),
-                  ),
-                ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, topInset + 14, 20, 8),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        InkWell(
+                        SolarRoundButton(
+                          key: const ValueKey<String>('subpage-back'),
+                          icon: Icons.arrow_back_rounded,
+                          tooltip: 'Back',
+                          style: SolarRoundButtonStyle.filled,
                           onTap: () => Navigator.of(context).maybePop(),
-                          borderRadius: BorderRadius.circular(18),
-                          child: const Padding(
-                            padding: EdgeInsets.all(7),
-                            child: Icon(
-                              Icons.arrow_back_ios_new_rounded,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                          ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                title,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.5,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFFD9DDF5),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
+                          child: Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: ink.muted, fontSize: 13),
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 18),
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: solarTitleStyle(ink),
+                    ),
                     if (headerBottom != null) ...<Widget>[
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
                       headerBottom!,
                     ],
                   ],

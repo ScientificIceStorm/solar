@@ -5,6 +5,7 @@ import '../../app/solar_app_scope.dart';
 import '../../models/open_skill_models.dart';
 import '../../models/robot_events_models.dart';
 import '../models/solar_match_prediction.dart';
+import '../theme/solar_ink.dart';
 import '../widgets/solar_event_subpage_scaffold.dart';
 import '../widgets/solar_match_row.dart';
 import '../widgets/solar_search_field.dart';
@@ -209,10 +210,11 @@ class _DivisionHeaderTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.10),
+        color: ink.chip,
         borderRadius: BorderRadius.circular(24),
       ),
       child: TabBar(
@@ -220,11 +222,12 @@ class _DivisionHeaderTabBar extends StatelessWidget {
         dividerColor: Colors.transparent,
         indicatorSize: TabBarIndicatorSize.tab,
         indicator: BoxDecoration(
-          color: Colors.white,
+          color: ink.raised,
           borderRadius: BorderRadius.circular(20),
         ),
-        labelColor: const Color(0xFF16182C),
-        unselectedLabelColor: const Color(0xFFD9DDF5),
+        labelColor: ink.ink,
+        unselectedLabelColor: ink.chipInk,
+        labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         labelPadding: EdgeInsets.zero,
         tabs: const <Widget>[
           Tab(text: 'Rankings'),
@@ -734,16 +737,28 @@ class _DivisionTeamsTabState extends State<_DivisionTeamsTab> {
                   return a.number.compareTo(b.number);
                 }
 
-            final aRank = rankings.where((r) => r.team.number.toUpperCase() == a.number.toUpperCase()).firstOrNull?.rank;
-            final bRank = rankings.where((r) => r.team.number.toUpperCase() == b.number.toUpperCase()).firstOrNull?.rank;
-            final aValue = (aRank == null || aRank <= 0) ? 999999 : aRank;
-            final bValue = (bRank == null || bRank <= 0) ? 999999 : bRank;
-            final rankCompare = aValue.compareTo(bValue);
-            if (rankCompare != 0) {
-              return rankCompare;
-            }
-            return a.number.compareTo(b.number);
-          });
+                final aRank = rankings
+                    .where(
+                      (r) =>
+                          r.team.number.toUpperCase() == a.number.toUpperCase(),
+                    )
+                    .firstOrNull
+                    ?.rank;
+                final bRank = rankings
+                    .where(
+                      (r) =>
+                          r.team.number.toUpperCase() == b.number.toUpperCase(),
+                    )
+                    .firstOrNull
+                    ?.rank;
+                final aValue = (aRank == null || aRank <= 0) ? 999999 : aRank;
+                final bValue = (bRank == null || bRank <= 0) ? 999999 : bRank;
+                final rankCompare = aValue.compareTo(bValue);
+                if (rankCompare != 0) {
+                  return rankCompare;
+                }
+                return a.number.compareTo(b.number);
+              });
 
         if (teams.isEmpty) {
           return const _EmptyEventState(
