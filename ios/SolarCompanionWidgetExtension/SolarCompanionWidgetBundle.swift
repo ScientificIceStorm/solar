@@ -79,437 +79,303 @@ private struct SolarCompanionProvider: TimelineProvider {
   }
 }
 
-private struct SolarWidgetShell<Content: View>: View {
-  let content: Content
-  let horizontalPadding: CGFloat
-  let verticalPadding: CGFloat
+// MARK: - Look
 
-  init(
-    horizontalPadding: CGFloat = 18,
-    verticalPadding: CGFloat = 20,
-    @ViewBuilder content: () -> Content
-  ) {
-    self.horizontalPadding = horizontalPadding
-    self.verticalPadding = verticalPadding
-    self.content = content()
-  }
+/// The app's minimal colours: white or near-black, quiet greys, and red/blue
+/// kept for alliances.
+private struct SolarPalette {
+  let bg: Color
+  let ink: Color
+  let sub: Color
+  let muted: Color
+  let line: Color
+  let red: Color
+  let blue: Color
+  let redCard: Color
+  let blueCard: Color
 
-  var body: some View {
-    content
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .padding(.horizontal, horizontalPadding)
-      .padding(.vertical, verticalPadding)
-      .solarWidgetBackground()
+  static func of(_ scheme: ColorScheme) -> SolarPalette {
+    scheme == .dark
+      ? SolarPalette(
+          bg: Color(red: 0.086, green: 0.098, blue: 0.122),
+          ink: Color(red: 0.933, green: 0.941, blue: 0.957),
+          sub: Color(red: 0.765, green: 0.784, blue: 0.824),
+          muted: Color(red: 0.608, green: 0.635, blue: 0.682),
+          line: Color(red: 0.149, green: 0.169, blue: 0.204),
+          red: Color(red: 1.0, green: 0.584, blue: 0.635),
+          blue: Color(red: 0.639, green: 0.737, blue: 1.0),
+          redCard: Color(red: 0.227, green: 0.114, blue: 0.149),
+          blueCard: Color(red: 0.106, green: 0.161, blue: 0.267)
+        )
+      : SolarPalette(
+          bg: .white,
+          ink: Color(red: 0.067, green: 0.094, blue: 0.153),
+          sub: Color(red: 0.294, green: 0.322, blue: 0.376),
+          muted: Color(red: 0.420, green: 0.447, blue: 0.502),
+          line: Color(red: 0.925, green: 0.933, blue: 0.949),
+          red: Color(red: 0.706, green: 0.184, blue: 0.251),
+          blue: Color(red: 0.153, green: 0.322, blue: 0.780),
+          redCard: Color(red: 1.0, green: 0.910, blue: 0.910),
+          blueCard: Color(red: 0.875, green: 0.914, blue: 1.0)
+        )
   }
+}
+
+private func solarText(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+  .system(size: size, weight: weight)
 }
 
 private extension View {
   @ViewBuilder
-  func solarWidgetBackground() -> some View {
-    let styled = self.overlay {
-      RoundedRectangle(cornerRadius: 28, style: .continuous)
-        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-        .padding(1)
-    }
-
+  func solarWidgetBackground(_ color: Color) -> some View {
     if #available(iOSApplicationExtension 17.0, *) {
-      styled.containerBackground(for: .widget) {
-        solarWidgetGradient
-      }
+      self.containerBackground(for: .widget) { color }
     } else {
-      styled.background(solarWidgetGradient)
-    }
-  }
-
-  private var solarWidgetGradient: some View {
-    ZStack {
-      LinearGradient(
-        colors: [
-          Color(red: 0.03, green: 0.07, blue: 0.16),
-          Color(red: 0.08, green: 0.16, blue: 0.30),
-          Color(red: 0.16, green: 0.30, blue: 0.52)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-      )
-      RadialGradient(
-        colors: [Color.white.opacity(0.18), Color.white.opacity(0.0)],
-        center: .topLeading,
-        startRadius: 0,
-        endRadius: 220
-      )
-      Circle()
-        .fill(Color(red: 0.42, green: 0.78, blue: 1.0).opacity(0.16))
-        .frame(width: 180, height: 180)
-        .blur(radius: 18)
-        .offset(x: 74, y: -68)
-      Circle()
-        .fill(Color(red: 0.10, green: 0.18, blue: 0.38).opacity(0.55))
-        .frame(width: 210, height: 210)
-        .blur(radius: 24)
-        .offset(x: -86, y: 118)
-      LinearGradient(
-        colors: [
-          Color.white.opacity(0.08),
-          Color.white.opacity(0.0),
-          Color.black.opacity(0.14)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-      )
+      self.background(color)
     }
   }
 }
 
-private struct SolarQuickviewWidgetView: View {
-  let entry: SolarCompanionEntry
+/// Which alliance the user's team is on ("red", "blue" or nil).
+private func allianceOf(team: String, red: String, blue: String) -> String? {
+  let key = team.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+  guard !key.isEmpty else { return nil }
+  if red.uppercased().contains(key) { return "red" }
+  if blue.uppercased().contains(key) { return "blue" }
+  return nil
+}
+
+private func matchTime(_ millis: Int64?) -> String {
+  guard let millis, millis > 0 else { return "Time TBD" }
+  return Date(timeIntervalSince1970: TimeInterval(millis) / 1000)
+    .formatted(date: .omitted, time: .shortened)
+}
+
+private struct SolarLabel: View {
+  let text: String
+  let color: Color
 
   var body: some View {
-    SolarWidgetShell(horizontalPadding: 18, verticalPadding: 22) {
-      if let payload = entry.payload {
-        VStack(alignment: .leading, spacing: 12) {
-          headerLine(payload)
-          if let upcoming = payload.upcoming {
-            nextMatchBlock(upcoming, predictedScoreLine: payload.predictedScoreLine)
-          } else if let result = payload.recentResults.first {
-            latestResultBlock(result)
-          } else {
-            emptyBlock(title: payload.teamNumber, body: "No published match data yet.")
-          }
-
-          Spacer(minLength: 0)
-
-          if let result = payload.recentResults.first {
-            footerPill(label: "Last", value: "\(resultTitle(result)) \(resultScoreLine(result))")
-          }
-
-          if let rankingSummary = payload.rankingSummary,
-             !rankingSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            footerPill(label: "Rank", value: rankingSummary)
-          }
-
-          HStack(spacing: 8) {
-            footerPill(label: "Skills", value: payload.worldRankLabel ?? "--")
-            footerPill(label: "Solarize", value: payload.solarizeRankLabel ?? "--")
-          }
-        }
-      } else {
-        emptyBlock(
-          title: "Solar Quickview",
-          body: "No companion payload yet. Open the app and use Settings > Developer tools > Test live activity + widgets (or enable test scrimmage)."
-        )
-      }
-    }
-  }
-
-  @ViewBuilder
-  private func headerLine(_ payload: SolarCompanionPayload) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text("SOLAR")
-        .font(solarRounded(9, weight: .heavy))
-        .foregroundStyle(.white.opacity(0.56))
-        .tracking(1.2)
-      Text(payload.teamNumber)
-        .font(solarDisplay(28))
-        .foregroundStyle(.white)
-      if let name = payload.teamName, !name.isEmpty {
-        Text(name)
-          .font(solarRounded(12, weight: .semibold))
-          .foregroundStyle(.white.opacity(0.74))
-          .lineLimit(1)
-      }
-    }
-  }
-
-  @ViewBuilder
-  private func nextMatchBlock(
-    _ upcoming: SolarUpcomingPayload,
-    predictedScoreLine: String?
-  ) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text("Next Match")
-        .font(solarRounded(12, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.72))
-      Text(upcoming.matchLabel ?? upcoming.matchName)
-        .font(solarDisplay(25))
-        .foregroundStyle(.white)
-      Text(upcoming.eventName)
-        .font(solarRounded(14, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.88))
-        .lineLimit(2)
-      Text(metaLine(for: upcoming))
-        .font(solarRounded(11, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.68))
-        .lineLimit(2)
-      if let predictedScoreLine, !predictedScoreLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        Text("Predicted: \(predictedScoreLine)")
-          .font(solarRounded(11, weight: .semibold))
-          .foregroundStyle(.white.opacity(0.84))
-          .lineLimit(1)
-      }
-      Text(allianceLine(label: "Red", teams: upcoming.redAlliance))
-        .font(solarRounded(11, weight: .semibold))
-        .foregroundStyle(Color(red: 1.0, green: 0.62, blue: 0.60))
-        .lineLimit(2)
-      Text(allianceLine(label: "Blue", teams: upcoming.blueAlliance))
-        .font(solarRounded(11, weight: .semibold))
-        .foregroundStyle(Color(red: 0.61, green: 0.74, blue: 1.0))
-        .lineLimit(2)
-    }
-  }
-
-  @ViewBuilder
-  private func latestResultBlock(_ result: SolarRecentResultPayload) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text("Latest Result")
-        .font(solarRounded(12, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.72))
-      Text("\(resultTitle(result)) \(resultScoreLine(result))")
-        .font(solarDisplay(24))
-        .foregroundStyle(.white)
-      Text(result.matchLabel ?? result.matchName)
-        .font(solarRounded(14, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.88))
-      Text(result.eventName)
-        .font(solarRounded(12, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.68))
-        .lineLimit(2)
-    }
-  }
-
-  @ViewBuilder
-  private func emptyBlock(title: String, body: String) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(title)
-        .font(solarDisplay(24))
-        .foregroundStyle(.white)
-      Text(body)
-        .font(solarRounded(14, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.74))
-        .lineLimit(3)
-    }
-  }
-
-  @ViewBuilder
-  private func footerPill(label: String, value: String) -> some View {
-    HStack(spacing: 6) {
-      Text(label.uppercased())
-        .font(solarRounded(10, weight: .heavy))
-        .foregroundStyle(.white.opacity(0.56))
-      Text(value)
-        .font(solarRounded(11, weight: .semibold))
-        .foregroundStyle(.white)
-        .lineLimit(1)
-    }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 7)
-    .background(
-      RoundedRectangle(cornerRadius: 14, style: .continuous)
-        .fill(Color.white.opacity(0.10))
-    )
-    .overlay {
-      RoundedRectangle(cornerRadius: 14, style: .continuous)
-        .stroke(Color.white.opacity(0.08), lineWidth: 1)
-    }
+    Text(text)
+      .font(solarText(11, weight: .semibold))
+      .foregroundStyle(color)
+      .lineLimit(1)
   }
 }
+
+private struct SolarEmptyWidget: View {
+  let palette: SolarPalette
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      SolarLabel(text: "SolarScout", color: palette.muted)
+      Spacer(minLength: 0)
+      Text("Open the app to load your team.")
+        .font(solarText(14, weight: .medium))
+        .foregroundStyle(palette.ink)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+}
+
+// MARK: - Next match widget
 
 private struct SolarNextMatchWidgetView: View {
-  @Environment(\.widgetFamily) private var widgetFamily
-
   let entry: SolarCompanionEntry
+  @Environment(\.widgetFamily) private var family
+  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    SolarWidgetShell(verticalPadding: widgetFamily == .systemSmall ? 20 : 18) {
-      if let upcoming = entry.payload?.upcoming {
-        if widgetFamily == .systemSmall {
-          smallNextMatchLayout(upcoming)
+    let palette = SolarPalette.of(scheme)
+    Group {
+      if let payload = entry.payload, let next = payload.upcoming {
+        let side = allianceOf(team: payload.teamNumber, red: next.redAlliance, blue: next.blueAlliance)
+        if family == .systemMedium {
+          HStack(spacing: 14) {
+            matchCard(next, side: side, palette: palette)
+            standing(payload, palette: palette)
+          }
         } else {
-          mediumNextMatchLayout(upcoming)
+          matchCard(next, side: side, palette: palette, small: true)
         }
+      } else if let payload = entry.payload {
+        VStack(alignment: .leading, spacing: 4) {
+          SolarLabel(text: "Next match", color: palette.muted)
+          Spacer(minLength: 0)
+          Text("No match posted yet")
+            .font(solarText(15, weight: .semibold))
+            .foregroundStyle(palette.ink)
+          Text(payload.teamNumber)
+            .font(solarText(12))
+            .foregroundStyle(palette.muted)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       } else {
-        SolarQuickviewWidgetView(entry: entry)
+        SolarEmptyWidget(palette: palette)
       }
     }
+    .solarWidgetBackground(palette.bg)
   }
 
   @ViewBuilder
-  private func smallNextMatchLayout(_ upcoming: SolarUpcomingPayload) -> some View {
-    VStack(alignment: .leading, spacing: 7) {
-      Text("Next")
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(.white.opacity(0.72))
-
-      Text(upcoming.matchLabel ?? upcoming.matchName)
-        .font(solarDisplay(21))
-        .foregroundStyle(.white)
+  private func matchCard(
+    _ next: SolarUpcomingPayload,
+    side: String?,
+    palette: SolarPalette,
+    small: Bool = false
+  ) -> some View {
+    let tint = side == "blue" ? palette.blueCard : side == "red" ? palette.redCard : palette.line
+    VStack(alignment: .leading, spacing: 2) {
+      SolarLabel(text: small ? "Next match" : "Next · \(matchTime(next.scheduledAt))", color: palette.sub)
+      Text(shortMatchLabel(next.matchLabel ?? next.matchName))
+        .font(solarText(small ? 40 : 34, weight: .medium))
+        .foregroundStyle(palette.ink)
         .lineLimit(1)
-        .minimumScaleFactor(0.72)
-
-      Text(metaLine(for: upcoming))
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(.white.opacity(0.74))
-        .lineLimit(1)
-        .minimumScaleFactor(0.74)
-
-      if let predicted = entry.payload?.predictedScoreLine,
-         !predicted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        Text("Pred \(predicted)")
-          .font(.caption2.weight(.semibold))
-          .foregroundStyle(.white.opacity(0.86))
-          .lineLimit(1)
-          .minimumScaleFactor(0.74)
+        .minimumScaleFactor(0.6)
+      if small {
+        Text(matchTime(next.scheduledAt))
+          .font(solarText(13, weight: .semibold))
+          .foregroundStyle(palette.ink)
       }
-
-      Spacer(minLength: 4)
-
-      Text(allianceLine(label: "Red", teams: upcoming.redAlliance))
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(Color(red: 1.0, green: 0.62, blue: 0.60))
+      Spacer(minLength: 0)
+      Text(next.redAlliance)
+        .font(solarText(12, weight: side == "red" ? .bold : .medium))
+        .foregroundStyle(palette.red)
         .lineLimit(1)
-        .minimumScaleFactor(0.66)
-      Text(allianceLine(label: "Blue", teams: upcoming.blueAlliance))
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(Color(red: 0.61, green: 0.74, blue: 1.0))
+        .minimumScaleFactor(0.7)
+      Text(next.blueAlliance)
+        .font(solarText(12, weight: side == "blue" ? .bold : .medium))
+        .foregroundStyle(palette.blue)
         .lineLimit(1)
-        .minimumScaleFactor(0.66)
+        .minimumScaleFactor(0.7)
     }
+    .padding(small ? 0 : 12)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .background(
+      RoundedRectangle(cornerRadius: 16, style: .continuous)
+        .fill(small ? Color.clear : tint)
+    )
   }
 
   @ViewBuilder
-  private func mediumNextMatchLayout(_ upcoming: SolarUpcomingPayload) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text("Next Match")
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.white.opacity(0.72))
-      Text(upcoming.matchLabel ?? upcoming.matchName)
-        .font(solarDisplay(25))
-        .foregroundStyle(.white)
+  private func standing(_ payload: SolarCompanionPayload, palette: SolarPalette) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      SolarLabel(text: payload.upcoming?.eventName ?? payload.teamNumber, color: palette.muted)
+      Text(payload.rankingSummary ?? payload.solarizeRankLabel ?? "–")
+        .font(solarText(24, weight: .medium))
+        .foregroundStyle(palette.ink)
         .lineLimit(1)
-        .minimumScaleFactor(0.72)
-      Text(metaLine(for: upcoming))
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(.white.opacity(0.74))
-        .lineLimit(2)
-      if let predicted = entry.payload?.predictedScoreLine,
-         !predicted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        Text("Predicted \(predicted)")
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(.white.opacity(0.84))
-          .lineLimit(1)
+        .minimumScaleFactor(0.6)
+      Text(payload.recordLabel ?? "")
+        .font(solarText(13, weight: .semibold))
+        .foregroundStyle(palette.ink)
+      Spacer(minLength: 0)
+      HStack(spacing: 10) {
+        metric("Solar", payload.solarizeRankLabel, palette: palette)
+        metric("Skills", payload.worldRankLabel, palette: palette)
       }
-      Spacer(minLength: 4)
-      Text(allianceLine(label: "Red", teams: upcoming.redAlliance))
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(Color(red: 1.0, green: 0.62, blue: 0.60))
-        .lineLimit(2)
-      Text(allianceLine(label: "Blue", teams: upcoming.blueAlliance))
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(Color(red: 0.61, green: 0.74, blue: 1.0))
-        .lineLimit(2)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .padding(.vertical, 4)
+  }
+
+  @ViewBuilder
+  private func metric(_ label: String, _ value: String?, palette: SolarPalette) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(value ?? "–")
+        .font(solarText(13, weight: .semibold))
+        .foregroundStyle(palette.ink)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+      Text(label)
+        .font(solarText(11))
+        .foregroundStyle(palette.muted)
     }
   }
 }
+
+// MARK: - Latest result widget
 
 private struct SolarLatestResultWidgetView: View {
-  @Environment(\.widgetFamily) private var widgetFamily
-
   let entry: SolarCompanionEntry
+  @Environment(\.widgetFamily) private var family
+  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    SolarWidgetShell(verticalPadding: 20) {
-      if let result = entry.payload?.recentResults.first {
-        if widgetFamily == .systemSmall {
-          smallResultLayout(result)
+    let palette = SolarPalette.of(scheme)
+    Group {
+      if let payload = entry.payload, let latest = payload.recentResults.first {
+        if family == .systemMedium {
+          VStack(alignment: .leading, spacing: 0) {
+            HStack {
+              SolarLabel(text: latest.eventName, color: palette.muted)
+              Spacer()
+              SolarLabel(text: payload.recordLabel ?? "", color: palette.muted)
+            }
+            ForEach(Array(payload.recentResults.prefix(3).enumerated()), id: \.offset) { item in
+              resultRow(item.element, palette: palette)
+            }
+            Spacer(minLength: 0)
+          }
         } else {
-          mediumResultLayout(result)
+          VStack(alignment: .leading, spacing: 2) {
+            SolarLabel(text: "\(shortMatchLabel(latest.matchLabel ?? latest.matchName)) · Final", color: palette.muted)
+            Spacer(minLength: 0)
+            Text(scoreLine(latest))
+              .font(solarText(30, weight: .medium))
+              .foregroundStyle(palette.ink)
+              .lineLimit(1)
+              .minimumScaleFactor(0.6)
+            Text(outcome(latest))
+              .font(solarText(14, weight: .bold))
+              .foregroundStyle(palette.ink)
+            Text(payload.recordLabel ?? "")
+              .font(solarText(12))
+              .foregroundStyle(palette.muted)
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
       } else {
-        SolarQuickviewWidgetView(entry: entry)
+        SolarEmptyWidget(palette: palette)
       }
     }
+    .solarWidgetBackground(palette.bg)
   }
 
   @ViewBuilder
-  private func smallResultLayout(_ result: SolarRecentResultPayload) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text("Latest")
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(.white.opacity(0.72))
-
-      Text(resultScoreLine(result))
-        .font(solarDisplay(24))
-        .foregroundStyle(.white)
-        .minimumScaleFactor(0.7)
+  private func resultRow(_ result: SolarRecentResultPayload, palette: SolarPalette) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      Text(shortMatchLabel(result.matchLabel ?? result.matchName))
+        .font(solarText(18, weight: .medium))
+        .foregroundStyle(palette.ink)
+        .frame(width: 54, alignment: .leading)
         .lineLimit(1)
-
-      Text(result.matchLabel ?? result.matchName)
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.white.opacity(0.88))
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-
-      Text(result.eventName)
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(.white.opacity(0.7))
-        .lineLimit(2)
-        .minimumScaleFactor(0.8)
-
-      Spacer(minLength: 2)
-
-      Text(allianceLine(label: "Red", teams: result.redAlliance))
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(Color(red: 1.0, green: 0.62, blue: 0.60))
-        .lineLimit(1)
-        .minimumScaleFactor(0.68)
-      Text(allianceLine(label: "Blue", teams: result.blueAlliance))
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(Color(red: 0.61, green: 0.74, blue: 1.0))
-        .lineLimit(1)
-        .minimumScaleFactor(0.68)
+        .minimumScaleFactor(0.6)
+      Text(scoreLine(result))
+        .font(solarText(13, weight: .semibold))
+        .foregroundStyle(palette.sub)
+      Spacer()
+      Text(String(outcome(result).prefix(1)))
+        .font(solarText(12, weight: result.allianceScore > result.opponentScore ? .bold : .medium))
+        .foregroundStyle(result.allianceScore > result.opponentScore ? palette.ink : palette.muted)
+    }
+    .padding(.vertical, 6)
+    .overlay(alignment: .bottom) {
+      Rectangle().fill(palette.line).frame(height: 1)
     }
   }
 
-  @ViewBuilder
-  private func mediumResultLayout(_ result: SolarRecentResultPayload) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text("Latest Result")
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.white.opacity(0.72))
+  private func scoreLine(_ result: SolarRecentResultPayload) -> String {
+    "\(result.allianceScore)–\(result.opponentScore)"
+  }
 
-      Text("\(resultTitle(result)) \(resultScoreLine(result))")
-        .font(solarDisplay(22))
-        .foregroundStyle(.white)
-        .lineLimit(1)
-        .minimumScaleFactor(0.72)
-
-      Text(result.matchLabel ?? result.matchName)
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(.white.opacity(0.86))
-        .lineLimit(1)
-
-      Text(result.eventName)
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.white.opacity(0.68))
-        .lineLimit(2)
-
-      Spacer(minLength: 4)
-
-      VStack(alignment: .leading, spacing: 5) {
-        Text(allianceLine(label: "Red", teams: result.redAlliance))
-          .font(.caption2.weight(.bold))
-          .foregroundStyle(Color(red: 1.0, green: 0.62, blue: 0.60))
-          .lineLimit(1)
-          .minimumScaleFactor(0.72)
-        Text(allianceLine(label: "Blue", teams: result.blueAlliance))
-          .font(.caption2.weight(.bold))
-          .foregroundStyle(Color(red: 0.61, green: 0.74, blue: 1.0))
-          .lineLimit(1)
-          .minimumScaleFactor(0.72)
-      }
-    }
+  private func outcome(_ result: SolarRecentResultPayload) -> String {
+    if result.allianceScore == result.opponentScore { return "Tied" }
+    return result.allianceScore > result.opponentScore ? "Won" : "Lost"
   }
 }
+
+// MARK: - Widgets
 
 struct SolarNextMatchWidget: Widget {
   let kind: String = "SolarNextMatchWidget"
@@ -519,8 +385,8 @@ struct SolarNextMatchWidget: Widget {
       SolarNextMatchWidgetView(entry: entry)
         .widgetURL(nextMatchDeepLinkURL)
     }
-    .configurationDisplayName("Solar Next Match")
-    .description("Focused view for your next published match.")
+    .configurationDisplayName("Next match")
+    .description("Your next match, its time and the teams on each side.")
     .supportedFamilies([.systemSmall, .systemMedium])
   }
 }
@@ -533,9 +399,75 @@ struct SolarLatestResultWidget: Widget {
       SolarLatestResultWidgetView(entry: entry)
         .widgetURL(recentResultDeepLinkURL)
     }
-    .configurationDisplayName("Solar Latest Result")
-    .description("Shows your most recent published score.")
+    .configurationDisplayName("Results")
+    .description("Your latest scores.")
     .supportedFamilies([.systemSmall, .systemMedium])
+  }
+}
+
+// MARK: - Live Activity
+
+@available(iOSApplicationExtension 16.1, *)
+private struct SolarActivityLockScreen: View {
+  let context: ActivityViewContext<SolarMatchActivityAttributes>
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    let palette = SolarPalette.of(scheme)
+    let state = context.state
+    let recent = state.mode == "recent"
+    let side = allianceOf(team: context.attributes.teamNumber, red: state.redAlliance, blue: state.blueAlliance)
+    VStack(alignment: .leading, spacing: 8) {
+      HStack {
+        SolarLabel(text: state.eventName, color: palette.muted)
+        Spacer()
+        SolarLabel(
+          text: state.fieldName.isEmpty ? state.divisionName : "Field \(state.fieldName)",
+          color: palette.muted
+        )
+      }
+      HStack(alignment: .firstTextBaseline) {
+        Group {
+          if recent {
+            Text("\(shortMatchLabel(state.matchLabel))  \(state.recentResultScore)")
+          } else if let start = countdownTargetDate(for: state.scheduledAt), start > Date() {
+            Text("\(shortMatchLabel(state.matchLabel)) in ") + Text(start, style: .relative)
+          } else {
+            Text(shortMatchLabel(state.matchLabel))
+          }
+        }
+        .font(solarText(26, weight: .medium))
+        .foregroundStyle(palette.ink)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        Spacer()
+        Text(recent ? shortResultLabel(state.recentResultTitle) : compactTimeLabel(for: state.scheduledAt))
+          .font(solarText(13, weight: .semibold))
+          .foregroundStyle(palette.ink)
+      }
+      HStack {
+        Text(state.redAlliance)
+          .font(solarText(13, weight: side == "red" ? .bold : .semibold))
+          .foregroundStyle(palette.red)
+        Spacer()
+        Text(state.blueAlliance)
+          .font(solarText(13, weight: side == "blue" ? .bold : .semibold))
+          .foregroundStyle(palette.blue)
+      }
+      .lineLimit(1)
+      .minimumScaleFactor(0.7)
+      HStack {
+        Text(state.rankingSummary.isEmpty ? state.recordLabel : state.rankingSummary)
+        Spacer()
+        Text(side.map { "You're \($0)" } ?? state.predictedScoreLine)
+      }
+      .font(solarText(11))
+      .foregroundStyle(palette.muted)
+      .lineLimit(1)
+    }
+    .padding(16)
+    .activityBackgroundTint(palette.bg)
+    .activitySystemActionForegroundColor(palette.ink)
   }
 }
 
@@ -543,194 +475,80 @@ struct SolarLatestResultWidget: Widget {
 struct SolarCompanionLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: SolarMatchActivityAttributes.self) { context in
-      ZStack {
-        LinearGradient(
-          colors: [
-            Color(red: 0.02, green: 0.03, blue: 0.08),
-            Color(red: 0.07, green: 0.11, blue: 0.24),
-            Color(red: 0.10, green: 0.17, blue: 0.34)
-          ],
-          startPoint: .topLeading,
-          endPoint: .bottomTrailing
-        )
-
-        VStack(alignment: .leading, spacing: 8) {
-          HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 3) {
-              Text(context.state.mode == "recent" ? "Latest Result" : context.state.matchLabel)
-                .font(solarRounded(context.state.mode == "recent" ? 13 : 18, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.76)
-              Text(context.state.eventName)
-                .font(solarRounded(12, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.82))
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-            }
-            Spacer()
-            if context.state.mode == "recent" {
-              Text(context.state.recentResultScore)
-                .font(solarRounded(17, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.74)
-            } else if context.state.scheduledAt > 0 {
-              Text(Date(timeIntervalSince1970: TimeInterval(context.state.scheduledAt) / 1000), style: .time)
-                .font(solarRounded(16, weight: .bold))
-                .foregroundStyle(.white)
-                .minimumScaleFactor(0.76)
-            }
-          }
-
-          Text(
-            [context.state.divisionName, context.state.fieldName]
-              .filter { !$0.isEmpty }
-              .joined(separator: " • ")
-          )
-          .font(solarRounded(10, weight: .semibold))
-          .foregroundStyle(.white.opacity(0.65))
-          .lineLimit(1)
-          .minimumScaleFactor(0.74)
-
-          HStack(spacing: 10) {
-            Text(allianceLine(label: "Red", teams: context.state.redAlliance))
-              .foregroundStyle(Color(red: 1.0, green: 0.62, blue: 0.60))
-              .lineLimit(1)
-              .minimumScaleFactor(0.66)
-            Spacer()
-            Text(allianceLine(label: "Blue", teams: context.state.blueAlliance))
-              .foregroundStyle(Color(red: 0.61, green: 0.74, blue: 1.0))
-              .lineLimit(1)
-              .minimumScaleFactor(0.66)
-          }
-          .font(solarRounded(10, weight: .semibold))
-
-          if let countdownDate = countdownTargetDate(for: context.state.scheduledAt),
-             countdownDate > Date() {
-            HStack(spacing: 6) {
-              Text("Starts in")
-                .foregroundStyle(.white.opacity(0.64))
-              Text(countdownDate, style: .timer)
-                .foregroundStyle(.white)
-                .monospacedDigit()
-              Spacer(minLength: 0)
-            }
-            .font(solarRounded(10, weight: .semibold))
-          }
-
-          HStack(spacing: 10) {
-            compactMetric("Last", context.state.recentResultScore)
-            compactMetric("Rank", context.state.rankingSummary)
-            compactMetric("Skills", context.state.worldRankLabel)
-          }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 14)
-      }
-      .widgetURL(context.state.mode == "recent" ? recentResultDeepLinkURL : nextMatchDeepLinkURL)
+      SolarActivityLockScreen(context: context)
+        .widgetURL(context.state.mode == "recent" ? recentResultDeepLinkURL : nextMatchDeepLinkURL)
     } dynamicIsland: { context in
-      DynamicIsland {
+      let state = context.state
+      let recent = state.mode == "recent"
+      let side = allianceOf(team: context.attributes.teamNumber, red: state.redAlliance, blue: state.blueAlliance)
+      let accent = side == "blue"
+        ? Color(red: 0.639, green: 0.737, blue: 1.0)
+        : Color(red: 1.0, green: 0.584, blue: 0.635)
+      return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          Text(context.attributes.teamNumber)
-            .font(solarRounded(12, weight: .bold))
+          Text(shortMatchLabel(state.matchLabel))
+            .font(solarText(22, weight: .medium))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
         }
-        DynamicIslandExpandedRegion(.center) {
-          VStack(spacing: 4) {
-            Text(context.state.matchLabel)
-              .font(solarRounded(16, weight: .bold))
-              .lineLimit(1)
-              .minimumScaleFactor(0.72)
-            Text(context.state.eventName)
-              .font(solarRounded(11, weight: .semibold))
-              .lineLimit(1)
-              .minimumScaleFactor(0.72)
-          }
-          .frame(maxWidth: .infinity)
-        }
         DynamicIslandExpandedRegion(.trailing) {
-          Text(
-            context.state.mode == "recent"
-                ? context.state.recentResultScore
-                : compactTimeLabel(for: context.state.scheduledAt)
-          )
-          .font(solarRounded(12, weight: .bold))
-          .monospacedDigit()
-          .lineLimit(1)
-          .minimumScaleFactor(0.72)
+          Text(recent ? state.recentResultScore : compactTimeLabel(for: state.scheduledAt))
+            .font(solarText(14, weight: .semibold))
+            .foregroundStyle(accent)
+            .monospacedDigit()
+            .lineLimit(1)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          VStack(alignment: .leading, spacing: 5) {
+          VStack(alignment: .leading, spacing: 6) {
             HStack {
-              Text(context.state.redAlliance)
-                .foregroundStyle(Color(red: 1.0, green: 0.62, blue: 0.60))
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
+              Text(state.redAlliance)
+                .foregroundStyle(Color(red: 1.0, green: 0.584, blue: 0.635))
               Spacer()
-              Text(context.state.blueAlliance)
-                .foregroundStyle(Color(red: 0.61, green: 0.74, blue: 1.0))
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
+              Text(state.blueAlliance)
+                .foregroundStyle(Color(red: 0.639, green: 0.737, blue: 1.0))
             }
-            .font(solarRounded(11, weight: .semibold))
-
+            .font(solarText(13, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             HStack {
-              Text("Last \(context.state.recentResultScore)")
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+              Text(state.fieldName.isEmpty ? state.eventName : "Field \(state.fieldName)")
               Spacer()
-              Text("Rank \(context.state.rankingSummary)")
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+              Text(state.rankingSummary)
             }
-            .font(solarRounded(10, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.82))
+            .font(solarText(11))
+            .foregroundStyle(.white.opacity(0.6))
+            .lineLimit(1)
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.top, 2)
-          .padding(.bottom, 4)
+          .padding(.top, 4)
         }
       } compactLeading: {
-        Text(context.state.mode == "recent" ? shortResultLabel(context.state.recentResultTitle) : shortMatchLabel(context.state.matchLabel))
-          .font(solarRounded(12, weight: .bold))
+        Text(recent ? shortResultLabel(state.recentResultTitle) : shortMatchLabel(state.matchLabel))
+          .font(solarText(13, weight: .bold))
           .lineLimit(1)
           .minimumScaleFactor(0.75)
       } compactTrailing: {
-        Text(
-          context.state.mode == "recent"
-              ? context.state.recentResultScore
-              : compactTimeLabel(for: context.state.scheduledAt)
-        )
-        .font(solarRounded(11, weight: .bold))
+        Group {
+          if !recent, let start = countdownTargetDate(for: state.scheduledAt), start > Date() {
+            Text(start, style: .timer)
+              .frame(maxWidth: 44)
+          } else {
+            Text(recent ? state.recentResultScore : compactTimeLabel(for: state.scheduledAt))
+          }
+        }
+        .font(solarText(12, weight: .semibold))
+        .foregroundStyle(accent)
         .monospacedDigit()
         .lineLimit(1)
-        .minimumScaleFactor(0.72)
+        .minimumScaleFactor(0.7)
       } minimal: {
-        Text(context.state.mode == "recent" ? shortResultLabel(context.state.recentResultTitle) : shortMatchLabel(context.state.matchLabel))
-          .font(solarRounded(11, weight: .bold))
+        Text(recent ? shortResultLabel(state.recentResultTitle) : shortMatchLabel(state.matchLabel))
+          .font(solarText(11, weight: .bold))
+          .foregroundStyle(accent)
           .lineLimit(1)
-          .minimumScaleFactor(0.72)
+          .minimumScaleFactor(0.7)
       }
-      .widgetURL(context.state.mode == "recent" ? recentResultDeepLinkURL : nextMatchDeepLinkURL)
+      .widgetURL(recent ? recentResultDeepLinkURL : nextMatchDeepLinkURL)
     }
-  }
-
-  @ViewBuilder
-  private func compactMetric(_ label: String, _ value: String) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(label.uppercased())
-        .font(solarRounded(9, weight: .heavy))
-        .foregroundStyle(.white.opacity(0.56))
-      Text(value)
-        .font(solarRounded(10, weight: .semibold))
-        .foregroundStyle(.white)
-        .lineLimit(1)
-        .minimumScaleFactor(0.78)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
@@ -745,44 +563,7 @@ struct SolarCompanionWidgetBundle: WidgetBundle {
   }
 }
 
-private func solarRounded(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
-  .system(size: size, weight: weight, design: .rounded)
-}
-
-private func solarDisplay(_ size: CGFloat) -> Font {
-  .custom("AvenirNextCondensed-Heavy", size: size)
-}
-
-private func metaLine(for upcoming: SolarUpcomingPayload) -> String {
-  let time = upcoming.scheduledAt.map {
-    Date(timeIntervalSince1970: TimeInterval($0) / 1000)
-      .formatted(date: .omitted, time: .shortened)
-  } ?? "Time pending"
-  return [upcoming.divisionName, upcoming.fieldName, time]
-    .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    .joined(separator: " • ")
-}
-
-private func allianceLine(label: String, teams: String) -> String {
-  guard !teams.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-    return label
-  }
-  return "\(label): \(teams)"
-}
-
-private func resultTitle(_ result: SolarRecentResultPayload) -> String {
-  if result.allianceScore == result.opponentScore {
-    return (result.matchLabel ?? result.matchName) + " tied"
-  }
-  if result.allianceScore > result.opponentScore {
-    return (result.matchLabel ?? result.matchName) + " won"
-  }
-  return (result.matchLabel ?? result.matchName) + " lost"
-}
-
-private func resultScoreLine(_ result: SolarRecentResultPayload) -> String {
-  "\(result.allianceScore)-\(result.opponentScore)"
-}
+// MARK: - Labels
 
 private func shortMatchLabel(_ value: String) -> String {
   let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -803,10 +584,10 @@ private func shortMatchLabel(_ value: String) -> String {
   }
 
   let compact = trimmed.replacingOccurrences(of: " ", with: "")
-  if compact.count <= 5 {
+  if compact.count <= 6 {
     return compact
   }
-  return String(compact.prefix(5))
+  return String(compact.prefix(6))
 }
 
 private func shortResultLabel(_ value: String) -> String {
@@ -820,7 +601,7 @@ private func shortResultLabel(_ value: String) -> String {
   if lowered.contains("tied") {
     return "T"
   }
-  return "RES"
+  return "Final"
 }
 
 private func compactTimeLabel(for timestampMillis: Int64) -> String {
