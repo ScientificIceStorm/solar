@@ -10,6 +10,7 @@ import 'package:solar_v6/src/ui/models/app_account.dart';
 import 'package:solar_v6/src/ui/models/team_stats_snapshot.dart';
 import 'package:solar_v6/src/ui/pages/calendar_screen.dart';
 import 'package:solar_v6/src/ui/pages/rankings_screen.dart';
+import 'package:solar_v6/src/ui/pages/search_screen.dart';
 import 'package:solar_v6/src/ui/pages/settings_screen.dart';
 import 'package:solar_v6/src/ui/services/in_memory_account_repository.dart';
 import 'package:solar_v6/src/ui/services/team_directory_service.dart';
@@ -122,7 +123,7 @@ void main() {
       timeout: const Duration(seconds: 15),
     );
 
-    expect(find.text('Quickview'), findsOneWidget);
+    expect(find.textContaining('Good '), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('home-menu-button')),
       findsOneWidget,
@@ -153,22 +154,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pumpAndSettle();
 
-    expect(find.text('Quickview'), findsOneWidget);
+    expect(find.textContaining('Good '), findsOneWidget);
 
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('home-search-field')),
-      'm',
-    );
+    // Search now lives on its own page, opened from the round search button.
+    await tester.tap(find.byKey(const ValueKey<String>('home-search')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pumpAndSettle();
+    await _pumpUntilVisible(tester, find.byType(SearchScreen));
 
-    expect(find.textContaining('Search results for'), findsNothing);
-
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('home-search-field')),
-      'st. louis',
-    );
+    await tester.enterText(find.byType(TextField).first, 'st. louis');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -176,6 +169,12 @@ void main() {
     expect(find.text('Teams'), findsWidgets);
     expect(find.text('Events'), findsWidgets);
     expect(find.text('98601Y'), findsWidgets);
+    // Event results sit below the team results on the Search page.
+    await tester.scrollUntilVisible(
+      find.textContaining('World Championships'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('World Championships'), findsWidgets);
   });
 
@@ -211,7 +210,7 @@ void main() {
       await _pumpUntilVisible(tester, find.byType(RankingsScreen));
 
       expect(find.byType(RankingsScreen), findsOneWidget);
-      expect(find.text('SKILL'), findsWidgets);
+      expect(find.text('Skills'), findsWidgets);
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
@@ -219,7 +218,7 @@ void main() {
       await _pumpUntilVisible(tester, find.byType(CalendarScreen));
 
       expect(find.byType(CalendarScreen), findsOneWidget);
-      expect(find.text('Team Calendar'), findsOneWidget);
+      expect(find.text('Find events'), findsOneWidget);
     },
   );
 }

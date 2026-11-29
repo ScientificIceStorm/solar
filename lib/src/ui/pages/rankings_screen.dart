@@ -8,7 +8,7 @@ import '../../app/solar_app_scope.dart';
 import '../../core/solar_competition_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../../models/world_skills_models.dart';
-import '../theme/solar_chrome_palette.dart';
+import '../theme/solar_ink.dart';
 import '../widgets/solar_navigation.dart';
 import '../widgets/solar_screen_background.dart';
 import '../widgets/solar_team_link.dart';
@@ -412,13 +412,12 @@ class _RankingsScreenState extends State<RankingsScreen>
         final topInset = MediaQuery.paddingOf(context).top;
         final showStatusCard = activeRowCount == 0;
         final listItemCount = showStatusCard ? 3 : activeRowCount + 2;
-        final chromeColor = solarChromeAccentColor(
-          controller.chromeAccentPreference,
-          customAccentValue: controller.customChromeAccentValue,
-        );
+        final ink = SolarInk.of(context);
 
         return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light,
+          value: ink.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
           child: Scaffold(
             extendBody: true,
             backgroundColor: Colors.transparent,
@@ -447,7 +446,7 @@ class _RankingsScreenState extends State<RankingsScreen>
               child: Stack(
                 children: <Widget>[
                   RefreshIndicator(
-                    color: Colors.white,
+                    color: ink.ink,
                     onRefresh: () async {
                       await _bootstrapFilters(controller, forceSeasons: true);
                     },
@@ -466,7 +465,6 @@ class _RankingsScreenState extends State<RankingsScreen>
                           if (index == 0) {
                             return _RankingsHeader(
                               topInset: topInset,
-                              chromeColor: chromeColor,
                               filterLabel: _filterLabel(
                                 entries: _activeRankings,
                                 fallbackGrade:
@@ -486,12 +484,11 @@ class _RankingsScreenState extends State<RankingsScreen>
                               onSearchChanged: (_) => setState(() {}),
                               onInfoTap: _showRankingSystemDialog,
                               onFilterTap: () => _showFilterSheet(controller),
-                              onMoreTap: () => _showFilterSheet(controller),
                             );
                           }
 
                           if (index == 1) {
-                            return const SizedBox(height: 24);
+                            return const SizedBox(height: 10);
                           }
 
                           if (showStatusCard) {
@@ -553,212 +550,136 @@ class _RankingsScreenState extends State<RankingsScreen>
 class _RankingsHeader extends StatelessWidget {
   const _RankingsHeader({
     required this.topInset,
-    required this.chromeColor,
     required this.filterLabel,
     required this.seasonLabel,
     required this.searchController,
     required this.onSearchChanged,
     required this.onInfoTap,
     required this.onFilterTap,
-    required this.onMoreTap,
   });
 
   final double topInset;
-  final Color chromeColor;
   final String filterLabel;
   final String seasonLabel;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onInfoTap;
   final VoidCallback onFilterTap;
-  final VoidCallback onMoreTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.fromLTRB(24, topInset + 16, 24, 26),
-      decoration: BoxDecoration(
-        color: chromeColor,
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(52),
-          bottomRight: Radius.circular(52),
-        ),
-      ),
+    final ink = SolarInk.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, topInset + 14, 20, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Builder(
-                builder: (context) {
-                  return InkWell(
-                    key: const ValueKey<String>('page-menu-button'),
-                    onTap: () => Scaffold.of(context).openDrawer(),
-                    borderRadius: BorderRadius.circular(18),
-                    child: const Padding(
-                      padding: EdgeInsets.all(6),
-                      child: SolarMenuGlyph(),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Text(
-                  'Rankings',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 34,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -1.2,
-                  ),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: ink.chip,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.emoji_events_outlined,
+                  size: 20,
+                  color: ink.ink,
                 ),
               ),
-              _HeaderIconButton(
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Season',
+                      style: TextStyle(color: ink.muted, fontSize: 12),
+                    ),
+                    Text(
+                      seasonLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: ink.ink,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              SolarRoundButton(
+                key: const ValueKey<String>('page-menu-button'),
                 icon: Icons.help_outline_rounded,
+                tooltip: 'How rankings work',
                 onTap: onInfoTap,
               ),
-              const SizedBox(width: 8),
-              _HeaderIconButton(
-                icon: Icons.more_vert_rounded,
-                onTap: onMoreTap,
+              const SizedBox(width: 10),
+              SolarRoundButton(
+                icon: Icons.person_outline_rounded,
+                tooltip: 'Profile',
+                style: SolarRoundButtonStyle.solid,
+                onTap: () => Navigator.of(context).pushNamed('/profile'),
               ),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 18),
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-              ),
-              child: TextField(
-                key: const ValueKey<String>('rankings-search-field'),
-                controller: searchController,
-                onChanged: onSearchChanged,
-                style: const TextStyle(color: Colors.white, fontSize: 16),
-                decoration: InputDecoration(
-                  hintText: 'Search teams',
-                  hintStyle: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.42),
-                    fontSize: 15,
-                  ),
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    color: Colors.white.withValues(alpha: 0.72),
-                  ),
-                  suffixIcon: searchController.text.trim().isEmpty
-                      ? null
-                      : IconButton(
-                          onPressed: () {
-                            searchController.clear();
-                            onSearchChanged('');
-                          },
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            color: Colors.white70,
-                          ),
-                        ),
-                  filled: true,
-                  fillColor: Colors.transparent,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 16,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          InkWell(
-            onTap: onFilterTap,
-            borderRadius: BorderRadius.circular(999),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: chromeColor,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.tune_rounded,
-                      color: Colors.white,
-                      size: 16,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          filterLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF16182C),
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          seasonLabel,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF71758B),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            height: 1.2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          const SizedBox(height: 26),
+          Text('Rankings', style: solarTitleStyle(ink)),
           const SizedBox(height: 16),
-          const Text(
-            'SKILL',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          TextField(
+            key: const ValueKey<String>('rankings-search-field'),
+            controller: searchController,
+            onChanged: onSearchChanged,
+            style: TextStyle(color: ink.ink, fontSize: 15),
+            decoration: InputDecoration(
+              hintText: 'Search for a team',
+              hintStyle: TextStyle(color: ink.muted, fontSize: 15),
+              prefixIcon: Icon(Icons.search_rounded, color: ink.muted),
+              suffixIcon: searchController.text.trim().isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear',
+                      onPressed: () {
+                        searchController.clear();
+                        onSearchChanged('');
+                      },
+                      icon: Icon(Icons.close_rounded, color: ink.muted),
+                    ),
+              filled: true,
+              fillColor: ink.chip,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(25),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(25),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(25),
+                borderSide: BorderSide(color: ink.ink),
+              ),
+              contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
+          const SizedBox(height: 14),
+          SolarChipRow(
+            padding: EdgeInsets.zero,
+            labels: const <String>['Skills'],
+            selected: 'Skills',
+            onSelected: (_) {},
+            trailing: SolarChip(
+              label: filterLabel,
+              selected: false,
+              outlined: true,
+              onTap: onFilterTap,
+            ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _HeaderIconButton extends StatelessWidget {
-  const _HeaderIconButton({required this.icon, required this.onTap});
-
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: SizedBox(
-        width: 42,
-        height: 42,
-        child: Icon(icon, color: Colors.white, size: 28),
       ),
     );
   }
@@ -779,42 +700,36 @@ class _RankingsStatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(32),
-      ),
-      child: loading
-          ? const SizedBox(
-              height: 172,
-              child: Center(
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.4,
-                  color: Color(0xFF16182C),
-                ),
-              ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  message!,
-                  style: const TextStyle(
-                    color: Color(0xFF6F748B),
-                    fontSize: 15,
-                    height: 1.45,
-                  ),
-                ),
-                if (onRetry != null)
-                  TextButton.icon(
-                    key: const ValueKey('rankings-retry'),
-                    onPressed: onRetry,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Retry'),
-                  ),
-              ],
+    final ink = SolarInk.of(context);
+    if (loading) {
+      return SizedBox(
+        height: 172,
+        child: Center(
+          child: CircularProgressIndicator(strokeWidth: 2.4, color: ink.ink),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            message!,
+            style: TextStyle(color: ink.muted, fontSize: 15, height: 1.45),
+          ),
+          if (onRetry != null) ...<Widget>[
+            const SizedBox(height: 12),
+            SolarChip(
+              key: const ValueKey('rankings-retry'),
+              label: 'Retry',
+              selected: false,
+              outlined: true,
+              onTap: onRetry!,
             ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -832,145 +747,111 @@ class _RankingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labelColor = highlighted
-        ? const Color(0xFF2930FF)
-        : const Color(0xFF16182C);
+    final ink = SolarInk.of(context);
     final subtitle = _teamSubtitle(entry.teamName, entry.organization);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              SizedBox(
-                width: 54,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '${entry.rank}',
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      color: labelColor,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -1.1,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    SolarTeamLinkText(
-                      teamNumber: entry.teamNumber,
-                      teamId: entry.teamId,
-                      teamName: entry.teamName,
-                      organization: entry.organization,
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: labelColor,
-                        fontSize: 24,
-                        fontWeight: highlighted
-                            ? FontWeight.w500
-                            : FontWeight.w300,
-                        letterSpacing: -1.2,
-                      ),
-                    ),
-                    if (subtitle.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF8E92A7),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 74, maxWidth: 96),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '${entry.combinedScore}',
-                    maxLines: 1,
-                    softWrap: false,
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      color: Color(0xFF64677A),
-                      fontSize: 28,
-                      fontWeight: FontWeight.w300,
-                      letterSpacing: -1.1,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 68,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    _MiniScoreLine(
-                      value: entry.maxProgrammingScore,
-                      icon: Icons.memory_rounded,
-                    ),
-                    const SizedBox(height: 4),
-                    _MiniScoreLine(
-                      value: entry.maxDriverScore,
-                      icon: Icons.sports_esports_rounded,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (showDivider) ...<Widget>[
-            const SizedBox(height: 10),
-            Container(height: 1, color: const Color(0xFFDADAE3)),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MiniScoreLine extends StatelessWidget {
-  const _MiniScoreLine({required this.value, required this.icon});
-
-  final int value;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
-        Text(
-          '$value',
-          style: const TextStyle(
-            color: Color(0xFF707487),
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.2,
+        SizedBox(
+          width: 52,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              highlighted ? 'You' : '${entry.rank}',
+              maxLines: 1,
+              softWrap: false,
+              style: highlighted
+                  ? TextStyle(
+                      color: ink.blue,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    )
+                  : TextStyle(
+                      color: ink.ink,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.7,
+                    ),
+            ),
           ),
         ),
-        const SizedBox(width: 4),
-        Icon(icon, size: 15, color: const Color(0xFF707487)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SolarTeamLinkText(
+                teamNumber: entry.teamNumber,
+                teamId: entry.teamId,
+                teamName: entry.teamName,
+                organization: entry.organization,
+                maxLines: 1,
+                style: TextStyle(
+                  color: ink.ink,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (subtitle.isNotEmpty)
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: highlighted ? ink.sub : ink.muted,
+                    fontSize: 12.5,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Text(
+              highlighted ? '#${entry.rank}' : '${entry.combinedScore}',
+              style: TextStyle(
+                color: ink.ink,
+                fontSize: 20,
+                fontWeight: FontWeight.w500,
+                letterSpacing: -0.4,
+              ),
+            ),
+            Text(
+              highlighted
+                  ? '${entry.combinedScore} skills'
+                  : '${entry.maxDriverScore} driver · ${entry.maxProgrammingScore} auto',
+              style: TextStyle(
+                color: highlighted ? ink.sub : ink.muted,
+                fontSize: 11.5,
+              ),
+            ),
+          ],
+        ),
       ],
+    );
+
+    if (highlighted) {
+      return Container(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: ink.card,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: row,
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        border: showDivider
+            ? Border(bottom: BorderSide(color: ink.line))
+            : null,
+      ),
+      child: row,
     );
   }
 }

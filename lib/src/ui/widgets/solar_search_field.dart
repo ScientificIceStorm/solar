@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/solar_ink.dart';
+
 enum SolarSearchFieldTone { light, chrome, embedded }
 
 class SolarSearchField extends StatelessWidget {
@@ -30,33 +32,17 @@ class SolarSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isChrome = tone == SolarSearchFieldTone.chrome;
+    // Every tone now uses the minimal look: a grey pill on the page, or a
+    // hairline outline when embedded in a list.
+    final ink = SolarInk.of(context);
     final isEmbedded = tone == SolarSearchFieldTone.embedded;
-    final containerColor = isChrome
-        ? Colors.white.withValues(alpha: 0.12)
-        : isEmbedded
-        ? Colors.transparent
-        : Colors.white.withValues(alpha: 0.96);
-    final borderColor = isChrome
-        ? Colors.white.withValues(alpha: 0.10)
-        : isEmbedded
-        ? const Color(0xFFDADDEA)
-        : const Color(0xFFE0E4F0);
-    final iconColor = isChrome
-        ? Colors.white.withValues(alpha: 0.72)
-        : const Color(0xFF5F6478);
-    final textColor = isChrome ? Colors.white : const Color(0xFF181A33);
-    final hintColor = isChrome
-        ? Colors.white.withValues(alpha: 0.42)
-        : const Color(0xFF8E92A7);
-    final badgeColor = isChrome
-        ? Colors.white.withValues(alpha: 0.14)
-        : isEmbedded
-        ? const Color(0xFFF3F4F8)
-        : const Color(0xFFF1F3F9);
-    final badgeTextColor = isChrome
-        ? Colors.white.withValues(alpha: 0.84)
-        : const Color(0xFF6F748B);
+    final containerColor = isEmbedded ? Colors.transparent : ink.chip;
+    final borderColor = isEmbedded ? ink.line : Colors.transparent;
+    final iconColor = ink.muted;
+    final textColor = ink.ink;
+    final hintColor = ink.muted;
+    final badgeColor = isEmbedded ? ink.chip : ink.bg;
+    final badgeTextColor = ink.sub;
 
     return Container(
       padding: EdgeInsets.symmetric(
@@ -67,15 +53,6 @@ class SolarSearchField extends StatelessWidget {
         color: containerColor,
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(color: borderColor),
-        boxShadow: isChrome || isEmbedded
-            ? const <BoxShadow>[]
-            : const <BoxShadow>[
-                BoxShadow(
-                  color: Color(0x12000000),
-                  blurRadius: 18,
-                  offset: Offset(0, 10),
-                ),
-              ],
       ),
       child: Row(
         children: <Widget>[
@@ -101,8 +78,8 @@ class SolarSearchField extends StatelessWidget {
               ),
               style: TextStyle(
                 color: textColor,
-                fontSize: isEmbedded ? 13 : 14,
-                fontWeight: FontWeight.w700,
+                fontSize: isEmbedded ? 13 : 15,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),

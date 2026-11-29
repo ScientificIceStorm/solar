@@ -28,6 +28,7 @@ import '../ui/pages/splash_screen.dart';
 import '../ui/pages/settings_screen.dart';
 import '../ui/pages/verification_screen.dart';
 import '../ui/pages/team_profile_screen.dart';
+import '../ui/pages/tools_screen.dart';
 import 'app_session_controller.dart';
 import 'solar_app_scope.dart';
 
@@ -88,10 +89,10 @@ class _SolarAppState extends State<SolarApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    const surface = Color(0xFFF7F5F8);
-    const primary = Color(0xFF0D6B81);
-    const textPrimary = Color(0xFF16182C);
-    const accent = Color(0xFF7C8CFF);
+    const surface = Color(0xFFFFFFFF);
+    const primary = Color(0xFF111827);
+    const textPrimary = Color(0xFF111827);
+    const accent = Color(0xFF2F5FD8);
 
     final colorScheme = ColorScheme.fromSeed(
       seedColor: primary,
@@ -181,14 +182,14 @@ class _SolarAppState extends State<SolarApp> with WidgetsBindingObserver {
             ),
             darkTheme: _buildTheme(
               colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFF2C97BF),
+                seedColor: const Color(0xFF8AABFF),
                 brightness: Brightness.dark,
-                surface: const Color(0xFF0F1220),
-                primary: const Color(0xFF2C97BF),
+                surface: const Color(0xFF0F1217),
+                primary: const Color(0xFFEEF0F4),
               ),
-              surface: const Color(0xFF0F1220),
-              textPrimary: Colors.white,
-              accent: const Color(0xFF8DA5FF),
+              surface: const Color(0xFF0F1217),
+              textPrimary: const Color(0xFFEEF0F4),
+              accent: const Color(0xFF8AABFF),
               dark: true,
             ),
             home: const SplashScreen(),
@@ -224,6 +225,7 @@ class _SolarAppState extends State<SolarApp> with WidgetsBindingObserver {
                   return TeamProfileScreen(team: team);
                 },
                 RankingsScreen.routeName => (_) => const RankingsScreen(),
+                ToolsScreen.routeName => (_) => const ToolsScreen(),
                 SettingsScreen.routeName => (_) => const SettingsScreen(),
                 EventDetailsScreen.routeName => (_) {
                   final event = settings.arguments;
@@ -419,6 +421,7 @@ const Set<String> _tabRouteNames = <String>{
   SearchScreen.routeName,
   CalendarScreen.routeName,
   ProfileScreen.routeName,
+  ToolsScreen.routeName,
 };
 
 PageRoute<T> _buildPageRoute<T>({
@@ -454,18 +457,23 @@ ThemeData _buildTheme({
   required Color accent,
   required bool dark,
 }) {
-  final baseTextTheme = GoogleFonts.plusJakartaSansTextTheme().apply(
+  // One family everywhere (Manrope, as on skyloft.tech); titles are medium
+  // weight with tight tracking rather than heavy.
+  final baseTextTheme = GoogleFonts.manropeTextTheme().apply(
     bodyColor: textPrimary,
     displayColor: textPrimary,
   );
-  final displayFamily = GoogleFonts.outfit().fontFamily;
-  final titleWeight = dark ? FontWeight.w700 : FontWeight.w800;
+  final displayFamily = GoogleFonts.manrope().fontFamily;
+  const titleWeight = FontWeight.w500;
+  final line = dark ? const Color(0xFF252A33) : const Color(0xFFECEEF2);
 
   return ThemeData(
-    fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
+    fontFamily: GoogleFonts.manrope().fontFamily,
     colorScheme: colorScheme,
     scaffoldBackgroundColor: surface,
-    canvasColor: dark ? const Color(0xFF060810) : const Color(0xFF050607),
+    canvasColor: surface,
+    dividerColor: line,
+    splashFactory: InkSparkle.splashFactory,
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: <TargetPlatform, PageTransitionsBuilder>{
         TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
@@ -498,9 +506,9 @@ ThemeData _buildTheme({
       ),
       titleMedium: baseTextTheme.titleMedium?.copyWith(
         fontFamily: displayFamily,
-        fontSize: 24,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.7,
+        fontSize: 22,
+        fontWeight: FontWeight.w500,
+        letterSpacing: -0.44,
       ),
       bodyLarge: baseTextTheme.bodyLarge?.copyWith(
         fontSize: 16,
@@ -521,25 +529,23 @@ ThemeData _buildTheme({
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: dark
-          ? Colors.white.withValues(alpha: 0.08)
-          : Colors.white.withValues(alpha: 0.88),
+      fillColor: dark ? const Color(0xFF171B22) : const Color(0xFFF6F7F9),
       hintStyle: TextStyle(
         color: textPrimary.withValues(alpha: 0.45),
         fontSize: 14,
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: textPrimary.withValues(alpha: 0.08)),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: line),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: textPrimary.withValues(alpha: 0.08)),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: line),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: accent, width: 1.3),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: textPrimary, width: 1.3),
       ),
     ),
   );
