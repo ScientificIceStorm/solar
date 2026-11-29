@@ -35,6 +35,8 @@ class _HomeScreenState extends State<HomeScreen> {
   AppSessionController? _sessionController;
   bool _didRequestLaunchWarmup = false;
   String _chip = 'All';
+  Future<Map<int, List<String>>>? _awards;
+  String _awardsKey = '';
 
   @override
   void didChangeDependencies() {
@@ -315,23 +317,35 @@ class _HomeScreenState extends State<HomeScreen> {
           const SolarNote('No match results this season yet.'),
       ];
     }
+    final eventIds = <int>{for (final m in played) m.event.id}.toList()..sort();
+    final awardsKey = '${account.team.number}:${eventIds.join(',')}';
+    if (_awards == null || awardsKey != _awardsKey) {
+      _awardsKey = awardsKey;
+      _awards = SolarAppScope.of(
+        context,
+      ).fetchTeamAwardsByEvent(account.team.number, eventIds);
+    }
     return <Widget>[
       const SolarSectionTitle(title: 'Results'),
-      SolarMatchesByEvent(
-        matches: played,
-        highlightTeamNumber: account.team.number,
-        eventsById: <int, EventSummary>{
-          for (final e in teamStats.allEvents) e.id: e,
-        },
-        standingsByEvent: <int, RankingRecord>{
-          for (final r in teamStats.rankings) r.event.id: r,
-        },
-        onTapMatch: (match) => Navigator.of(context).pushNamed(
-          MatchDetailsScreen.routeName,
-          arguments: MatchDetailsScreenArgs(
-            match: match,
-            event: _eventFor(teamStats, match),
-            highlightTeamNumber: account.team.number,
+      FutureBuilder<Map<int, List<String>>>(
+        future: _awards,
+        builder: (context, snapshot) => SolarMatchesByEvent(
+          awardsByEvent: snapshot.data ?? const <int, List<String>>{},
+          matches: played,
+          highlightTeamNumber: account.team.number,
+          eventsById: <int, EventSummary>{
+            for (final e in teamStats.allEvents) e.id: e,
+          },
+          standingsByEvent: <int, RankingRecord>{
+            for (final r in teamStats.rankings) r.event.id: r,
+          },
+          onTapMatch: (match) => Navigator.of(context).pushNamed(
+            MatchDetailsScreen.routeName,
+            arguments: MatchDetailsScreenArgs(
+              match: match,
+              event: _eventFor(teamStats, match),
+              highlightTeamNumber: account.team.number,
+            ),
           ),
         ),
       ),

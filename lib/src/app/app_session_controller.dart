@@ -2753,6 +2753,43 @@ class AppSessionController extends ChangeNotifier {
     });
   }
 
+  final Map<String, Future<Map<int, List<String>>>> _teamAwardsByEventCache =
+      <String, Future<Map<int, List<String>>>>{};
+
+  /// The awards a team won at each of the given events ("Tournament
+  /// Champions", "Excellence Award"…), keyed by event id. Events with no
+  /// awards for the team are left out.
+  Future<Map<int, List<String>>> fetchTeamAwardsByEvent(
+    String teamNumber,
+    Iterable<int> eventIds,
+  ) {
+    final number = teamNumber.trim().toUpperCase();
+    final ids = eventIds.toSet().toList()..sort();
+    final key = '$number:${ids.join(',')}';
+    return _teamAwardsByEventCache.putIfAbsent(key, () async {
+      final out = <int, List<String>>{};
+      var complete = true;
+      await Future.wait(
+        ids.map((id) async {
+          try {
+            final awards = await fetchEventAwards(id);
+            if (awards.isEmpty) complete = false;
+            final won = <String>[
+              for (final award in awards)
+                if (_awardMentionsTeamNumber(award, number)) award.title,
+            ];
+            if (won.isNotEmpty) out[id] = won;
+          } catch (_) {
+            complete = false;
+          }
+        }),
+      );
+      // Awards for a recent event may not be posted yet; ask again next time.
+      if (!complete) _teamAwardsByEventCache.remove(key);
+      return out;
+    });
+  }
+
   bool _awardMentionsTeamNumber(AwardSummary award, String teamNumber) {
     final normalized = teamNumber.trim().toUpperCase();
     if (normalized.isEmpty) {
