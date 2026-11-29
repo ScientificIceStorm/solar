@@ -150,6 +150,8 @@ class SolarIosCompanionService {
             'partners': color == null
                 ? null
                 : _partnersOf(teamNumber, match, color),
+            'redAlliance': _allianceLabel(match, 'red'),
+            'blueAlliance': _allianceLabel(match, 'blue'),
           };
         })
         .toList(growable: false);

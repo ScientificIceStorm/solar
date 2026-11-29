@@ -140,6 +140,14 @@ Checks that should pass: `flutter analyze` (one existing info in a test),
 - Event page: a Watch button under the date, and a minimal **Bracket** tab
   (`solar_bracket.dart`).
 - Team pages show the team's name even when opened from a match row.
+- Streams also come from the organizer's own text (the Webcast section),
+  one per video, labelled by day ("DAY 2 · Monday, November 23"); a match
+  without its own replay moment plays the stream for the day it's on.
+- Live Activity: carries the match after yours and goes stale at your
+  match's time, so the Lock Screen and Dynamic Island move on to the next
+  match without the app running. A sync also skips a match whose time is
+  more than 10 minutes past when a later one is scheduled. Demo:
+  `-SolarCompanionDemo passed`.
 
 ## Mac setup notes
 

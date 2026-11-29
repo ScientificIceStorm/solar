@@ -45,6 +45,8 @@ private struct SolarScheduledMatchPayload: Codable {
   let allianceColor: String?
   /// The user's alliance partners, e.g. "8737H" (alerts only).
   let partners: String?
+  var redAlliance: String? = nil
+  var blueAlliance: String? = nil
 }
 
 private struct SolarCompanionPayload: Codable {
@@ -666,6 +668,42 @@ struct SolarLatestResultWidget: Widget {
 
 // MARK: - Live Activity
 
+/// The match an activity shows: its own match until that match's time, then
+/// (when the app sent one) the following match, so the Lock Screen moves on
+/// by itself after you play.
+private struct ShownMatch {
+  let label: String
+  let at: Int64
+  let field: String
+  let red: String
+  let blue: String
+  let redWinChance: Int?
+  let isFollowing: Bool
+}
+
+@available(iOSApplicationExtension 16.1, *)
+private func shownMatch(_ context: ActivityViewContext<SolarMatchActivityAttributes>) -> ShownMatch {
+  let s = context.state
+  var stale = false
+  if #available(iOSApplicationExtension 16.2, *) {
+    stale = context.isStale
+  }
+  let passed = s.scheduledAt > 0 && (date(s.scheduledAt).map { $0 <= Date() } ?? false)
+  if s.mode == "upcoming", stale || passed, let next = s.nextMatchLabel,
+     let at = s.nextScheduledAt, at > 0 {
+    return ShownMatch(
+      label: next, at: at, field: s.nextFieldName ?? "",
+      red: s.nextRedAlliance ?? "", blue: s.nextBlueAlliance ?? "",
+      redWinChance: nil, isFollowing: true
+    )
+  }
+  return ShownMatch(
+    label: s.matchLabel, at: s.scheduledAt, field: s.fieldName,
+    red: s.redAlliance, blue: s.blueAlliance,
+    redWinChance: s.redWinChance, isFollowing: false
+  )
+}
+
 @available(iOSApplicationExtension 16.1, *)
 private struct SolarActivityLockScreen: View {
   let context: ActivityViewContext<SolarMatchActivityAttributes>
@@ -686,18 +724,12 @@ private struct SolarActivityLockScreen: View {
     .activitySystemActionForegroundColor(palette.ink)
   }
 
-  private var side: String? {
-    allianceOf(
-      team: context.attributes.teamNumber,
-      red: context.state.redAlliance,
-      blue: context.state.blueAlliance
-    )
-  }
-
   private func before(palette: SolarPalette) -> some View {
     let state = context.state
-    let label = shortMatchLabel(state.matchLabel)
-    let chance = teamChance(redWinChance: state.redWinChance, side: side)
+    let m = shownMatch(context)
+    let side = allianceOf(team: context.attributes.teamNumber, red: m.red, blue: m.blue)
+    let label = shortMatchLabel(m.label)
+    let chance = teamChance(redWinChance: m.redWinChance, side: side)
     return VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         Image(systemName: "sun.max")
@@ -708,7 +740,7 @@ private struct SolarActivityLockScreen: View {
         Text(state.eventName)
           .lineLimit(1)
         Spacer(minLength: 8)
-        Text(fieldLabel(state.fieldName, prefixed: true))
+        Text(fieldLabel(m.field, prefixed: true))
           .lineLimit(1)
       }
       .font(solarText(13))
@@ -716,7 +748,7 @@ private struct SolarActivityLockScreen: View {
 
       HStack(alignment: .lastTextBaseline) {
         Group {
-          if let start = date(state.scheduledAt), start > Date() {
+          if let start = date(m.at), start > Date() {
             countdownTitle(label, to: start)
           } else {
             Text("\(label) now")
@@ -727,25 +759,32 @@ private struct SolarActivityLockScreen: View {
         .lineLimit(1)
         .minimumScaleFactor(0.6)
         Spacer(minLength: 8)
-        Text(matchTime(state.scheduledAt))
+        Text(matchTime(m.at))
           .font(solarText(14, weight: .medium))
           .foregroundStyle(palette.ink)
       }
 
       VStack(spacing: 6) {
         HStack {
-          Text(teams(state.redAlliance)).foregroundStyle(palette.red)
+          Text(teams(m.red)).foregroundStyle(palette.red)
           Spacer(minLength: 8)
-          Text(teams(state.blueAlliance)).foregroundStyle(palette.blue)
+          Text(teams(m.blue)).foregroundStyle(palette.blue)
         }
         .font(solarText(15, weight: .semibold))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        SolarChanceBar(red: state.redWinChance, palette: palette)
+        if m.redWinChance != nil {
+          SolarChanceBar(red: m.redWinChance, palette: palette)
+        } else {
+          Rectangle().fill(palette.line).frame(height: 1)
+        }
       }
 
       HStack {
-        Text(chance.map { "\($0)% win chance" } ?? state.eventName)
+        Text(
+          chance.map { "\($0)% win chance" }
+            ?? (m.isFollowing ? "Your next match" : state.eventName)
+        )
         Spacer(minLength: 8)
         if let side {
           Text("You're \(side)")
@@ -844,11 +883,14 @@ struct SolarCompanionLiveActivity: Widget {
     } dynamicIsland: { context in
       let state = context.state
       let recent = state.mode == "recent"
-      let label = shortMatchLabel(state.matchLabel)
-      let side = allianceOf(team: context.attributes.teamNumber, red: state.redAlliance, blue: state.blueAlliance)
+      let m = shownMatch(context)
+      let label = shortMatchLabel(recent ? state.matchLabel : m.label)
+      let red = recent ? state.redAlliance : m.red
+      let blue = recent ? state.blueAlliance : m.blue
+      let side = allianceOf(team: context.attributes.teamNumber, red: red, blue: blue)
       let accent = side == "blue" ? Self.blue : Self.red
-      let start = recent ? nil : date(state.scheduledAt).flatMap { $0 > Date() ? $0 : nil }
-      let chance = teamChance(redWinChance: state.redWinChance, side: side)
+      let start = recent ? nil : date(m.at).flatMap { $0 > Date() ? $0 : nil }
+      let chance = teamChance(redWinChance: recent ? nil : m.redWinChance, side: side)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading, priority: 1) {
           Group {
@@ -869,7 +911,7 @@ struct SolarCompanionLiveActivity: Widget {
           .padding(.leading, 6)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          Text(recent ? "\(label) · Final" : fieldLabel(state.fieldName, prefixed: false))
+          Text(recent ? "\(label) · Final" : fieldLabel(m.field, prefixed: false))
             .font(solarText(13))
             .foregroundStyle(Self.dim)
             .lineLimit(1)
@@ -878,9 +920,9 @@ struct SolarCompanionLiveActivity: Widget {
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 8) {
             HStack {
-              Text(teams(state.redAlliance)).foregroundStyle(Self.red)
+              Text(teams(red)).foregroundStyle(Self.red)
               Spacer(minLength: 8)
-              Text(teams(state.blueAlliance)).foregroundStyle(Self.blue)
+              Text(teams(blue)).foregroundStyle(Self.blue)
             }
             .font(solarText(14, weight: .semibold))
             .lineLimit(1)

@@ -763,63 +763,74 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         }
         final info = snapshot.data ?? const SkyloftEventInfo();
         final ink = SolarInk.of(context);
-        final streams =
-            <String>{
-              ...info.webcasts,
-              if (event.livestreamLink.trim().startsWith('http'))
-                event.livestreamLink.trim(),
-            }.toList()..sort(
-              (a, b) => (youTubeId(a) != null ? 0 : 1).compareTo(
-                youTubeId(b) != null ? 0 : 1,
-              ),
-            );
+        final streams = eventStreams(info, event);
+        final live = _isOngoing(event);
+        final main = live
+            ? (info.streamFor(eventStart: event.start, at: DateTime.now()) ??
+                  (streams.isEmpty ? null : streams.first))
+            : (streams.isEmpty ? null : streams.first);
         final agenda = info.agenda;
         final agendaLines = agenda == null
             ? const <AgendaLine>[]
             : parseAgenda(agenda.text);
-        final others = info.sections.where((s) => !s.isAgenda).toList();
+        final others = info.sections
+            .where(
+              (s) =>
+                  !s.isAgenda &&
+                  !(streams.isNotEmpty &&
+                      s.title.toLowerCase().contains('webcast')),
+            )
+            .toList();
         final official =
             'https://events.vex.com/robot-competitions/vex-robotics-competition/${event.sku}.html';
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             const SizedBox(height: 14),
-            // One main stream (a playable video first); any others as quiet
-            // links underneath.
-            if (streams.isNotEmpty)
+            // One main stream (today's during the event); any others, such
+            // as the other days, as quiet rows underneath.
+            if (main != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: _StreamCard(
-                  url: streams.first,
-                  live: _isOngoing(event),
+                  url: main.url,
+                  label: main.label,
+                  live: live,
                   onTap: () => openSolarVideo(
                     context,
-                    url: streams.first,
-                    title: _isOngoing(event) ? 'Live stream' : 'Event stream',
+                    url: main.url,
+                    title: main.label.isNotEmpty
+                        ? main.label
+                        : (live ? 'Live stream' : 'Event stream'),
                     subtitle: event.name,
                   ),
                 ),
               ),
-            for (final url in streams.skip(1))
-              SolarRow(
-                title: _streamLabel(url),
-                subtitle: youTubeId(url) != null
-                    ? 'Another stream'
-                    : 'Organizer’s channel',
-                trailing: Icon(
-                  youTubeId(url) != null
-                      ? Icons.play_arrow_rounded
-                      : Icons.north_east_rounded,
-                  color: ink.muted,
-                  size: 18,
+            for (final stream in streams)
+              if (stream != main)
+                SolarRow(
+                  title: stream.label.isNotEmpty
+                      ? stream.label
+                      : _streamLabel(stream.url),
+                  subtitle: stream.playable
+                      ? 'Plays here'
+                      : 'Opens the organizer’s channel',
+                  trailing: Icon(
+                    stream.playable
+                        ? Icons.play_arrow_rounded
+                        : Icons.north_east_rounded,
+                    color: ink.muted,
+                    size: 18,
+                  ),
+                  onTap: () => openSolarVideo(
+                    context,
+                    url: stream.url,
+                    title: stream.label.isNotEmpty
+                        ? stream.label
+                        : 'Event stream',
+                    subtitle: event.name,
+                  ),
                 ),
-                onTap: () => openSolarVideo(
-                  context,
-                  url: url,
-                  title: 'Event stream',
-                  subtitle: event.name,
-                ),
-              ),
             if (agendaLines.isNotEmpty) ...<Widget>[
               const SolarSectionTitle(title: 'Agenda'),
               for (final line in agendaLines)
@@ -892,7 +903,12 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                         ),
                       ),
                     for (final link in section.links)
-                      if (!streams.contains(link.url))
+                      if (!streams.any(
+                        (st) =>
+                            st.url == link.url ||
+                            (youTubeId(link.url) != null &&
+                                youTubeId(link.url) == youTubeId(st.url)),
+                      ))
                         SolarRow(
                           title: link.label.startsWith('http')
                               ? (Uri.tryParse(link.url)?.host ?? link.label)
@@ -1139,9 +1155,11 @@ class _StreamCard extends StatelessWidget {
     required this.url,
     required this.live,
     required this.onTap,
+    this.label = '',
   });
 
   final String url;
+  final String label;
   final bool live;
   final VoidCallback onTap;
 
@@ -1202,7 +1220,9 @@ class _StreamCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  youtube
+                  label.isNotEmpty
+                      ? '$label · ${youtube ? 'plays here' : 'opens YouTube'}'
+                      : youtube
                       ? 'Plays here · YouTube'
                       : channel
                       ? 'Opens the organizer’s YouTube channel'
@@ -1246,17 +1266,16 @@ class _EventWatchButton extends StatelessWidget {
     return FutureBuilder<SkyloftEventInfo>(
       future: info,
       builder: (context, snapshot) {
-        final link = event.livestreamLink.trim();
-        final streams =
-            <String>{
-              ...?snapshot.data?.webcasts,
-              if (link.startsWith('http')) link,
-            }.toList()..sort(
-              (a, b) => (youTubeId(a) != null ? 0 : 1).compareTo(
-                youTubeId(b) != null ? 0 : 1,
-              ),
-            );
+        final info = snapshot.data ?? const SkyloftEventInfo();
+        final all = eventStreams(info, event);
         final live = _isOngoing(event);
+        final pick = all.isEmpty
+            ? null
+            : live
+            ? (info.streamFor(eventStart: event.start, at: DateTime.now()) ??
+                  all.first)
+            : all.first;
+        final streams = <String>[?pick?.url];
         return AnimatedSize(
           duration: const Duration(milliseconds: 240),
           curve: Curves.easeOutCubic,
@@ -1320,4 +1339,20 @@ class _EventWatchButton extends StatelessWidget {
       },
     );
   }
+}
+
+/// An event's streams: what skyloft.tech and the organizer list, plus the
+/// RobotEvents livestream link if it isn't already there.
+List<SkyloftStream> eventStreams(SkyloftEventInfo info, EventSummary event) {
+  final link = event.livestreamLink.trim();
+  final streams = <SkyloftStream>[...info.streams];
+  if (link.startsWith('http') &&
+      !streams.any(
+        (s) =>
+            s.url == link ||
+            (youTubeId(link) != null && youTubeId(link) == youTubeId(s.url)),
+      )) {
+    streams.add(SkyloftStream(link));
+  }
+  return streams;
 }

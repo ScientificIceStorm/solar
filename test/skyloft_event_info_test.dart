@@ -40,4 +40,40 @@ void main() {
       expect(youTubeStart('https://youtu.be/x?t=1h2m3s'), 3723);
     },
   );
+
+  test('streams come out of the organizer text, labelled by day', () {
+    final info = SkyloftEvents.instance.parseInfo(<String, Object?>{
+      'webcasts': <String>[],
+      'sections': <Object?>[
+        <String, Object?>{
+          'title': 'Webcast',
+          'text':
+              'The 2026 One World VEX MS Signature Event is LIVE!\n'
+              'DAY 1 | Sunday, November 22\n'
+              'Opening Ceremony & Qualifications (from 1:00 PM PT)\n'
+              'https://youtube.com/live/6vnt5INpgP8\n \n'
+              'DAY 2 | Monday, November 23\n'
+              'Qualification Matches All Day (from 8:00 AM PT)\n'
+              'https://youtube.com/live/HqRgRiswI_oHosted by the Robolabs',
+          'links': <Object?>[
+            <String, String>{'url': 'https://youtube.com/live/HqRgRiswI_oHosted'},
+          ],
+        },
+      ],
+    });
+    expect(info.streams.length, 2);
+    expect(info.streams[0].label, 'DAY 1 · Sunday, November 22');
+    expect(info.streams[1].day, 2);
+    expect(youTubeId(info.streams[1].url), 'HqRgRiswI_o');
+
+    final start = DateTime(2026, 11, 22, 9);
+    expect(
+      youTubeId(info.streamFor(eventStart: start, at: DateTime(2026, 11, 23, 10))!.url),
+      'HqRgRiswI_o',
+    );
+    expect(
+      youTubeId(info.streamFor(eventStart: start, at: DateTime(2026, 11, 22, 14))!.url),
+      '6vnt5INpgP8',
+    );
+  });
 }

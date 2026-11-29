@@ -2,7 +2,7 @@
 import Foundation
 
 /// Debug builds only: launch with `-SolarCompanionDemo upcoming` (or
-/// `recent`) to fill the widgets and Live Activity with the sample data from
+/// `recent`, or `passed`: the next match's time has just gone by) to fill the widgets and Live Activity with the sample data from
 /// design/screens/03-widgets-and-live-activities, without signing in.
 enum SolarCompanionDemo {
   static var requestedMode: String? {
@@ -13,11 +13,13 @@ enum SolarCompanionDemo {
     let now = Int64(Date().timeIntervalSince1970 * 1000)
     let minute: Int64 = 60 * 1000
     let recent = mode == "recent"
+    // "passed": Q50's time has just gone by, so the activity should show Q61.
+    let passed = mode == "passed"
 
     let q50 = SolarUpcomingPayload(
       id: 50, eventName: "Beach Brawl", divisionName: "Division 1",
       matchName: "Qualifier #50", matchLabel: "Q50", fieldName: "Demogorgan",
-      scheduledAt: now + 8 * minute,
+      scheduledAt: passed ? now - 3 * minute : now + 8 * minute,
       redAlliance: "98601B · 8737H", blueAlliance: "90262A · 3588T")
     let q61 = SolarUpcomingPayload(
       id: 61, eventName: "Beach Brawl", divisionName: "Division 1",
@@ -66,7 +68,9 @@ enum SolarCompanionDemo {
           id: $0.id, matchLabel: $0.matchLabel ?? $0.matchName, fieldName: $0.fieldName,
           scheduledAt: $0.scheduledAt,
           allianceColor: $0.redAlliance.contains("98601B") ? "red" : "blue",
-          partners: $0.redAlliance.contains("98601B") ? "8737H" : "2011C")
+          partners: $0.redAlliance.contains("98601B") ? "8737H" : "2011C",
+          redAlliance: $0.redAlliance,
+          blueAlliance: $0.blueAlliance)
       },
       recentResults: results,
       updatedAt: now

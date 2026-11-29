@@ -24,16 +24,60 @@ class SkyloftInfoLink {
   final String label;
 }
 
+/// One stream for an event, with the organizer's label for it when there
+/// is one ("Day 2 · Monday, November 23").
+class SkyloftStream {
+  const SkyloftStream(this.url, {this.label = '', this.day});
+
+  final String url;
+  final String label;
+
+  /// 1 for "Day 1", when the organizer numbered the days.
+  final int? day;
+
+  bool get playable => youTubeId(url) != null;
+}
+
 /// The organizer's information and webcast links for an event, as
 /// skyloft.tech gathers them from the official event page.
 class SkyloftEventInfo {
   const SkyloftEventInfo({
     this.sections = const <SkyloftInfoSection>[],
     this.webcasts = const <String>[],
+    this.streams = const <SkyloftStream>[],
   });
 
   final List<SkyloftInfoSection> sections;
   final List<String> webcasts;
+
+  /// Every stream found: skyloft.tech's list plus any YouTube or Twitch link
+  /// the organizer wrote into the event page, one per video, in order.
+  final List<SkyloftStream> streams;
+
+  /// The stream for a moment at the event: the day's own stream when the
+  /// organizer split them by day, otherwise the first playable one.
+  SkyloftStream? streamFor({DateTime? eventStart, DateTime? at}) {
+    if (streams.isEmpty) return null;
+    final playable = streams.where((s) => s.playable).toList();
+    final pool = playable.isEmpty ? streams : playable;
+    if (eventStart != null && at != null) {
+      final start = eventStart.toLocal(), when = at.toLocal();
+      final dayIndex = DateTime(
+        when.year,
+        when.month,
+        when.day,
+      ).difference(DateTime(start.year, start.month, start.day)).inDays;
+      if (dayIndex >= 0) {
+        for (final stream in pool) {
+          if (stream.day == dayIndex + 1) return stream;
+        }
+        if (pool.every((s) => s.day == null) && pool.length > 1) {
+          return pool[dayIndex.clamp(0, pool.length - 1)];
+        }
+      }
+    }
+    return pool.first;
+  }
 
   SkyloftInfoSection? get agenda {
     for (final section in sections) {
@@ -118,6 +162,9 @@ class SkyloftEvents {
     return jsonDecode(response.body);
   }
 
+  /// Reads an `information=1` answer (public for tests).
+  SkyloftEventInfo parseInfo(Object? body) => _parseInfo(body);
+
   SkyloftEventInfo _parseInfo(Object? body) {
     if (body is! Map) return const SkyloftEventInfo();
     final sections = <SkyloftInfoSection>[];
@@ -146,8 +193,79 @@ class SkyloftEvents {
         for (final url in (body['webcasts'] as List).whereType<String>())
           if (url.startsWith('http')) url,
     ];
-    return SkyloftEventInfo(sections: sections, webcasts: webcasts);
+    return SkyloftEventInfo(
+      sections: sections,
+      webcasts: webcasts,
+      streams: _streamsFrom(webcasts, sections),
+    );
   }
+
+  /// Streams from skyloft.tech's list and from the organizer's own text,
+  /// one per video, each labelled with the line above it ("DAY 2 | Monday").
+  List<SkyloftStream> _streamsFrom(
+    List<String> webcasts,
+    List<SkyloftInfoSection> sections,
+  ) {
+    final found = <String, SkyloftStream>{};
+    String keyOf(String url) => youTubeId(url) ?? url.trim();
+    void add(String url, {String label = ''}) {
+      final clean = url.trim();
+      if (!_isStream(clean)) return;
+      final key = keyOf(clean);
+      final known = found[key];
+      if (known != null && (known.label.isNotEmpty || label.isEmpty)) return;
+      found[key] = SkyloftStream(
+        known?.url ?? clean,
+        label: label,
+        day: _dayNumber(label),
+      );
+    }
+
+    // The organizer's webcast section first: it says which day is which.
+    final ordered = <SkyloftInfoSection>[
+      ...sections.where((s) => s.title.toLowerCase().contains('webcast')),
+      ...sections.where((s) => !s.title.toLowerCase().contains('webcast')),
+    ];
+    for (final section in ordered) {
+      String label = '';
+      for (final raw in section.text.split('\n')) {
+        final line = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (line.isEmpty) continue;
+        final urls = RegExp(r'https?://\S+').allMatches(line);
+        if (urls.isEmpty) {
+          if (_dayLine.hasMatch(line) && line.length < 60) {
+            label = line.replaceAll(RegExp(r'\s*[|•]\s*'), ' · ');
+          }
+          continue;
+        }
+        for (final url in urls) {
+          add(url.group(0)!, label: label);
+        }
+      }
+      for (final link in section.links) {
+        add(link.url);
+      }
+    }
+    for (final url in webcasts) {
+      add(url);
+    }
+    return found.values.toList(growable: false);
+  }
+}
+
+final RegExp _dayLine = RegExp(
+  r'^(day\s*\d|monday|tuesday|wednesday|thursday|friday|saturday|sunday)',
+  caseSensitive: false,
+);
+
+int? _dayNumber(String label) {
+  final match = RegExp(r'day\s*(\d+)', caseSensitive: false).firstMatch(label);
+  return match == null ? null : int.tryParse(match.group(1)!);
+}
+
+bool _isStream(String url) {
+  final host = (Uri.tryParse(url)?.host ?? '').toLowerCase();
+  return host.contains('youtu') || host.contains('twitch.tv');
 }
 
 /// A time and what happens then, read from an organizer's agenda text.
@@ -251,17 +369,17 @@ String? youTubeId(String url) {
       .replaceFirst('www.', '')
       .replaceFirst('m.', '');
   if (host == 'youtu.be') {
-    return uri.pathSegments.isEmpty ? null : uri.pathSegments.first;
+    return uri.pathSegments.isEmpty ? null : _videoId(uri.pathSegments.first);
   }
   if (!host.endsWith('youtube.com') && !host.endsWith('youtube-nocookie.com')) {
     return null;
   }
   final v = uri.queryParameters['v'];
-  if (v != null && v.isNotEmpty) return v;
+  if (v != null && v.isNotEmpty) return _videoId(v);
   final segments = uri.pathSegments;
   if (segments.length >= 2 &&
       const <String>{'live', 'embed', 'shorts', 'v'}.contains(segments.first)) {
-    return segments[1];
+    return _videoId(segments[1]);
   }
   return null;
 }
@@ -277,3 +395,8 @@ int youTubeStart(String url) {
       (int.tryParse(match.group(2) ?? '') ?? 0) * 60 +
       (int.tryParse(match.group(3) ?? '') ?? 0);
 }
+
+/// YouTube ids are 11 characters; text pasted straight after a link
+/// ("…I_oHosted by…") is cut off.
+String? _videoId(String raw) =>
+    RegExp(r'^[A-Za-z0-9_-]{11}').firstMatch(raw)?.group(0);

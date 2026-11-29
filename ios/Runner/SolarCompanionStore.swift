@@ -35,6 +35,8 @@ struct SolarScheduledMatchPayload: Codable {
   let allianceColor: String?
   /// The user's alliance partners, e.g. "8737H" (alerts only).
   let partners: String?
+  var redAlliance: String? = nil
+  var blueAlliance: String? = nil
 }
 
 struct SolarCompanionPayload: Codable {

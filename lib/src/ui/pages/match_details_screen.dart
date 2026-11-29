@@ -179,18 +179,16 @@ class _MatchVideoState extends State<_MatchVideo> {
       final replay = replays[widget.match.id];
       if (replay != null) return (replay, false);
     }
-    // No moment for this match: the event's stream instead (a playable video
-    // first), so there's still something to watch.
+    // No moment for this match: the stream for the day it's played on
+    // (organizers often run one per day), so "Watch the stream" still works.
     final info = await SkyloftEvents.instance.info(sku);
+    final stream = info.streamFor(
+      eventStart: widget.event?.start,
+      at: widget.match.started ?? widget.match.scheduled,
+    );
+    if (stream != null) return (stream.url, true);
     final link = widget.event?.livestreamLink.trim() ?? '';
-    final streams =
-        <String>{...info.webcasts, if (link.startsWith('http')) link}.toList()
-          ..sort(
-            (a, b) => (youTubeId(a) != null ? 0 : 1).compareTo(
-              youTubeId(b) != null ? 0 : 1,
-            ),
-          );
-    return streams.isEmpty ? null : (streams.first, true);
+    return link.startsWith('http') ? (link, true) : null;
   }
 
   static bool _eventIsOn(EventSummary event) {

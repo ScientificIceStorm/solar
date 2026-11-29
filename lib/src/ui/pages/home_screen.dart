@@ -1307,15 +1307,13 @@ class _WatchLive extends StatelessWidget {
       future: SkyloftEvents.instance.info(sku),
       builder: (context, snapshot) {
         final link = event?.livestreamLink.trim() ?? '';
-        final streams =
-            <String>[
-              ...?snapshot.data?.webcasts,
-              if (link.startsWith('http')) link,
-            ]..sort(
-              (a, b) => (youTubeId(a) != null ? 0 : 1).compareTo(
-                youTubeId(b) != null ? 0 : 1,
-              ),
-            );
+        final pick = snapshot.data?.streamFor(
+          eventStart: event?.start,
+          at: DateTime.now(),
+        );
+        final streams = <String>[
+          if (pick != null) pick.url else if (link.startsWith('http')) link,
+        ];
         if (streams.isEmpty) return const SizedBox.shrink();
         return SolarPressable(
           onTap: () => openSolarVideo(

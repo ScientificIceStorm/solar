@@ -329,8 +329,17 @@ final class SolarCompanionCenter: NSObject {
         return
       }
 
+      // iOS redraws the activity when it goes stale; at the match's time it
+      // switches to the following match without the app running.
+      let staleDate: Date? = state.mode == "upcoming" && state.scheduledAt > 0
+        ? Date(timeIntervalSince1970: TimeInterval(state.scheduledAt) / 1000)
+        : nil
       if let activity = matchingActivities.first {
-        await activity.update(using: state)
+        if #available(iOS 16.2, *) {
+          await activity.update(ActivityContent(state: state, staleDate: staleDate))
+        } else {
+          await activity.update(using: state)
+        }
         if matchingActivities.count > 1 {
           for duplicate in matchingActivities.dropFirst() {
             await duplicate.end(using: duplicate.contentState, dismissalPolicy: .immediate)
@@ -339,11 +348,19 @@ final class SolarCompanionCenter: NSObject {
       } else {
         let attributes = SolarMatchActivityAttributes(teamNumber: payload.teamNumber)
         do {
-          _ = try Activity<SolarMatchActivityAttributes>.request(
-            attributes: attributes,
-            contentState: state,
-            pushType: nil
-          )
+          if #available(iOS 16.2, *) {
+            _ = try Activity<SolarMatchActivityAttributes>.request(
+              attributes: attributes,
+              content: ActivityContent(state: state, staleDate: staleDate),
+              pushType: nil
+            )
+          } else {
+            _ = try Activity<SolarMatchActivityAttributes>.request(
+              attributes: attributes,
+              contentState: state,
+              pushType: nil
+            )
+          }
         } catch {
           // Ignore ActivityKit start failures.
         }
@@ -410,23 +427,50 @@ final class SolarCompanionCenter: NSObject {
         redScore: teamIsRed ? result.allianceScore : result.opponentScore,
         blueScore: teamIsRed ? result.opponentScore : result.allianceScore,
         nextMatchLabel: upcoming.map { $0.matchLabel ?? $0.matchName },
-        nextScheduledAt: upcoming?.scheduledAt
+        nextScheduledAt: upcoming?.scheduledAt,
+        nextFieldName: upcoming?.fieldName,
+        nextRedAlliance: upcoming?.redAlliance,
+        nextBlueAlliance: upcoming?.blueAlliance
       )
     }
 
-    guard let upcoming, let scheduledAt = upcoming.scheduledAt else {
+    guard let upcoming, let upcomingAt = upcoming.scheduledAt else {
       return nil
     }
+    // The match to show, and the one after it. If the next match's time is
+    // well past (it's been played; the score just isn't posted yet), move on
+    // to the following one.
+    let schedule = (payload.schedule ?? []).filter { ($0.scheduledAt ?? 0) > 0 }
+    let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+    var current = SolarScheduledMatchPayload(
+      id: upcoming.id,
+      matchLabel: upcoming.matchLabel ?? upcoming.matchName,
+      fieldName: upcoming.fieldName,
+      scheduledAt: upcomingAt,
+      allianceColor: nil,
+      partners: nil,
+      redAlliance: upcoming.redAlliance,
+      blueAlliance: upcoming.blueAlliance
+    )
+    var later = schedule.filter { ($0.scheduledAt ?? 0) > upcomingAt }
+    if upcomingAt < nowMillis - 10 * 60 * 1000, let skip = later.first,
+       skip.redAlliance != nil {
+      current = skip
+      later.removeFirst()
+    }
+    let following = later.first
+    let scheduledAt = current.scheduledAt ?? upcomingAt
+    let isOriginal = current.id == upcoming.id
     return SolarMatchActivityAttributes.ContentState(
       mode: "upcoming",
       eventName: upcoming.eventName,
-      matchName: upcoming.matchName,
-      matchLabel: upcoming.matchLabel ?? upcoming.matchName,
+      matchName: isOriginal ? upcoming.matchName : current.matchLabel,
+      matchLabel: current.matchLabel,
       divisionName: upcoming.divisionName,
-      fieldName: upcoming.fieldName,
+      fieldName: current.fieldName,
       scheduledAt: scheduledAt,
-      redAlliance: upcoming.redAlliance,
-      blueAlliance: upcoming.blueAlliance,
+      redAlliance: current.redAlliance ?? upcoming.redAlliance,
+      blueAlliance: current.blueAlliance ?? upcoming.blueAlliance,
       recentResultTitle: latestResult.map(resultTitle) ?? "Awaiting result",
       recentResultScore: latestResult.map(resultScoreLine) ?? "No recent score",
       predictedScoreLine: payload.predictedScoreLine ?? "--",
@@ -442,8 +486,11 @@ final class SolarCompanionCenter: NSObject {
       ap: payload.ap,
       redScore: nil,
       blueScore: nil,
-      nextMatchLabel: nil,
-      nextScheduledAt: nil
+      nextMatchLabel: following?.matchLabel,
+      nextScheduledAt: following?.scheduledAt,
+      nextFieldName: following?.fieldName,
+      nextRedAlliance: following?.redAlliance,
+      nextBlueAlliance: following?.blueAlliance
     )
   }
 
