@@ -472,7 +472,11 @@ class _TeamStatsRow extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    team.name,
+                    // Match data often repeats the number as the name.
+                    team.name.trim().toUpperCase() ==
+                            team.number.trim().toUpperCase()
+                        ? ''
+                        : team.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: ink.muted, fontSize: 13),
