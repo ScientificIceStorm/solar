@@ -361,11 +361,7 @@ function wireJumps(container, beforeJump) {
     event.preventDefault();
     const target = $(link.hash.slice(1));
     beforeJump?.(target);
-    // Where the weeks scroll in their own column, move only that column, not the page.
-    const column = target?.closest('.split-content');
-    if (column && getComputedStyle(column).overflowY === 'auto') {
-      column.scrollTop += target.getBoundingClientRect().top - column.getBoundingClientRect().top;
-    } else target?.scrollIntoView({block: 'start'});
+    target?.scrollIntoView({block: 'start'});
     target?.focus({preventScroll: true});
     container.querySelectorAll('.jump-list a').forEach((item) => {
       if (item === link) item.setAttribute('aria-current', 'location');
@@ -589,14 +585,6 @@ function switchViewSmoothly() {
   }, 130);
 }
 window.addEventListener('hashchange', switchViewSmoothly);
-// The footer's Skills, Teams, Insights, Events and Map links stay on this page, so the browser keeps
-// the scroll position; start the chosen view at the top, as a new page would.
-ui.footer.addEventListener('click', (event) => {
-  if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  if (!event.target.closest('a[href^="/#"]')) return;
-  scrollTo({top: 0, behavior: 'instant'});
-  scrollListToTop();
-});
 ui.season.addEventListener('change', loadRows);
 ui.grade.addEventListener('change', loadRows);
 ui.region.addEventListener('change', () => { page = 0; render(); scrollListToTop(); });

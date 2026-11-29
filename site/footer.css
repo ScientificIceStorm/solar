@@ -1,40 +1,34 @@
-/* The site footer on the home, About, Credits, Privacy and Terms pages. ScoutVision, Vision UI and
-   the App page keep their own. Load it after styles.css and chrome.css. */
-footer.site-footer{display:block;width:100%;box-sizing:border-box;margin:28px 0 20px;padding:24px clamp(18px,2.6vw,32px) 16px;
-  border:1px solid #ffffff24;border-radius:17px;background:#081a3ed9;-webkit-backdrop-filter:blur(22px) saturate(145%);backdrop-filter:blur(22px) saturate(145%);
-  color:#c9d6ee;font-size:12px;line-height:1.5;text-align:left}
+/* The site footer on the home, Developers, Credits, Privacy and Terms pages: one slim bar.
+   ScoutVision, Vision UI and the App page keep their own. Load it after styles.css and chrome.css. */
+footer.site-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 28px;
+  box-sizing:border-box;width:100%;margin:22px 0 18px;padding:11px 20px;border:1px solid #ffffff1f;border-radius:14px;
+  background:#081a3ed9;-webkit-backdrop-filter:blur(22px) saturate(145%);backdrop-filter:blur(22px) saturate(145%);
+  color:#a9b9d8;font-size:12px;line-height:1.6}
 footer.site-footer[hidden]{display:none}
-[data-theme=dark] footer.site-footer{background:#050c20d1;border-color:#ffffff1a}
-.site-footer a{color:#e4ecff;text-decoration:none}
+[data-theme=dark] footer.site-footer{background:#050c20d1;border-color:#ffffff17}
+.site-footer p{margin:0}
+.site-footer a{color:#e4ecff;text-decoration:none;white-space:nowrap}
 .site-footer a:hover{color:#fff;text-decoration:underline}
 .site-footer a:focus-visible{outline:2px solid #b4ccff;outline-offset:2px;border-radius:3px}
+.site-footer .divider{margin:0 7px;opacity:.55}
+.site-footer strong{color:#fff;font-weight:750}
+/* The same yellow as the dot in the "solar." logo. */
+.site-footer .made-by{white-space:nowrap}
+.site-footer .made-by a{color:#ffe693}
 
-.footer-top{display:grid;grid-template-columns:minmax(200px,1.7fr) repeat(4,minmax(0,1fr));gap:22px 20px}
-.footer-brand a{display:inline-flex;align-items:center;gap:8px;color:#fff;font-size:19px;font-weight:800;letter-spacing:-.04em}
-.footer-brand a:hover{text-decoration:none}
-/* The sun in favicon.svg sits low in its box. */
-.footer-brand img{position:relative;top:-3px;width:24px;height:24px}
-.footer-brand p{margin:8px 0 0;max-width:260px}
-.site-footer h2{margin:0 0 6px;color:#ffe693;font-size:11px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
-.site-footer ul{margin:0;padding:0;list-style:none}
-.site-footer li a{display:inline-block;padding:3px 0}
+.footer-links{display:flex;flex-wrap:wrap;align-items:center;row-gap:4px}
+.site-footer .footer-links a{margin:0;padding:0 12px;line-height:1.3;border-left:1px solid #ffffff2e}
+.site-footer .footer-links a:first-child{padding-left:0;border-left:0}
+.site-footer .footer-links a:last-child{padding-right:0}
 
-.footer-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;margin-top:20px;padding-top:14px;border-top:1px solid #ffffff1f;font-size:11px}
-.footer-bottom p{margin:0}
-.footer-note{flex-basis:100%;color:#a9b9d8}
+/* Credits, Privacy and Terms share their article's width, so the two groups sit centred. */
+.legal-page footer.site-footer{justify-content:center;width:min(820px,calc(100% - 28px));margin:-38px auto 24px;text-align:center}
 
-/* Credits, Privacy and Terms share their article's width. */
-.legal-page footer.site-footer{width:min(820px,calc(100% - 28px));margin:-32px auto 24px}
-.legal h2[id]{scroll-margin-top:100px}
+/* Skills, Teams, Insights and Events fill the window (see styles.css); keep the bar close to the table. */
+.list-view footer.site-footer{flex:none;margin:10px 0 12px;padding-block:9px}
 
-@media(max-width:900px){
-  .footer-top{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .footer-brand{grid-column:1/-1}
-  .footer-brand p{max-width:none}
-}
-@media(max-width:560px){
-  .footer-top{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .site-footer li a{padding:6px 0}
-  .footer-bottom{flex-direction:column}
-  .footer-note{flex-basis:auto}
+@media(max-width:760px){
+  footer.site-footer{flex-direction:column;justify-content:center;gap:10px;padding:14px 16px;text-align:center}
+  .footer-links{justify-content:center;column-gap:18px;row-gap:0}
+  .site-footer .footer-links a{padding:6px 0;border-left:0}
 }
