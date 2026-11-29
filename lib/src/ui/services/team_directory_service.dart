@@ -54,7 +54,16 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
       var seasonId = preferredSeasonId;
       seasonId ??= await _resolveSeasonIdOrNull(await allEventsFuture);
 
-      final allEvents = await allEventsFuture;
+      // Only the current season's events (Override), not every season the
+      // team has ever played.
+      final everySeason = await allEventsFuture;
+      final allEvents = seasonId == null
+          ? everySeason
+          : everySeason
+                .where(
+                  (event) => event.seasonId <= 0 || event.seasonId == seasonId,
+                )
+                .toList(growable: false);
       final upcomingEvents = _upcomingEventsFrom(allEvents);
       final gradeLevel = _worldSkillsGradeLevel(team.grade);
       final rankingsFuture = seasonId == null || team.id <= 0
@@ -92,24 +101,12 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
       final worldSkillsEntry = results[2] as WorldSkillsEntry?;
       final openSkillEntry = results[3] as OpenSkillCacheEntry?;
 
-      if (team.id > 0 && rankings.isEmpty && matchHistory.isEmpty) {
-        final fallbackSeasonId = _fallbackSeasonIdFromEvents(
-          allEvents,
-          currentSeasonId: seasonId,
-        );
-        if (fallbackSeasonId != null && fallbackSeasonId != seasonId) {
-          rankings = await _safeFuture<List<RankingRecord>>(
-            () => _loadRankings(team.id, seasonId: fallbackSeasonId),
-            fallback: rankings,
-          );
-          matchHistory = await _safeFuture<List<MatchSummary>>(
-            () => _loadMatchHistory(team.id, seasonId: fallbackSeasonId),
-            fallback: matchHistory,
-          );
-        }
-      }
-
-      if (team.id > 0 && rankings.isEmpty && matchHistory.isEmpty) {
+      // Only when the season is unknown; otherwise an empty Override season
+      // stays empty instead of showing an older season.
+      if (seasonId == null &&
+          team.id > 0 &&
+          rankings.isEmpty &&
+          matchHistory.isEmpty) {
         rankings = await _safeFuture<List<RankingRecord>>(
           () => _loadRankings(team.id),
           fallback: rankings,
@@ -268,23 +265,6 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
       return aDate.compareTo(bDate);
     });
     return matches;
-  }
-
-  int? _fallbackSeasonIdFromEvents(
-    List<EventSummary> allEvents, {
-    required int? currentSeasonId,
-  }) {
-    if (allEvents.isEmpty) {
-      return null;
-    }
-
-    for (final event in allEvents.reversed) {
-      if (event.seasonId > 0 && event.seasonId != currentSeasonId) {
-        return event.seasonId;
-      }
-    }
-
-    return null;
   }
 
   Future<int> _resolveSeasonId(

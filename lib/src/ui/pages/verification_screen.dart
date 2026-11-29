@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../widgets/solar_auth_shell.dart';
-import '../widgets/solar_primary_button.dart';
+import '../theme/solar_ink.dart';
+import '../widgets/solar_kit.dart';
 import 'sign_in_screen.dart';
 
 enum VerificationKind { signUp, resetPassword }
@@ -24,9 +24,8 @@ class VerificationDetails {
   factory VerificationDetails.signUp({required String email}) {
     return VerificationDetails(
       kind: VerificationKind.signUp,
-      title: 'Verification',
-      message:
-          "We've sent a verification link to $email. Open it from your inbox, then come back and sign in.",
+      title: 'Check your email',
+      message: 'We sent a link to $email. Open it, then come back and sign in.',
       email: email,
       primaryActionLabel: 'Back to sign in',
     );
@@ -35,9 +34,10 @@ class VerificationDetails {
   factory VerificationDetails.resetPassword({required String email}) {
     return VerificationDetails(
       kind: VerificationKind.resetPassword,
-      title: 'Verification',
+      title: 'Check your email',
       message:
-          "We've sent a password reset link to $email. Open it on this device and Solar will bring you to the new password screen.",
+          'If there is an account for $email, a reset link is on its way. '
+          'Open it on this phone to choose a new password.',
       email: email,
       primaryActionLabel: 'Back to sign in',
     );
@@ -53,26 +53,44 @@ class VerificationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SolarAuthShell(
-      title: details.title,
-      subtitle: details.message,
-      showBackButton: true,
-      showBrand: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const SizedBox(height: 24),
-          SolarPrimaryButton(
-            label: details.primaryActionLabel,
-            onPressed: () {
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
-                (route) => false,
-              );
-            },
-          ),
-          const SizedBox(height: 18),
-        ],
+    final ink = SolarInk.of(context);
+    return SolarPage(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const SolarBackHeader(),
+            const SizedBox(height: 40),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: ink.chip,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.mail_outline_rounded, color: ink.ink),
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(details.title, style: solarTitleStyle(ink)),
+            const SizedBox(height: 8),
+            Text(
+              details.message,
+              style: TextStyle(color: ink.muted, fontSize: 15, height: 1.5),
+            ),
+            const SizedBox(height: 28),
+            SolarPillButton(
+              label: details.primaryActionLabel,
+              onTap: () => Navigator.of(context).pushNamedAndRemoveUntil(
+                SignInScreen.routeName,
+                (route) => route.isFirst,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
