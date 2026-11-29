@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#8cc2ff;text-decoration:none}a:hover{color:#c4dbff}
+.bg{background:linear-gradient(180deg,#020612cc,#02071459 38%,#020714e6 78%),#06122a url("/_blob/c6eb91992d9c29bfa67267a7e1b82a53") 38% 0/auto 100% no-repeat}
+</style>
+</helmet>
+<div class="bg" style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; font-family: Manrope, system-ui, sans-serif; color: #e4ecff; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 22px 20px 6px">
+    <span style="font-size: 26px; font-weight: 800; letter-spacing: -0.04em; color: #ffffff">solar<span style="color: #f5c542">.</span></span>
+    <button type="button" aria-label="Profile" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #ffffff2e; background: #0a1430b8; color: #e4ecff; display: grid; place-items: center; padding: 0">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+    </button>
+  </header>
+
+  <main style="flex: 1; min-height: 0; padding: 10px 16px 0; display: flex; flex-direction: column; gap: 12px">
+    <section style="padding: 20px; border-radius: 26px; background: #0a1430c4; border: 1px solid #ffffff1f">
+      <p style="margin: 0; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #8cc2ff">YOUR TEAM · 98601B</p>
+      <h1 style="margin: 6px 0 2px; font-size: 30px; line-height: 1.1; font-weight: 800; letter-spacing: -0.03em; color: #ffffff">Basilisk (Troy)</h1>
+      <p style="margin: 0; font-size: 13px; color: #a9b8d6">Troy High NJROTC · Fullerton, CA</p>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px">
+        <div style="padding: 10px 12px; border-radius: 16px; background: #ffffff0f">
+          <p style="margin: 0; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: #93a5c6">RECORD</p>
+          <p style="margin: 2px 0 0; font-size: 20px; font-weight: 800; color: #ffffff">12–12</p>
+        </div>
+        <div style="padding: 10px 12px; border-radius: 16px; background: #ffffff0f">
+          <p style="margin: 0; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: #93a5c6">SOLAR RANK</p>
+          <p style="margin: 2px 0 0; font-size: 20px; font-weight: 800; color: #ffffff">#1,464</p>
+        </div>
+        <div style="padding: 10px 12px; border-radius: 16px; background: #ffffff0f">
+          <p style="margin: 0; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: #93a5c6">SKILLS</p>
+          <p style="margin: 2px 0 0; font-size: 20px; font-weight: 800; color: #ffffff">88</p>
+        </div>
+      </div>
+    </section>
+
+    <a href="Event.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 22px; background: {{accent}}; color: #ffffff">
+      <div style="width: 46px; height: 46px; border-radius: 14px; background: #ffffff26; display: grid; place-items: center; flex: none">
+        <span style="font-size: 11px; font-weight: 800; line-height: 1.05; text-align: center">JAN<br><span style="font-size: 18px">17</span></span>
+      </div>
+      <div style="flex: 1; min-width: 0">
+        <p style="margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #dbe7ff">NEXT EVENT</p>
+        <p style="margin: 2px 0 0; font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Beach Brawl @ McBride High School</p>
+        <p style="margin: 1px 0 0; font-size: 12px; color: #dbe7ff">Long Beach, CA</p>
+      </div>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </a>
+
+    <section style="flex: 1; min-height: 0; border-radius: 26px; background: #0a1430c4; border: 1px solid #ffffff1f; overflow: hidden; display: flex; flex-direction: column">
+      <div style="display: flex; align-items: baseline; justify-content: space-between; padding: 16px 18px 8px">
+        <h2 style="margin: 0; font-size: 16px; font-weight: 800; color: #ffffff">Latest matches</h2>
+        <span style="font-size: 12px; color: #93a5c6">Beach Brawl · Nov 15</span>
+      </div>
+      <sc-for list="{{matches}}" as="m" hint-placeholder-count="4">
+        <div style="display: grid; grid-template-columns: 52px minmax(0, 1fr) 76px minmax(0, 1fr); align-items: center; gap: 6px; padding: 10px 18px; border-top: 1px solid #ffffff12; background: {{m.tint}}">
+          <span style="font-size: 12px; font-weight: 800; color: #c9d6f0">{{m.round}}</span>
+          <span style="font-size: 12.5px; font-weight: 700; line-height: 1.35; color: #ff8a99">{{m.red1}}<br>{{m.red2}}</span>
+          <span style="display: grid; justify-items: center; gap: 3px">
+            <span style="display: flex; gap: 4px">
+              <span style="min-width: 30px; padding: 3px 6px; border-radius: 9px; font-size: 13px; font-weight: 800; text-align: center; background: {{m.redFill}}; color: #ffffff">{{m.redScore}}</span>
+              <span style="min-width: 30px; padding: 3px 6px; border-radius: 9px; font-size: 13px; font-weight: 800; text-align: center; background: {{m.blueFill}}; color: #ffffff">{{m.blueScore}}</span>
+            </span>
+            <span style="font-size: 10px; color: #93a5c6">{{m.odds}}</span>
+          </span>
+          <span style="font-size: 12.5px; font-weight: 700; line-height: 1.35; text-align: right; color: #8cc2ff">{{m.blue1}}<br>{{m.blue2}}</span>
+        </div>
+      </sc-for>
+    </section>
+  </main>
+
+  <nav aria-label="Main" style="margin: 12px 16px 18px; padding: 6px; border-radius: 30px; background: #0a1430e6; border: 1px solid #ffffff24; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px">
+    <a href="Main.dc.html" aria-current="page" style="display: grid; justify-items: center; gap: 2px; padding: 8px 0; border-radius: 24px; background: #ffffff1f; color: #ffffff; font-size: 11px; font-weight: 700">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a href="Event.dc.html" style="display: grid; justify-items: center; gap: 2px; padding: 8px 0; border-radius: 24px; color: #93a5c6; font-size: 11px; font-weight: 700">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>Events</a>
+    <a href="Rankings.dc.html" style="display: grid; justify-items: center; gap: 2px; padding: 8px 0; border-radius: 24px; color: #93a5c6; font-size: 11px; font-weight: 700">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20V11M12 20V4M18 20v-6"/></svg>Rankings</a>
+    <a href="Team.dc.html" style="display: grid; justify-items: center; gap: 2px; padding: 8px 0; border-radius: 24px; color: #93a5c6; font-size: 11px; font-weight: 700">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>Search</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#3f6fe0","options":["#3f6fe0","#16a07b","#f5c542","#d23b4f"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const win = '#16a07b26', loss = '#d23b4f24';
+    const red = '#d23b4f', blue = '#2f5fd8', dim = '#ffffff1f';
+    const row = (round, r1, r2, rs, b1, b2, bs, ours, odds) => {
+      const redWon = rs > bs;
+      const weWon = ours === 'red' ? redWon : !redWon;
+      return {
+        round, red1: r1, red2: r2, blue1: b1, blue2: b2, redScore: rs, blueScore: bs,
+        redFill: redWon ? red : dim, blueFill: redWon ? dim : blue,
+        tint: weWon ? win : loss, odds: 'Predicted ' + odds + '%'
+      };
+    };
+    return {
+      accent: this.props.accent ?? '#3f6fe0',
+      matches: [
+        row('QF 1-1', '15442X', '98601Y', 117, '687G', '98601B', 0, 'blue', 16),
+        row('R16 2-1', '687G', '98601B', 44, '687B', '98601X', 26, 'red', 94),
+        row('Q 50', '98601B', '8737H', 86, '90262A', '3588T', 85, 'red', 81),
+        row('Q 38', '687C', '90262B', 0, '98601B', '92821A', 172, 'blue', 94)
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout home screen widgets</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 780px; height: 900px; box-sizing: border-box; padding: 40px; background: #e9ebef; font-family: Manrope, system-ui, sans-serif; color: #111827; display: flex; flex-direction: column; gap: 14px">
+  <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #4b5260">Small · next match</h2>
+  <div style="display: flex; gap: 24px">
+    <sc-for list="{{modes}}" as="c" hint-placeholder-count="2">
+      <div style="width: 158px; height: 158px; box-sizing: border-box; padding: 14px 16px; border-radius: 24px; background: {{c.card}}; color: {{c.ink}}; display: flex; flex-direction: column">
+        <span style="font-size: 11px; font-weight: 600; color: {{c.sub}}">Next match</span>
+        <span style="margin-top: 2px; font-size: 40px; line-height: 1; font-weight: 500; letter-spacing: -0.04em">Q50</span>
+        <span style="margin-top: 4px; font-size: 13px; font-weight: 600">1:57 PM</span>
+        <span style="flex: 1"></span>
+        <span style="font-size: 12px; font-weight: 600; color: {{c.redOn}}">98601B · 8737H</span>
+        <span style="font-size: 11px; color: {{c.sub}}">Demogorgan · 61%</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <h2 style="margin: 12px 0 0; font-size: 13px; font-weight: 600; color: #4b5260">Medium · next match and standing</h2>
+  <div style="display: flex; gap: 24px">
+    <sc-for list="{{modes}}" as="c" hint-placeholder-count="2">
+      <div style="width: 338px; height: 158px; box-sizing: border-box; padding: 14px; border-radius: 24px; background: {{c.bg}}; color: {{c.ink}}; display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px">
+        <div style="padding: 10px 12px; border-radius: 16px; background: {{c.card}}; display: flex; flex-direction: column">
+          <span style="font-size: 11px; font-weight: 600; color: {{c.sub}}">Next · 1:57 PM</span>
+          <span style="font-size: 36px; line-height: 1.05; font-weight: 500; letter-spacing: -0.04em">Q50</span>
+          <span style="flex: 1"></span>
+          <span style="font-size: 12px; font-weight: 600; color: {{c.redOn}}">98601B · 8737H</span>
+          <span style="font-size: 12px; font-weight: 500; color: {{c.blueOn}}">90262A · 3588T</span>
+        </div>
+        <div style="display: flex; flex-direction: column; padding: 4px 0">
+          <span style="font-size: 11px; font-weight: 600; color: {{c.muted}}">Beach Brawl</span>
+          <span style="margin-top: 2px; font-size: 28px; font-weight: 500; letter-spacing: -0.03em">#9 <span style="font-size: 13px; color: {{c.muted}}; letter-spacing: 0">of 36</span></span>
+          <span style="font-size: 13px; font-weight: 600">4–1–0</span>
+          <span style="flex: 1"></span>
+          <span style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); font-size: 13px; font-weight: 600">
+            <span>8<br><span style="font-size: 11px; font-weight: 500; color: {{c.muted}}">WP</span></span>
+            <span>34<br><span style="font-size: 11px; font-weight: 500; color: {{c.muted}}">AP</span></span>
+            <span>412<br><span style="font-size: 11px; font-weight: 500; color: {{c.muted}}">SP</span></span>
+          </span>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <h2 style="margin: 12px 0 0; font-size: 13px; font-weight: 600; color: #4b5260">Large · today at the event</h2>
+  <div style="display: flex; gap: 24px">
+    <sc-for list="{{modes}}" as="c" hint-placeholder-count="2">
+      <div style="width: 338px; height: 354px; box-sizing: border-box; padding: 18px; border-radius: 24px; background: {{c.bg}}; color: {{c.ink}}; display: flex; flex-direction: column">
+        <div style="display: flex; align-items: baseline; justify-content: space-between">
+          <span style="font-size: 15px; font-weight: 600">Beach Brawl</span>
+          <span style="font-size: 13px; color: {{c.muted}}">#9 of 36 · 4–1–0</span>
+        </div>
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
+          <div style="display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 11px 0; border-bottom: 1px solid {{c.line}}">
+            <span style="font-size: 20px; font-weight: 500; letter-spacing: -0.03em">{{r.round}}</span>
+            <span style="font-size: 12px; color: {{c.muted}}">{{r.detail}}</span>
+            <span style="font-size: 13px; font-weight: 600">{{r.right}}</span>
+          </div>
+        </sc-for>
+        <span style="flex: 1"></span>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); font-size: 15px; font-weight: 600">
+          <span>8<br><span style="font-size: 11px; font-weight: 500; color: {{c.muted}}">WP</span></span>
+          <span>34<br><span style="font-size: 11px; font-weight: 500; color: {{c.muted}}">AP</span></span>
+          <span>412<br><span style="font-size: 11px; font-weight: 500; color: {{c.muted}}">SP</span></span>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":780,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      modes: [
+        { bg: '#ffffff', card: '#ffe8e8', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', redOn: '#b42f40', blueOn: '#2752c7' },
+        { bg: '#16191f', card: '#3a1d26', ink: '#eef0f4', sub: '#c3c8d2', muted: '#9ba2ae', line: '#262b34', redOn: '#ff95a2', blueOn: '#a3bcff' }
+      ],
+      rows: [
+        { round: 'Q50', detail: '1:57 PM · Demogorgan · red', right: 'Next' },
+        { round: 'Q61', detail: '3:05 PM · Vecna · blue', right: '' },
+        { round: 'Q38', detail: '0 – 172', right: 'W' },
+        { round: 'Q27', detail: '5 – 210', right: 'L' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

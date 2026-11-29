@@ -229,9 +229,9 @@
           return analysesCard(response.ok ? (await response.json()).matches || [] : []);
         }, id),
       ),
-      favoriteTeams(board.rows || [], season),
-      favorites.events.length ? slot('favorites', 'Favourite events', async () => favoriteEventsCard(await Promise.all(favorites.events.slice(0, 8).map((event) =>
-        outlook(event.sku, team, ratingOf).catch(() => ({failed: true, sku: event.sku, name: event.name})))), team), id) : favoriteEventsCard([], team),
+      ...(favorites.teams.length ? [favoriteTeams(board.rows || [], season)] : []),
+      ...(favorites.events.length ? [slot('favorites', 'Favourite events', async () => favoriteEventsCard(await Promise.all(favorites.events.slice(0, 8).map((event) =>
+        outlook(event.sku, team, ratingOf).catch(() => ({failed: true, sku: event.sku, name: event.name})))), team), id)] : []),
     );
   }
 

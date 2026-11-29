@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
-import '../widgets/solar_auth_shell.dart';
-import '../widgets/solar_primary_button.dart';
-import '../widgets/solar_text_field.dart';
+import '../../core/api_exception.dart';
+import '../theme/solar_ink.dart';
+import '../widgets/solar_kit.dart';
 import 'home_screen.dart';
 import 'reset_password_screen.dart';
 import 'sign_up_screen.dart';
@@ -18,132 +18,110 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _isLoading = false;
+  final TextEditingController _email = TextEditingController();
+  final TextEditingController _password = TextEditingController();
+  bool _loading = false;
 
   @override
   void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
+    _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
   Future<void> _signIn() async {
-    setState(() {
-      _isLoading = true;
-    });
-
+    setState(() => _loading = true);
     try {
-      await SolarAppScope.of(context).signIn(
-        email: _emailController.text,
-        password: _passwordController.text,
-      );
-
-      if (!mounted) {
-        return;
-      }
-
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
-      );
-    } on FormatException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(
+      await SolarAppScope.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ).signIn(email: _email.text, password: _password.text);
+      if (!mounted) return;
+      Navigator.of(
+        context,
+      ).pushNamedAndRemoveUntil(HomeScreen.routeName, (route) => false);
+    } on SolarApiException catch (error) {
+      if (mounted) solarToast(context, error.userMessage);
+    } on FormatException catch (error) {
+      if (mounted) solarToast(context, error.message);
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return SolarAuthShell(
-      title: 'Sign in',
-      subtitle: 'Sign in with your Solar account to load your saved team.',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SolarTextField(
-            controller: _emailController,
-            hintText: 'abc@email.com',
-            icon: Icons.mail_outline_rounded,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 12),
-          SolarTextField(
-            controller: _passwordController,
-            hintText: 'Your password',
-            icon: Icons.lock_outline_rounded,
-            obscureText: true,
-            textInputAction: TextInputAction.done,
-          ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const ResetPasswordScreen(),
-                  ),
-                );
-              },
-              child: const Text('Forgot Password?'),
+    final ink = SolarInk.of(context);
+    return SolarPage(
+      child: AutofillGroup(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+          children: <Widget>[
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: SolarBackHeader(),
             ),
-          ),
-          const SizedBox(height: 8),
-          SolarPrimaryButton(
-            label: 'Sign in',
-            isLoading: _isLoading,
-            onPressed: _signIn,
-          ),
-          const SizedBox(height: 28),
-          Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+            const SizedBox(height: 28),
+            Text('Welcome back', style: solarTitleStyle(ink)),
+            const SizedBox(height: 8),
+            Text(
+              'Sign in to see your team.',
+              style: TextStyle(color: ink.muted, fontSize: 15),
+            ),
+            const SizedBox(height: 28),
+            SolarField(
+              label: 'Email',
+              controller: _email,
+              hint: 'you@example.com',
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const <String>[AutofillHints.email],
+            ),
+            const SizedBox(height: 16),
+            SolarField(
+              label: 'Password',
+              controller: _password,
+              hint: 'Your password',
+              obscure: true,
+              autofillHints: const <String>[AutofillHints.password],
+              onSubmitted: (_) => _signIn(),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => Navigator.of(
+                  context,
+                ).pushNamed(ResetPasswordScreen.routeName),
+                style: TextButton.styleFrom(foregroundColor: ink.blue),
+                child: const Text('Forgot password?'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SolarPillButton(
+              key: const ValueKey<String>('sign-in'),
+              label: 'Sign in',
+              loading: _loading,
+              onTap: _signIn,
+            ),
+            const SizedBox(height: 28),
+            Center(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   Text(
-                    "Don't have an account?",
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: const Color(0xFF5E647A),
-                    ),
+                    'New here?',
+                    style: TextStyle(color: ink.muted, fontSize: 14),
                   ),
-                  const SizedBox(width: 6),
-                  GestureDetector(
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const SignUpScreen(),
-                        ),
-                      );
-                    },
-                    child: Text(
-                      'Sign up',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: const Color(0xFF0D6B81),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                  TextButton(
+                    onPressed: () => Navigator.of(
+                      context,
+                    ).pushReplacementNamed(SignUpScreen.routeName),
+                    style: TextButton.styleFrom(foregroundColor: ink.ink),
+                    child: const Text('Create an account'),
                   ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 18),
-        ],
+          ],
+        ),
       ),
     );
   }
