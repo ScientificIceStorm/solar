@@ -482,9 +482,9 @@ class _RankingsScreenState extends State<RankingsScreen>
             backgroundColor: ink.bg,
             body: RefreshIndicator(
               color: ink.ink,
-              onRefresh: () async {
-                await _bootstrapFilters(controller, forceSeasons: true);
-              },
+              onRefresh: () => solarRefresh(
+                () => _bootstrapFilters(controller, forceSeasons: true),
+              ),
               child: solar
                   ? FutureBuilder<List<SkyloftRating>>(
                       future: _solarBoard(grade),

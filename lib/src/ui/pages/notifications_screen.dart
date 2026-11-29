@@ -36,7 +36,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           await controller.markNotificationCenterSeen(snapshot: snapshot);
           final next = snapshot.upcomingMatch;
           if (next == null) return;
-          final forecast = await SkyloftForecasts.instance.forMatch(next);
+          final forecast = await SkyloftForecasts.instance.forMatchOrEstimate(
+            controller,
+            next,
+          );
           if (mounted) setState(() => _nextForecast = forecast);
         }),
       );

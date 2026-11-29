@@ -87,8 +87,16 @@ class _MatchBody extends StatefulWidget {
 }
 
 class _MatchBodyState extends State<_MatchBody> {
-  late final Future<SkyloftForecast?> _forecast = SkyloftForecasts.instance
-      .forMatch(widget.match);
+  Future<SkyloftForecast?>? _forecast;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _forecast ??= SkyloftForecasts.instance.forMatchOrEstimate(
+      SolarAppScope.of(context),
+      widget.match,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -159,12 +167,13 @@ class _ResultAndOdds extends StatelessWidget {
       } else {
         final favored = f.favored;
         final pct = (f.chanceFor(favored) * 100).round();
+        final source = f.estimated ? 'team ratings had' : 'Solar had';
         if (winner == null) {
-          verdict = 'A tie. Solar had $favored at $pct%.';
+          verdict = 'A tie. ${_cap(source)} $favored at $pct%.';
         } else if (winner == favored) {
           verdict = '${_cap(winner)} won, as expected ($pct% going in).';
         } else {
-          verdict = 'Upset: $winner won. Solar had $favored at $pct%.';
+          verdict = 'Upset: $winner won. ${_cap(source)} $favored at $pct%.';
         }
       }
     }
@@ -203,10 +212,7 @@ class _ResultAndOdds extends StatelessWidget {
           ],
           if (redPct == null)
             Text(
-              played
-                  ? 'No forecast: there were not enough earlier matches.'
-                  : 'No forecast yet: it appears once these teams have '
-                        'played earlier matches.',
+              'No forecast: these teams have no Solar ratings yet.',
               style: TextStyle(color: ink.muted, fontSize: 13, height: 1.45),
             )
           else ...<Widget>[
@@ -222,7 +228,11 @@ class _ResultAndOdds extends StatelessWidget {
                 ),
                 Expanded(
                   child: Text(
-                    played ? 'Forecast going in' : 'Win chance',
+                    f!.estimated
+                        ? 'From team ratings'
+                        : played
+                        ? 'Forecast going in'
+                        : 'Win chance',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: ink.muted, fontSize: 13),
                   ),
