@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:args/args.dart';
 import 'package:solar_v6/solar_v6.dart';
 import 'package:solar_v6/src/core/solar_competition_scope.dart';
+import 'package:solar_v6/src/core/solar_event_freshness.dart';
 import 'package:solar_v6/src/core/solar_match_analysis.dart';
 import 'package:solar_v6/src/core/solar_season_forecast.dart';
 import 'solar_event_information.dart';
@@ -179,6 +180,9 @@ Future<Map<String, dynamic>> _siteSnapshot(
   Future<Map<String, dynamic>> Function() load, {
   bool waitForRefresh = false,
   bool Function(Map<String, dynamic>)? shouldSave,
+  // Results that are still changing: refresh in the visitors' queue rather than
+  // behind it, where a busy server could hold them back indefinitely.
+  bool urgent = false,
 }) async {
   final file = File('$_cacheDirectoryName/companion/$key.json');
   final previous = await _readSiteSnapshot(key);
@@ -195,7 +199,7 @@ Future<Map<String, dynamic>> _siteSnapshot(
     if (saved != null) return saved;
     throw SolarApiException('Snapshot refresh is cooling down');
   }
-  final refreshing = saved != null && !waitForRefresh;
+  final refreshing = saved != null && !waitForRefresh && !urgent;
   final pending = _snapshotLoads.putIfAbsent(key, () async {
     try {
       final value = {
@@ -237,29 +241,10 @@ Future<Map<String, dynamic>> _siteSnapshot(
   }
 }
 
-Future<List<MatchSummary>> _seasonTeamMatches(
-  SolarApi api,
-  int team,
-  int season, {
-  Duration maxAge = const Duration(minutes: 15),
-  bool waitForRefresh = false,
-}) async {
-  final snapshot = await _siteSnapshot(
-    'team-matches-$team-$season',
-    maxAge,
-    () async {
-      final matches = await api.robotEvents.fetchTeamMatches(
-        team,
-        season: season,
-      );
-      return {'matches': matches.map((match) => match.toJson()).toList()};
-    },
-    waitForRefresh: waitForRefresh,
-  );
-  return (snapshot['matches'] as List)
-      .cast<Map<String, dynamic>>()
-      .map(MatchSummary.fromJson)
-      .toList();
+/// Whether a saved snapshot is older than [maxAge], so a newer one is on its way.
+bool _snapshotStale(Map<String, dynamic> snapshot, Duration maxAge) {
+  final saved = DateTime.tryParse(snapshot['_cachedAt'] as String? ?? '');
+  return saved == null || DateTime.now().difference(saved) >= maxAge;
 }
 
 /// Until the season index has finished its first load after a restart, odds
@@ -663,9 +648,12 @@ Future<void> _handleRequest(
           'Invalid event code.',
         );
       }
+      final savedLookup = await _readSiteSnapshot('event-$sku');
       final snapshot = await _siteSnapshot(
         'event-$sku',
-        const Duration(minutes: 30),
+        savedLookup != null && savedLookup['event'] == null
+            ? const Duration(minutes: 1)
+            : const Duration(minutes: 30),
         () async {
           final season = int.tryParse(
             request.uri.queryParameters['seasonId'] ?? '',
@@ -744,7 +732,13 @@ Future<void> _handleRequest(
       }
       if (request.uri.queryParameters['information'] == '1') {
         final information = await _eventInformation(event.sku, event: event);
-        return _writeJson(request.response, information);
+        return _writeJson(
+          request.response,
+          information,
+          maxAge: information['unavailable'] == true
+              ? null
+              : const Duration(minutes: 1),
+        );
       }
       if (request.uri.queryParameters['roster'] == '1') {
         try {
@@ -807,6 +801,8 @@ Future<void> _handleRequest(
             .cast<Map<String, dynamic>>();
       }
 
+      // Also true for a few days afterwards, while late scores are still posted.
+      final settling = !active && solarEventResultsMayChange(event, now);
       Future<Map<String, dynamic>> indexedDivision() async {
         final cached = await _readSiteSnapshot(
           _divisionMatchesKey(event.id, division?.id),
@@ -1000,6 +996,7 @@ Future<void> _handleRequest(
         waitForRefresh: monitorResults,
         // Don't give an old match snapshot a fresh timestamp when VEX is unavailable.
         shouldSave: (data) => data['matchesStale'] != true,
+        urgent: active || settling,
       );
       final data = detailsOnly
           ? await snapshotLoad
@@ -1101,8 +1098,9 @@ Future<void> _handleRequest(
         'monitorResults': monitorResults,
         'matchesUpdatedAt': checkedMatches?.toUtc().toIso8601String(),
         if (matchesStale) 'matchesStale': true,
+        'settling': settling,
         'nextLiveCheck': event.start?.toIso8601String(),
-      });
+      }, maxAge: data['partial'] == true ? null : const Duration(seconds: 10));
     }
 
     if (const {
@@ -1208,6 +1206,14 @@ Future<void> _handleRequest(
       final liveHint = eventsById.values.any(
         (event) => _eventToday(event, DateTime.now()),
       );
+      final settlingHint = eventsById.values.any(
+        (event) => solarEventResultsMayChange(event, DateTime.now()),
+      );
+      final profileMaxAge = liveHint
+          ? const Duration(seconds: 25)
+          : settlingHint
+          ? const Duration(minutes: 1)
+          : const Duration(minutes: 15);
       Future<Map<String, dynamic>?> lookup() async {
         if (api.isRateLimited) return null;
         try {
@@ -1286,7 +1292,7 @@ Future<void> _handleRequest(
         // (The shipped season snapshot fills the index within seconds of a restart; the full
         // crawl that ends _seasonLoading can take hours and only adds recent results.)
         if (_seasonLoading(season) && (_openSkillSeasonMatches[season]?.length ?? 0) < 2000) {
-          return _writeJson(request.response, {'events': [], 'loading': true}, maxAge: Duration.zero);
+          return _writeJson(request.response, {'events': [], 'loading': true});
         }
         // The team's own saved matches too: right after a restart the season index
         // may not hold them yet.
@@ -1315,9 +1321,11 @@ Future<void> _handleRequest(
           'team-registrations-$season-$number',
           const Duration(minutes: 15),
           () async {
-            final team = await identity();
+            // Waits for the lookup itself; it throws if VEX can't be asked.
+            final team =
+                savedProfile?['team'] ?? await _lookupTeam(api, number);
             if (team is! Map || team['id'] is! int) {
-              throw SolarApiException('Could not look up team registrations');
+              return {'events': <Object>[]};
             }
             final now = DateTime.now();
             final entries = await api.robotEvents.fetchEvents(
@@ -1345,14 +1353,8 @@ Future<void> _handleRequest(
         return _writeJson(
           request.response,
           {'team': team, 'skill': savedProfile?['skill']},
-          maxAge: team == null ? Duration.zero : const Duration(minutes: 1),
+          maxAge: team == null ? null : const Duration(minutes: 1),
         );
-      }
-      if (savedProfile?['team'] != null && !liveHint) {
-        return _writeJson(request.response, {
-          ...await _withSeasonOdds(season, number, savedProfile!, live: false),
-          'active': false,
-        }, maxAge: const Duration(seconds: 30));
       }
       Future<Map<String, dynamic>> indexedProfile() async {
         final analysis = SolarMatchAnalysis(
@@ -1373,7 +1375,7 @@ Future<void> _handleRequest(
       final data =
           await _siteSnapshot(
                 profileKey,
-                const Duration(seconds: 25),
+                profileMaxAge,
                 () async {
                   if (api.isRateLimited) {
                     throw SolarApiException('VEX is cooling down');
@@ -1383,36 +1385,29 @@ Future<void> _handleRequest(
                       await _lookupTeam(api, number);
                   if (identity == null) return <String, Object?>{'team': null};
                   final team = TeamSummary.fromJson(identity);
-                  final events = savedProfile?['team'] == null
-                      ? await api.robotEvents.fetchEvents(
-                          teamId: team.id,
-                          season: season,
-                        )
-                      : eventsById.values.toList();
+                  // The whole season's matches, so results from an event that
+                  // has finished, or that this profile hasn't seen, arrive too.
                   final matches = <(int, int, int), MatchSummary>{};
-                  if (savedProfile?['team'] == null) {
-                    for (final match in await _seasonTeamMatches(
-                      api,
-                      team.id,
-                      season,
-                    )) {
-                      matches[(match.event.id, match.division.id, match.id)] =
-                          match;
-                    }
-                  } else {
-                    _rememberMatches(matches, savedProfile?['matches']);
-                    for (final event in events.where(
-                      (event) => _eventToday(event, DateTime.now()),
-                    )) {
-                      final liveMatches = await api.robotEvents
-                          .fetchTeamMatches(team.id, eventId: event.id);
-                      for (final match in liveMatches.where(
-                        (m) => m.event.id == event.id,
+                  _rememberMatches(matches, savedProfile?['matches']);
+                  // Fetched directly, so a failed request leaves the saved
+                  // profile marked as old instead of passing it off as new.
+                  for (final match in await api.robotEvents.fetchTeamMatches(
+                    team.id,
+                    season: season,
+                  )) {
+                    matches[(match.event.id, match.division.id, match.id)] =
+                        match;
+                  }
+                  var events = eventsById.values.toList();
+                  final listed = events.map((event) => event.id).toSet();
+                  if (savedProfile?['team'] == null ||
+                      matches.values.any(
+                        (match) => !listed.contains(match.event.id),
                       )) {
-                        matches[(match.event.id, match.division.id, match.id)] =
-                            match;
-                      }
-                    }
+                    events = await api.robotEvents.fetchEvents(
+                      teamId: team.id,
+                      season: season,
+                    );
                   }
                   _rememberMatches(
                     _openSkillSeasonMatches.putIfAbsent(season, () => {}),
@@ -1431,6 +1426,7 @@ Future<void> _handleRequest(
                     'matches': analysis.rows,
                   };
                 },
+                urgent: liveHint || settlingHint,
               )
               .timeout(const Duration(seconds: 3), onTimeout: indexedProfile)
               .onError<Exception>((_, _) => indexedProfile());
@@ -1440,7 +1436,20 @@ Future<void> _handleRequest(
               .whereType<Map<String, dynamic>>()
               .map(EventSummary.fromJson)
               .any((event) => _eventToday(event, DateTime.now()));
-      if (live) request.response.headers.set('X-Solar-Live', '1');
+      final settling =
+          !live &&
+          (settlingHint ||
+              (data['events'] as List? ?? [])
+                  .whereType<Map<String, dynamic>>()
+                  .map(EventSummary.fromJson)
+                  .any(
+                    (event) =>
+                        solarEventResultsMayChange(event, DateTime.now()),
+                  ));
+      final stale =
+          data['partial'] != true && _snapshotStale(data, profileMaxAge);
+      final changing = live || settling || stale;
+      if (changing) request.response.headers.set('X-Solar-Live', '1');
       if (data['partial'] == true) {
         request.response.headers.set('Cache-Control', 'no-store');
       }
@@ -1449,10 +1458,12 @@ Future<void> _handleRequest(
         {
           ...await _withSeasonOdds(season, number, data, live: live),
           'active': live,
+          'settling': settling,
+          'stale': stale,
         },
         maxAge: data['partial'] == true
             ? null
-            : live
+            : changing
             ? const Duration(seconds: 5)
             : const Duration(seconds: 30),
       );
@@ -1521,19 +1532,36 @@ Future<void> _handleRequest(
     await request.response.close();
   } catch (error, stackTrace) {
     stderr.writeln('Site error: $error');
-    stderr.writeln(stackTrace);
-    await _writeError(
-      request.response,
-      HttpStatus.internalServerError,
-      'Solar could not load this data. Try again shortly.',
-    );
+    // RobotEvents being busy or unreachable is temporary: say so, and when to
+    // ask again. Anything else is a fault here.
+    final upstream = error is SolarApiException ? error : null;
+    if (upstream == null) stderr.writeln(stackTrace);
+    try {
+      if (upstream?.retryAfter case final Duration wait) {
+        request.response.headers.set('Retry-After', '${wait.inSeconds}');
+      }
+      await _writeError(
+        request.response,
+        upstream == null
+            ? HttpStatus.internalServerError
+            : upstream.statusCode == HttpStatus.tooManyRequests
+            ? HttpStatus.tooManyRequests
+            : HttpStatus.serviceUnavailable,
+        'Solar could not load this data. Try again shortly.',
+      );
+    } on Object {
+      // The visitor left, or part of the response had already been sent.
+    }
   }
 }
 
 Future<Map<String, dynamic>?> _lookupTeam(SolarApi api, String number) async {
+  final saved = await _readSiteSnapshot('team-identity-$number');
   final snapshot = await _siteSnapshot(
     'team-identity-$number',
-    const Duration(days: 1),
+    saved != null && saved['team'] == null
+        ? const Duration(minutes: 10)
+        : const Duration(days: 1),
     () async {
       final teams = await api.robotEvents.searchTeams(number: number);
       final team = teams
@@ -1638,11 +1666,18 @@ Future<Map<String, dynamic>?> _readSiteSnapshot(String key) async {
 Future<Map<String, dynamic>> _eventInformation(
   String sku, {
   EventSummary? event,
-}) => _siteSnapshot(
-  'event-information-v4-$sku',
-  const Duration(minutes: 15),
-  () async {
+}) async {
+  final key = 'event-information-v4-$sku';
+  final saved = await _readSiteSnapshot(key);
+  return _siteSnapshot(key, saved?['unavailable'] == true
+      ? const Duration(minutes: 1)
+      : const Duration(minutes: 15), () async {
     final information = await solarEventInformation(sku);
+    // A page that failed to load must not replace details already saved.
+    if (information['unavailable'] == true &&
+        (saved?['sections'] as List?)?.isNotEmpty == true) {
+      throw SolarApiException('Event page unavailable');
+    }
     final webcasts = (information['webcasts'] as List? ?? [])
         .whereType<String>()
         .toList();
@@ -1651,8 +1686,8 @@ Future<Map<String, dynamic>> _eventInformation(
       // Only streams that were live around this event's dates.
       'webcasts': await solarWebcastsDuring(webcasts, event?.start, event?.end),
     };
-  },
-);
+  });
+}
 
 Future<Map<String, dynamic>> _loadRankingsPayload(
   SolarApi api, {

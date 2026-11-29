@@ -261,7 +261,7 @@ async function loadSchedule(division="") {
   try {
     const query=new URLSearchParams({sku});
     if (division) query.set("division",division);
-    const response=await fetch("/api/event?"+query);
+    const response=await fetch("/api/event?"+query,{signal:AbortSignal.timeout(25000)});
     if (!response.ok) throw new Error();
     const data=await response.json();
     if (request!==scheduleCount) return;
@@ -273,7 +273,8 @@ async function loadSchedule(division="") {
     $("division").value=division;
     $("scheduled-match").replaceChildren(new Option("Select match",""),...fixtures.map((row,i)=>new Option(row.name,i)));
     $("schedule").hidden=false;
-    status("schedule-status",fixtures.length?"":"No matches posted in this division yet. Enter the lineup below.");
+    status("schedule-status",fixtures.length?"":data.partial?"The schedule is still loading. Select Find schedule again in a moment.":
+      "No matches posted in this division yet. Enter the lineup below.");
   } catch { if(request===scheduleCount) status("schedule-status","Schedule unavailable. Enter the match details below."); }
   finally { $("find-schedule").disabled=false; }
 }
