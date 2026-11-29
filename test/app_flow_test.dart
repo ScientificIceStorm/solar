@@ -11,6 +11,7 @@ import 'package:solar_v6/src/ui/models/team_stats_snapshot.dart';
 import 'package:solar_v6/src/ui/pages/calendar_screen.dart';
 import 'package:solar_v6/src/ui/pages/rankings_screen.dart';
 import 'package:solar_v6/src/ui/pages/search_screen.dart';
+import 'package:solar_v6/src/ui/pages/tools_screen.dart';
 import 'package:solar_v6/src/ui/pages/profile_screen.dart';
 import 'package:solar_v6/src/ui/services/in_memory_account_repository.dart';
 import 'package:solar_v6/src/ui/services/team_directory_service.dart';
@@ -256,6 +257,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
     await tester.pumpAndSettle();
     expect(find.text('Find events').hitTestable(), findsOneWidget);
+    // The tab left behind is really gone, not painted over the new one.
+    expect(find.byType(ToolsScreen), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('nav-rankings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('nav-home')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RankingsScreen), findsNothing);
+    expect(find.textContaining('Good ').hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('nav-tools')));
     await tester.pumpAndSettle();
 
@@ -263,6 +275,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Find events').hitTestable(), findsOneWidget);
+    expect(find.byType(ToolsScreen), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(visible(CalendarScreen), findsNothing);
