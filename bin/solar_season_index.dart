@@ -293,6 +293,24 @@ Duration _divisionMatchAge(EventSummary event, DateTime now) {
 String _divisionMatchesKey(int event, int? division) =>
     'rated-matches-$event-$division';
 
+Future<Map<String, dynamic>> _officialDivisionStandings(
+  SolarApi api,
+  EventSummary event,
+  DivisionSummary division,
+  Duration maxAge,
+) => _siteSnapshot(
+  'official-standings-${event.id}-${division.id}',
+  maxAge,
+  () async {
+    final rankings = (await api.robotEvents.fetchDivisionRankings(
+      eventId: event.id,
+      divisionId: division.id,
+    )).toList()..sort((a, b) => a.rank.compareTo(b.rank));
+    return {'standings': rankings.map((row) => row.toJson()).toList()};
+  },
+  waitForRefresh: true,
+);
+
 Future<Map<String, dynamic>> _officialDivisionMatches(
   SolarApi api,
   EventSummary event,
@@ -453,10 +471,15 @@ Future<void> _refreshOpenSkillIndex(
             'rating-signals-${event.id}-${division.id}',
             const Duration(hours: 3),
             () async {
-              final rankings = await api.robotEvents.fetchDivisionRankings(
-                eventId: event.id,
-                divisionId: division.id,
+              final standings = await _officialDivisionStandings(
+                api,
+                event,
+                division,
+                const Duration(hours: 3),
               );
+              final rankings = (standings['standings'] as List)
+                  .cast<Map<String, dynamic>>()
+                  .map(RankingRecord.fromJson);
               final metrics = solarDivisionMetrics(matches);
               return {
                 'rows': [

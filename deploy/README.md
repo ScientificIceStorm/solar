@@ -29,6 +29,12 @@ python deploy/build_seed.py --cache .solar_rankings_cache/companion
 
 `--cache` reuses a local server's cache (run the server and open the Teams page to fill it); `--events <dir>` also accepts saved `/api/event?...&division=...` responses.
 
+On Railway the API uses its volume at `/var/cache/solar` to retain fetched results across
+deployments. Set `RAILWAY_RUN_UID=0` for the root Dockerfile's startup wrapper. The wrapper
+creates the cache directory on the mounted volume and then runs the API as the `solar` user.
+Live match results have their own saved snapshot, independent of standings, Skills and awards.
+The background job checks live events first and backs off when VEX returns a rate limit.
+
 The seed also carries each finished event's match replay links (`match-videos-<event>-<division>.json`): the API can't read YouTube broadcast start times from a datacenter host without `YOUTUBE_API_KEY`, so they are worked out locally, where it can. Save the season's event list (`/api/events?seasonId=<season>` from a local server) and run:
 
 ```sh
