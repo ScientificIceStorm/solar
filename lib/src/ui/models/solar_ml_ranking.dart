@@ -62,8 +62,7 @@ class SolarMlRankingEntry {
       region: (json['region'] as String?) ?? '',
       country: (json['country'] as String?) ?? '',
       mlRating: (json['mlRating'] as num?)?.toDouble() ?? 0,
-      projectedWinShare:
-          (json['projectedWinShare'] as num?)?.toDouble() ?? 0,
+      projectedWinShare: (json['projectedWinShare'] as num?)?.toDouble() ?? 0,
       ceilingScore: (json['ceilingScore'] as num?)?.toDouble() ?? 0,
       stability: (json['stability'] as num?)?.toDouble() ?? 0,
       worldRank: json['worldRank'] is num

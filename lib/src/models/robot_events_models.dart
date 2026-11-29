@@ -223,6 +223,7 @@ class EventSummary {
     required this.location,
     required this.divisions,
     required this.livestreamLink,
+    this.eventType = '',
   });
 
   final int id;
@@ -234,6 +235,7 @@ class EventSummary {
   final LocationSummary location;
   final List<DivisionSummary> divisions;
   final String livestreamLink;
+  final String eventType;
 
   factory EventSummary.fromJson(JsonMap json) {
     final season = asJsonMap(json['season']);
@@ -251,6 +253,7 @@ class EventSummary {
       livestreamLink: readString(
         json['livestream_link'] ?? json['livestreamLink'],
       ),
+      eventType: readString(json['event_type'] ?? json['eventType']),
     );
   }
 
@@ -262,6 +265,7 @@ class EventSummary {
       'start': start?.toIso8601String(),
       'end': end?.toIso8601String(),
       'seasonId': seasonId,
+      if (eventType.isNotEmpty) 'eventType': eventType,
       'location': location.toJson(),
       'divisions': divisions.map((division) => division.toJson()).toList(),
       'livestreamLink': livestreamLink,

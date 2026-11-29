@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout score calculator</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column">
+  <div role="tablist" aria-label="Tools" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 22px 20px 0; padding: 4px; border-radius: 24px; background: {{t.chip}}">
+    <a href="{{go.Timer}}" role="tab" aria-selected="false" style="display: grid; place-items: center; height: 40px; border-radius: 20px; color: {{t.chipInk}}; font-size: 13px; font-weight: 600; text-decoration: none">Timer</a>
+    <a href="{{go.Score}}" role="tab" aria-selected="true" style="display: grid; place-items: center; height: 40px; border-radius: 20px; background: {{t.raised}}; color: {{t.ink}}; font-size: 13px; font-weight: 600; text-decoration: none">Score</a>
+    <a href="{{go.Annotate}}" role="tab" aria-selected="false" style="display: grid; place-items: center; height: 40px; border-radius: 20px; color: {{t.chipInk}}; font-size: 13px; font-weight: 600; text-decoration: none">Field notes</a>
+  </div>
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; margin: 16px 20px 0">
+    <span style="font-size: 34px; font-weight: 500; letter-spacing: -0.03em"><span style="color: {{t.red}}">{{red}}</span> <span style="color: {{t.muted}}; font-size: 22px">–</span> <span style="color: {{t.blue}}">{{blue}}</span></span>
+    <button type="button" onClick="{{clear}}" style="height: 40px; padding: 0 14px; box-sizing: border-box; border-radius: 20px; border: 1px solid {{t.line}}; background: transparent; color: {{t.ink}}; font: 600 13px Manrope, system-ui, sans-serif">Clear</button>
+  </div>
+
+  <div style="position: relative; width: 300px; height: 300px; margin: 12px auto 0">
+    <img src="/_blob/102a1c671ec7946747313c62c48a3aa7" alt="Override field from above" style="display: block; width: 300px; height: 300px; border-radius: 16px">
+    <sc-for list="{{goals}}" as="g" hint-placeholder-count="9">
+      <button type="button" aria-label="{{g.name}}" aria-pressed="{{g.on}}" onClick="{{g.pick}}" style="position: absolute; left: {{g.left}}; top: {{g.top}}; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; background: transparent; display: grid; place-items: center">
+        <span style="min-width: 26px; height: 26px; box-sizing: border-box; padding: 0 6px; border-radius: 13px; border: 2px solid #ffffff; background: {{g.bg}}; color: {{g.ink}}; display: grid; place-items: center; font: 700 12px Manrope, system-ui, sans-serif">{{g.count}}</span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; margin: 14px 20px 0">
+    <h2 style="margin: 0; font-size: 15px; font-weight: 600">{{selName}}</h2>
+    <span style="font-size: 12px; color: {{t.muted}}">Tap a goal on the field</span>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 20px 0">
+    <sc-for list="{{steppers}}" as="s" hint-placeholder-count="3">
+      <div style="padding: 8px 6px 6px; border-radius: 16px; background: {{t.soft}}; text-align: center">
+        <div style="font-size: 11px; font-weight: 600; color: {{s.ink}}">{{s.label}}</div>
+        <div style="display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center">
+          <button type="button" aria-label="{{s.minusLabel}}" onClick="{{s.minus}}" style="height: 36px; border: 0; background: transparent; color: {{t.ink}}; font: 500 20px Manrope, system-ui, sans-serif">−</button>
+          <span style="font-size: 20px; font-weight: 600">{{s.value}}</span>
+          <button type="button" aria-label="{{s.plusLabel}}" onClick="{{s.plus}}" style="height: 36px; border: 0; background: transparent; color: {{t.ink}}; font: 500 20px Manrope, system-ui, sans-serif">+</button>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; margin: 12px 20px 0; font-size: 13px">
+    <span style="color: {{t.muted}}">Yellow owner</span>
+    <div style="display: flex; gap: 6px">
+      <sc-for list="{{owners}}" as="o" hint-placeholder-count="2">
+        <button type="button" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 0; font: 600 13px Manrope, system-ui, sans-serif; background: {{o.bg}}; color: {{o.ink}}">{{o.label}}</button>
+      </sc-for>
+    </div>
+    <span style="color: {{t.muted}}">Auton bonus</span>
+    <div style="display: flex; gap: 6px">
+      <sc-for list="{{bonuses}}" as="o" hint-placeholder-count="3">
+        <button type="button" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 0; font: 600 13px Manrope, system-ui, sans-serif; background: {{o.bg}}; color: {{o.ink}}">{{o.label}}</button>
+      </sc-for>
+    </div>
+    <span style="color: {{t.muted}}">Parked</span>
+    <div style="display: flex; gap: 6px">
+      <sc-for list="{{parks}}" as="o" hint-placeholder-count="2">
+        <button type="button" onClick="{{o.pick}}" aria-label="{{o.aria}}" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 0; font: 600 13px Manrope, system-ui, sans-serif; background: {{t.chip}}; color: {{o.ink}}">{{o.label}}</button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="MinNav" active="Tools" dark="{{dark}}" hint-size="390px,80px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.start();
+  }
+  start() {
+    const g = (r, b, y, owner) => ({ r, b, y, owner });
+    return {
+      sel: 'g8', bonus: 'red', park: { red: 1, blue: 0 },
+      goals: { g1: g(0, 0, 0, 'red'), g2: g(0, 2, 0, 'blue'), g3: g(0, 0, 0, 'red'), g4: g(0, 1, 0, 'blue'), g5: g(0, 0, 1, 'red'),
+        g6: g(2, 0, 0, 'red'), g7: g(0, 0, 0, 'blue'), g8: g(1, 0, 1, 'red'), g9: g(0, 0, 0, 'red') }
+    };
+  }
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24', raised: '#2a303b' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726', raised: '#ffffff' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts', 'Timer', 'Score', 'Annotate']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    // Points as the vexvision replay scores them: alliance pin 5, yellow pin 10 to the goal's owner,
+    // robot parked in the midfield 8, autonomous bonus 12.
+    const PIN = 5, YELLOW = 10, PARK = 8, BONUS = 12;
+    const places = [
+      ['g1', 'Far left goal', 33.7, 17.4], ['g2', 'Far right blue goal', 66.3, 17.4],
+      ['g3', 'Left goal', 17.4, 33.7], ['g4', 'Right blue goal', 82.5, 33.7], ['g5', 'Midfield goal', 50, 50],
+      ['g6', 'Left red goal', 17.4, 66.3], ['g7', 'Right goal', 82.5, 66.3],
+      ['g8', 'Near left red goal', 33.7, 82.5], ['g9', 'Near right goal', 66.3, 82.5]
+    ];
+    const s = this.state;
+    const setGoal = (id, patch) => this.setState({ goals: { ...s.goals, [id]: { ...s.goals[id], ...patch } } });
+    let red = 0, blue = 0;
+    for (const [id] of places) {
+      const g = s.goals[id];
+      red += g.r * PIN + (g.owner === 'red' ? g.y * YELLOW : 0);
+      blue += g.b * PIN + (g.owner === 'blue' ? g.y * YELLOW : 0);
+    }
+    red += s.park.red * PARK + (s.bonus === 'red' ? BONUS : 0);
+    blue += s.park.blue * PARK + (s.bonus === 'blue' ? BONUS : 0);
+    const cur = s.goals[s.sel];
+    const name = places.find((p) => p[0] === s.sel)[1];
+    const stepper = (key, label, ink) => ({
+      label, ink, value: cur[key],
+      minusLabel: 'Remove one ' + label.toLowerCase(), plusLabel: 'Add one ' + label.toLowerCase(),
+      minus: () => setGoal(s.sel, { [key]: Math.max(0, cur[key] - 1) }),
+      plus: () => setGoal(s.sel, { [key]: cur[key] + 1 })
+    });
+    const pill = (on, onBg) => ({ bg: on ? onBg : t.chip, ink: on ? '#ffffff' : t.chipInk });
+    return {
+      t, go, dark, red, blue, selName: name,
+      clear: () => this.setState({ ...this.start(), goals: Object.fromEntries(places.map(([id]) => [id, { r: 0, b: 0, y: 0, owner: 'red' }])), park: { red: 0, blue: 0 }, bonus: 'none' }),
+      goals: places.map(([id, label, x, y]) => {
+        const g = s.goals[id], on = id === s.sel;
+        return { name: label, left: x + '%', top: y + '%', count: String(g.r + g.b + g.y), on,
+          bg: on ? '#ffffff' : 'rgba(17, 24, 39, 0.78)', ink: on ? '#111827' : '#ffffff',
+          pick: () => this.setState({ sel: id }) };
+      }),
+      steppers: [stepper('r', 'Red pins', t.red), stepper('b', 'Blue pins', t.blue), stepper('y', 'Yellow pins', t.ink)],
+      owners: ['red', 'blue'].map((o) => ({ label: o === 'red' ? 'Red' : 'Blue', on: cur.owner === o, ...pill(cur.owner === o, o === 'red' ? t.red : t.blue), pick: () => setGoal(s.sel, { owner: o }) })),
+      bonuses: [['red', 'Red'], ['blue', 'Blue'], ['none', 'None']].map(([k, label]) => ({ label, on: s.bonus === k,
+        ...pill(s.bonus === k, k === 'red' ? t.red : k === 'blue' ? t.blue : '#6b7280'), pick: () => this.setState({ bonus: k }) })),
+      parks: ['red', 'blue'].map((k) => ({ label: (k === 'red' ? 'Red ' : 'Blue ') + s.park[k], ink: k === 'red' ? t.red : t.blue,
+        aria: 'Robots parked for ' + k + ', tap to change',
+        pick: () => this.setState({ park: { ...s.park, [k]: (s.park[k] + 1) % 3 } }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,19 +1,32 @@
 import '../../models/robot_events_models.dart';
-import 'solar_match_prediction.dart';
+import '../services/skyloft_forecasts.dart';
 
 class SolarNotificationCenterSnapshot {
   const SolarNotificationCenterSnapshot({
     this.upcomingEvent,
     this.upcomingMatch,
-    this.upcomingPrediction,
+    this.upcomingForecast,
+    this.upcomingSchedule = const <MatchSummary>[],
     this.focusRankingSummary,
+    this.focusRanking,
+    this.focusRankingTeamCount,
     this.recentResults = const <SolarRecentMatchResult>[],
   });
 
   final EventSummary? upcomingEvent;
   final MatchSummary? upcomingMatch;
-  final SolarMatchPrediction? upcomingPrediction;
+
+  /// Win chances for [upcomingMatch], from skyloft.tech (or the same
+  /// estimate the app shows when the site has none).
+  final SkyloftForecast? upcomingForecast;
+
+  /// The team's next few matches at [upcomingEvent], soonest first.
+  final List<MatchSummary> upcomingSchedule;
   final String? focusRankingSummary;
+
+  /// The team's row in the division standings, and how many teams are in it.
+  final RankingRecord? focusRanking;
+  final int? focusRankingTeamCount;
   final List<SolarRecentMatchResult> recentResults;
 
   bool get hasItems => upcomingMatch != null || recentResults.isNotEmpty;

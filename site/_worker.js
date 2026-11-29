@@ -4,7 +4,7 @@ const routes = {
   '/api/events': ['seasonId'],
   '/api/webcasts': ['seasonId'],
   '/api/openskill': ['seasonId', 'gradeLevel'],
-  '/api/team': ['seasonId', 'number', 'summary', 'upcoming', 'history'],
+  '/api/team': ['seasonId', 'number', 'summary', 'upcoming', 'history', 'awp'],
   '/api/event': ['sku', 'division', 'information', 'roster', 'streams', 'history', 'scouting', 'seasonId'],
 };
 
@@ -352,7 +352,7 @@ async function newsletter(request, env) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return error('Enter a full email address, like you@example.com.', 400);
   const key = 'newsletter:' + email;
   if (await env.MATCHES.get(key) !== null) return Response.json({ok: true, already: true}, {headers: {'Cache-Control': 'no-store'}});
-  const source = ['vision-ui', 'scoutvision'].includes(body?.source) ? body.source : 'site';
+  const source = ['vision-ui', 'scoutvision', 'app'].includes(body?.source) ? body.source : 'site';
   await env.MATCHES.put(key, '', {metadata: {at: new Date().toISOString(), source}});
   return Response.json({ok: true}, {headers: {'Cache-Control': 'no-store'}});
 }
@@ -406,7 +406,7 @@ export default {
     const headers = {Accept: 'application/json'};
     if (env.SOLAR_ORIGIN_TOKEN) headers['X-Solar-Origin-Token'] = env.SOLAR_ORIGIN_TOKEN;
 
-    const cacheNamespace = url.pathname === '/api/openskill' ? '/solar-ratings-v4' : '/solar-cache-v2';
+    const cacheNamespace = url.pathname === '/api/openskill' ? '/solar-ratings-v5' : '/solar-cache-v2';
     const cacheUrl = new URL(cacheNamespace + target.pathname, url.origin);
     cacheUrl.search = target.search;
     const cacheKey = new Request(cacheUrl);

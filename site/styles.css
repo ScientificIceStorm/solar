@@ -798,9 +798,6 @@ tbody tr:hover,[data-row-link]:hover{background:#e3edffb8}
 [data-theme=dark] .detail-tabs button{color:#c6d4ee}
 [data-theme=dark] .detail-tabs button[aria-pressed=true],[data-theme=dark] .detail-tabs button:hover:not(:disabled){color:#fff}
 
-/* Home: on wider screens the search bar sits a little above the middle; the suggestion list sizes itself from --home-top. */
-@media(min-width:761px){.home{--home-top:max(20px,calc((100svh - var(--mast-h,95px)) / 2 - 80px))}}
-
 /* ==== Phones: list rows become cards (rank, team, name, then the labelled numbers) ==== */
 @media(max-width:640px){
   main{width:calc(100% - 20px)}
@@ -947,16 +944,31 @@ tbody tr:hover,[data-row-link]:hover{background:#e3edffb8}
   translate:0 max(0px,calc(100svh - var(--mast-h,95px) - var(--bar-h) - clamp(28px,10vh,120px) - var(--home-top)))}
 /* While suggestions are open, only their list scrolls. */
 html:has(body.home-view #suggestions:not([hidden])){overflow:hidden}
-/* Dark mode: a lit rim, a solid field and a bright button, so the search stands out from the night sky. */
-[data-theme=dark] .home-search{background:#16264ff2;border-color:#8db8ff;box-shadow:0 0 0 4px #5b8fff40,0 0 36px #5b8fff59,0 18px 44px #000a}
-[data-theme=dark] .home-search:focus-within{border-color:#c4dbff;box-shadow:0 0 0 4px #7aa8ff80,0 0 44px #5b8fff73,0 18px 44px #000a}
+.home-search,.home-search:focus-within{box-shadow:none}
+.home-search:focus-within{border-color:#557dce}
+[data-theme=dark] .home-search{background:#16264ff2;border-color:#6681b280}
+[data-theme=dark] .home-search:focus-within{border-color:#b4ccff}
 [data-theme=dark] .home-search input{color:#fff}
 [data-theme=dark] .home-search input::placeholder{color:#c3d2ef;opacity:1}
 [data-theme=dark] .home-search svg{stroke:#d6e4ff}
 [data-theme=dark] .home-search form button{background:#3f6fe0;border-color:#3f6fe0;color:#fff}
 [data-theme=dark] .home-search form button:hover:not(:disabled){background:#5585f0}
-[data-theme=dark] .home-search .suggestions{background:#101e41fa;border-color:#8db8ff;border-top-color:#ffffff30}
-/* The focus ring and glow carry on down around the open list. */
-.home-search:focus-within .suggestions{box-shadow:0 0 0 2px #eff6ff60,0 13px 22px #06162f24;clip-path:inset(0 -60px -60px)}
-[data-theme=dark] .home-search .suggestions{box-shadow:0 0 0 4px #5b8fff40,0 0 36px #5b8fff59,0 18px 44px #000a;clip-path:inset(0 -60px -60px)}
-[data-theme=dark] .home-search:focus-within .suggestions{box-shadow:0 0 0 4px #7aa8ff80,0 0 44px #5b8fff73,0 18px 44px #000a}
+[data-theme=dark] .home-search .suggestions{background:#101e41fa;border-color:#6681b280;border-top-color:#ffffff30}
+.home-search .suggestions,.home-search:focus-within .suggestions{box-shadow:none}
+
+@media(max-width:640px){
+  .season-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:0 9px 9px}
+  .season-stats>span{min-width:0;gap:2px;padding:6px 7px}
+  .season-stats small{font-size:10px;line-height:1.2}
+  .season-stats b{font-size:16px;line-height:1.15}
+  #browsePanel[data-view=skills] .table-wrap:not(.skeleton) tr{
+    padding:8px 10px;gap:4px 9px;line-height:1.25
+  }
+  #browsePanel[data-view=skills] .table-wrap:not(.skeleton) td:nth-child(n+4){gap:1px;font-size:12px}
+  #browsePanel[data-view=skills] .skills-run small{font-size:10px}
+  #browsePanel[data-view=skills] .skills-run small:empty{display:none}
+  #browsePanel[data-view=skills] .table-wrap td:nth-child(n+4)::before{letter-spacing:.03em;font-size:9px}
+}
+@media(max-width:350px){
+  .season-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
