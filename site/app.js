@@ -73,7 +73,8 @@ async function fetchApi(path, query, quick) {
       status = response.status;
       const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
       if (response.ok && data) {
-        if (!data.updating && !data.partial) saveApi(key, data);
+        if (response.headers.get('X-Solar-Saved-Results') === '1') data.matchesStale = true;
+        if (!data.updating && !data.partial && !data.matchesStale) saveApi(key, data);
         return data;
       }
       lastError = new Error(data?.error || 'Could not load data.');
@@ -86,7 +87,8 @@ async function fetchApi(path, query, quick) {
     if (attempt < retryDelays.length) await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
   }
   const saved = savedApi(key);
-  if (saved) return saved;
+  if (saved) return path === 'event' && Array.isArray(saved.matches)
+    ? {...saved, matchesStale: true} : saved;
   throw lastError || new Error('Could not load data.');
 }
 
@@ -942,8 +944,12 @@ async function loadDetail(kind, code) {
               const latest = await api('event', query, {quick: true});
               if (id !== detailId) return;
               active = latest.active || latest.monitorResults || latest.partial || waiting(latest);
-              current = latest;
-              update('event', latest);
+              if ((latest.partial || latest.matchesStale) && !latest.matches?.length && current.matches?.length) {
+                current = {...current, matchesStale: true};
+              } else {
+                current = latest;
+              }
+              update('event', current);
             }
           } catch {
             // Keep the last usable event visible during an outage.
@@ -1223,7 +1229,9 @@ function renderEvent(data, loadExtras) {
     content.innerHTML = '<div class="' + (section === 'information' ? '' : 'panel ') +
       (animate ? 'event-section-enter' : '') + '">' +
       (data.matchesStale && ['matches', 'bracket'].includes(section) ?
-        '<p class="status" role="status">Showing the last match results received from VEX Events. Checking for updates…</p>' :
+        '<p class="status" role="status">' + (matches.length
+          ? 'Showing the last match results received from VEX Events. Checking for updates…'
+          : 'Waiting for VEX Events to return the match schedule…') + '</p>' :
       data.partial && ['standings', 'matches', 'bracket'].includes(section) ?
         '<p class="status" role="status">Showing saved results while full event data loads.</p>' : '') + html + '</div>';
     markAnalyses(content);

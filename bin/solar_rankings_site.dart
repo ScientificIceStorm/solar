@@ -1088,6 +1088,9 @@ Future<void> _handleRequest(
           const {'retrying', 'missing'}.contains(data['standingsSource'])) {
         request.response.headers.set('Cache-Control', 'no-store');
       }
+      if (rows.isEmpty && (data['partial'] == true || matchesStale)) {
+        request.response.headers.set('X-Solar-Matches-Pending', '1');
+      }
       return _writeJson(request.response, {
         ...data,
         'matches': await _lockForecasts(
