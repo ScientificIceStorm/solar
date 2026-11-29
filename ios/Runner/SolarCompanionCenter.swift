@@ -35,6 +35,13 @@ final class SolarCompanionCenter: NSObject {
   }
 
   private func handle(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    #if DEBUG
+    // Keep the demo data on screen instead of the (signed-out) app's.
+    if demoMode, call.method == "syncCompanion" || call.method == "clearCompanion" {
+      result(nil)
+      return
+    }
+    #endif
     switch call.method {
     case "syncCompanion":
       guard
@@ -70,6 +77,23 @@ final class SolarCompanionCenter: NSObject {
       result(FlutterMethodNotImplemented)
     }
   }
+
+  #if DEBUG
+  private var demoMode = false
+
+  /// See SolarCompanionDemo.
+  func loadDemoIfRequested() {
+    guard let mode = SolarCompanionDemo.requestedMode else { return }
+    demoMode = true
+    let payload = SolarCompanionDemo.payload(mode: mode)
+    persist(payload: payload)
+    reloadWidgets()
+    // Live Activities can only start while the app is in the foreground.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+      self?.updateLiveActivity(for: payload)
+    }
+  }
+  #endif
 
   func handleIncomingCompanionURL(_ url: URL) {
     guard let route = companionRoute(from: url) else {
@@ -255,45 +279,27 @@ final class SolarCompanionCenter: NSObject {
         await activity.end(using: activity.contentState, dismissalPolicy: .immediate)
       }
 
-      guard let upcoming = payload.upcoming,
-            let scheduledAt = upcoming.scheduledAt,
-            scheduledAt > 0
+      let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+      let upcoming = payload.upcoming.flatMap { upcoming -> SolarUpcomingPayload? in
+        guard let scheduledAt = upcoming.scheduledAt, scheduledAt > 0 else { return nil }
+        // Drop a match whose slot is long gone.
+        return scheduledAt < nowMillis - (3 * 60 * 60 * 1000) ? nil : upcoming
+      }
+      // Show a result for a little while after it is played, before
+      // switching to the next match.
+      let freshResult = payload.recentResults.first.flatMap { result -> SolarRecentResultPayload? in
+        guard let completedAt = result.completedAt else { return nil }
+        let age = nowMillis - completedAt
+        return age >= 0 && age <= 20 * 60 * 1000 ? result : nil
+      }
+
+      guard let state = activityState(payload: payload, upcoming: upcoming, freshResult: freshResult)
       else {
         for activity in matchingActivities {
           await activity.end(using: activity.contentState, dismissalPolicy: .immediate)
         }
         return
       }
-
-      let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
-      // End stale activities once the scheduled match window is far in the past.
-      if scheduledAt < nowMillis - (3 * 60 * 60 * 1000) {
-        for activity in matchingActivities {
-          await activity.end(using: activity.contentState, dismissalPolicy: .immediate)
-        }
-        return
-      }
-
-      let latestResult = payload.recentResults.first
-
-      let state = SolarMatchActivityAttributes.ContentState(
-        mode: "upcoming",
-        eventName: upcoming.eventName,
-        matchName: upcoming.matchName,
-        matchLabel: upcoming.matchLabel ?? upcoming.matchName,
-        divisionName: upcoming.divisionName,
-        fieldName: upcoming.fieldName,
-        scheduledAt: scheduledAt,
-        redAlliance: upcoming.redAlliance,
-        blueAlliance: upcoming.blueAlliance,
-        recentResultTitle: latestResult.map(resultTitle) ?? "Awaiting result",
-        recentResultScore: latestResult.map(resultScoreLine) ?? "No recent score",
-        predictedScoreLine: payload.predictedScoreLine ?? "--",
-        worldRankLabel: payload.worldRankLabel ?? "--",
-        solarizeRankLabel: payload.solarizeRankLabel ?? "--",
-        rankingSummary: payload.rankingSummary ?? "--",
-        recordLabel: payload.recordLabel ?? "--"
-      )
 
       if let activity = matchingActivities.first {
         await activity.update(using: state)
@@ -339,6 +345,78 @@ final class SolarCompanionCenter: NSObject {
         await activity.end(using: activity.contentState, dismissalPolicy: .immediate)
       }
     }
+  }
+
+  @available(iOS 16.1, *)
+  private func activityState(
+    payload: SolarCompanionPayload,
+    upcoming: SolarUpcomingPayload?,
+    freshResult: SolarRecentResultPayload?
+  ) -> SolarMatchActivityAttributes.ContentState? {
+    let latestResult = payload.recentResults.first
+    if let result = freshResult {
+      let teamIsRed = result.allianceColor.lowercased().contains("red")
+      return SolarMatchActivityAttributes.ContentState(
+        mode: "recent",
+        eventName: result.eventName,
+        matchName: result.matchName,
+        matchLabel: result.matchLabel ?? result.matchName,
+        divisionName: result.divisionName,
+        fieldName: result.fieldName,
+        scheduledAt: result.completedAt ?? 0,
+        redAlliance: result.redAlliance,
+        blueAlliance: result.blueAlliance,
+        recentResultTitle: resultTitle(result),
+        recentResultScore: resultScoreLine(result),
+        predictedScoreLine: payload.predictedScoreLine ?? "--",
+        worldRankLabel: payload.worldRankLabel ?? "--",
+        solarizeRankLabel: payload.solarizeRankLabel ?? "--",
+        rankingSummary: payload.rankingSummary ?? "--",
+        recordLabel: payload.recordLabel ?? "--",
+        redWinChance: nil,
+        eventRank: payload.eventRank,
+        eventTeamCount: payload.eventTeamCount,
+        eventRecord: payload.eventRecord,
+        wp: payload.wp,
+        ap: payload.ap,
+        redScore: teamIsRed ? result.allianceScore : result.opponentScore,
+        blueScore: teamIsRed ? result.opponentScore : result.allianceScore,
+        nextMatchLabel: upcoming.map { $0.matchLabel ?? $0.matchName },
+        nextScheduledAt: upcoming?.scheduledAt
+      )
+    }
+
+    guard let upcoming, let scheduledAt = upcoming.scheduledAt else {
+      return nil
+    }
+    return SolarMatchActivityAttributes.ContentState(
+      mode: "upcoming",
+      eventName: upcoming.eventName,
+      matchName: upcoming.matchName,
+      matchLabel: upcoming.matchLabel ?? upcoming.matchName,
+      divisionName: upcoming.divisionName,
+      fieldName: upcoming.fieldName,
+      scheduledAt: scheduledAt,
+      redAlliance: upcoming.redAlliance,
+      blueAlliance: upcoming.blueAlliance,
+      recentResultTitle: latestResult.map(resultTitle) ?? "Awaiting result",
+      recentResultScore: latestResult.map(resultScoreLine) ?? "No recent score",
+      predictedScoreLine: payload.predictedScoreLine ?? "--",
+      worldRankLabel: payload.worldRankLabel ?? "--",
+      solarizeRankLabel: payload.solarizeRankLabel ?? "--",
+      rankingSummary: payload.rankingSummary ?? "--",
+      recordLabel: payload.recordLabel ?? "--",
+      redWinChance: payload.redWinChance,
+      eventRank: payload.eventRank,
+      eventTeamCount: payload.eventTeamCount,
+      eventRecord: payload.eventRecord,
+      wp: payload.wp,
+      ap: payload.ap,
+      redScore: nil,
+      blueScore: nil,
+      nextMatchLabel: nil,
+      nextScheduledAt: nil
+    )
   }
 
   private func resultTitle(_ result: SolarRecentResultPayload) -> String {
