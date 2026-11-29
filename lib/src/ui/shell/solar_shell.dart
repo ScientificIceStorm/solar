@@ -132,27 +132,54 @@ class _SolarShellState extends State<SolarShell> {
   }
 }
 
-class _TabLayer extends StatelessWidget {
+/// One tab page. The fade and slide always run (they must not be paused, or
+/// a tab that is leaving stays painted over the one arriving); only the page
+/// inside is paused while hidden, and once faded out it stops painting.
+class _TabLayer extends StatefulWidget {
   const _TabLayer({required this.active, required this.child, super.key});
 
   final bool active;
   final Widget child;
 
   @override
+  State<_TabLayer> createState() => _TabLayerState();
+}
+
+class _TabLayerState extends State<_TabLayer> {
+  late bool _faded = !widget.active;
+
+  @override
+  void didUpdateWidget(_TabLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && _faded) {
+      setState(() => _faded = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      ignoring: !active,
-      child: TickerMode(
-        enabled: active,
+    final active = widget.active;
+    return Offstage(
+      offstage: !active && _faded,
+      child: IgnorePointer(
+        ignoring: !active,
         child: AnimatedOpacity(
           opacity: active ? 1 : 0,
-          duration: const Duration(milliseconds: 240),
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
+          onEnd: () {
+            if (!widget.active && mounted) {
+              setState(() => _faded = true);
+            }
+          },
           child: AnimatedSlide(
             offset: active ? Offset.zero : const Offset(0, 0.015),
-            duration: const Duration(milliseconds: 280),
+            duration: const Duration(milliseconds: 260),
             curve: Curves.easeOutCubic,
-            child: ExcludeSemantics(excluding: !active, child: child),
+            child: TickerMode(
+              enabled: active,
+              child: ExcludeSemantics(excluding: !active, child: widget.child),
+            ),
           ),
         ),
       ),
