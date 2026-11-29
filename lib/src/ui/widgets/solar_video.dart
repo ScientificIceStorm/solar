@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -192,6 +194,158 @@ class _VideoSheetState extends State<_VideoSheet> {
             onTap: () => openSolarLink(widget.watchUrl),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Opens a page (the game manual, the official Q&A) full screen inside the
+/// app, with a way out to Safari. Android's web view can't show PDFs, so
+/// there it opens outside the app.
+Future<void> openSolarWebPage(
+  BuildContext context, {
+  required String url,
+  required String title,
+  String? followLink,
+  String? until,
+  String? fallback,
+}) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+    await openSolarLink(url);
+    return;
+  }
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => _WebPage(
+        url: url,
+        title: title,
+        followLink: followLink,
+        until: until,
+        fallback: fallback,
+      ),
+    ),
+  );
+}
+
+class _WebPage extends StatefulWidget {
+  const _WebPage({
+    required this.url,
+    required this.title,
+    this.followLink,
+    this.until,
+    this.fallback,
+  });
+
+  final String url;
+  final String title;
+
+  /// A pattern for a link on the first page to go straight to (for a hub
+  /// page that always lists the current version); the page stays hidden
+  /// until the URL contains [until]. [fallback] is used if no link matches.
+  final String? followLink;
+  final String? until;
+  final String? fallback;
+
+  @override
+  State<_WebPage> createState() => _WebPageState();
+}
+
+class _WebPageState extends State<_WebPage> {
+  late final WebViewController _controller;
+  int _progress = 0;
+  late bool _ready = widget.until == null;
+
+  Future<void> _settle(String url) async {
+    if (_ready || !mounted) return;
+    if (url.contains(widget.until!)) {
+      setState(() => _ready = true);
+      return;
+    }
+    final pattern = jsonEncode(widget.followLink ?? r'$^');
+    final fallback = jsonEncode(widget.fallback ?? widget.url);
+    await _controller.runJavaScript(
+      'var l=Array.from(document.querySelectorAll("a")).map(function(a){return a.href;})'
+      '.find(function(h){return new RegExp($pattern).test(h);});'
+      'location.href=l||$fallback;',
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onProgress: (value) {
+            if (mounted) setState(() => _progress = value);
+          },
+          onPageFinished: (url) => _settle(url),
+        ),
+      )
+      ..loadRequest(Uri.parse(widget.url));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Scaffold(
+      backgroundColor: ink.bg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Row(
+                children: <Widget>[
+                  SolarRoundButton(
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: 'Back',
+                    size: 40,
+                    onTap: () => Navigator.of(context).maybePop(),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: ink.ink,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  SolarRoundButton(
+                    icon: Icons.ios_share_rounded,
+                    tooltip: 'Open in Safari',
+                    size: 40,
+                    onTap: () => openSolarLink(widget.url),
+                  ),
+                ],
+              ),
+            ),
+            AnimatedOpacity(
+              opacity: _progress < 100 || !_ready ? 1 : 0,
+              duration: const Duration(milliseconds: 300),
+              child: LinearProgressIndicator(
+                value: _progress / 100,
+                minHeight: 2,
+                color: ink.ink,
+                backgroundColor: ink.line,
+              ),
+            ),
+            Expanded(
+              child: AnimatedOpacity(
+                opacity: _ready ? 1 : 0,
+                duration: const Duration(milliseconds: 250),
+                child: WebViewWidget(controller: _controller),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

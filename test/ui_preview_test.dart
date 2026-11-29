@@ -240,7 +240,7 @@ void main() {
       );
       await _settle(tester);
       await _shot(tester, 'tools-score$suffix');
-      await tester.tap(find.text('Field notes'));
+      await tester.tap(find.text('Notes'));
       await _settle(tester);
       await _shot(tester, 'tools-notes$suffix');
     }, skip: _outDir.isEmpty);

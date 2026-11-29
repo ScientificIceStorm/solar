@@ -153,6 +153,7 @@ class _MatchVideo extends StatefulWidget {
 
 class _MatchVideoState extends State<_MatchVideo> {
   late final Future<(String, bool)?> _video = _find();
+  late final bool _live = widget.event != null && _eventIsOn(widget.event!);
 
   Future<(String, bool)?> _find() async {
     final sku = (widget.event?.sku ?? widget.match.event.sku).trim();
@@ -163,14 +164,17 @@ class _MatchVideoState extends State<_MatchVideo> {
       final replay = replays[widget.match.id];
       if (replay != null) return (replay, false);
     }
-    final event = widget.event;
-    if (event == null || !_eventIsOn(event)) return null;
+    // No moment for this match: the event's stream instead (a playable video
+    // first), so there's still something to watch.
     final info = await SkyloftEvents.instance.info(sku);
-    final streams = <String>[
-      ...info.webcasts,
-      if (event.livestreamLink.trim().startsWith('http'))
-        event.livestreamLink.trim(),
-    ];
+    final link = widget.event?.livestreamLink.trim() ?? '';
+    final streams =
+        <String>{...info.webcasts, if (link.startsWith('http')) link}.toList()
+          ..sort(
+            (a, b) => (youTubeId(a) != null ? 0 : 1).compareTo(
+              youTubeId(b) != null ? 0 : 1,
+            ),
+          );
     return streams.isEmpty ? null : (streams.first, true);
   }
 
@@ -203,7 +207,7 @@ class _MatchVideoState extends State<_MatchVideo> {
                       context,
                       url: video.$1,
                       title: video.$2
-                          ? 'Live stream'
+                          ? (_live ? 'Live stream' : 'Event stream')
                           : solarMatchScreenLabel(widget.match),
                       subtitle: widget.event?.name ?? widget.match.event.name,
                     ),
@@ -240,7 +244,7 @@ class _MatchVideoState extends State<_MatchVideo> {
                           ),
                         ),
                         Text(
-                          youTubeId(video.$1) != null ? 'YouTube' : '',
+                          youTubeId(video.$1) != null ? 'YouTube' : 'Channel',
                           style: TextStyle(color: ink.muted, fontSize: 12.5),
                         ),
                         const SizedBox(width: 4),

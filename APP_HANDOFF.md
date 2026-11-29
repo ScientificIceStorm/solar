@@ -104,6 +104,12 @@ Checks that should pass: `flutter analyze` (one existing info in a test),
   in the event's YouTube stream (`…&division=…&streams=1`), or **Watch the live
   stream** during the event. Video plays in a sheet (`solar_video.dart`,
   `webview_flutter`), loaded as a skyloft.tech page so YouTube allows the embed.
+- Matches without their own moment in a stream show **Watch the event
+  stream** (the event's YouTube video plays in the same sheet).
+- Tools tab has a **Manual** section: Read manual opens the V5 Override game
+  manual in the app. It goes through VEX's manuals hub
+  (manuals.vex.com), following its current V5 Override link, so a new
+  version (2.2 on Dec 10) shows up without an app update.
 - Every event tab has a **Find a team** filter; Teams can be sorted **By Solar
   score**.
 - Team pages work out OPR/DPR/CCWM from their event matches when skyloft.tech

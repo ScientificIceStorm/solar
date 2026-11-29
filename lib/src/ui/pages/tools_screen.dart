@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../theme/solar_ink.dart';
+import '../widgets/solar_kit.dart';
+import '../widgets/solar_video.dart';
 import '../widgets/solar_navigation.dart';
 
 /// Tools tab: a skills timer, a match score calculator on the Override field,
-/// and field notes you can draw on.
+/// field notes you can draw on, and the game manual.
 class ToolsScreen extends StatefulWidget {
   const ToolsScreen({super.key});
 
@@ -44,7 +46,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: SolarSegments(
-                  labels: const <String>['Timer', 'Score', 'Field notes'],
+                  labels: const <String>['Timer', 'Score', 'Notes', 'Manual'],
                   selected: _tool,
                   onSelected: (tool) => setState(() => _tool = tool),
                 ),
@@ -52,7 +54,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
               Expanded(
                 child: switch (_tool) {
                   'Score' => const _ScoreCalculator(),
-                  'Field notes' => const _FieldNotes(),
+                  'Notes' => const _FieldNotes(),
+                  'Manual' => const _Manual(),
                   _ => const _SkillsTimer(),
                 },
               ),
@@ -65,6 +68,154 @@ class _ToolsScreenState extends State<ToolsScreen> {
               navigateToSolarDestination(context, destination),
         ),
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Game manual
+
+/// The official Override manual and Q&A. The links are VEX's own pages, so
+/// they always show the current version.
+class _Manual extends StatelessWidget {
+  const _Manual();
+
+  static const String _manual = 'https://manuals.vex.com/';
+  static const String _qa = 'https://events.vex.com/V5RC/2026-2027/QA';
+  static const String _allManuals = 'https://www.vexrobotics.com/26-27-manuals';
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    Widget row(
+      IconData icon,
+      String title,
+      String subtitle,
+      VoidCallback onTap,
+    ) {
+      return SolarPressable(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: ink.line)),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(icon, color: ink.sub, size: 20),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: ink.ink,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(color: ink.muted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: ink.muted, size: 18),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 128),
+      children: <Widget>[
+        Text('Game manual', style: solarTitleStyle(ink, size: 28)),
+        const SizedBox(height: 6),
+        Text(
+          'VEX V5 Robotics Competition 2026–2027: Override. The official '
+          'rules, straight from VEX, so it’s always the current version.',
+          style: TextStyle(color: ink.muted, fontSize: 14, height: 1.45),
+        ),
+        const SizedBox(height: 18),
+        SolarPressable(
+          // VEX's manual hub always lists the current version; jump straight
+          // to the V5 Override game manual on it.
+          onTap: () => openSolarWebPage(
+            context,
+            url: _manual,
+            title: 'Override game manual',
+            followLink: r'/v5/override/v[0-9.]+/game/?$',
+            until: '/v5/override/',
+            fallback: 'https://manuals.vex.com/v5/override/v2.1/game/',
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: ink.soft,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: ink.on,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.menu_book_rounded,
+                    color: ink.onInk,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Read manual',
+                        style: TextStyle(
+                          color: ink.ink,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: ink.muted, size: 20),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        row(
+          Icons.forum_outlined,
+          'Official Q&A',
+          'Rulings from the Game Design Committee',
+          () => openSolarWebPage(context, url: _qa, title: 'Official Q&A'),
+        ),
+        row(
+          Icons.folder_open_outlined,
+          'All 2026–27 manuals',
+          'Past versions and the update schedule',
+          () => openSolarWebPage(
+            context,
+            url: _allManuals,
+            title: '2026–27 manuals',
+          ),
+        ),
+      ],
     );
   }
 }
