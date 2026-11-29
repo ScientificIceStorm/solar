@@ -1287,7 +1287,6 @@ String _regionLabel(WorldSkillsEntry entry) {
   ].where((value) => value.isNotEmpty).join(', ');
 }
 
-
 String _seasonDisplayName(SeasonSummary season) {
   final name = season.name.trim();
   if (name.isNotEmpty) {

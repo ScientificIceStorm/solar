@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../models/solar_notification_center_snapshot.dart';
+import '../services/skyloft_forecasts.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_match_row.dart';
@@ -22,6 +23,7 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<SolarNotificationCenterSnapshot>? _snapshot;
+  SkyloftForecast? _nextForecast;
 
   @override
   void didChangeDependencies() {
@@ -30,10 +32,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       final controller = SolarAppScope.of(context);
       _snapshot = controller.fetchNotificationCenterSnapshot();
       unawaited(
-        _snapshot!.then(
-          (snapshot) =>
-              controller.markNotificationCenterSeen(snapshot: snapshot),
-        ),
+        _snapshot!.then((snapshot) async {
+          await controller.markNotificationCenterSeen(snapshot: snapshot);
+          final next = snapshot.upcomingMatch;
+          if (next == null) return;
+          final forecast = await SkyloftForecasts.instance.forMatch(next);
+          if (mounted) setState(() => _nextForecast = forecast);
+        }),
       );
     }
   }
@@ -84,15 +89,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   padding: EdgeInsets.fromLTRB(20, 22, 20, 2),
                 ),
               );
-              final chance = data.upcomingPrediction;
               final side = _sideOf(upcoming, mine);
-              final percent = chance == null || side == null
+              final percent = side == null || _nextForecast == null
                   ? null
-                  : ((side == 'red'
-                                ? chance.redWinProbability
-                                : chance.blueWinProbability) *
-                            100)
-                        .round();
+                  : (_nextForecast!.chanceFor(side) * 100).round();
               children.add(
                 _NoticeRow(
                   title:

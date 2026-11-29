@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
-import '../../core/solar_competition_scope.dart';
 import '../../models/robot_events_models.dart';
-import '../models/solar_match_prediction.dart';
+import '../services/skyloft_forecasts.dart';
 import '../services/skyloft_ratings.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
@@ -58,8 +57,7 @@ class MatchDetailsScreen extends StatelessWidget {
   }
 }
 
-/// The teams show at once; the prediction (odds bar and readout) fills in
-/// when it arrives.
+/// The teams show at once; the forecast fills in when it arrives.
 class _MatchBody extends StatefulWidget {
   const _MatchBody({
     required this.match,
@@ -76,24 +74,15 @@ class _MatchBody extends StatefulWidget {
 }
 
 class _MatchBodyState extends State<_MatchBody> {
-  Future<SolarMatchPrediction?>? _prediction;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _prediction ??= SolarAppScope.of(context)
-        .predictMatch(match: widget.match, event: widget.event)
-        .catchError((Object _) => null);
-  }
+  late final Future<SkyloftForecast?> _forecast = SkyloftForecasts.instance
+      .forMatch(widget.match);
 
   @override
   Widget build(BuildContext context) {
-    final ink = SolarInk.of(context);
-    return FutureBuilder<SolarMatchPrediction?>(
-      future: _prediction,
+    return FutureBuilder<SkyloftForecast?>(
+      future: _forecast,
       builder: (context, snapshot) {
         final done = snapshot.connectionState == ConnectionState.done;
-        final prediction = snapshot.data;
         return ListView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
@@ -104,12 +93,10 @@ class _MatchBodyState extends State<_MatchBody> {
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
               alignment: Alignment.topCenter,
-              child: prediction != null
-                  ? _OddsBar(prediction: prediction)
-                  : done
-                  ? const SizedBox(width: double.infinity)
+              child: done
+                  ? _ResultAndOdds(match: widget.match, forecast: snapshot.data)
                   : const SolarNote(
-                      'Working out the odds…',
+                      'Loading the forecast…',
                       loading: true,
                       padding: EdgeInsets.only(top: 8),
                     ),
@@ -119,21 +106,158 @@ class _MatchBodyState extends State<_MatchBody> {
               event: widget.event,
               highlightTeamNumber: widget.args.highlightTeamNumber,
             ),
-            if (prediction != null && prediction.insights.isNotEmpty) ...[
-              const SizedBox(height: 26),
-              Text('$solarizeLabel readout', style: solarLabelStyle(ink)),
-              for (var i = 0; i < prediction.insights.length; i++)
-                _ReadoutRow(
-                  text: prediction.insights[i],
-                  showDivider: i != prediction.insights.length - 1,
-                ),
-            ],
           ],
         );
       },
     );
   }
 }
+
+/// The final score (when played) and the forecast going in, said plainly.
+class _ResultAndOdds extends StatelessWidget {
+  const _ResultAndOdds({required this.match, required this.forecast});
+
+  final MatchSummary match;
+  final SkyloftForecast? forecast;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    MatchAlliance? side(String color) => match.alliances
+        .where((a) => a.color.toLowerCase().contains(color))
+        .firstOrNull;
+    final red = side('red');
+    final blue = side('blue');
+    final played =
+        red != null && blue != null && (red.score > 0 || blue.score > 0);
+    final f = forecast;
+    final redPct = f == null ? null : (f.red * 100).round();
+
+    String? verdict;
+    if (played) {
+      final winner = red.score > blue.score
+          ? 'red'
+          : blue.score > red.score
+          ? 'blue'
+          : null;
+      if (f == null) {
+        verdict = winner == null ? 'A tie.' : '${_cap(winner)} won.';
+      } else {
+        final favored = f.favored;
+        final pct = (f.chanceFor(favored) * 100).round();
+        if (winner == null) {
+          verdict = 'A tie. Solar had $favored at $pct%.';
+        } else if (winner == favored) {
+          verdict = '${_cap(winner)} won, as expected ($pct% going in).';
+        } else {
+          verdict = 'Upset: $winner won. Solar had $favored at $pct%.';
+        }
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (played) ...<Widget>[
+            Text.rich(
+              TextSpan(
+                children: <InlineSpan>[
+                  TextSpan(
+                    text: '${red.score}',
+                    style: TextStyle(color: ink.red),
+                  ),
+                  TextSpan(
+                    text: '  –  ',
+                    style: TextStyle(color: ink.muted, fontSize: 22),
+                  ),
+                  TextSpan(
+                    text: '${blue.score}',
+                    style: TextStyle(color: ink.blue),
+                  ),
+                ],
+              ),
+              style: solarTitleStyle(ink),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              verdict!,
+              style: TextStyle(color: ink.muted, fontSize: 13, height: 1.45),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (redPct == null)
+            Text(
+              played
+                  ? 'No forecast: there were not enough earlier matches.'
+                  : 'No forecast yet: it appears once these teams have '
+                        'played earlier matches.',
+              style: TextStyle(color: ink.muted, fontSize: 13, height: 1.45),
+            )
+          else ...<Widget>[
+            Row(
+              children: <Widget>[
+                Text(
+                  'Red $redPct%',
+                  style: TextStyle(
+                    color: ink.red,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    played ? 'Forecast going in' : 'Win chance',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: ink.muted, fontSize: 13),
+                  ),
+                ),
+                Text(
+                  '${100 - redPct}% Blue',
+                  style: TextStyle(
+                    color: ink.blue,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  flex: redPct.clamp(1, 99),
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: ink.red,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 3),
+                Expanded(
+                  flex: (100 - redPct).clamp(1, 99),
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: ink.blue,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+String _cap(String value) =>
+    value.isEmpty ? value : value[0].toUpperCase() + value.substring(1);
 
 class _WhereAndWhen extends StatelessWidget {
   const _WhereAndWhen({required this.time, required this.field});
@@ -155,110 +279,6 @@ class _WhereAndWhen extends StatelessWidget {
         ],
       ),
       style: TextStyle(color: ink.muted, fontSize: 13),
-    );
-  }
-}
-
-/// Red and blue win chances over a thin split bar; the final score instead
-/// when the match has been played.
-class _OddsBar extends StatelessWidget {
-  const _OddsBar({required this.prediction});
-
-  final SolarMatchPrediction prediction;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = SolarInk.of(context);
-    final red = (prediction.redWinProbability * 100).round();
-    final blue = 100 - red;
-    final played = prediction.hasActualResult;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (played) ...<Widget>[
-            Text.rich(
-              TextSpan(
-                children: <InlineSpan>[
-                  TextSpan(
-                    text: '${prediction.actualRedScore}',
-                    style: TextStyle(color: ink.red),
-                  ),
-                  TextSpan(
-                    text: '  –  ',
-                    style: TextStyle(color: ink.muted, fontSize: 22),
-                  ),
-                  TextSpan(
-                    text: '${prediction.actualBlueScore}',
-                    style: TextStyle(color: ink.blue),
-                  ),
-                ],
-              ),
-              style: solarTitleStyle(ink),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              prediction.predictionDeltaSummary,
-              style: TextStyle(color: ink.muted, fontSize: 13, height: 1.45),
-            ),
-            const SizedBox(height: 14),
-          ],
-          Row(
-            children: <Widget>[
-              Text(
-                'Red $red%',
-                style: TextStyle(
-                  color: ink.red,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  played ? 'Was predicted' : 'Predicted',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: ink.muted, fontSize: 13),
-                ),
-              ),
-              Text(
-                '$blue% Blue',
-                style: TextStyle(
-                  color: ink.blue,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              Expanded(
-                flex: red.clamp(1, 99),
-                child: Container(
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: ink.red,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 3),
-              Expanded(
-                flex: blue.clamp(1, 99),
-                child: Container(
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: ink.blue,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }
@@ -504,30 +524,6 @@ class _TeamStatsRow extends StatelessWidget {
               ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ReadoutRow extends StatelessWidget {
-  const _ReadoutRow({required this.text, required this.showDivider});
-
-  final String text;
-  final bool showDivider;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = SolarInk.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        border: showDivider
-            ? Border(bottom: BorderSide(color: ink.line))
-            : null,
-      ),
-      child: Text(
-        text,
-        style: TextStyle(color: ink.sub, fontSize: 14, height: 1.45),
       ),
     );
   }

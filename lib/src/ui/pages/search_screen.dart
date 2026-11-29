@@ -46,6 +46,9 @@ class _SearchScreenState extends State<SearchScreen> {
   AppSessionController? _controller;
   Timer? _debounce;
 
+  /// Event status filter: All, Upcoming, Ongoing or Finished.
+  String _status = 'All';
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -93,9 +96,13 @@ class _SearchScreenState extends State<SearchScreen> {
               ? controller.searchCachedTeams(query, limit: 30)
               : const <TeamSummary>[];
           final events = searching && _scope != 'Teams'
-              ? controller.searchCachedEvents(query, limit: 30)
+              ? controller
+                    .searchCachedEvents(query, limit: 60)
+                    .where((e) => solarEventMatchesStatus(e, _status))
+                    .take(30)
+                    .toList()
               : const <EventSummary>[];
-          final upcoming = _upcoming(controller.preloadedSearchEvents);
+          final browse = _browse(controller.preloadedSearchEvents, _status);
 
           final children = <Widget>[
             const Padding(
@@ -122,21 +129,48 @@ class _SearchScreenState extends State<SearchScreen> {
               selected: _scope,
               onSelected: (scope) => setState(() => _scope = scope),
             ),
+            // Event status filter (hidden when only teams are shown).
+            AnimatedSize(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: _scope == 'Teams' && searching
+                  ? const SizedBox(width: double.infinity)
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: SolarChipRow(
+                        key: const ValueKey<String>('search-status'),
+                        labels: solarEventStatusLabels,
+                        selected: _status,
+                        onSelected: (status) =>
+                            setState(() => _status = status),
+                      ),
+                    ),
+            ),
           ];
 
           if (!searching) {
-            children.add(const SolarSectionTitle(title: 'Coming up'));
-            if (upcoming.isEmpty) {
+            children.add(
+              SolarSectionTitle(
+                title: switch (_status) {
+                  'Upcoming' => 'Upcoming',
+                  'Ongoing' => 'Happening now',
+                  'Finished' => 'Finished',
+                  _ => 'Now and next',
+                },
+              ),
+            );
+            if (browse.isEmpty) {
               children.add(
                 SolarNote(
                   controller.isPreloadingSearchEvents
                       ? 'Loading events…'
-                      : 'Type a team number, a team name or an event.',
+                      : 'No events here right now.',
                   loading: controller.isPreloadingSearchEvents,
                 ),
               );
             }
-            for (final event in upcoming.take(12)) {
+            for (final event in browse.take(20)) {
               children.add(_eventCard(context, event));
             }
           } else {
@@ -209,7 +243,9 @@ class _SearchScreenState extends State<SearchScreen> {
     return SolarEventCard(
       event: event,
       detail: <String>[
-        solarDateRange(event.start, event.end),
+        solarEventStatus(event) == SolarEventStatus.upcoming
+            ? solarDateRange(event.start, event.end)
+            : solarEventStatusNote(event),
         solarPlace(event.location),
       ].where((p) => p.isNotEmpty).join(' · '),
       onTap: () => Navigator.of(
@@ -219,18 +255,32 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 }
 
-List<EventSummary> _upcoming(List<EventSummary> all) {
-  final today = DateTime.now();
-  final start = DateTime(today.year, today.month, today.day);
-  return all
-      .where(
-        (e) => !(e.end ?? e.start ?? DateTime(0)).toLocal().isBefore(start),
-      )
-      .toList()
-    ..sort(
-      (a, b) =>
-          (a.start ?? DateTime(2100)).compareTo(b.start ?? DateTime(2100)),
-    );
+/// Events to show with nothing typed, for the chosen status. "All" means
+/// what's on now plus what's coming, soonest first.
+List<EventSummary> _browse(List<EventSummary> all, String status) {
+  DateTime start(EventSummary e) => (e.start ?? DateTime(2100)).toLocal();
+  DateTime end(EventSummary e) => (e.end ?? e.start ?? DateTime(0)).toLocal();
+  switch (status) {
+    case 'Finished':
+      return all
+          .where((e) => solarEventStatus(e) == SolarEventStatus.finished)
+          .toList()
+        ..sort((a, b) => end(b).compareTo(end(a)));
+    case 'Ongoing':
+      return all
+          .where((e) => solarEventStatus(e) == SolarEventStatus.ongoing)
+          .toList()
+        ..sort((a, b) => end(a).compareTo(end(b)));
+    case 'Upcoming':
+      return all
+          .where((e) => solarEventStatus(e) == SolarEventStatus.upcoming)
+          .toList()
+        ..sort((a, b) => start(a).compareTo(start(b)));
+    default:
+      final ongoing = _browse(all, 'Ongoing');
+      final upcoming = _browse(all, 'Upcoming');
+      return <EventSummary>[...ongoing, ...upcoming];
+  }
 }
 
 class _RoundIcon extends StatelessWidget {
