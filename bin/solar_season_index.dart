@@ -273,6 +273,117 @@ void _rememberMatches(_MatchIndex index, Object? rows) {
   }
 }
 
+bool _watchEventResults(EventSummary event, DateTime now) {
+  final end = event.end ?? event.start;
+  return _eventToday(event, now) ||
+      (end != null &&
+          !end.isAfter(now) &&
+          now.difference(end) < const Duration(days: 3));
+}
+
+Duration _divisionMatchAge(EventSummary event, DateTime now) {
+  if (_eventToday(event, now)) return const Duration(seconds: 15);
+  if (_watchEventResults(event, now)) return const Duration(minutes: 1);
+  final start = event.start;
+  return start != null && start.isAfter(now)
+      ? const Duration(minutes: 5)
+      : const Duration(hours: 12);
+}
+
+String _divisionMatchesKey(int event, int? division) =>
+    'rated-matches-$event-$division';
+
+Future<Map<String, dynamic>> _officialDivisionStandings(
+  SolarApi api,
+  EventSummary event,
+  DivisionSummary division,
+  Duration maxAge,
+) => _siteSnapshot(
+  'official-standings-${event.id}-${division.id}',
+  maxAge,
+  () async {
+    final rankings = (await api.robotEvents.fetchDivisionRankings(
+      eventId: event.id,
+      divisionId: division.id,
+    )).toList()..sort((a, b) => a.rank.compareTo(b.rank));
+    return {'standings': rankings.map((row) => row.toJson()).toList()};
+  },
+  waitForRefresh: true,
+);
+
+Future<Map<String, dynamic>> _officialDivisionMatches(
+  SolarApi api,
+  EventSummary event,
+  DivisionSummary division, {
+  required Duration maxAge,
+  bool waitForRefresh = false,
+  bool backfill = false,
+}) {
+  final key = _divisionMatchesKey(event.id, division.id);
+  return _siteSnapshot(key, maxAge, () async {
+    if (backfill) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (api.isRateLimited) throw SolarApiException('VEX is cooling down');
+    }
+    final matches = await api.robotEvents.fetchDivisionMatches(
+      eventId: event.id,
+      divisionId: division.id,
+    );
+    if (matches.isEmpty &&
+        !RegExp(r'\bcancell?ed\b', caseSensitive: false).hasMatch(event.name) &&
+        ((await _readSiteSnapshot(key))?['matches'] as List?)?.isNotEmpty ==
+            true) {
+      throw SolarApiException('VEX returned an empty match list during refresh');
+    }
+    // Replace the division as a unit. VEX can publish a revised schedule with new match IDs.
+    final index = _openSkillSeasonMatches.putIfAbsent(event.seasonId, () => {});
+    index.removeWhere((key, _) => key.$1 == event.id && key.$2 == division.id);
+    for (final match in matches) {
+      index[(event.id, division.id, match.id)] = match;
+    }
+    return {'matches': matches.map((match) => match.toJson()).toList()};
+  }, waitForRefresh: waitForRefresh);
+}
+
+bool _syncingRecentMatches = false;
+
+Future<void> _syncRecentMatches(SolarApi api) async {
+  if (_syncingRecentMatches || api.isRateLimited) return;
+  _syncingRecentMatches = true;
+  try {
+    final seasons = await _siteSeasons(api);
+    final latest = seasons.reduce((a, b) => a.id > b.id ? a : b);
+    final now = DateTime.now();
+    final events = (await _calendar(api, latest.id)).where(
+      (event) => _watchEventResults(event, now) &&
+          !RegExp(r'\bcancell?ed\b', caseSensitive: false).hasMatch(event.name),
+    ).toList()..sort((a, b) =>
+        (_eventToday(b, now) ? 1 : 0).compareTo(_eventToday(a, now) ? 1 : 0));
+    for (final event in events) {
+      for (final division in event.divisions) {
+        if (api.isRateLimited) return;
+        try {
+          await _officialDivisionMatches(
+            api,
+            event,
+            division,
+            maxAge: _eventToday(event, now)
+                ? const Duration(minutes: 2)
+                : const Duration(minutes: 15),
+            waitForRefresh: true,
+          );
+        } on Exception {
+          // Leave the last verified division data in place and try again next cycle.
+        }
+      }
+    }
+  } on Exception {
+    // A temporary calendar failure must not stop the next refresh.
+  } finally {
+    _syncingRecentMatches = false;
+  }
+}
+
 Future<void> _seedOpenSkillIndex(
   int season,
   Set<int> eventIds,
@@ -339,24 +450,17 @@ Future<void> _refreshOpenSkillIndex(
       if (api.isRateLimited) return;
       for (final division in event.divisions) {
         try {
-          final data = await _siteSnapshot(
-            'rated-matches-${event.id}-${division.id}',
-            event.end?.isBefore(now.subtract(const Duration(days: 1))) == true
-                ? const Duration(days: 14)
-                : const Duration(minutes: 10),
-            () async {
-              // Leave gaps in the shared VEX queue for interactive requests.
-              await Future<void>.delayed(const Duration(seconds: 2));
-              if (api.isRateLimited) throw StateError('VEX is cooling down');
-              final matches = await api.robotEvents.fetchDivisionMatches(
-                eventId: event.id,
-                divisionId: division.id,
-              );
-              return {
-                'matches': matches.map((match) => match.toJson()).toList(),
-              };
-            },
+          final data = await _officialDivisionMatches(
+            api,
+            event,
+            division,
+            maxAge: _watchEventResults(event, now)
+                ? const Duration(minutes: 5)
+                : const Duration(days: 14),
+            waitForRefresh: true,
+            backfill: true,
           );
+          index.removeWhere((key, _) => key.$1 == event.id && key.$2 == division.id);
           _rememberMatches(index, data['matches']);
           final matches = (data['matches'] as List)
               .cast<Map<String, dynamic>>()
@@ -367,10 +471,15 @@ Future<void> _refreshOpenSkillIndex(
             'rating-signals-${event.id}-${division.id}',
             const Duration(hours: 3),
             () async {
-              final rankings = await api.robotEvents.fetchDivisionRankings(
-                eventId: event.id,
-                divisionId: division.id,
+              final standings = await _officialDivisionStandings(
+                api,
+                event,
+                division,
+                const Duration(hours: 3),
               );
+              final rankings = (standings['standings'] as List)
+                  .cast<Map<String, dynamic>>()
+                  .map(RankingRecord.fromJson);
               final metrics = solarDivisionMetrics(matches);
               return {
                 'rows': [

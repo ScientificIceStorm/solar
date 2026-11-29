@@ -45,21 +45,23 @@
       background:linear-gradient(145deg,#3a3b3f,#1a1b1e 30%,#0d0d0f 70%,#2b2c30);box-shadow:0 0 0 1px #ffffff14 inset,0 0 0 calc(var(--w)*.008) #5b5c61 inset,
       0 50px 100px -20px #00000055,0 30px 60px -30px #00000066;will-change:transform;transform-style:preserve-3d}
     .phone::before{content:"";position:absolute;right:calc(var(--w)*-.012);top:28%;width:calc(var(--w)*.012);height:12%;border-radius:2px;background:#2a2b2f}
-    .screen{position:relative;height:100%;border-radius:calc(var(--w)*.135);overflow:hidden;background:var(--panel);isolation:isolate}
+    .screen{position:relative;height:100%;border-radius:calc(var(--w)*.135);overflow:hidden;background:#fff;isolation:isolate}
     .status{position:absolute;inset:0 0 auto;height:5.4%;display:flex;align-items:center;justify-content:space-between;padding:0 9% 0 11%;
       font-size:calc(var(--w)*.045);font-weight:700;color:#1d1d1f;z-index:3;transition:color .5s}
     .status svg{height:calc(var(--w)*.04);fill:currentColor}
     .island{position:absolute;left:50%;top:1.2%;width:31%;height:3.9%;transform:translateX(-50%);border-radius:99px;background:#000;z-index:4}
-    .shots{position:absolute;inset:5.4% 0 0;background:var(--panel)}
-    .shots img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;opacity:0;transform:scale(1.04) translateY(10px);
+    .shots{position:absolute;inset:5.4% 0 0;background:transparent}
+    .shots img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top;opacity:0;transform:scale(1.04) translateY(10px);
       transition:opacity .6s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
     .shots img.on{opacity:1;transform:none}
+    .screen::after{content:"";position:absolute;left:50%;bottom:1.1%;width:35%;height:calc(var(--w)*.014);border-radius:9px;transform:translateX(-50%);background:#1d1d1f;z-index:5;transition:background-color .5s}
     /* A phone shows its light or dark screens from its own data-look; by default it follows the page. */
     .phone .d,.phone[data-look=light] .d{display:none}
     .phone[data-look=dark] .d,:root[data-theme=dark] .phone:not([data-look=light]) .d{display:block}
     .phone[data-look=dark] .l,:root[data-theme=dark] .phone:not([data-look=light]) .l{display:none}
     .phone[data-look=dark] .status,:root[data-theme=dark] .phone:not([data-look=light]) .status{color:#fff}
-    .phone[data-look=dark] .screen,:root[data-theme=dark] .phone:not([data-look=light]) .screen{background:#0f1115}
+    .phone[data-look=dark] .screen::after,:root[data-theme=dark] .phone:not([data-look=light]) .screen::after{background:#f5f5f7}
+    .phone[data-look=dark] .screen,:root[data-theme=dark] .phone:not([data-look=light]) .screen{background:#0f1217}
 
     /* ---- Hero ----------------------------------------------------------------------------- */
     .hero{min-height:calc(100svh - 80px);padding:8vh 22px 0;display:flex;flex-direction:column;align-items:center;text-align:center}
@@ -163,11 +165,22 @@
     .live{height:420vh}
     .live .sticky{grid-template-columns:auto minmax(0,1fr);gap:clamp(24px,7vw,120px);width:min(1180px,calc(100% - 44px));margin:0 auto}
     .lock{--w:min(330px,34vh)}
-    .lock .screen{background:linear-gradient(170deg,#273a6b,#101a35 45%,#05070f)!important}
-    .lock .status{color:#fff!important}
-    .lock .clock{position:absolute;top:12%;left:0;right:0;text-align:center;color:#fff;z-index:2}
-    .lock .clock small{display:block;font-size:calc(var(--w)*.05);font-weight:600;opacity:.85}
-    .lock .clock b{display:block;font-size:calc(var(--w)*.25);font-weight:600;letter-spacing:-.03em;line-height:1}
+    .lock .screen{font-family:-apple-system,"SF Pro Display","SF Pro Text",system-ui,sans-serif;
+      background:radial-gradient(70% 45% at 22% 28%,#6d7dff 0%,#6d7dff00 70%),radial-gradient(65% 45% at 85% 62%,#d0467f 0%,#d0467f00 70%),
+        radial-gradient(90% 55% at 40% 100%,#ff9a5c 0%,#ff9a5c00 65%),linear-gradient(180deg,#1b1f5a,#2a1648 55%,#3a1430)!important}
+    .lock .screen::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0000 40%,#0006);z-index:1}
+    .lock .screen::after{background:#fff!important}
+    .lock .status{color:#fff!important;font-family:inherit}
+    .lock .status>span{visibility:hidden}
+    .lock .padlock{position:absolute;top:7.2%;left:50%;width:calc(var(--w)*.05);transform:translateX(-50%);z-index:2;fill:none;stroke:#fff;stroke-width:2.2;opacity:.9}
+    .lock .clock{position:absolute;top:10.5%;left:0;right:0;text-align:center;color:#fff;z-index:2}
+    .lock .clock small{display:block;font-size:calc(var(--w)*.056);font-weight:600;letter-spacing:-.01em;opacity:.82}
+    .lock .clock b{display:block;margin-top:-1%;font-size:calc(var(--w)*.285);font-weight:700;letter-spacing:-.035em;line-height:1;color:#ffffffe6;
+      font-variant-numeric:tabular-nums;text-shadow:0 1px 20px #0002}
+    .lock .qa{position:absolute;bottom:4.6%;width:calc(var(--w)*.145);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;z-index:2;
+      background:#ffffff26;backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4)}
+    .lock .qa svg{width:44%;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .lock .qa-l{left:9%}.lock .qa-r{right:9%}
     .lock .island{transition:width .7s cubic-bezier(.5,0,.1,1.2),height .7s cubic-bezier(.5,0,.1,1.2),border-radius .7s,top .7s;overflow:hidden;
       display:flex;align-items:center;justify-content:space-between;color:#fff;font-weight:700;box-sizing:border-box;padding:0 6%}
     .lock .island .ci{font-size:calc(var(--w)*.04);opacity:0;transition:opacity .3s}
@@ -185,7 +198,7 @@
     .lock[data-phase="3"] .island .ci,.lock[data-phase="4"] .island .ci{opacity:1}
     .lock[data-phase="4"] .island{width:56%}
     .lock .won,.lock[data-phase="4"] .countdown{display:none}.lock[data-phase="4"] .won{display:inline}
-    .la{position:absolute;left:4%;right:4%;bottom:12%;z-index:2;border-radius:calc(var(--w)*.09);padding:6% 6.5%;color:#f5f5f7;background:#16191fe6;backdrop-filter:blur(20px);
+    .la{position:absolute;left:4%;right:4%;bottom:14.5%;z-index:2;border-radius:calc(var(--w)*.075);padding:5.5% 6%;color:#f5f5f7;background:#1c1c1ea6;backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6);
       font-size:calc(var(--w)*.04);opacity:0;transform:translateY(30%) scale(.96);transition:opacity .6s,transform .7s cubic-bezier(.2,.7,.2,1)}
     .lock[data-phase="3"] .la,.lock[data-phase="4"] .la{opacity:1;transform:none}
     .la .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#9ea3ad}
@@ -204,14 +217,13 @@
     .live-steps li.on{background:var(--soft);color:var(--ink);transform:translateX(6px)}
 
     /* ---- Feature list, outro ---------------------------------------------------------------- */
-    .features{width:min(1100px,calc(100% - 44px));margin:0 auto;padding:16vh 0 8vh}
-    .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:48px}
-    .tile{padding:28px;border-radius:26px;background:var(--panel);border:1px solid var(--soft);transition:transform .4s cubic-bezier(.2,.7,.2,1),box-shadow .4s}
-    .tile:hover{transform:translateY(-4px);box-shadow:0 24px 50px -24px #00000033}
-    .tile .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--glow);color:var(--accent)}
-    .tile .ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-    .tile h3{margin:18px 0 6px;font-size:19px;letter-spacing:-.02em}
-    .tile p{margin:0;color:var(--quiet);font-size:15px;line-height:1.5}
+    .features{width:min(820px,calc(100% - 44px));margin:0 auto;padding:16vh 0 8vh}
+    .features .title{font-size:clamp(34px,4.4vw,52px);letter-spacing:-.035em}
+    .specs{margin:40px 0 0;border-top:1px solid var(--hair)}
+    .specs div{display:grid;grid-template-columns:minmax(150px,240px) 1fr;gap:24px;padding:20px 0;border-bottom:1px solid var(--hair)}
+    .specs dt{font-size:17px;font-weight:600;letter-spacing:-.015em;color:var(--ink)}
+    .specs dd{margin:0;color:var(--quiet);font-size:17px;line-height:1.45;letter-spacing:-.01em}
+    @media(max-width:600px){.specs div{grid-template-columns:1fr;gap:4px;padding:16px 0}.specs dt,.specs dd{font-size:16px}}
     .outro{text-align:center;padding:14vh 22px 16vh}
     .outro .title{font-size:clamp(48px,8vw,104px);letter-spacing:-.06em}
     .outro .newsletter-form{margin-top:34px;border-color:var(--hair);background:var(--panel);box-shadow:none}
@@ -225,7 +237,6 @@
 
     .reveal{opacity:0;transform:translateY(40px);filter:blur(6px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1),filter .9s}
     .reveal.in{opacity:1;transform:none;filter:none}
-    .grid .reveal:nth-child(3n+2){transition-delay:.08s}.grid .reveal:nth-child(3n){transition-delay:.16s}
 
     @media(max-width:900px){
       .tour .sticky,.live .sticky{grid-template-columns:1fr;grid-template-rows:auto auto;align-content:center;justify-items:center;gap:22px}
@@ -239,7 +250,6 @@
       .dots{left:50%;transform:translateX(-50%);bottom:-18px}
       .live-copy{text-align:center}.live-steps{display:none}
       .live-copy .lede{margin-left:auto;margin-right:auto}
-      .grid{grid-template-columns:1fr}
       .homescreen{border-radius:28px}
     }
     @media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;filter:none}.hero .title span{animation:none}}
@@ -269,7 +279,7 @@
   <main>
     <!-- Hero: the phone flies in and settles; widgets drift around it. -->
     <section class="hero" aria-labelledby="appTitle">
-      <span class="eyebrow">SolarScout for iPhone</span>
+      <span class="eyebrow">SolarScout for iPhone · Coming early December</span>
       <h1 class="title" id="appTitle"><span>SolarScout.</span></h1>
       <p class="lede">Your whole VEX season, calm and quick. The next match, its win chance, your standing and the tools you need in the pits, with the same numbers as Solar.</p>
       <div class="hero-cta"><a class="pill" href="#updates">Get notified at launch</a><a class="pill ghost" href="#tour">Take the tour ›</a></div>
@@ -381,7 +391,10 @@
               <div class="ex"><div class="top"><b>Q50 in <span class="mins" style="color:#fff;font-size:inherit;font-weight:inherit">8 min</span></b><span>Demogorgan</span></div>
                 <div class="teams"><span class="r">98601B · 8737H</span><span class="b">90262A · 3588T</span></div>
                 <div class="top"><span>61% win chance</span><span>#9 · 8 WP · 34 AP</span></div></div></div>
+            <svg class="padlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
             <div class="clock"><small>Saturday, January 17</small><b>1:49</b></div>
+            <span class="qa qa-l"><svg viewBox="0 0 24 24"><path d="M8 3h8v4l-2 3v11h-4V10L8 7z"/><path d="M8 7h8"/></svg></span>
+            <span class="qa qa-r"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
             <div class="la">
               <div class="before">
                 <div class="row"><span>Beach Brawl</span><span>Field Demogorgan</span></div>
@@ -413,23 +426,22 @@
     </section>
 
     <section class="features" aria-labelledby="featuresTitle">
-      <div class="center"><span class="eyebrow reveal">Everything in the app</span><h2 class="title reveal" id="featuresTitle">Minimal. And it does a lot.</h2></div>
-      <div class="grid">
-        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg></span><h3>Same numbers as Solar</h3><p>Win chances, OPR, DPR, CCWM and Solar score come from skyloft.tech, so the app and the site always agree.</p></div>
-        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 18 10 12l4 4 6-8"/></svg></span><h3>A win chance for every match</h3><p>Built from earlier matches only. When the site has no forecast yet, an estimate from the teams' Solar scores fills in, so there's always a number.</p></div>
-        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><h3>Every event page</h3><p>Matches, standings, skills, awards and teams, plus advanced stats, for every Override event.</p></div>
-        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg></span><h3>Rankings that matter</h3><p>World Skills and Solar score for the season, with your team pinned so you always see where you stand.</p></div>
-        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></span><h3>Tools for the pits</h3><p>A skills timer, a score calculator on the real Override field, and field notes, all in one tab.</p></div>
-        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span><h3>Heads-ups before you're up</h3><p>A notification 10 and 5 minutes before each match, and the result as soon as it's posted.</p></div>
-        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/></svg></span><h3>Widgets and Live Activities</h3><p>Small, medium and large widgets, plus a Live Activity with a countdown, the win chance and the final score.</p></div>
-        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg></span><h3>Light and dark</h3><p>Choose light or dark, or follow your iPhone. Red and blue stay for alliances; everything else stays out of the way.</p></div>
-        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 12c3-6 11-6 14 0-3 6-11 6-14 0z"/><circle cx="12" cy="12" r="2"/></svg></span><h3>Smooth everywhere</h3><p>Tabs cross-fade, buttons press in, sections slide open and the top bar glides in as you scroll.</p></div>
-      </div>
+      <h2 class="title reveal" id="featuresTitle">What’s in it.</h2>
+      <dl class="specs reveal">
+        <div><dt>Win chances</dt><dd>Every match, from skyloft.tech. Before the site has one, it comes from the teams’ Solar scores.</dd></div>
+        <div><dt>OPR, DPR, CCWM</dt><dd>The same numbers the site shows.</dd></div>
+        <div><dt>Events</dt><dd>Matches, standings, skills, awards and teams.</dd></div>
+        <div><dt>Rankings</dt><dd>World Skills and Solar score, with your team pinned at the top.</dd></div>
+        <div><dt>Tools</dt><dd>A skills timer, a score calculator and field notes.</dd></div>
+        <div><dt>Notifications</dt><dd>10 and 5 minutes before each match, then the result.</dd></div>
+        <div><dt>Widgets</dt><dd>Small, medium and large, plus a Live Activity on match day.</dd></div>
+        <div><dt>Light and dark</dt><dd>Or follow your iPhone.</dd></div>
+      </dl>
     </section>
 
     <section class="outro" id="updates" aria-labelledby="outroTitle">
       <h2 class="title reveal" id="outroTitle">SolarScout.</h2>
-      <p class="lede reveal" style="margin-left:auto;margin-right:auto">Coming to iPhone for the Override season. Leave your email and we'll tell you the day it's out.</p>
+      <p class="lede reveal" style="margin-left:auto;margin-right:auto">Coming to iPhone in early December. Leave your email and we'll tell you the day it's out.</p>
       <form class="newsletter-form reveal" data-source="app" novalidate>
         <label class="visually-hidden" for="newsEmail">Email</label>
         <input id="newsEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
