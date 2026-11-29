@@ -27,6 +27,14 @@ struct SolarRecentResultPayload: Codable {
   let blueAlliance: String
 }
 
+struct SolarScheduledMatchPayload: Codable {
+  let id: Int
+  let matchLabel: String
+  let fieldName: String
+  let scheduledAt: Int64?
+  let allianceColor: String?
+}
+
 struct SolarCompanionPayload: Codable {
   let teamNumber: String
   let teamName: String?
@@ -35,7 +43,17 @@ struct SolarCompanionPayload: Codable {
   let solarizeRankLabel: String?
   let rankingSummary: String?
   let predictedScoreLine: String?
+  /// Red's chance to win the next match, 0-100 (skyloft.tech).
+  let redWinChance: Int?
+  let eventRank: Int?
+  let eventTeamCount: Int?
+  let eventRecord: String?
+  let wp: Int?
+  let ap: Int?
+  let sp: Int?
   let upcoming: SolarUpcomingPayload?
+  /// The next few matches at the event, soonest first.
+  let schedule: [SolarScheduledMatchPayload]?
   let recentResults: [SolarRecentResultPayload]
   let updatedAt: Int64?
 }

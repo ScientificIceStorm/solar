@@ -2,6 +2,7 @@ import ActivityKit
 
 struct SolarMatchActivityAttributes: ActivityAttributes {
   public struct ContentState: Codable, Hashable {
+    /// "upcoming" before the match, "recent" for a few minutes after it.
     var mode: String
     var eventName: String
     var matchName: String
@@ -18,6 +19,17 @@ struct SolarMatchActivityAttributes: ActivityAttributes {
     var solarizeRankLabel: String
     var rankingSummary: String
     var recordLabel: String
+    // Added with the minimal design. Optional so older states still decode.
+    var redWinChance: Int?
+    var eventRank: Int?
+    var eventTeamCount: Int?
+    var eventRecord: String?
+    var wp: Int?
+    var ap: Int?
+    var redScore: Int?
+    var blueScore: Int?
+    var nextMatchLabel: String?
+    var nextScheduledAt: Int64?
   }
 
   var teamNumber: String

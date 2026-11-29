@@ -8,11 +8,11 @@ import '../../app/solar_app_scope.dart';
 import '../../core/solar_competition_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../../models/world_skills_models.dart';
-import '../theme/solar_chrome_palette.dart';
+import '../services/skyloft_ratings.dart';
+import '../theme/solar_ink.dart';
+import '../widgets/solar_kit.dart';
 import '../widgets/solar_navigation.dart';
-import '../widgets/solar_screen_background.dart';
 import '../widgets/solar_team_link.dart';
-import 'onboarding_screen.dart';
 
 class RankingsScreen extends StatefulWidget {
   const RankingsScreen({super.key});
@@ -39,6 +39,11 @@ class _RankingsScreenState extends State<RankingsScreen>
   List<WorldSkillsEntry> _activeRankings = const <WorldSkillsEntry>[];
   int? _selectedSeasonId;
   String? _selectedGradeLevel;
+  String _board = 'Skills';
+  final GlobalKey _myRow = GlobalKey();
+  bool _searching = false;
+  final Map<String, Future<List<SkyloftRating>>> _solarBoards =
+      <String, Future<List<SkyloftRating>>>{};
   String _selectedRegion = _allRegionsLabel;
   String? _loadError;
   Timer? _retryTimer;
@@ -226,10 +231,13 @@ class _RankingsScreenState extends State<RankingsScreen>
 
         return StatefulBuilder(
           builder: (context, setModalState) {
+            final ink = SolarInk.of(context);
             return Container(
-              decoration: const BoxDecoration(
-                color: Color(0xFFF7F5F8),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+              decoration: BoxDecoration(
+                color: ink.bg,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
               ),
               child: SafeArea(
                 top: false,
@@ -244,46 +252,13 @@ class _RankingsScreenState extends State<RankingsScreen>
                             width: 48,
                             height: 5,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFD5D4DD),
+                              color: ink.line,
                               borderRadius: BorderRadius.circular(99),
                             ),
                           ),
                         ),
                         const SizedBox(height: 18),
-                        Row(
-                          children: <Widget>[
-                            const Expanded(
-                              child: Text(
-                                'Ranking Filters',
-                                style: TextStyle(
-                                  color: Color(0xFF24243A),
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.black,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size(88, 44),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                              onPressed: () {
-                                Navigator.of(context).pop(
-                                  _RankingsFilterSelection(
-                                    seasonId: tempSeasonId,
-                                    gradeLevel: tempGradeLevel,
-                                    region: tempRegion,
-                                  ),
-                                );
-                              },
-                              child: const Text('Apply'),
-                            ),
-                          ],
-                        ),
+                        Text('Filters', style: solarTitleStyle(ink, size: 26)),
                         const SizedBox(height: 18),
                         const _FilterSectionTitle('Season'),
                         const SizedBox(height: 10),
@@ -304,7 +279,7 @@ class _RankingsScreenState extends State<RankingsScreen>
                           runSpacing: 10,
                           children: _gradeOptions
                               .map((grade) {
-                                return _FilterChip(
+                                return SolarChip(
                                   label: grade,
                                   selected: tempGradeLevel == grade,
                                   onTap: () {
@@ -331,6 +306,17 @@ class _RankingsScreenState extends State<RankingsScreen>
                               tempRegion = region;
                             });
                           },
+                        ),
+                        const SizedBox(height: 24),
+                        SolarPillButton(
+                          label: 'Apply',
+                          onTap: () => Navigator.of(context).pop(
+                            _RankingsFilterSelection(
+                              seasonId: tempSeasonId,
+                              gradeLevel: tempGradeLevel,
+                              region: tempRegion,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -370,22 +356,34 @@ class _RankingsScreenState extends State<RankingsScreen>
   }
 
   Future<void> _showRankingSystemDialog() {
-    return showDialog<void>(
+    final ink = SolarInk.of(context);
+    return showModalBottomSheet<void>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('How Rankings Work'),
-          content: const Text(
-            'Official World Skills scores from VEX Events, filtered by season, grade, and region. Saved scores open immediately; pull down to refresh.',
+      showDragHandle: true,
+      backgroundColor: ink.bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text('How rankings work', style: solarTitleStyle(ink, size: 26)),
+              const SizedBox(height: 10),
+              Text(
+                'Official World Skills scores from VEX, by season, grade and '
+                'region. Saved scores open straight away; pull down to '
+                'refresh.',
+                style: TextStyle(color: ink.sub, fontSize: 15, height: 1.5),
+              ),
+            ],
           ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Close'),
-            ),
-          ],
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -401,141 +399,169 @@ class _RankingsScreenState extends State<RankingsScreen>
           return const Scaffold(body: SizedBox.shrink());
         }
 
-        final filteredEntries = _filterEntries(
+        final ink = SolarInk.of(context);
+        final topInset = MediaQuery.paddingOf(context).top;
+        final query = _searchController.text.trim().toLowerCase();
+        final grade =
+            _selectedGradeLevel ?? controller.defaultWorldSkillsGradeLevel;
+        final mine = account.team.number.trim().toUpperCase();
+        final solar = _board == 'Solar score';
+
+        // Skills rows (World Skills) or Solar rows (skyloft.tech ratings).
+        final skillsRows = _filterEntries(
           entries: _filterEntriesByRegion(
             entries: _activeRankings,
             selectedRegion: _selectedRegion,
           ),
           query: _searchController.text,
         );
-        final activeRowCount = filteredEntries.length;
-        final topInset = MediaQuery.paddingOf(context).top;
-        final showStatusCard = activeRowCount == 0;
-        final listItemCount = showStatusCard ? 3 : activeRowCount + 2;
-        final chromeColor = solarChromeAccentColor(
-          controller.chromeAccentPreference,
-          customAccentValue: controller.customChromeAccentValue,
+        final mySkills = _activeRankings
+            .where((e) => e.teamNumber.trim().toUpperCase() == mine)
+            .firstOrNull;
+        Widget skillsYou({bool pinned = false}) => _YouCard(
+          team: account.team,
+          pinned: pinned,
+          value: mySkills == null ? '–' : '#${mySkills.rank}',
+          detail: mySkills == null
+              ? (_isLoadingRankings || _isBootstrapping
+                    ? 'Loading…'
+                    : 'No skills runs yet')
+              : '${mySkills.combinedScore} skills',
+          detail2: mySkills == null
+              ? null
+              : '${mySkills.maxDriverScore} driver · ${mySkills.maxProgrammingScore} auto',
         );
 
+        final header = <Widget>[
+          _RankingsHeader(
+            topInset: topInset,
+            seasonLabel: _selectedSeasonId == null
+                ? (_isBootstrapping ? 'Season loading' : 'Season unavailable')
+                : '${_compactSeason(_seasonDisplayNameFromId(_availableSeasons, _selectedSeasonId!))} · ${_gradeShort(grade)}',
+            searching: _searching,
+            onSearchTap: () => setState(() {
+              _searching = !_searching;
+              if (!_searching) {
+                _searchController.clear();
+              }
+            }),
+            onInfoTap: _showRankingSystemDialog,
+            onFilterTap: () => _showFilterSheet(controller),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _searching
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                    child: SolarSearchPill(
+                      key: const ValueKey<String>('rankings-search-field'),
+                      hint: 'Search for a team',
+                      controller: _searchController,
+                      autofocus: true,
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+          const SizedBox(height: 14),
+          SolarChipRow(
+            labels: const <String>['Skills', 'Solar score'],
+            selected: _board,
+            onSelected: (board) => setState(() => _board = board),
+          ),
+        ];
+
         return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light,
+          value: ink.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
           child: Scaffold(
             extendBody: true,
-            backgroundColor: Colors.transparent,
-            drawerEnableOpenDragGesture: true,
-            drawerEdgeDragWidth: 36,
-            drawer: SolarAppDrawer(
-              account: account,
-              onActionSelected: (action) {
-                Navigator.of(context).pop();
-                openSolarDrawerAction(context, action);
-              },
-              onSignOut: () async {
-                await controller.signOut();
-                if (!context.mounted) {
-                  return;
-                }
-                Navigator.of(context).pushNamedAndRemoveUntil(
-                  OnboardingScreen.routeName,
-                  (route) => false,
-                );
-              },
-            ),
-            body: SolarScreenBackground(
-              padding: EdgeInsets.zero,
-              respectSafeArea: false,
-              child: Stack(
-                children: <Widget>[
-                  RefreshIndicator(
-                    color: Colors.white,
-                    onRefresh: () async {
-                      await _bootstrapFilters(controller, forceSeasons: true);
-                    },
-                    child: StretchingOverscrollIndicator(
-                      axisDirection: AxisDirection.down,
-                      child: ListView.builder(
-                        controller: _scrollController,
-                        physics: const AlwaysScrollableScrollPhysics(
-                          parent: ClampingScrollPhysics(),
+            backgroundColor: ink.bg,
+            body: RefreshIndicator(
+              color: ink.ink,
+              onRefresh: () => solarRefresh(
+                () => _bootstrapFilters(controller, forceSeasons: true),
+              ),
+              child: solar
+                  ? FutureBuilder<List<SkyloftRating>>(
+                      future: _solarBoard(grade),
+                      builder: (context, snapshot) {
+                        final board = snapshot.data;
+                        final rows = (board ?? const <SkyloftRating>[])
+                            .where(
+                              (r) =>
+                                  query.isEmpty ||
+                                  r.teamNumber.toLowerCase().contains(query) ||
+                                  r.teamName.toLowerCase().contains(query) ||
+                                  r.organization.toLowerCase().contains(query),
+                            )
+                            .toList();
+                        final me = board
+                            ?.where((r) => r.teamNumber.toUpperCase() == mine)
+                            .firstOrNull;
+                        Widget solarYou({bool pinned = false}) => _YouCard(
+                          team: account.team,
+                          pinned: pinned,
+                          value: me?.rank == null ? '–' : '#${me!.rank}',
+                          detail: me?.score == null
+                              ? (board == null ? 'Loading…' : 'Not rated yet')
+                              : '${me!.score!.toStringAsFixed(1)} score',
+                          detail2: me?.opr == null
+                              ? null
+                              : 'OPR ${me!.opr!.toStringAsFixed(1)}',
+                        );
+                        return _list(
+                          header: <Widget>[...header, solarYou()],
+                          pinned: solarYou(pinned: true),
+                          count: rows.length,
+                          empty: board == null
+                              ? const _RankingsStatusCard.loading()
+                              : _RankingsStatusCard.message(
+                                  query.isEmpty
+                                      ? 'Solar scores are not available for this season and grade yet.'
+                                      : 'No teams matched "${_searchController.text.trim()}".',
+                                ),
+                          row: (i) => _keyed(
+                            rows[i].teamNumber.toUpperCase() == mine,
+                            _SolarRow(
+                              rating: rows[i],
+                              mine: rows[i].teamNumber.toUpperCase() == mine,
+                              divider: i != rows.length - 1,
+                            ),
+                          ),
+                        );
+                      },
+                    )
+                  : _list(
+                      header: <Widget>[...header, skillsYou()],
+                      pinned: skillsYou(pinned: true),
+                      count: skillsRows.length,
+                      empty: _isBootstrapping || _isLoadingRankings
+                          ? const _RankingsStatusCard.loading()
+                          : _RankingsStatusCard.message(
+                              _loadError ??
+                                  (query.isEmpty
+                                      ? 'No world skills scores have been posted for this season and grade.'
+                                      : 'No ranked teams matched "${_searchController.text.trim()}".'),
+                              onRetry: () => _bootstrapFilters(
+                                controller,
+                                forceSeasons: true,
+                              ),
+                            ),
+                      row: (i) => _keyed(
+                        skillsRows[i].teamNumber.trim().toUpperCase() == mine,
+                        _RankingRow(
+                          entry: skillsRows[i],
+                          highlighted:
+                              skillsRows[i].teamNumber.trim().toUpperCase() ==
+                              mine,
+                          showDivider: i != skillsRows.length - 1,
                         ),
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: const EdgeInsets.only(bottom: 164),
-                        itemCount: listItemCount,
-                        itemBuilder: (context, index) {
-                          if (index == 0) {
-                            return _RankingsHeader(
-                              topInset: topInset,
-                              chromeColor: chromeColor,
-                              filterLabel: _filterLabel(
-                                entries: _activeRankings,
-                                fallbackGrade:
-                                    _selectedGradeLevel ??
-                                    controller.defaultWorldSkillsGradeLevel,
-                                selectedRegion: _selectedRegion,
-                              ),
-                              seasonLabel: _selectedSeasonId == null
-                                  ? (_isBootstrapping
-                                        ? 'Season loading'
-                                        : 'Season unavailable')
-                                  : _seasonDisplayNameFromId(
-                                      _availableSeasons,
-                                      _selectedSeasonId!,
-                                    ),
-                              searchController: _searchController,
-                              onSearchChanged: (_) => setState(() {}),
-                              onInfoTap: _showRankingSystemDialog,
-                              onFilterTap: () => _showFilterSheet(controller),
-                              onMoreTap: () => _showFilterSheet(controller),
-                            );
-                          }
-
-                          if (index == 1) {
-                            return const SizedBox(height: 24);
-                          }
-
-                          if (showStatusCard) {
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 22,
-                              ),
-                              child: _isBootstrapping || _isLoadingRankings
-                                  ? const _RankingsStatusCard.loading()
-                                  : _RankingsStatusCard.message(
-                                      _loadError ??
-                                          (_searchController.text.trim().isEmpty
-                                              ? 'No world skills scores have been posted for this season and grade.'
-                                              : 'No ranked teams matched "${_searchController.text.trim()}".'),
-                                      onRetry: () => _bootstrapFilters(
-                                        controller,
-                                        forceSeasons: true,
-                                      ),
-                                    ),
-                            );
-                          }
-
-                          {
-                            final entry = filteredEntries[index - 2];
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 22,
-                              ),
-                              child: _RankingRow(
-                                entry: entry,
-                                highlighted:
-                                    entry.teamNumber.trim().toUpperCase() ==
-                                    account.team.number.trim().toUpperCase(),
-                                showDivider:
-                                    index - 2 != filteredEntries.length - 1,
-                              ),
-                            );
-                          }
-                        },
                       ),
                     ),
-                  ),
-                ],
-              ),
             ),
             bottomNavigationBar: SolarBottomNavBar(
               current: SolarNavDestination.rankings,
@@ -548,217 +574,411 @@ class _RankingsScreenState extends State<RankingsScreen>
       },
     );
   }
+
+  /// The page: header widgets, then [count] rows (or [empty] when none).
+  Widget _keyed(bool mine, Widget row) =>
+      mine ? KeyedSubtree(key: _myRow, child: row) : row;
+
+  /// True while your own row is not on screen (so the pinned card shows).
+  bool _myRowOffscreen() {
+    final box = _myRow.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached) {
+      return true;
+    }
+    final y = box.localToGlobal(Offset.zero).dy;
+    final height = MediaQuery.sizeOf(context).height;
+    return y < 120 || y > height - 90;
+  }
+
+  Widget _list({
+    required List<Widget> header,
+    required int count,
+    required Widget empty,
+    required Widget Function(int index) row,
+    Widget? pinned,
+  }) {
+    final rows = count == 0 ? 1 : count;
+    return SolarCollapsingHeader(
+      title: 'Rankings',
+      threshold: 120,
+      pinned: pinned,
+      showPinned: _myRowOffscreen,
+      actions: <Widget>[
+        SolarRoundButton(
+          icon: Icons.search_rounded,
+          tooltip: 'Search teams',
+          size: 36,
+          onTap: () {
+            _scrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+            );
+            setState(() => _searching = true);
+          },
+        ),
+        SolarRoundButton(
+          icon: Icons.person_outline_rounded,
+          tooltip: 'Profile',
+          size: 36,
+          style: SolarRoundButtonStyle.solid,
+          onTap: () => Navigator.of(context).pushNamed('/profile'),
+        ),
+      ],
+      child: ListView.builder(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 128),
+        itemCount: header.length + rows,
+        itemBuilder: (context, index) {
+          if (index < header.length) {
+            return header[index];
+          }
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: count == 0 ? empty : row(index - header.length),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<List<SkyloftRating>> _solarBoard(String grade) {
+    final season = _selectedSeasonId;
+    if (season == null) {
+      return Future<List<SkyloftRating>>.value(const <SkyloftRating>[]);
+    }
+    return _solarBoards.putIfAbsent(
+      '$season|$grade',
+      () => SkyloftRatings.instance.board(season, grade),
+    );
+  }
 }
 
-class _RankingsHeader extends StatelessWidget {
-  const _RankingsHeader({
-    required this.topInset,
-    required this.chromeColor,
-    required this.filterLabel,
-    required this.seasonLabel,
-    required this.searchController,
-    required this.onSearchChanged,
-    required this.onInfoTap,
-    required this.onFilterTap,
-    required this.onMoreTap,
+/// "VEX V5 Robotics Competition 2026-2027: Override" -> "2026–27 Override".
+String _compactSeason(String name) {
+  final years = RegExp(r'(\d{4})\s*[-–]\s*(\d{4})').firstMatch(name);
+  final game = name.contains(':') ? name.split(':').last.trim() : '';
+  if (years == null) {
+    return game.isEmpty ? name : game;
+  }
+  final span = '${years.group(1)}–${years.group(2)!.substring(2)}';
+  return game.isEmpty ? span : '$span $game';
+}
+
+String _gradeShort(String grade) => switch (grade.toLowerCase()) {
+  'high school' => 'HS',
+  'middle school' => 'MS',
+  _ => grade,
+};
+
+/// Your own place, pinned above the list.
+class _YouCard extends StatelessWidget {
+  const _YouCard({
+    required this.team,
+    required this.value,
+    required this.detail,
+    this.detail2,
+    this.pinned = false,
   });
 
-  final double topInset;
-  final Color chromeColor;
-  final String filterLabel;
-  final String seasonLabel;
-  final TextEditingController searchController;
-  final ValueChanged<String> onSearchChanged;
-  final VoidCallback onInfoTap;
-  final VoidCallback onFilterTap;
-  final VoidCallback onMoreTap;
+  final TeamSummary team;
+  final String value;
+  final String detail;
+
+  /// Second line, e.g. "50 driver · 38 auto".
+  final String? detail2;
+
+  /// The copy riding under the compact bar (no page margins).
+  final bool pinned;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.fromLTRB(24, topInset + 16, 24, 26),
-      decoration: BoxDecoration(
-        color: chromeColor,
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(52),
-          bottomRight: Radius.circular(52),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Builder(
-                builder: (context) {
-                  return InkWell(
-                    key: const ValueKey<String>('page-menu-button'),
-                    onTap: () => Scaffold.of(context).openDrawer(),
-                    borderRadius: BorderRadius.circular(18),
-                    child: const Padding(
-                      padding: EdgeInsets.all(6),
-                      child: SolarMenuGlyph(),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Text(
-                  'Rankings',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 34,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -1.2,
-                  ),
-                ),
-              ),
-              _HeaderIconButton(
-                icon: Icons.help_outline_rounded,
-                onTap: onInfoTap,
-              ),
-              const SizedBox(width: 8),
-              _HeaderIconButton(
-                icon: Icons.more_vert_rounded,
-                onTap: onMoreTap,
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 18),
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-              ),
-              child: TextField(
-                key: const ValueKey<String>('rankings-search-field'),
-                controller: searchController,
-                onChanged: onSearchChanged,
-                style: const TextStyle(color: Colors.white, fontSize: 16),
-                decoration: InputDecoration(
-                  hintText: 'Search teams',
-                  hintStyle: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.42),
-                    fontSize: 15,
-                  ),
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    color: Colors.white.withValues(alpha: 0.72),
-                  ),
-                  suffixIcon: searchController.text.trim().isEmpty
-                      ? null
-                      : IconButton(
-                          onPressed: () {
-                            searchController.clear();
-                            onSearchChanged('');
-                          },
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            color: Colors.white70,
-                          ),
-                        ),
-                  filled: true,
-                  fillColor: Colors.transparent,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 16,
-                  ),
+    final ink = SolarInk.of(context);
+    return Padding(
+      padding: pinned
+          ? EdgeInsets.zero
+          : const EdgeInsets.fromLTRB(20, 14, 20, 6),
+      child: SolarCard(
+        key: const ValueKey<String>('rankings-you'),
+        color: ink.card,
+        onTap: () => openSolarTeamProfileForSummary(context, team),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: <Widget>[
+            SizedBox(
+              width: 44,
+              child: Text(
+                'You',
+                style: TextStyle(
+                  color: ink.blue,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 18),
-          InkWell(
-            onTap: onFilterTap,
-            borderRadius: BorderRadius.circular(999),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Row(
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: chromeColor,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.tune_rounded,
-                      color: Colors.white,
-                      size: 16,
+                  Text(
+                    team.number,
+                    style: TextStyle(
+                      color: ink.ink,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          filterLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF16182C),
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          seasonLabel,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF71758B),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            height: 1.2,
-                          ),
-                        ),
-                      ],
-                    ),
+                  Text(
+                    team.teamName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: ink.sub, fontSize: 12.5),
                   ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'SKILL',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-          ),
-        ],
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: Text(
+                    value,
+                    key: ValueKey<String>(value),
+                    style: TextStyle(
+                      color: ink.ink,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                ),
+                Text(detail, style: TextStyle(color: ink.sub, fontSize: 11.5)),
+                if (detail2 != null)
+                  Text(
+                    detail2!,
+                    style: TextStyle(color: ink.sub, fontSize: 11.5),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _HeaderIconButton extends StatelessWidget {
-  const _HeaderIconButton({required this.icon, required this.onTap});
+class _SolarRow extends StatelessWidget {
+  const _SolarRow({
+    required this.rating,
+    required this.mine,
+    required this.divider,
+  });
 
-  final IconData icon;
-  final VoidCallback onTap;
+  final SkyloftRating rating;
+  final bool mine;
+  final bool divider;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: SizedBox(
-        width: 42,
-        height: 42,
-        child: Icon(icon, color: Colors.white, size: 28),
+    final ink = SolarInk.of(context);
+    return SolarPressable(
+      onTap: () => openSolarTeamProfileForReference(
+        context,
+        teamNumber: rating.teamNumber,
+        teamId: rating.teamId,
+        teamName: rating.teamName,
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          border: divider ? Border(bottom: BorderSide(color: ink.line)) : null,
+        ),
+        child: Row(
+          children: <Widget>[
+            SizedBox(
+              width: 52,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${rating.rank ?? '–'}',
+                  style: TextStyle(
+                    color: mine ? ink.blue : ink.ink,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -0.7,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    rating.teamNumber,
+                    style: TextStyle(
+                      color: ink.ink,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (rating.teamName.isNotEmpty)
+                    Text(
+                      rating.teamName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: ink.muted, fontSize: 12.5),
+                    ),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                Text(
+                  rating.score == null ? '–' : rating.score!.toStringAsFixed(1),
+                  style: TextStyle(
+                    color: ink.ink,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -0.4,
+                  ),
+                ),
+                Text(
+                  rating.opr == null
+                      ? 'Solar score'
+                      : 'OPR ${rating.opr!.toStringAsFixed(1)}',
+                  style: TextStyle(color: ink.muted, fontSize: 11.5),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RankingsHeader extends StatelessWidget {
+  const _RankingsHeader({
+    required this.topInset,
+    required this.seasonLabel,
+    required this.searching,
+    required this.onSearchTap,
+    required this.onInfoTap,
+    required this.onFilterTap,
+  });
+
+  final double topInset;
+  final String seasonLabel;
+  final bool searching;
+  final VoidCallback onSearchTap;
+  final VoidCallback onInfoTap;
+  final VoidCallback onFilterTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, topInset + 14, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: SolarPressable(
+                  key: const ValueKey<String>('rankings-season'),
+                  onTap: onFilterTap,
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: ink.chip,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.emoji_events_outlined,
+                          size: 20,
+                          color: ink.ink,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Season',
+                              style: TextStyle(color: ink.muted, fontSize: 12),
+                            ),
+                            Row(
+                              children: <Widget>[
+                                Flexible(
+                                  child: Text(
+                                    seasonLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: ink.ink,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 18,
+                                  color: ink.muted,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              SolarRoundButton(
+                key: const ValueKey<String>('rankings-search'),
+                icon: searching ? Icons.close_rounded : Icons.search_rounded,
+                tooltip: searching ? 'Close search' : 'Search teams',
+                onTap: onSearchTap,
+              ),
+              const SizedBox(width: 10),
+              SolarRoundButton(
+                key: const ValueKey<String>('page-menu-button'),
+                icon: Icons.person_outline_rounded,
+                tooltip: 'Profile',
+                style: SolarRoundButtonStyle.solid,
+                onTap: () => Navigator.of(context).pushNamed('/profile'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 26),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              Expanded(child: Text('Rankings', style: solarTitleStyle(ink))),
+              IconButton(
+                tooltip: 'How rankings work',
+                onPressed: onInfoTap,
+                icon: Icon(Icons.info_outline_rounded, color: ink.muted),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -779,42 +999,36 @@ class _RankingsStatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(32),
-      ),
-      child: loading
-          ? const SizedBox(
-              height: 172,
-              child: Center(
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.4,
-                  color: Color(0xFF16182C),
-                ),
-              ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  message!,
-                  style: const TextStyle(
-                    color: Color(0xFF6F748B),
-                    fontSize: 15,
-                    height: 1.45,
-                  ),
-                ),
-                if (onRetry != null)
-                  TextButton.icon(
-                    key: const ValueKey('rankings-retry'),
-                    onPressed: onRetry,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Retry'),
-                  ),
-              ],
+    final ink = SolarInk.of(context);
+    if (loading) {
+      return SizedBox(
+        height: 172,
+        child: Center(
+          child: CircularProgressIndicator(strokeWidth: 2.4, color: ink.ink),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            message!,
+            style: TextStyle(color: ink.muted, fontSize: 15, height: 1.45),
+          ),
+          if (onRetry != null) ...<Widget>[
+            const SizedBox(height: 12),
+            SolarChip(
+              key: const ValueKey('rankings-retry'),
+              label: 'Retry',
+              selected: false,
+              outlined: true,
+              onTap: onRetry!,
             ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -832,145 +1046,111 @@ class _RankingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labelColor = highlighted
-        ? const Color(0xFF2930FF)
-        : const Color(0xFF16182C);
+    final ink = SolarInk.of(context);
     final subtitle = _teamSubtitle(entry.teamName, entry.organization);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              SizedBox(
-                width: 54,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '${entry.rank}',
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      color: labelColor,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -1.1,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    SolarTeamLinkText(
-                      teamNumber: entry.teamNumber,
-                      teamId: entry.teamId,
-                      teamName: entry.teamName,
-                      organization: entry.organization,
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: labelColor,
-                        fontSize: 24,
-                        fontWeight: highlighted
-                            ? FontWeight.w500
-                            : FontWeight.w300,
-                        letterSpacing: -1.2,
-                      ),
-                    ),
-                    if (subtitle.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF8E92A7),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 74, maxWidth: 96),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '${entry.combinedScore}',
-                    maxLines: 1,
-                    softWrap: false,
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      color: Color(0xFF64677A),
-                      fontSize: 28,
-                      fontWeight: FontWeight.w300,
-                      letterSpacing: -1.1,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 68,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    _MiniScoreLine(
-                      value: entry.maxProgrammingScore,
-                      icon: Icons.memory_rounded,
-                    ),
-                    const SizedBox(height: 4),
-                    _MiniScoreLine(
-                      value: entry.maxDriverScore,
-                      icon: Icons.sports_esports_rounded,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (showDivider) ...<Widget>[
-            const SizedBox(height: 10),
-            Container(height: 1, color: const Color(0xFFDADAE3)),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MiniScoreLine extends StatelessWidget {
-  const _MiniScoreLine({required this.value, required this.icon});
-
-  final int value;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
-        Text(
-          '$value',
-          style: const TextStyle(
-            color: Color(0xFF707487),
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.2,
+        SizedBox(
+          width: 52,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              highlighted ? 'You' : '${entry.rank}',
+              maxLines: 1,
+              softWrap: false,
+              style: highlighted
+                  ? TextStyle(
+                      color: ink.blue,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    )
+                  : TextStyle(
+                      color: ink.ink,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.7,
+                    ),
+            ),
           ),
         ),
-        const SizedBox(width: 4),
-        Icon(icon, size: 15, color: const Color(0xFF707487)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SolarTeamLinkText(
+                teamNumber: entry.teamNumber,
+                teamId: entry.teamId,
+                teamName: entry.teamName,
+                organization: entry.organization,
+                maxLines: 1,
+                style: TextStyle(
+                  color: ink.ink,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (subtitle.isNotEmpty)
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: highlighted ? ink.sub : ink.muted,
+                    fontSize: 12.5,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Text(
+              highlighted ? '#${entry.rank}' : '${entry.combinedScore}',
+              style: TextStyle(
+                color: ink.ink,
+                fontSize: 20,
+                fontWeight: FontWeight.w500,
+                letterSpacing: -0.4,
+              ),
+            ),
+            Text(
+              highlighted
+                  ? '${entry.combinedScore} skills'
+                  : '${entry.maxDriverScore} driver · ${entry.maxProgrammingScore} auto',
+              style: TextStyle(
+                color: highlighted ? ink.sub : ink.muted,
+                fontSize: 11.5,
+              ),
+            ),
+          ],
+        ),
       ],
+    );
+
+    if (highlighted) {
+      return Container(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: ink.card,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: row,
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        border: showDivider
+            ? Border(bottom: BorderSide(color: ink.line))
+            : null,
+      ),
+      child: row,
     );
   }
 }
@@ -982,49 +1162,7 @@ class _FilterSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      title,
-      style: const TextStyle(
-        color: Color(0xFF24243A),
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-      ),
-    );
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? Colors.black : Colors.white,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : const Color(0xFF24243A),
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
+    return Text(title, style: solarLabelStyle(SolarInk.of(context)));
   }
 }
 
@@ -1041,16 +1179,18 @@ class _SeasonDropdownField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        color: ink.soft,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ink.line),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<int>(
           isExpanded: true,
-          dropdownColor: Colors.white,
+          dropdownColor: ink.bg,
           value: seasons.any((season) => season.id == selectedSeasonId)
               ? selectedSeasonId
               : (seasons.isEmpty ? null : seasons.first.id),
@@ -1063,8 +1203,8 @@ class _SeasonDropdownField extends StatelessWidget {
                     _seasonDisplayName(season),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF24243A),
+                    style: TextStyle(
+                      color: ink.ink,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1096,16 +1236,18 @@ class _StringDropdownField extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = values.contains(selectedValue) ? selectedValue : null;
 
+    final ink = SolarInk.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        color: ink.soft,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ink.line),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           isExpanded: true,
-          dropdownColor: Colors.white,
+          dropdownColor: ink.bg,
           value: value,
           hint: Text(hint),
           items: values
@@ -1116,8 +1258,8 @@ class _StringDropdownField extends StatelessWidget {
                     entry,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF24243A),
+                    style: TextStyle(
+                      color: ink.ink,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1212,20 +1354,6 @@ String _regionLabel(WorldSkillsEntry entry) {
     entry.region.trim(),
     entry.country.trim(),
   ].where((value) => value.isNotEmpty).join(', ');
-}
-
-String _filterLabel({
-  required List<WorldSkillsEntry> entries,
-  required String fallbackGrade,
-  required String selectedRegion,
-}) {
-  final program = entries.isNotEmpty
-      ? entries.first.program
-      : solarPrimaryProgramFilter;
-  if (selectedRegion == _RankingsScreenState._allRegionsLabel) {
-    return '$program | $fallbackGrade';
-  }
-  return '$program | $fallbackGrade | $selectedRegion';
 }
 
 String _seasonDisplayName(SeasonSummary season) {

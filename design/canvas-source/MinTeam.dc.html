@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout team</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; gap: 12px; padding: 22px 20px 0">
+    <a href="{{go.Match}}" aria-label="Back" style="width: 44px; height: 44px; border-radius: 22px; background: {{t.chip}}; color: {{t.ink}}; display: grid; place-items: center; flex: none; text-decoration: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
+    </a>
+    <span style="flex: 1"></span>
+    <button type="button" aria-label="Favorite team" aria-pressed="{{fav}}" onClick="{{toggleFav}}" style="width: 44px; height: 44px; box-sizing: border-box; border-radius: 22px; border: 1px solid {{t.line}}; background: {{t.bg}}; color: {{t.ink}}; display: grid; place-items: center; padding: 0">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="{{starFill}}" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"></path></svg>
+    </button>
+  </header>
+
+  <h1 style="margin: 20px 20px 0; font-size: 40px; line-height: 1.05; font-weight: 500; letter-spacing: -0.04em">98601B</h1>
+  <p style="margin: 6px 20px 0; font-size: 14px; line-height: 1.45; color: {{t.muted}}"><span style="font-weight: 600; color: {{t.ink}}">Basilisk (Troy)</span><br>Troy High NJROTC · Fullerton, California</p>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 20px 20px 0; border-radius: 22px; overflow: hidden; background: {{t.line}}">
+    <sc-for list="{{stats}}" as="s" hint-placeholder-count="4">
+      <div style="padding: 14px 16px; background: {{t.soft}}">
+        <div style="font-size: 24px; font-weight: 500; letter-spacing: -0.03em">{{s.value}}</div>
+        <div style="margin-top: 2px; font-size: 12px; color: {{t.muted}}">{{s.label}}</div>
+      </div>
+    </sc-for>
+  </div>
+
+  <div role="tablist" aria-label="Team sections" style="display: flex; gap: 8px; padding: 18px 20px 6px">
+    <sc-for list="{{chips}}" as="c" hint-placeholder-count="2">
+      <button type="button" role="tab" aria-selected="{{c.on}}" onClick="{{c.pick}}" style="height: 40px; padding: 0 16px; border-radius: 20px; border: 0; font: 600 13px Manrope, system-ui, sans-serif; background: {{c.bg}}; color: {{c.ink}}">{{c.label}}</button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{matchesOn}}" hint-placeholder-val="{{ true }}">
+    <sc-for list="{{matches}}" as="r" hint-placeholder-count="4">
+      <a href="{{go.Match}}" style="display: grid; grid-template-columns: 64px minmax(0, 1fr) auto 18px; align-items: center; gap: 10px; margin: 0 20px; padding: 11px 0; border-bottom: 1px solid {{t.line}}; color: {{t.ink}}; text-decoration: none">
+        <span style="font-size: 20px; font-weight: 500; letter-spacing: -0.03em">{{r.round}}</span>
+        <span style="font-size: 12px; line-height: 1.35; color: {{t.muted}}; min-width: 0">{{r.event}}<br>with {{r.partner}}</span>
+        <span style="font-size: 14px; font-weight: 600"><span style="color: {{t.red}}">{{r.rs}}</span> <span style="color: {{t.muted}}">–</span> <span style="color: {{t.blue}}">{{r.bs}}</span></span>
+        <span style="text-align: right; font-size: 12px; font-weight: {{r.weight}}; color: {{r.ink}}">{{r.result}}</span>
+      </a>
+    </sc-for>
+  </sc-if>
+
+  <sc-if value="{{eventsOn}}" hint-placeholder-val="{{ false }}">
+    <sc-for list="{{events}}" as="e" hint-placeholder-count="3">
+      <a href="{{go.Event}}" style="display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 0 20px; padding: 12px 0; border-bottom: 1px solid {{t.line}}; color: {{t.ink}}; text-decoration: none">
+        <span style="text-align: center; line-height: 1.05"><span style="display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: {{t.muted}}">{{e.month}}</span><span style="display: block; font-size: 22px; font-weight: 500">{{e.day}}</span></span>
+        <span style="min-width: 0"><span style="display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{e.name}}</span><span style="display: block; font-size: 12px; color: {{t.muted}}">{{e.place}}</span></span>
+        <span style="text-align: right; font-size: 13px; font-weight: 600">{{e.finish}}</span>
+      </a>
+    </sc-for>
+  </sc-if>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="MinNav" active="Rankings" dark="{{dark}}" hint-size="390px,80px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'Matches', fav: true };
+  }
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    const tab = this.state.tab;
+    const match = (round, event, partner, rs, bs, ours) => {
+      const won = ours === 'red' ? rs > bs : bs > rs;
+      return { round, event, partner, rs, bs, result: won ? 'W' : 'L', ink: won ? t.ink : t.muted, weight: won ? 700 : 500 };
+    };
+    return {
+      t, go, dark,
+      fav: this.state.fav,
+      starFill: this.state.fav ? 'currentColor' : 'none',
+      toggleFav: () => this.setState({ fav: !this.state.fav }),
+      stats: [
+        { value: '#1,384', label: 'Solar rank' },
+        { value: '#486', label: 'Skills rank' },
+        { value: '6.7', label: 'OpenSkill' },
+        { value: '12–12–0', label: 'Season record' }
+      ],
+      chips: ['Matches', 'Events'].map((label) => ({
+        label, on: label === tab,
+        bg: label === tab ? t.on : t.chip, ink: label === tab ? t.onInk : t.chipInk,
+        pick: () => this.setState({ tab: label })
+      })),
+      matchesOn: tab === 'Matches', eventsOn: tab === 'Events',
+      matches: [
+        match('QF1', 'Beach Brawl', '687G', 117, 0, 'blue'),
+        match('R16', 'Beach Brawl', '687G', 44, 26, 'red'),
+        match('Q50', 'Beach Brawl', '8737H', 86, 85, 'red'),
+        match('Q38', 'Beach Brawl', '92821A', 0, 172, 'blue')
+      ],
+      events: [
+        { month: 'JAN', day: '17', name: 'Beach Brawl @ McBride High School', place: 'Long Beach · Registered', finish: 'Next' },
+        { month: 'NOV', day: '15', name: 'Beach Brawl', place: 'Long Beach', finish: '#9' },
+        { month: 'SEP', day: '13', name: 'Maker Faire OC, Day 2', place: 'Costa Mesa', finish: '#17' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
