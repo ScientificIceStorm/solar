@@ -429,7 +429,7 @@ class _RankingsScreenState extends State<RankingsScreen>
               : '${mySkills.combinedScore} skills',
           detail2: mySkills == null
               ? null
-              : '${mySkills.driverScore} driver · ${mySkills.programmingScore} auto',
+              : '${mySkills.maxDriverScore} driver · ${mySkills.maxProgrammingScore} auto',
         );
 
         final header = <Widget>[
