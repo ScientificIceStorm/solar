@@ -87,6 +87,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final controller = SolarAppScope.of(context);
     final ink = SolarInk.of(context);
     return SolarPage(
+      collapsedTitle: 'Search',
       child: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {

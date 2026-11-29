@@ -49,6 +49,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final controller = SolarAppScope.of(context);
     final mine = controller.currentAccount?.team.number;
     return SolarPage(
+      collapsedTitle: 'Notifications',
       child: FutureBuilder<SolarNotificationCenterSnapshot>(
         future: _snapshot,
         builder: (context, snap) {

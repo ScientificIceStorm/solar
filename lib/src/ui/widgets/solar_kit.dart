@@ -146,27 +146,44 @@ class SolarBackHeader extends StatelessWidget {
 
 /// A plain full-page scaffold for pushed pages (no tab bar).
 class SolarPage extends StatelessWidget {
-  const SolarPage({required this.child, this.padTop = true, super.key});
+  const SolarPage({
+    required this.child,
+    this.padTop = true,
+    this.collapsedTitle,
+    this.collapsedActions = const <Widget>[],
+    super.key,
+  });
 
   final Widget child;
   final bool padTop;
 
+  /// When set, a compact bar with a back button and this title slides in
+  /// once the page is scrolled.
+  final String? collapsedTitle;
+  final List<Widget> collapsedActions;
+
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
+    Widget body = padTop
+        ? Padding(
+            padding: EdgeInsets.only(
+              top: MediaQuery.paddingOf(context).top + 14,
+            ),
+            child: child,
+          )
+        : child;
+    if (collapsedTitle != null) {
+      body = SolarCollapsingHeader(
+        title: collapsedTitle!,
+        back: true,
+        actions: collapsedActions,
+        child: body,
+      );
+    }
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: ink.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        backgroundColor: ink.bg,
-        body: padTop
-            ? Padding(
-                padding: EdgeInsets.only(
-                  top: MediaQuery.paddingOf(context).top + 14,
-                ),
-                child: child,
-              )
-            : child,
-      ),
+      child: Scaffold(backgroundColor: ink.bg, body: body),
     );
   }
 }
@@ -922,7 +939,9 @@ SolarEventStatus solarEventStatus(EventSummary event, [DateTime? now]) {
     return SolarEventStatus.upcoming;
   }
   final startDay = DateTime(start.year, start.month, start.day);
-  final endDay = end == null ? startDay : DateTime(end.year, end.month, end.day);
+  final endDay = end == null
+      ? startDay
+      : DateTime(end.year, end.month, end.day);
   if (startDay.isAfter(today)) {
     return SolarEventStatus.upcoming;
   }
@@ -952,7 +971,169 @@ bool solarEventMatchesStatus(EventSummary event, String label) =>
 String solarEventStatusNote(EventSummary event) =>
     switch (solarEventStatus(event)) {
       SolarEventStatus.ongoing =>
-        event.end == null ? 'Ongoing' : 'Ongoing until ${solarShortDate(event.end)}',
+        event.end == null
+            ? 'Ongoing'
+            : 'Ongoing until ${solarShortDate(event.end)}',
       SolarEventStatus.finished => 'Finished',
       SolarEventStatus.upcoming => '',
     };
+
+/// Wraps a scrolling page. Once the big title has scrolled away, a compact
+/// bar slides in at the top with the page name and its buttons, so the page
+/// never feels frozen and its actions stay in reach. [pinned] (for example
+/// your own ranking) can ride under the bar while [showPinned] says so.
+class SolarCollapsingHeader extends StatefulWidget {
+  const SolarCollapsingHeader({
+    required this.child,
+    required this.title,
+    this.actions = const <Widget>[],
+    this.back = false,
+    this.threshold = 72,
+    this.pinned,
+    this.showPinned,
+    super.key,
+  });
+
+  final Widget child;
+  final String title;
+  final List<Widget> actions;
+
+  /// Show a back button at the start of the compact bar.
+  final bool back;
+  final double threshold;
+  final Widget? pinned;
+  final bool Function()? showPinned;
+
+  @override
+  State<SolarCollapsingHeader> createState() => _SolarCollapsingHeaderState();
+}
+
+class _SolarCollapsingHeaderState extends State<SolarCollapsingHeader> {
+  bool _collapsed = false;
+  bool _pin = false;
+
+  /// True once the bar has faded out; it then leaves the page entirely.
+  bool _gone = true;
+
+  bool _onScroll(ScrollNotification note) {
+    if (note.depth != 0 || note.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    final collapsed = note.metrics.pixels > widget.threshold;
+    final pin =
+        collapsed &&
+        widget.pinned != null &&
+        (widget.showPinned?.call() ?? true);
+    if (collapsed != _collapsed || pin != _pin) {
+      setState(() {
+        _collapsed = collapsed;
+        _pin = pin;
+        if (collapsed) {
+          _gone = false;
+        }
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final top = MediaQuery.paddingOf(context).top;
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: Stack(
+        children: <Widget>[
+          widget.child,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Offstage(
+              offstage: _gone,
+              child: IgnorePointer(
+                ignoring: !_collapsed,
+                child: AnimatedSlide(
+                  offset: _collapsed ? Offset.zero : const Offset(0, -0.25),
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedOpacity(
+                    opacity: _collapsed ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    onEnd: () {
+                      if (!_collapsed && mounted) {
+                        setState(() => _gone = true);
+                      }
+                    },
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: ink.bg,
+                        border: Border(bottom: BorderSide(color: ink.line)),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(16, top + 6, 16, 8),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            SizedBox(
+                              height: 40,
+                              child: Row(
+                                children: <Widget>[
+                                  if (widget.back) ...<Widget>[
+                                    SolarRoundButton(
+                                      icon: Icons.arrow_back_rounded,
+                                      tooltip: 'Back',
+                                      size: 36,
+                                      style: SolarRoundButtonStyle.filled,
+                                      onTap: () =>
+                                          Navigator.of(context).maybePop(),
+                                    ),
+                                    const SizedBox(width: 10),
+                                  ],
+                                  Expanded(
+                                    child: Text(
+                                      widget.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: ink.ink,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: -0.2,
+                                      ),
+                                    ),
+                                  ),
+                                  for (final action
+                                      in widget.actions) ...<Widget>[
+                                    const SizedBox(width: 8),
+                                    action,
+                                  ],
+                                ],
+                              ),
+                            ),
+                            AnimatedSize(
+                              duration: const Duration(milliseconds: 240),
+                              curve: Curves.easeOutCubic,
+                              alignment: Alignment.topCenter,
+                              child: _pin && widget.pinned != null
+                                  ? Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: widget.pinned,
+                                    )
+                                  : const SizedBox(width: double.infinity),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

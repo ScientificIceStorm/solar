@@ -60,6 +60,17 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
       builder: (context, _) {
         final favorite = controller.isFavoriteTeam(team.number);
         return SolarPage(
+          collapsedTitle: team.teamName.trim().isEmpty
+              ? team.number
+              : '${team.number} · ${team.teamName}',
+          collapsedActions: <Widget>[
+            SolarRoundButton(
+              icon: favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+              tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',
+              size: 36,
+              onTap: () => controller.toggleFavoriteTeam(team),
+            ),
+          ],
           child: FutureBuilder<TeamStatsSnapshot>(
             future: _stats,
             initialData: controller.previewTeamStatsSnapshot(team),

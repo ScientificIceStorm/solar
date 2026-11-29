@@ -50,10 +50,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final controller = SolarAppScope.of(context);
     final ink = SolarInk.of(context);
 
-    return SolarPageScaffold(
-      title: 'Find events',
-      currentDestination: SolarNavDestination.calendar,
-      bodyPadding: EdgeInsets.zero,
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Scaffold(
+      backgroundColor: ink.bg,
+      extendBody: true,
+      bottomNavigationBar: SolarBottomNavBar(
+        current: SolarNavDestination.calendar,
+        onSelected: (destination) =>
+            navigateToSolarDestination(context, destination),
+      ),
       body: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
@@ -75,85 +80,110 @@ class _CalendarScreenState extends State<CalendarScreen> {
             for (final r in stats.rankings) r.event.id: '#${r.rank}',
           };
 
-          return RefreshIndicator(
-            color: ink.ink,
-            onRefresh: () async {
-              await controller.refreshTeamStats();
-              await controller.preloadSearchEvents(force: true);
-            },
-            child: ListView(
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
+          return SolarCollapsingHeader(
+            title: 'Find events',
+            actions: <Widget>[
+              SolarRoundButton(
+                icon: Icons.search_rounded,
+                tooltip: 'Search',
+                size: 36,
+                onTap: () => Navigator.of(context).pushNamed('/search'),
               ),
-              padding: const EdgeInsets.only(top: 14, bottom: 128),
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: SolarSearchPill(
-                    key: const ValueKey<String>('events-search'),
-                    hint: 'Search events, places or codes',
-                    onTap: () => Navigator.of(context).pushNamed('/search'),
-                  ),
+              SolarRoundButton(
+                icon: Icons.person_outline_rounded,
+                tooltip: 'Profile',
+                size: 36,
+                style: SolarRoundButtonStyle.solid,
+                onTap: () => Navigator.of(context).pushNamed('/profile'),
+              ),
+            ],
+            child: RefreshIndicator(
+              color: ink.ink,
+              onRefresh: () async {
+                await controller.refreshTeamStats();
+                await controller.preloadSearchEvents(force: true);
+              },
+              child: ListView(
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
                 ),
-                const SizedBox(height: 14),
-                SolarChipRow(
-                  labels: _chips,
-                  selected: _chip,
-                  onSelected: (chip) => setState(() => _chip = chip),
-                ),
-                const SizedBox(height: 10),
-                SolarChipRow(
-                  key: const ValueKey<String>('events-status'),
-                  labels: solarEventStatusLabels,
-                  selected: _status,
-                  onSelected: (status) => setState(() => _status = status),
-                ),
-                const SizedBox(height: 6),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 240),
-                  switchInCurve: Curves.easeOutCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.02),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
+                padding: EdgeInsets.only(top: topInset + 14, bottom: 128),
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+                    child: SolarHeaderRow(
+                      title: Text('Find events', style: solarTitleStyle(ink)),
                     ),
                   ),
-                  child: Column(
-                    key: ValueKey<String>('$_chip-$_status'),
-                    children: <Widget>[
-                      if (events.isEmpty)
-                        SolarNote(
-                          loadingAll &&
-                                  (_chip == 'This week' || _chip == 'Signature')
-                              ? 'Loading events…'
-                              : _status == 'All'
-                              ? _emptyMessage(_chip)
-                              : 'No ${_status.toLowerCase()} events here.',
-                          loading: loadingAll,
-                        ),
-                      for (final event in events)
-                        SolarEventCard(
-                          event: event,
-                          highlighted: registered.contains(event.id),
-                          detail: <String>[
-                            solarPlace(event.location),
-                            solarEventStatusNote(event),
-                            if (registered.contains(event.id)) 'Registered',
-                          ].where((p) => p.isNotEmpty).join(' · '),
-                          trailing: finishes[event.id],
-                          onTap: () => Navigator.of(context).pushNamed(
-                            EventDetailsScreen.routeName,
-                            arguments: event,
-                          ),
-                        ),
-                    ],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: SolarSearchPill(
+                      key: const ValueKey<String>('events-search'),
+                      hint: 'Search events, places or codes',
+                      onTap: () => Navigator.of(context).pushNamed('/search'),
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 14),
+                  SolarChipRow(
+                    labels: _chips,
+                    selected: _chip,
+                    onSelected: (chip) => setState(() => _chip = chip),
+                  ),
+                  const SizedBox(height: 10),
+                  SolarChipRow(
+                    key: const ValueKey<String>('events-status'),
+                    labels: solarEventStatusLabels,
+                    selected: _status,
+                    onSelected: (status) => setState(() => _status = status),
+                  ),
+                  const SizedBox(height: 6),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 240),
+                    switchInCurve: Curves.easeOutCubic,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.02),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: Column(
+                      key: ValueKey<String>('$_chip-$_status'),
+                      children: <Widget>[
+                        if (events.isEmpty)
+                          SolarNote(
+                            loadingAll &&
+                                    (_chip == 'This week' ||
+                                        _chip == 'Signature')
+                                ? 'Loading events…'
+                                : _status == 'All'
+                                ? _emptyMessage(_chip)
+                                : 'No ${_status.toLowerCase()} events here.',
+                            loading: loadingAll,
+                          ),
+                        for (final event in events)
+                          SolarEventCard(
+                            event: event,
+                            highlighted: registered.contains(event.id),
+                            detail: <String>[
+                              solarPlace(event.location),
+                              solarEventStatusNote(event),
+                              if (registered.contains(event.id)) 'Registered',
+                            ].where((p) => p.isNotEmpty).join(' · '),
+                            trailing: finishes[event.id],
+                            onTap: () => Navigator.of(context).pushNamed(
+                              EventDetailsScreen.routeName,
+                              arguments: event,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },

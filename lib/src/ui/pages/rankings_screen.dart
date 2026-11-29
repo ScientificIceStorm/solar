@@ -40,6 +40,7 @@ class _RankingsScreenState extends State<RankingsScreen>
   int? _selectedSeasonId;
   String? _selectedGradeLevel;
   String _board = 'Skills';
+  final GlobalKey _myRow = GlobalKey();
   bool _searching = false;
   final Map<String, Future<List<SkyloftRating>>> _solarBoards =
       <String, Future<List<SkyloftRating>>>{};
@@ -417,6 +418,19 @@ class _RankingsScreenState extends State<RankingsScreen>
         final mySkills = _activeRankings
             .where((e) => e.teamNumber.trim().toUpperCase() == mine)
             .firstOrNull;
+        Widget skillsYou({bool pinned = false}) => _YouCard(
+          team: account.team,
+          pinned: pinned,
+          value: mySkills == null ? '–' : '#${mySkills.rank}',
+          detail: mySkills == null
+              ? (_isLoadingRankings || _isBootstrapping
+                    ? 'Loading…'
+                    : 'No skills runs yet')
+              : '${mySkills.combinedScore} skills',
+          detail2: mySkills == null
+              ? null
+              : '${mySkills.driverScore} driver · ${mySkills.programmingScore} auto',
+        );
 
         final header = <Widget>[
           _RankingsHeader(
@@ -488,19 +502,20 @@ class _RankingsScreenState extends State<RankingsScreen>
                         final me = board
                             ?.where((r) => r.teamNumber.toUpperCase() == mine)
                             .firstOrNull;
+                        Widget solarYou({bool pinned = false}) => _YouCard(
+                          team: account.team,
+                          pinned: pinned,
+                          value: me?.rank == null ? '–' : '#${me!.rank}',
+                          detail: me?.score == null
+                              ? (board == null ? 'Loading…' : 'Not rated yet')
+                              : '${me!.score!.toStringAsFixed(1)} score',
+                          detail2: me?.opr == null
+                              ? null
+                              : 'OPR ${me!.opr!.toStringAsFixed(1)}',
+                        );
                         return _list(
-                          header: <Widget>[
-                            ...header,
-                            _YouCard(
-                              team: account.team,
-                              value: me?.rank == null ? '–' : '#${me!.rank}',
-                              detail: me?.score == null
-                                  ? (board == null
-                                        ? 'Loading…'
-                                        : 'Not rated yet')
-                                  : '${me!.score!.toStringAsFixed(1)} score',
-                            ),
-                          ],
+                          header: <Widget>[...header, solarYou()],
+                          pinned: solarYou(pinned: true),
                           count: rows.length,
                           empty: board == null
                               ? const _RankingsStatusCard.loading()
@@ -509,27 +524,20 @@ class _RankingsScreenState extends State<RankingsScreen>
                                       ? 'Solar scores are not available for this season and grade yet.'
                                       : 'No teams matched "${_searchController.text.trim()}".',
                                 ),
-                          row: (i) => _SolarRow(
-                            rating: rows[i],
-                            mine: rows[i].teamNumber.toUpperCase() == mine,
-                            divider: i != rows.length - 1,
+                          row: (i) => _keyed(
+                            rows[i].teamNumber.toUpperCase() == mine,
+                            _SolarRow(
+                              rating: rows[i],
+                              mine: rows[i].teamNumber.toUpperCase() == mine,
+                              divider: i != rows.length - 1,
+                            ),
                           ),
                         );
                       },
                     )
                   : _list(
-                      header: <Widget>[
-                        ...header,
-                        _YouCard(
-                          team: account.team,
-                          value: mySkills == null ? '–' : '#${mySkills.rank}',
-                          detail: mySkills == null
-                              ? (_isLoadingRankings || _isBootstrapping
-                                    ? 'Loading…'
-                                    : 'No skills runs yet')
-                              : '${mySkills.combinedScore} skills',
-                        ),
-                      ],
+                      header: <Widget>[...header, skillsYou()],
+                      pinned: skillsYou(pinned: true),
                       count: skillsRows.length,
                       empty: _isBootstrapping || _isLoadingRankings
                           ? const _RankingsStatusCard.loading()
@@ -543,12 +551,15 @@ class _RankingsScreenState extends State<RankingsScreen>
                                 forceSeasons: true,
                               ),
                             ),
-                      row: (i) => _RankingRow(
-                        entry: skillsRows[i],
-                        highlighted:
-                            skillsRows[i].teamNumber.trim().toUpperCase() ==
-                            mine,
-                        showDivider: i != skillsRows.length - 1,
+                      row: (i) => _keyed(
+                        skillsRows[i].teamNumber.trim().toUpperCase() == mine,
+                        _RankingRow(
+                          entry: skillsRows[i],
+                          highlighted:
+                              skillsRows[i].teamNumber.trim().toUpperCase() ==
+                              mine,
+                          showDivider: i != skillsRows.length - 1,
+                        ),
                       ),
                     ),
             ),
@@ -565,30 +576,73 @@ class _RankingsScreenState extends State<RankingsScreen>
   }
 
   /// The page: header widgets, then [count] rows (or [empty] when none).
+  Widget _keyed(bool mine, Widget row) =>
+      mine ? KeyedSubtree(key: _myRow, child: row) : row;
+
+  /// True while your own row is not on screen (so the pinned card shows).
+  bool _myRowOffscreen() {
+    final box = _myRow.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached) {
+      return true;
+    }
+    final y = box.localToGlobal(Offset.zero).dy;
+    final height = MediaQuery.sizeOf(context).height;
+    return y < 120 || y > height - 90;
+  }
+
   Widget _list({
     required List<Widget> header,
     required int count,
     required Widget empty,
     required Widget Function(int index) row,
+    Widget? pinned,
   }) {
     final rows = count == 0 ? 1 : count;
-    return ListView.builder(
-      controller: _scrollController,
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: BouncingScrollPhysics(),
+    return SolarCollapsingHeader(
+      title: 'Rankings',
+      threshold: 120,
+      pinned: pinned,
+      showPinned: _myRowOffscreen,
+      actions: <Widget>[
+        SolarRoundButton(
+          icon: Icons.search_rounded,
+          tooltip: 'Search teams',
+          size: 36,
+          onTap: () {
+            _scrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+            );
+            setState(() => _searching = true);
+          },
+        ),
+        SolarRoundButton(
+          icon: Icons.person_outline_rounded,
+          tooltip: 'Profile',
+          size: 36,
+          style: SolarRoundButtonStyle.solid,
+          onTap: () => Navigator.of(context).pushNamed('/profile'),
+        ),
+      ],
+      child: ListView.builder(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 128),
+        itemCount: header.length + rows,
+        itemBuilder: (context, index) {
+          if (index < header.length) {
+            return header[index];
+          }
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: count == 0 ? empty : row(index - header.length),
+          );
+        },
       ),
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.only(bottom: 128),
-      itemCount: header.length + rows,
-      itemBuilder: (context, index) {
-        if (index < header.length) {
-          return header[index];
-        }
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: count == 0 ? empty : row(index - header.length),
-        );
-      },
     );
   }
 
@@ -627,17 +681,27 @@ class _YouCard extends StatelessWidget {
     required this.team,
     required this.value,
     required this.detail,
+    this.detail2,
+    this.pinned = false,
   });
 
   final TeamSummary team;
   final String value;
   final String detail;
 
+  /// Second line, e.g. "50 driver · 38 auto".
+  final String? detail2;
+
+  /// The copy riding under the compact bar (no page margins).
+  final bool pinned;
+
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+      padding: pinned
+          ? EdgeInsets.zero
+          : const EdgeInsets.fromLTRB(20, 14, 20, 6),
       child: SolarCard(
         key: const ValueKey<String>('rankings-you'),
         color: ink.card,
@@ -694,6 +758,11 @@ class _YouCard extends StatelessWidget {
                   ),
                 ),
                 Text(detail, style: TextStyle(color: ink.sub, fontSize: 11.5)),
+                if (detail2 != null)
+                  Text(
+                    detail2!,
+                    style: TextStyle(color: ink.sub, fontSize: 11.5),
+                  ),
               ],
             ),
           ],
