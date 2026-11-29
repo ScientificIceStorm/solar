@@ -69,21 +69,53 @@ The design itself lives in two places:
 Checks that should pass: `flutter analyze` (one existing info in a test),
 `flutter test` (37 pass, 2 preview tests skip unless given `PREVIEW_DIR`).
 
+## iOS widgets and Live Activity (done on the Mac)
+
+- Built and checked in the iOS 27.2 simulator (Xcode 27.2) against
+  `design/screens/03-widgets-and-live-activities/`, light and dark:
+  - Next match widget: small (whole widget in the alliance tint), medium
+    (match card + `#9 of 36`, record, WP/AP/SP) and the new large "today at
+    the event" (next two matches, then results at the event).
+  - Live Activity: lock screen before the match (countdown, alliances, win
+    chance bar, "You're red") and for 20 minutes after it (red-blue score,
+    Won/Lost, new standing, next match); Dynamic Island compact, minimal and
+    expanded.
+- The data sent to iOS (`solar_ios_companion_service.dart`) now carries red's
+  win chance from `SkyloftForecasts.forMatchOrEstimate` (same number as the
+  app), the division standing (rank, team count, record, WP/AP/SP) and the
+  next few matches. The old on-device predictor service is gone.
+- New payload and Live Activity fields are optional, so data saved by an older
+  build still decodes. `ios/Runner/SolarMatchActivityAttributes.swift` and the
+  extension's copy must stay identical.
+- To see the widgets without signing in, run a Debug build with
+  `-SolarCompanionDemo upcoming` (or `recent`) as a launch argument, e.g.
+  `xcrun simctl launch booted com.atlantis.solar -SolarCompanionDemo upcoming`.
+  It fills the widgets and starts the Live Activity with the canvas's sample
+  data and ignores the app's own sync while it runs. Debug builds only
+  (`ios/Runner/SolarCompanionDemo.swift`, behind `#if DEBUG`).
+
+## Mac setup notes
+
+- Xcode is `/Applications/Xcode-27.2.0.app` (selected with `xcode-select`).
+- Flutter stable lives in `~/Developer/flutter` (not on the PATH by default).
+  It moved the app_links, shared_preferences and url_launcher plugins from
+  CocoaPods to Swift Package Manager and raised the iOS minimum to 15.0.
+- Homebrew here belongs to another user, so CocoaPods 1.15.2 is installed
+  with `gem install --user-install` on the system Ruby 2.6, with older
+  dependencies pinned (ffi 1.16.3, activesupport 6.1.7.10, zeitwerk 2.6.18,
+  concurrent-ruby 1.3.4). Run it as `~/.gem/ruby/2.6.0/bin/pod` with
+  `LANG=en_US.UTF-8`.
+
 ## Not done or not verified
 
-- **iOS widgets and Live Activity have never been compiled.**
-  `ios/SolarCompanionWidgetExtension/SolarCompanionWidgetBundle.swift` was
-  rewritten on Windows to match `design/screens/03-widgets-and-live-activities/`.
-  Data loading, deep links and widget kinds are unchanged. Build it in Xcode
-  first and fix whatever the compiler says; compare against the PNGs.
-- The data sent to the widgets (`lib/src/app/solar_ios_companion_service.dart`)
-  still takes its win chance from the old on-device predictor
-  (`SolarMatchPredictionService` via `predictMatch`). Switch it to
-  `SkyloftForecasts.forMatchOrEstimate` so widgets show the same numbers
-  as the app, then the old predictor can go.
-- Android and iOS were only run on an Android emulator (Pixel, API 36). Look
-  at it on a real iPhone, especially the compact top bar under the notch and
-  the bottom bar above the home indicator.
+- Widgets use the system font; the canvas uses Manrope. Bundling Manrope in
+  the extension (font file + `UIAppFonts`) would match it exactly.
+- On iOS 18+ the countdown reads "in 8 minutes" where the canvas says
+  "8 min", and the Dynamic Island shows a ticking `7:55` where it says `8m`.
+- Not yet seen with a real signed-in account or on a real iPhone (signing team
+  for `Runner` and `SolarCompanionWidgetExtension` still to set). Look at the
+  compact top bar under the notch and the bottom bar above the home indicator.
+- Android was only run on an emulator (Pixel, API 36).
 
 ## How the owner likes to work
 
