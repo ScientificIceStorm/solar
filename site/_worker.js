@@ -432,6 +432,7 @@ export default {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': response.ok ? response.headers.get('Cache-Control') || 'no-store' : 'no-store',
           'X-Solar-Live': response.headers.get('X-Solar-Live') || '0',
+          'X-Solar-Matches-Pending': response.headers.get('X-Solar-Matches-Pending') || '0',
         },
       });
       if (response.ok && cache && !response.headers.get('Cache-Control')?.includes('no-store')) {
@@ -450,14 +451,20 @@ export default {
     if (!cached) return refresh();
     const cachedAge = Date.now() - Number(cached.headers.get('X-Solar-Cached-At'));
     const live = cached.headers.get('X-Solar-Live') === '1';
-    if ((live && cachedAge > 5000) || (eventResults && cachedAge > freshFor * 1000)) {
+    const needsRefresh = (live && cachedAge > 5000) || (eventResults && cachedAge > freshFor * 1000);
+    if (needsRefresh) {
       const result = await refresh();
-      if (result.ok) return result;
+      if (result.ok && (!eventResults || result.headers.get('X-Solar-Matches-Pending') !== '1')) return result;
+      ctx.waitUntil(result.body?.cancel() ?? Promise.resolve());
     } else if (cachedAge > freshFor * 1000) {
       ctx.waitUntil(refresh().then((response) => response.body?.cancel()));
     }
     return new Response(cached.body, {
-      headers: {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': live || eventResults ? 'no-store' : 'public, max-age=10'},
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': live || eventResults ? 'no-store' : 'public, max-age=10',
+        ...(eventResults && needsRefresh ? {'X-Solar-Saved-Results': '1'} : {}),
+      },
     });
   },
 };
