@@ -33,6 +33,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   AppSessionController? _controller;
   String _chip = 'Yours';
+  String _status = 'All';
 
   @override
   void didChangeDependencies() {
@@ -64,7 +65,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
               controller.teamStats ?? TeamStatsSnapshot(team: account.team);
           final all = controller.preloadedSearchEvents;
           final loadingAll = controller.isPreloadingSearchEvents && all.isEmpty;
-          final events = _eventsFor(_chip, stats, all);
+          final events = _eventsFor(
+            _chip,
+            stats,
+            all,
+          ).where((e) => solarEventMatchesStatus(e, _status)).toList();
           final registered = <int>{for (final e in stats.upcomingEvents) e.id};
           final finishes = <int, String>{
             for (final r in stats.rankings) r.event.id: '#${r.rank}',
@@ -96,6 +101,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   selected: _chip,
                   onSelected: (chip) => setState(() => _chip = chip),
                 ),
+                const SizedBox(height: 10),
+                SolarChipRow(
+                  key: const ValueKey<String>('events-status'),
+                  labels: solarEventStatusLabels,
+                  selected: _status,
+                  onSelected: (status) => setState(() => _status = status),
+                ),
                 const SizedBox(height: 6),
                 AnimatedSwitcher(
                   duration: const Duration(milliseconds: 240),
@@ -111,14 +123,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     ),
                   ),
                   child: Column(
-                    key: ValueKey<String>(_chip),
+                    key: ValueKey<String>('$_chip-$_status'),
                     children: <Widget>[
                       if (events.isEmpty)
                         SolarNote(
                           loadingAll &&
                                   (_chip == 'This week' || _chip == 'Signature')
                               ? 'Loading events…'
-                              : _emptyMessage(_chip),
+                              : _status == 'All'
+                              ? _emptyMessage(_chip)
+                              : 'No ${_status.toLowerCase()} events here.',
                           loading: loadingAll,
                         ),
                       for (final event in events)
@@ -127,6 +141,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           highlighted: registered.contains(event.id),
                           detail: <String>[
                             solarPlace(event.location),
+                            solarEventStatusNote(event),
                             if (registered.contains(event.id)) 'Registered',
                           ].where((p) => p.isNotEmpty).join(' · '),
                           trailing: finishes[event.id],

@@ -7,7 +7,7 @@ import '../../app/app_session_controller.dart';
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../models/app_account.dart';
-import '../models/solar_match_prediction.dart';
+import '../services/skyloft_forecasts.dart';
 import '../models/solar_notification_center_snapshot.dart';
 import '../models/team_stats_snapshot.dart';
 import '../theme/solar_ink.dart';
@@ -195,16 +195,19 @@ class _HomeScreenState extends State<HomeScreen> {
       children.add(
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-          child: _NextMatchCard(
-            match: match,
-            teamNumber: teamNumber,
-            prediction: notifications?.upcomingPrediction,
-            onTap: () => Navigator.of(context).pushNamed(
-              MatchDetailsScreen.routeName,
-              arguments: MatchDetailsScreenArgs(
-                match: match,
-                event: event,
-                highlightTeamNumber: teamNumber,
+          child: FutureBuilder<SkyloftForecast?>(
+            future: SkyloftForecasts.instance.forMatch(match),
+            builder: (context, forecast) => _NextMatchCard(
+              match: match,
+              teamNumber: teamNumber,
+              forecast: forecast.data,
+              onTap: () => Navigator.of(context).pushNamed(
+                MatchDetailsScreen.routeName,
+                arguments: MatchDetailsScreenArgs(
+                  match: match,
+                  event: event,
+                  highlightTeamNumber: teamNumber,
+                ),
               ),
             ),
           ),
@@ -623,13 +626,15 @@ class _NextMatchCard extends StatelessWidget {
   const _NextMatchCard({
     required this.match,
     required this.teamNumber,
-    required this.prediction,
+    required this.forecast,
     required this.onTap,
   });
 
   final MatchSummary match;
   final String teamNumber;
-  final SolarMatchPrediction? prediction;
+
+  /// skyloft.tech's forecast for this match (null when it has none).
+  final SkyloftForecast? forecast;
   final VoidCallback onTap;
 
   @override
@@ -650,11 +655,7 @@ class _NextMatchCard extends StatelessWidget {
     final onBlue =
         blue?.teams.any((t) => t.number.trim().toUpperCase() == mine) ?? false;
     final ours = onBlue ? 'blue' : 'red';
-    final chance = prediction == null
-        ? null
-        : (ours == 'red'
-              ? prediction!.redWinProbability
-              : prediction!.blueWinProbability);
+    final chance = forecast?.chanceFor(ours);
 
     Widget teams(MatchAlliance? alliance, Color color, bool end) {
       final names = alliance?.teams ?? const <TeamReference>[];

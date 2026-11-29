@@ -908,3 +908,51 @@ void solarToast(BuildContext context, String message) {
       ),
     );
 }
+
+/// Whether an event hasn't started, is running now, or is over (by date,
+/// in local time). Leagues that run for months count as ongoing.
+enum SolarEventStatus { upcoming, ongoing, finished }
+
+SolarEventStatus solarEventStatus(EventSummary event, [DateTime? now]) {
+  final clock = now ?? DateTime.now();
+  final today = DateTime(clock.year, clock.month, clock.day);
+  final start = event.start?.toLocal();
+  final end = (event.end ?? event.start)?.toLocal();
+  if (start == null) {
+    return SolarEventStatus.upcoming;
+  }
+  final startDay = DateTime(start.year, start.month, start.day);
+  final endDay = end == null ? startDay : DateTime(end.year, end.month, end.day);
+  if (startDay.isAfter(today)) {
+    return SolarEventStatus.upcoming;
+  }
+  if (endDay.isBefore(today)) {
+    return SolarEventStatus.finished;
+  }
+  return SolarEventStatus.ongoing;
+}
+
+/// Filter chip labels for event status, with "All" first.
+const List<String> solarEventStatusLabels = <String>[
+  'All',
+  'Upcoming',
+  'Ongoing',
+  'Finished',
+];
+
+bool solarEventMatchesStatus(EventSummary event, String label) =>
+    switch (label) {
+      'Upcoming' => solarEventStatus(event) == SolarEventStatus.upcoming,
+      'Ongoing' => solarEventStatus(event) == SolarEventStatus.ongoing,
+      'Finished' => solarEventStatus(event) == SolarEventStatus.finished,
+      _ => true,
+    };
+
+/// A short status note for an event card: "Ongoing until Dec 4".
+String solarEventStatusNote(EventSummary event) =>
+    switch (solarEventStatus(event)) {
+      SolarEventStatus.ongoing =>
+        event.end == null ? 'Ongoing' : 'Ongoing until ${solarShortDate(event.end)}',
+      SolarEventStatus.finished => 'Finished',
+      SolarEventStatus.upcoming => '',
+    };
