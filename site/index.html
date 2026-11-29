@@ -7,12 +7,13 @@
   <meta name="description" content="Browse VEX V5 teams, events and official World Skills rankings.">
   <title>solarscout.</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=home-search-20261128-live">
+  <link rel="stylesheet" href="/styles.css?v=list-footer-1">
   <link rel="stylesheet" href="/chrome.css?v=8">
+  <link rel="stylesheet" href="/footer.css?v=2">
   <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
   <script src="/theme.js?v=7" defer></script>
   <script src="/map.js?v=mapbox-7" defer></script>
-  <script src="/app.js?v=match-sync-3" defer></script>
+  <script src="/app.js?v=footer-top-1" defer></script>
   <script src="/profile.js?v=account-5" defer></script>
   <script src="/account.js?v=dash-5" defer></script>
   <style>html{overflow-x:clip}.home{position:relative}.home-search{z-index:1}</style>
@@ -111,7 +112,23 @@
     </section>
     <section id="detail" aria-label="Competition details" hidden></section>
     <section id="accountView" class="account" aria-labelledby="accountTitle" hidden></section>
-    <footer id="footer" hidden><span>Solar <span class="divider">/</span> VEX V5 Robotics Competition <span class="divider">/</span> <span class="made-by">Made by <a href="/team/98601B">98601B</a></span></span><span class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></span></footer>
+    <footer class="site-footer" id="footer" hidden>
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a href="/"><img src="/favicon.svg" alt="" width="24" height="24">SolarScout</a>
+          <p>Explore VEX V5 Robotics Competition results and scout teams.</p>
+        </div>
+        <div><h2>Explore</h2><ul><li><a href="/#skills">Skills</a></li><li><a href="/#teams">Teams</a></li><li><a href="/#insights">Insights</a></li><li><a href="/#events">Events</a></li><li><a href="/#map">Map</a></li></ul></div>
+        <div><h2>Platform</h2><ul><li><a href="/scoutvision/">ScoutVision</a></li><li><a href="/vision-ui/">Vision UI</a></li><li><a href="/app/">App</a></li></ul></div>
+        <div><h2>Resources</h2><ul><li><a href="/credits">Credits</a></li><li><a href="/credits#data">Data Sources</a></li><li><a href="/developers">Developers</a></li></ul></div>
+        <div><h2>Legal</h2><ul><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Service</a></li></ul></div>
+      </div>
+      <div class="footer-bottom">
+        <p>© 2026 SolarScout · <span class="made-by">Made by <a href="/team/98601B">98601B</a></span></p>
+        <p><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></p>
+        <p class="footer-note">SolarScout is independent and is not affiliated with, endorsed by or sponsored by VEX Robotics, the REC Foundation or RobotEvents. VEX, VEX Robotics and RobotEvents are trademarks of their respective owners.</p>
+      </div>
+    </footer>
   </main>
   <dialog id="eventSearchDialog" class="event-search-dialog" aria-label="Search events">
     <form id="eventSearchForm" role="search">
