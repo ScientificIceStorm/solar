@@ -122,6 +122,25 @@ Checks that should pass: `flutter analyze` (one existing info in a test),
   retry) instead of showing only your events; tournaments starting this week
   come before long-running leagues; Signature also uses RobotEvents' `level`.
 
+## Match day (same branch)
+
+- **Adjust for delays** (onboarding step 3, Profile): upcoming match times,
+  the match page ("≈ 1:16 PM · running 12 min late"), alerts, widgets and the
+  Live Activity move back by how late the division is running — the median of
+  the five most recent (started − scheduled) gaps (`solar_running_late.dart`).
+- **Next match countdown**: "in 24 min" or "3 matches away" (unplayed
+  division matches scheduled before yours). Onboarding step 3 and Profile.
+- **Offline mode**: saves every part of your unfinished events (matches,
+  standings, skills, awards, teams, organizer info, stream moments) into the
+  disk cache, which the app already falls back to when a load fails; re-saves
+  every 3 minutes while on, so results catch up once the phone is online.
+- Home: swipe the next-match card between your team and favorites with a
+  match coming up; **Up next** lists the matches after it; **Watch live**
+  appears on match days when the event has a stream.
+- Event page: a Watch button under the date, and a minimal **Bracket** tab
+  (`solar_bracket.dart`).
+- Team pages show the team's name even when opened from a match row.
+
 ## Mac setup notes
 
 - Xcode is `/Applications/Xcode-27.2.0.app` (selected with `xcode-select`).

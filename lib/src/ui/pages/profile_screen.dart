@@ -147,6 +147,41 @@ class ProfileScreen extends StatelessWidget {
                     : null,
                 onTap: () => _pickSeason(context, controller),
               ),
+              SolarRow(
+                key: const ValueKey<String>('profile-adjust-delays'),
+                title: 'Adjust for delays',
+                subtitle:
+                    'Move match times and alerts back when an event runs late',
+                trailing: Switch.adaptive(
+                  value: controller.adjustForDelays,
+                  activeTrackColor: ink.on,
+                  onChanged: controller.setAdjustForDelays,
+                ),
+              ),
+              SolarRow(
+                key: const ValueKey<String>('profile-countdown'),
+                title: 'Next match countdown',
+                trailing: _Value(
+                  controller.countMatchesUntilNext ? 'Matches' : 'Time',
+                ),
+                onTap: () => controller.setCountMatchesUntilNext(
+                  !controller.countMatchesUntilNext,
+                ),
+              ),
+              SolarRow(
+                key: const ValueKey<String>('profile-offline'),
+                title: 'Offline mode',
+                subtitle:
+                    controller.offlineMode && controller.offlineSavedAt != null
+                    ? 'Your events are saved · updated '
+                          '${TimeOfDay.fromDateTime(controller.offlineSavedAt!).format(context)}'
+                    : 'Save your events on this phone; results update when you’re back online',
+                trailing: Switch.adaptive(
+                  value: controller.offlineMode,
+                  activeTrackColor: ink.on,
+                  onChanged: controller.setOfflineMode,
+                ),
+              ),
               _Label('Other'),
               SolarRow(
                 title: 'Practice event (developer)',

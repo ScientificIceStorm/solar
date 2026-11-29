@@ -56,6 +56,8 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
               if (own != null) {
                 rating = SkyloftRating(
                   teamNumber: widget.team.number,
+                  teamName: rating?.teamName ?? '',
+                  organization: rating?.organization ?? '',
                   rank: rating?.rank,
                   opr: own.opr,
                   dpr: own.dpr,
@@ -111,7 +113,10 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
       builder: (context, _) {
         final favorite = controller.isFavoriteTeam(team.number);
         return SolarPage(
-          collapsedTitle: team.teamName.trim().isEmpty
+          collapsedTitle:
+              team.teamName.trim().isEmpty ||
+                  team.teamName.trim().toUpperCase() ==
+                      team.number.trim().toUpperCase()
               ? team.number
               : '${team.number} · ${team.teamName}',
           collapsedActions: <Widget>[
@@ -128,7 +133,26 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
             builder: (context, snapshot) {
               final stats = snapshot.data ?? TeamStatsSnapshot(team: team);
               final loading = snapshot.connectionState != ConnectionState.done;
-              final place = solarPlace(team.location);
+              // Opened from a match or standings row the team may only carry
+              // its number; use the loaded team (or skyloft.tech) for the
+              // rest.
+              bool real(String value) =>
+                  value.trim().isNotEmpty &&
+                  value.trim().toUpperCase() !=
+                      team.number.trim().toUpperCase();
+              final teamName = <String>[
+                team.teamName,
+                stats.team.teamName,
+                _rating?.teamName ?? '',
+              ].firstWhere(real, orElse: () => '');
+              final organization = <String>[
+                team.organization,
+                stats.team.organization,
+                _rating?.organization ?? '',
+              ].firstWhere(real, orElse: () => '');
+              final place = solarPlace(team.location).isNotEmpty
+                  ? solarPlace(team.location)
+                  : solarPlace(stats.team.location);
               final children = <Widget>[
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -160,9 +184,9 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                   child: Text.rich(
                     TextSpan(
                       children: <InlineSpan>[
-                        if (team.teamName.trim().isNotEmpty)
+                        if (teamName.isNotEmpty)
                           TextSpan(
-                            text: '${team.teamName}\n',
+                            text: '$teamName\n',
                             style: TextStyle(
                               color: ink.ink,
                               fontWeight: FontWeight.w600,
@@ -170,7 +194,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                           ),
                         TextSpan(
                           text: <String>[
-                            team.organization,
+                            organization,
                             place,
                           ].where((p) => p.trim().isNotEmpty).join(' · '),
                         ),

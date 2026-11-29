@@ -4,6 +4,7 @@ import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../services/skyloft_event_info.dart';
 import '../services/skyloft_forecasts.dart';
+import '../services/solar_running_late.dart';
 import '../services/skyloft_ratings.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
@@ -39,7 +40,11 @@ class MatchDetailsScreen extends StatelessWidget {
     final event =
         args.event ?? controller.resolveKnownEvent(args.match.event.id);
     final match = args.match;
-    final when = match.scheduled ?? match.started;
+    final expected = SolarRunningLate.instance.expectedStart(match);
+    final when = expected ?? match.scheduled ?? match.started;
+    final lateBy = expected == null
+        ? null
+        : expected.difference(match.scheduled!).inMinutes;
     final subtitle = <String>[
       event?.name ?? match.event.name,
       if (match.division.name.trim().isNotEmpty) match.division.name,
@@ -58,9 +63,19 @@ class MatchDetailsScreen extends StatelessWidget {
           Text(solarMatchScreenLabel(match), style: solarTitleStyle(ink)),
           const SizedBox(height: 8),
           _WhereAndWhen(
-            time: when == null ? 'Time pending' : _timeLabel(when.toLocal()),
+            time: when == null
+                ? 'Time pending'
+                : '${expected == null ? '' : '≈ '}${_timeLabel(when.toLocal())}',
             field: match.field.trim().isEmpty ? null : match.field.trim(),
           ),
+          if (lateBy != null) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              'Event running $lateBy min late · scheduled '
+              '${_timeLabel(match.scheduled!.toLocal())}',
+              style: TextStyle(color: ink.muted, fontSize: 12.5),
+            ),
+          ],
           const SizedBox(height: 8),
         ],
       ),

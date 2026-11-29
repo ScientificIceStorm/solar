@@ -8,7 +8,8 @@ import '../widgets/solar_kit.dart';
 import 'home_screen.dart';
 import 'sign_in_screen.dart';
 
-/// Welcome, then three short steps: your team, your program, your look.
+/// Welcome, then four short steps: your team, your program, match day and
+/// your look.
 /// Pages slide between each other; nothing is saved until Finish.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
@@ -34,6 +35,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   late AppCompetitionPreference _competition =
       widget.initialCompetitionPreference ?? AppCompetitionPreference.vexV5;
   AppThemeModePreference _theme = AppThemeModePreference.system;
+  bool _adjustForDelays = false;
+  bool _countMatches = false;
+  bool _offline = false;
   bool _finishing = false;
 
   @override
@@ -88,6 +92,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       await controller.completeOnboarding(
         themeModePreference: _theme,
         competitionPreference: _competition,
+        adjustForDelays: _adjustForDelays,
+        countMatchesUntilNext: _countMatches,
+        offlineMode: _offline,
       );
       if (!mounted) return;
       Navigator.of(
@@ -181,9 +188,57 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           _Step(
             step: 3,
-            title: 'Your look',
-            subtitle: 'You can change this any time in your profile.',
+            title: 'Match day',
+            subtitle:
+                'How your next match is counted down, and what the app '
+                'does when an event runs late or the Wi-Fi drops.',
             onBack: () => _go(2),
+            primary: 'Continue',
+            onPrimary: () => _go(4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                const _Heading('Count down to your next match by'),
+                _Choice(
+                  label: 'Time',
+                  detail: 'In 24 min',
+                  selected: !_countMatches,
+                  onTap: () => setState(() => _countMatches = false),
+                ),
+                _Choice(
+                  key: const ValueKey<String>('onboarding-count-matches'),
+                  label: 'Matches',
+                  detail: '3 matches away',
+                  selected: _countMatches,
+                  onTap: () => setState(() => _countMatches = true),
+                ),
+                const SizedBox(height: 22),
+                _Toggle(
+                  key: const ValueKey<String>('onboarding-delays-on'),
+                  label: 'Adjust for delays',
+                  detail:
+                      'When an event falls behind, move your match times and '
+                      'alerts back to match.',
+                  value: _adjustForDelays,
+                  onChanged: (v) => setState(() => _adjustForDelays = v),
+                ),
+                _Toggle(
+                  key: const ValueKey<String>('onboarding-offline'),
+                  label: 'Offline mode',
+                  detail:
+                      'Save your events on this phone, so they work without a '
+                      'connection. Results update when you’re back online.',
+                  value: _offline,
+                  onChanged: (v) => setState(() => _offline = v),
+                ),
+              ],
+            ),
+          ),
+          _Step(
+            step: 4,
+            title: 'Your look',
+            subtitle: 'You can change these any time in your profile.',
+            onBack: () => _go(3),
             primary: 'Finish',
             loading: _finishing,
             onPrimary: _finish,
@@ -379,7 +434,7 @@ class _Step extends StatelessWidget {
                 Expanded(
                   child: Row(
                     children: <Widget>[
-                      for (var i = 1; i <= 3; i++) ...<Widget>[
+                      for (var i = 1; i <= _stepCount; i++) ...<Widget>[
                         Expanded(
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 300),
@@ -390,7 +445,7 @@ class _Step extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (i < 3) const SizedBox(width: 6),
+                        if (i < _stepCount) const SizedBox(width: 6),
                       ],
                     ],
                   ),
@@ -402,7 +457,7 @@ class _Step extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 28, bottom: 16),
                 children: <Widget>[
                   Text(
-                    'Step $step of 3',
+                    'Step $step of $_stepCount',
                     style: TextStyle(
                       color: ink.muted,
                       fontSize: 13,
@@ -442,14 +497,103 @@ class _Step extends StatelessWidget {
   }
 }
 
+const int _stepCount = 4;
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: ink.muted,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _Toggle extends StatelessWidget {
+  const _Toggle({
+    required this.label,
+    required this.detail,
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String label;
+  final String detail;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return SolarPressable(
+      onTap: () => onChanged(!value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: ink.line)),
+        ),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: ink.ink,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    detail,
+                    style: TextStyle(
+                      color: ink.muted,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Switch.adaptive(
+              value: value,
+              activeTrackColor: ink.on,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Choice extends StatelessWidget {
   const _Choice({
     required this.label,
     required this.selected,
     required this.onTap,
+    this.detail,
+    super.key,
   });
 
   final String label;
+  final String? detail;
   final bool selected;
   final VoidCallback onTap;
 
@@ -466,12 +610,29 @@ class _Choice extends StatelessWidget {
         child: Row(
           children: <Widget>[
             Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: ink.ink,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: detail == null ? 0 : 12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: ink.ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (detail != null) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        detail!,
+                        style: TextStyle(color: ink.muted, fontSize: 13),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),

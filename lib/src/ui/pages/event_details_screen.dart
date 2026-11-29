@@ -5,6 +5,7 @@ import '../../models/robot_events_models.dart';
 import '../services/skyloft_event_info.dart';
 import '../services/skyloft_ratings.dart';
 import '../theme/solar_ink.dart';
+import '../widgets/solar_bracket.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_match_row.dart';
 import '../widgets/solar_video.dart';
@@ -38,6 +39,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
   static const List<String> _tabs = <String>[
     'Matches',
     'Standings',
+    'Bracket',
     'Skills',
     'Awards',
     'Teams',
@@ -158,6 +160,10 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               style: TextStyle(color: ink.muted, fontSize: 13, height: 1.4),
             ),
           ),
+          _EventWatchButton(
+            event: event,
+            info: _info ??= SkyloftEvents.instance.info(event.sku),
+          ),
           if (event.divisions.length > 1) ...<Widget>[
             const SizedBox(height: 14),
             SolarChipRow(
@@ -237,6 +243,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               ),
               child: switch (_tab) {
                 'Standings' => _standings(context, mine),
+                'Bracket' => _bracketTab(context, mine),
                 'Skills' => _skillsTab(context, mine),
                 'Awards' => _awardsTab(context),
                 'Teams' => _teamsTab(context, mine),
@@ -367,6 +374,49 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                   ],
                 ),
           ],
+        );
+      },
+    );
+  }
+
+  Widget _bracketTab(BuildContext context, String? mine) {
+    final future = _matches.putIfAbsent(
+      _division,
+      () => SolarAppScope.of(
+        context,
+      ).fetchDivisionMatches(eventId: widget.event.id, divisionId: _division),
+    );
+    return FutureBuilder<List<MatchSummary>>(
+      future: future,
+      builder: (context, snapshot) {
+        final matches = snapshot.data;
+        if (matches == null) {
+          return SolarNote(
+            snapshot.hasError
+                ? 'The bracket could not load.'
+                : 'Loading the bracket…',
+            loading: !snapshot.hasError,
+          );
+        }
+        final rounds = bracketRounds(matches);
+        if (rounds.isEmpty) {
+          return const SolarNote('Eliminations haven’t started yet.');
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: SolarBracket(
+            rounds: rounds,
+            highlightTeamNumber: mine,
+            filter: _query,
+            onTap: (series) => Navigator.of(context).pushNamed(
+              MatchDetailsScreen.routeName,
+              arguments: MatchDetailsScreenArgs(
+                match: series.games.last,
+                event: widget.event,
+                highlightTeamNumber: mine,
+              ),
+            ),
+          ),
         );
       },
     );
@@ -1180,4 +1230,94 @@ String _streamLabel(String url) {
   final handle = uri.pathSegments.where((p) => p.startsWith('@')).firstOrNull;
   if (handle != null) return handle;
   return '${uri.host.replaceFirst('www.', '')}${uri.path}';
+}
+
+/// "Watch live" under the event's date while it's on and has a stream;
+/// "Watch the stream" before or after. Nothing when there's no stream.
+class _EventWatchButton extends StatelessWidget {
+  const _EventWatchButton({required this.event, required this.info});
+
+  final EventSummary event;
+  final Future<SkyloftEventInfo> info;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return FutureBuilder<SkyloftEventInfo>(
+      future: info,
+      builder: (context, snapshot) {
+        final link = event.livestreamLink.trim();
+        final streams =
+            <String>{
+              ...?snapshot.data?.webcasts,
+              if (link.startsWith('http')) link,
+            }.toList()..sort(
+              (a, b) => (youTubeId(a) != null ? 0 : 1).compareTo(
+                youTubeId(b) != null ? 0 : 1,
+              ),
+            );
+        final live = _isOngoing(event);
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topLeft,
+          child: streams.isEmpty
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SolarPressable(
+                      onTap: () => openSolarVideo(
+                        context,
+                        url: streams.first,
+                        title: live ? 'Live stream' : 'Event stream',
+                        subtitle: event.name,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
+                        decoration: BoxDecoration(
+                          color: ink.on,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            if (live)
+                              Container(
+                                width: 8,
+                                height: 8,
+                                margin: const EdgeInsets.only(right: 8),
+                                decoration: BoxDecoration(
+                                  color: ink.red,
+                                  shape: BoxShape.circle,
+                                ),
+                              )
+                            else
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: ink.onInk,
+                                  size: 18,
+                                ),
+                              ),
+                            Text(
+                              live ? 'Watch live' : 'Watch the stream',
+                              style: TextStyle(
+                                color: ink.onInk,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+        );
+      },
+    );
+  }
 }

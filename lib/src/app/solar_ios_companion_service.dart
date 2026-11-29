@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/robot_events_models.dart';
 import '../ui/models/solar_notification_center_snapshot.dart';
 import '../ui/models/team_stats_snapshot.dart';
+import '../ui/services/solar_running_late.dart';
 
 class SolarIosCompanionService {
   const SolarIosCompanionService();
@@ -195,6 +196,8 @@ class SolarIosCompanionService {
     return '';
   }
 
+  /// When the next match should start: the schedule, or, with "Adjust for
+  /// delays" on, the schedule plus how late the event is running.
   DateTime? _estimatedScheduledAt(SolarNotificationCenterSnapshot snapshot) {
     final upcoming = snapshot.upcomingMatch;
     if (upcoming == null) {
@@ -205,28 +208,18 @@ class SolarIosCompanionService {
     if (base == null) {
       return null;
     }
+    final lateness = SolarRunningLate.instance;
+    if (!lateness.enabled) return base;
 
-    Duration delay = Duration.zero;
-    for (final result in snapshot.recentResults) {
-      if (result.match.event.id != upcoming.event.id) {
-        continue;
-      }
-      final scheduled = result.match.scheduled;
-      final started = result.match.started;
-      if (scheduled == null || started == null) {
-        continue;
-      }
-      final candidate = started.difference(scheduled);
-      if (candidate.inMinutes <= 0) {
-        continue;
-      }
-      if (candidate.inMinutes > 45) {
-        continue;
-      }
-      delay = candidate;
-      break;
-    }
-    return base.add(delay);
+    // The division's delay when its matches have been loaded; otherwise
+    // learn it from the team's own results at this event.
+    final known = lateness.delayFor(upcoming);
+    if (known > Duration.zero) return base.add(known);
+    lateness.learn(<MatchSummary>[
+      for (final result in snapshot.recentResults)
+        if (result.match.event.id == upcoming.event.id) result.match,
+    ]);
+    return base.add(lateness.delayFor(upcoming));
   }
 
   String _matchLabel(MatchSummary match) {

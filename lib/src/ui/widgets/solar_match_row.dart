@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/robot_events_models.dart';
+import '../services/solar_running_late.dart';
 import '../theme/solar_ink.dart';
 
 class SolarMatchRow extends StatelessWidget {
@@ -385,7 +386,8 @@ TextSpan solarMatchScoreText(
 }
 
 String solarMatchTimeLabel(MatchSummary match) {
-  final date = (match.started ?? match.scheduled)?.toLocal();
+  // Moved back when the event is running late and the user asked for it.
+  final date = SolarRunningLate.instance.displayTime(match)?.toLocal();
   if (date == null) {
     return 'TBD';
   }
