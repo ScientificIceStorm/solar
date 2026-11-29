@@ -163,15 +163,29 @@ class RobotEventsClient {
       );
 
       final json = asJsonMap(payload);
+      if (json['data'] is! List) {
+        throw SolarApiException('VEX returned a response without a data page');
+      }
       final pageData = asJsonMapList(json['data']);
       final meta = asJsonMap(json['meta']);
       final serverPage = readInt(meta['current_page'], currentPage);
       final lastPage = readInt(meta['last_page'], currentPage);
+      if (serverPage != currentPage ||
+          pageData.length != (json['data'] as List).length ||
+          (currentPage < lastPage && pageData.isEmpty)) {
+        throw SolarApiException('VEX returned an incomplete data page');
+      }
 
       results.addAll(pageData);
 
-      if (serverPage >= lastPage ||
-          (maxPages != null && currentPage >= maxPages)) {
+      if (serverPage >= lastPage) {
+        final total = readInt(meta['total'], -1);
+        if (total >= 0 && results.length != total) {
+          throw SolarApiException('VEX changed the result set during pagination');
+        }
+        break;
+      }
+      if (maxPages != null && currentPage >= maxPages) {
         break;
       }
       currentPage = serverPage + 1;

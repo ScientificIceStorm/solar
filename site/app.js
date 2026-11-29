@@ -73,7 +73,8 @@ async function fetchApi(path, query, quick) {
       status = response.status;
       const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
       if (response.ok && data) {
-        if (!data.updating && !data.partial) saveApi(key, data);
+        if (response.headers.get('X-Solar-Saved-Results') === '1') data.matchesStale = true;
+        if (!data.updating && !data.partial && !data.matchesStale) saveApi(key, data);
         return data;
       }
       lastError = new Error(data?.error || 'Could not load data.');
@@ -86,7 +87,8 @@ async function fetchApi(path, query, quick) {
     if (attempt < retryDelays.length) await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
   }
   const saved = savedApi(key);
-  if (saved) return saved;
+  if (saved) return path === 'event' && Array.isArray(saved.matches)
+    ? {...saved, matchesStale: true} : saved;
   throw lastError || new Error('Could not load data.');
 }
 
@@ -939,18 +941,22 @@ async function loadDetail(kind, code) {
           let active = true;
           try {
             if (!document.hidden) {
-              const latest = await api('event', query);
+              const latest = await api('event', query, {quick: true});
               if (id !== detailId) return;
-              active = latest.active || latest.partial || waiting(latest);
-              current = latest;
-              update('event', latest);
+              active = latest.active || latest.monitorResults || latest.partial || waiting(latest);
+              if ((latest.partial || latest.matchesStale) && !latest.matches?.length && current.matches?.length) {
+                current = {...current, matchesStale: true};
+              } else {
+                current = latest;
+              }
+              update('event', current);
             }
           } catch {
             // Keep the last usable event visible during an outage.
           }
-          if (active && id === detailId) eventRefreshTimer = setTimeout(refresh, 12000);
+          if (active && id === detailId) eventRefreshTimer = setTimeout(refresh, current.active || current.partial ? 12000 : 30000);
         };
-        if (data.active || data.partial || waiting(data)) eventRefreshTimer = setTimeout(refresh, 12000);
+        if (data.active || data.monitorResults || data.partial || waiting(data)) eventRefreshTimer = setTimeout(refresh, data.active || data.partial ? 12000 : 30000);
       }
     } else {
       await loadTeamDetail(code, season, id);
@@ -1166,12 +1172,13 @@ function renderEvent(data, loadExtras) {
         escape((award.qualifications || []).join(', ') || '—') + '</td>' : '') + '</tr>'));
   };
   const loadAwards = () => {
-    if (awardsLoading || awards) return;
+    if (awardsLoading || (awards && skills)) return;
     awardsLoading = true;
     awardsError = false;
-    api('event', {sku: event.sku, scouting: 1}).then((result) => {
-      awards = result.awards || [];
-      skills = result.skills || [];
+    api('event', {sku: event.sku, scouting: 1}, {quick: true}).then((result) => {
+      awards = result.awards ?? awards;
+      skills = result.skills ?? skills;
+      awardsError = !awards || !skills;
     }).catch(() => { awardsError = true; }).finally(() => {
         awardsLoading = false;
         if (content.isConnected && ['awards', 'skills'].includes(section)) renderSection();
@@ -1221,7 +1228,11 @@ function renderEvent(data, loadExtras) {
         matchTable(matchRows, event.seasonId) : bracket(matches, event.seasonId);
     content.innerHTML = '<div class="' + (section === 'information' ? '' : 'panel ') +
       (animate ? 'event-section-enter' : '') + '">' +
-      (data.partial && ['standings', 'matches', 'bracket'].includes(section) ?
+      (data.matchesStale && ['matches', 'bracket'].includes(section) ?
+        '<p class="status" role="status">' + (matches.length
+          ? 'Showing the last match results received from VEX Events. Checking for updates…'
+          : 'Waiting for VEX Events to return the match schedule…') + '</p>' :
+      data.partial && ['standings', 'matches', 'bracket'].includes(section) ?
         '<p class="status" role="status">Showing saved results while full event data loads.</p>' : '') + html + '</div>';
     markAnalyses(content);
   };
@@ -1300,7 +1311,9 @@ function renderEvent(data, loadExtras) {
   });
   return (kind, payload) => {
     if (kind === 'event') {
-      if (data._cachedAt && data._cachedAt === payload._cachedAt) return;
+      if (data._cachedAt && data._cachedAt === payload._cachedAt &&
+          data.matchesUpdatedAt === payload.matchesUpdatedAt &&
+          data.matchesStale === payload.matchesStale && data.partial === payload.partial) return;
       data = payload;
       standings = payload.standings || [];
       matches = payload.matches || [];
@@ -1518,7 +1531,8 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
       '<h3>Robot Skills and awards</h3>' +
       (supplements ? '<div class="stats">' + (skills.length ? skills.map((row) =>
         metric((row.type || 'Skills') + ' skills', shown(row.score) + (row.rank > 0 ? ' · #' + escape(row.rank) : ''))).join('') :
-        metric('Skills', 'No posted results')) + metric('Awards', awards.length) + '</div>' +
+        metric('Skills', supplements.skills ? 'No posted results' : 'Unavailable')) +
+        metric('Awards', supplements.awards ? awards.length : 'Unavailable') + '</div>' +
         (awards.length ? '<ul>' + awards.map((row) => '<li>' + escape(row.title) + '</li>').join('') + '</ul>' : '') :
         '<p role="status">' + (supplementaryFailed ? 'Skills and awards are unavailable.' : 'Loading Skills and awards…') + '</p>') +
       '<h3>Match results and predictions</h3>' +

@@ -406,7 +406,10 @@ export default {
     const headers = {Accept: 'application/json'};
     if (env.SOLAR_ORIGIN_TOKEN) headers['X-Solar-Origin-Token'] = env.SOLAR_ORIGIN_TOKEN;
 
-    const cacheNamespace = url.pathname === '/api/openskill' ? '/solar-ratings-v5' : '/solar-cache-v2';
+    const eventResults = target.pathname === '/api/event' &&
+      !['information', 'roster', 'streams', 'history', 'scouting'].some((key) => target.searchParams.get(key) === '1');
+    const cacheNamespace = eventResults ? '/solar-event-results-v1' :
+      url.pathname === '/api/openskill' ? '/solar-ratings-v5' : '/solar-cache-v2';
     const cacheUrl = new URL(cacheNamespace + target.pathname, url.origin);
     cacheUrl.search = target.search;
     const cacheKey = new Request(cacheUrl);
@@ -429,6 +432,7 @@ export default {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': response.ok ? response.headers.get('Cache-Control') || 'no-store' : 'no-store',
           'X-Solar-Live': response.headers.get('X-Solar-Live') || '0',
+          'X-Solar-Matches-Pending': response.headers.get('X-Solar-Matches-Pending') || '0',
         },
       });
       if (response.ok && cache && !response.headers.get('Cache-Control')?.includes('no-store')) {
@@ -445,16 +449,22 @@ export default {
     }
     };
     if (!cached) return refresh();
-    if (cached.headers.get('X-Solar-Live') === '1' &&
-        Date.now() - Number(cached.headers.get('X-Solar-Cached-At')) > 5000) {
+    const cachedAge = Date.now() - Number(cached.headers.get('X-Solar-Cached-At'));
+    const live = cached.headers.get('X-Solar-Live') === '1';
+    const needsRefresh = (live && cachedAge > 5000) || (eventResults && cachedAge > freshFor * 1000);
+    if (needsRefresh) {
       const result = await refresh();
-      if (result.ok) return result;
-    }
-    if (Date.now() - Number(cached.headers.get('X-Solar-Cached-At')) > freshFor * 1000) {
+      if (result.ok && (!eventResults || result.headers.get('X-Solar-Matches-Pending') !== '1')) return result;
+      ctx.waitUntil(result.body?.cancel() ?? Promise.resolve());
+    } else if (cachedAge > freshFor * 1000) {
       ctx.waitUntil(refresh().then((response) => response.body?.cancel()));
     }
     return new Response(cached.body, {
-      headers: {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=10'},
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': live || eventResults ? 'no-store' : 'public, max-age=10',
+        ...(eventResults && needsRefresh ? {'X-Solar-Saved-Results': '1'} : {}),
+      },
     });
   },
 };

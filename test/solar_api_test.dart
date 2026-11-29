@@ -1,10 +1,36 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:solar_v6/src/core/api_exception.dart';
+import 'package:solar_v6/src/core/json_api_client.dart';
 import 'package:solar_v6/src/core/query_encoder.dart';
 import 'package:solar_v6/src/models/open_skill_models.dart';
 import 'package:solar_v6/src/models/robot_events_models.dart';
 import 'package:solar_v6/src/models/world_skills_models.dart';
+import 'package:solar_v6/src/services/robot_events_client.dart';
 
 void main() {
+  test('reads every official matches page and rejects truncated results', () async {
+    var truncated = false;
+    final transport = JsonApiClient(MockClient((request) async {
+      final page = int.parse(request.url.queryParameters['page']!);
+      return http.Response(jsonEncode({
+        'data': [{'id': page}],
+        'meta': {'current_page': page, 'last_page': 2, 'total': truncated ? 3 : 2},
+      }), 200);
+    }), requestSpacing: Duration.zero);
+    addTearDown(transport.close);
+    final events = RobotEventsClient(jsonClient: transport, apiKey: 'test',
+      baseUrl: 'https://example.test/api/v2');
+    Future<List<MatchSummary>> load() =>
+        events.fetchDivisionMatches(eventId: 100, divisionId: 1);
+    expect((await load()).map((match) => match.id), [1, 2]);
+    truncated = true;
+    await expectLater(load(), throwsA(isA<SolarApiException>()));
+  });
+
   test('QueryEncoder preserves base path and expands indexed arrays', () {
     final uri = QueryEncoder.buildUri(
       'http://127.0.0.1:8080/api',
