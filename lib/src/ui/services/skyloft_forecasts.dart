@@ -1,16 +1,27 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
+import '../../app/app_session_controller.dart';
 import '../../models/robot_events_models.dart';
+import 'skyloft_ratings.dart';
 
 /// Red and blue win chances for one match, as skyloft.tech shows them.
 class SkyloftForecast {
-  const SkyloftForecast({required this.red, required this.blue});
+  const SkyloftForecast({
+    required this.red,
+    required this.blue,
+    this.estimated = false,
+  });
 
   final double red;
   final double blue;
+
+  /// True when the site had no forecast and this one comes from the teams'
+  /// skyloft.tech OPR instead.
+  final bool estimated;
 
   double chanceFor(String color) =>
       color.toLowerCase().contains('blue') ? blue : red;
@@ -81,6 +92,49 @@ class SkyloftForecasts {
       _events.remove(sku);
       return const <int, SkyloftForecast>{};
     }
+  }
+
+  /// The site's forecast for [match]; when it has none, an estimate from the
+  /// two alliances' skyloft.tech OPR. Null only when neither exists.
+  Future<SkyloftForecast?> forMatchOrEstimate(
+    AppSessionController controller,
+    MatchSummary match,
+  ) async {
+    final site = await forMatch(match);
+    if (site != null) return site;
+    MatchAlliance? side(String color) => match.alliances
+        .where((a) => a.color.toLowerCase().contains(color))
+        .firstOrNull;
+    final red = side('red');
+    final blue = side('blue');
+    if (red == null ||
+        blue == null ||
+        red.teams.isEmpty ||
+        blue.teams.isEmpty) {
+      return null;
+    }
+    final ratings = await SkyloftRatings.instance.forTeams(controller, <String>[
+      for (final t in red.teams) t.number,
+      for (final t in blue.teams) t.number,
+    ]);
+    double? total(MatchAlliance alliance) {
+      var sum = 0.0;
+      for (final team in alliance.teams) {
+        final opr = ratings[team.number.trim().toUpperCase()]?.opr;
+        if (opr == null) return null;
+        sum += opr;
+      }
+      return sum;
+    }
+
+    final redOpr = total(red);
+    final blueOpr = total(blue);
+    if (redOpr == null || blueOpr == null) return null;
+    // Slope fitted to skyloft.tech's own forecasts (64 matches, three
+    // events); on 66 played matches its favourite won 74% of the time.
+    const slope = 0.0251;
+    final p = 1 / (1 + math.exp(-slope * (redOpr - blueOpr)));
+    return SkyloftForecast(red: p, blue: 1 - p, estimated: true);
   }
 
   /// The forecast for [match], or null when the site has none.

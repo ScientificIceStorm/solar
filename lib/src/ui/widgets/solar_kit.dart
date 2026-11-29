@@ -1137,3 +1137,17 @@ class _SolarCollapsingHeaderState extends State<SolarCollapsingHeader> {
     );
   }
 }
+
+/// Runs a pull-to-refresh job but lets the spinner go after [limit] even if
+/// a download is slow or stuck; the data keeps loading in the background and
+/// the page updates when it lands.
+Future<void> solarRefresh(
+  Future<void> Function() job, {
+  Duration limit = const Duration(seconds: 8),
+}) async {
+  try {
+    await job().timeout(limit);
+  } catch (_) {
+    // Timed out or failed: the page shows what it has; nothing to report.
+  }
+}

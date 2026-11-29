@@ -113,10 +113,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
               child: RefreshIndicator(
                 color: ink.ink,
-                onRefresh: () async {
+                onRefresh: () => solarRefresh(() async {
                   await controller.refreshTeamStats();
                   await controller.fetchNotificationCenterSnapshot();
-                },
+                }),
                 child: FutureBuilder<SolarNotificationCenterSnapshot>(
                   future: controller.fetchNotificationCenterSnapshot(),
                   builder: (context, snapshot) {
@@ -222,7 +222,10 @@ class _HomeScreenState extends State<HomeScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
           child: FutureBuilder<SkyloftForecast?>(
-            future: SkyloftForecasts.instance.forMatch(match),
+            future: SkyloftForecasts.instance.forMatchOrEstimate(
+              SolarAppScope.of(context),
+              match,
+            ),
             builder: (context, forecast) => _NextMatchCard(
               match: match,
               teamNumber: teamNumber,

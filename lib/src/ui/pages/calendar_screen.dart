@@ -99,10 +99,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ],
             child: RefreshIndicator(
               color: ink.ink,
-              onRefresh: () async {
-                await controller.refreshTeamStats();
-                await controller.preloadSearchEvents(force: true);
-              },
+              onRefresh: () => solarRefresh(
+                () => Future.wait<void>(<Future<void>>[
+                  controller.refreshTeamStats(),
+                  controller.preloadSearchEvents(force: true),
+                ]),
+              ),
               child: ListView(
                 physics: const BouncingScrollPhysics(
                   parent: AlwaysScrollableScrollPhysics(),
