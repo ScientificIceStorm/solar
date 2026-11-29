@@ -149,12 +149,12 @@ class AppSettings {
       themeModePreference: themeModePreference ?? this.themeModePreference,
       competitionPreference:
           competitionPreference ?? this.competitionPreference,
-          followMode: followMode ?? this.followMode,
-          chromeAccentPreference:
+      followMode: followMode ?? this.followMode,
+      chromeAccentPreference:
           chromeAccentPreference ?? this.chromeAccentPreference,
-          customChromeAccentValue: clearCustomChromeAccentValue
-            ? null
-            : customChromeAccentValue ?? this.customChromeAccentValue,
+      customChromeAccentValue: clearCustomChromeAccentValue
+          ? null
+          : customChromeAccentValue ?? this.customChromeAccentValue,
       dismissedWorldsScheduleAnnouncementId:
           clearDismissedWorldsScheduleAnnouncementId
           ? null
@@ -193,11 +193,12 @@ class AppSettings {
       ),
       followMode: _followModeFromJson(
         json['followMode'],
-        fallback: ((json['favoriteTeamNumbers'] as List<Object?>?)
-                        ?.whereType<String>()
-                        .where((value) => value.trim().isNotEmpty)
-                        .isNotEmpty ??
-                    false)
+        fallback:
+            ((json['favoriteTeamNumbers'] as List<Object?>?)
+                    ?.whereType<String>()
+                    .where((value) => value.trim().isNotEmpty)
+                    .isNotEmpty ??
+                false)
             ? AppFollowMode.multi
             : AppFollowMode.single,
       ),

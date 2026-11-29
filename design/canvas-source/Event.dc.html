@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout event</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#8cc2ff;text-decoration:none}a:hover{color:#c4dbff}
+.bg{background:linear-gradient(180deg,#020612d9,#0207148c 30%,#020714f0 70%),#06122a url("/_blob/c6eb91992d9c29bfa67267a7e1b82a53") 62% 0/auto 100% no-repeat}
+</style>
+</helmet>
+<div class="bg" style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; font-family: Manrope, system-ui, sans-serif; color: #e4ecff; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; gap: 10px; padding: 20px 16px 4px">
+    <a href="Main.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #ffffff2e; background: #0a1430b8; color: #e4ecff; display: grid; place-items: center; flex: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+    </a>
+    <span style="flex: 1"></span>
+    <button type="button" aria-label="Favorite event" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #ffffff2e; background: #0a1430b8; color: #f5c542; display: grid; place-items: center; padding: 0">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/></svg>
+    </button>
+  </header>
+
+  <div style="padding: 8px 20px 14px">
+    <h1 style="margin: 0; font-size: 26px; line-height: 1.15; font-weight: 800; letter-spacing: -0.03em; color: #ffffff">Harbor Havoc Signature Event</h1>
+    <p style="margin: 6px 0 0; font-size: 13px; color: #a9b8d6">Oct 16–17 · Portland, Maine · 113 matches</p>
+  </div>
+
+  <div role="tablist" aria-label="Event sections" style="margin: 0 16px; padding: 4px; border-radius: 22px; background: #0a1430d9; border: 1px solid #ffffff1f; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px">
+    <button type="button" role="tab" aria-selected="{{matchesOn}}" onClick="{{showMatches}}" style="height: 40px; border: 0; border-radius: 18px; font: 700 14px Manrope, system-ui, sans-serif; background: {{matchesBg}}; color: {{matchesInk}}">Matches</button>
+    <button type="button" role="tab" aria-selected="{{standingsOn}}" onClick="{{showStandings}}" style="height: 40px; border: 0; border-radius: 18px; font: 700 14px Manrope, system-ui, sans-serif; background: {{standingsBg}}; color: {{standingsInk}}">Standings</button>
+  </div>
+
+  <main style="flex: 1; min-height: 0; margin: 12px 16px 0; border-radius: 26px; background: #0a1430c4; border: 1px solid #ffffff1f; overflow: hidden; display: flex; flex-direction: column">
+    <sc-if value="{{matchesOn}}" hint-placeholder-val="{{ true }}">
+      <sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+        <p style="margin: 0; padding: 12px 18px 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #8cc2ff">{{g.label}}</p>
+        <sc-for list="{{g.rows}}" as="m" hint-placeholder-count="3">
+          <div style="display: grid; grid-template-columns: 52px minmax(0, 1fr) 76px minmax(0, 1fr); align-items: center; gap: 6px; padding: 10px 18px; border-top: 1px solid #ffffff12">
+            <span style="font-size: 12px; font-weight: 800; color: #c9d6f0">{{m.round}}</span>
+            <span style="font-size: 12.5px; font-weight: 700; line-height: 1.35; color: #ff8a99">{{m.red1}}<br>{{m.red2}}</span>
+            <span style="display: grid; justify-items: center; gap: 3px">
+              <span style="display: flex; gap: 4px">
+                <span style="min-width: 30px; padding: 3px 6px; border-radius: 9px; font-size: 13px; font-weight: 800; text-align: center; background: {{m.redFill}}; color: #ffffff">{{m.redScore}}</span>
+                <span style="min-width: 30px; padding: 3px 6px; border-radius: 9px; font-size: 13px; font-weight: 800; text-align: center; background: {{m.blueFill}}; color: #ffffff">{{m.blueScore}}</span>
+              </span>
+              <span style="font-size: 10px; color: #93a5c6">{{m.odds}}</span>
+            </span>
+            <span style="font-size: 12.5px; font-weight: 700; line-height: 1.35; text-align: right; color: #8cc2ff">{{m.blue1}}<br>{{m.blue2}}</span>
+          </div>
+        </sc-for>
+      </sc-for>
+    </sc-if>
+    <sc-if value="{{standingsOn}}" hint-placeholder-val="{{ false }}">
+      <div style="display: grid; grid-template-columns: 34px minmax(0, 1fr) 54px 34px; gap: 8px; padding: 14px 18px 8px; font-size: 10px; font-weight: 800; letter-spacing: 0.1em; color: #93a5c6">
+        <span>#</span><span>TEAM</span><span style="text-align: right">W–L–T</span><span style="text-align: right">WP</span>
+      </div>
+      <sc-for list="{{standings}}" as="s" hint-placeholder-count="6">
+        <div style="display: grid; grid-template-columns: 34px minmax(0, 1fr) 54px 34px; gap: 8px; align-items: center; padding: 12px 18px; border-top: 1px solid #ffffff12">
+          <span style="font-size: 15px; font-weight: 800; color: #ffffff">{{s.rank}}</span>
+          <span style="min-width: 0">
+            <span style="display: block; font-size: 14px; font-weight: 800; color: #8cc2ff">{{s.number}}</span>
+            <span style="display: block; font-size: 12px; color: #a9b8d6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{s.name}}</span>
+          </span>
+          <span style="font-size: 13px; font-weight: 700; text-align: right; color: #e4ecff">{{s.record}}</span>
+          <span style="font-size: 13px; font-weight: 700; text-align: right; color: #e4ecff">{{s.wp}}</span>
+        </div>
+      </sc-for>
+    </sc-if>
+  </main>
+
+  <nav aria-label="Main" style="margin: 12px 16px 18px; padding: 6px; border-radius: 30px; background: #0a1430e6; border: 1px solid #ffffff24; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px">
+    <a href="Main.dc.html" style="display: grid; justify-items: center; gap: 2px; padding: 8px 0; border-radius: 24px; color: #93a5c6; font-size: 11px; font-weight: 700">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a href="Event.dc.html" aria-current="page" style="display: grid; justify-items: center; gap: 2px; padding: 8px 0; border-radius: 24px; background: #ffffff1f; color: #ffffff; font-size: 11px; font-weight: 700">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>Events</a>
+    <a href="Rankings.dc.html" style="display: grid; justify-items: center; gap: 2px; padding: 8px 0; border-radius: 24px; color: #93a5c6; font-size: 11px; font-weight: 700">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20V11M12 20V4M18 20v-6"/></svg>Rankings</a>
+    <a href="Team.dc.html" style="display: grid; justify-items: center; gap: 2px; padding: 8px 0; border-radius: 24px; color: #93a5c6; font-size: 11px; font-weight: 700">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>Search</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'matches' };
+  }
+  renderVals() {
+    const red = '#d23b4f', blue = '#2f5fd8', dim = '#ffffff1f';
+    const row = (round, r1, r2, rs, b1, b2, bs, redOdds) => ({
+      round, red1: r1, red2: r2, blue1: b1, blue2: b2, redScore: rs, blueScore: bs,
+      redFill: rs > bs ? red : dim, blueFill: rs > bs ? dim : blue,
+      odds: redOdds + '% – ' + (100 - redOdds) + '%'
+    });
+    const on = this.state.tab === 'matches';
+    return {
+      matchesOn: on, standingsOn: !on,
+      matchesBg: on ? '#e4ecff' : 'transparent', matchesInk: on ? '#0a1430' : '#c9d6f0',
+      standingsBg: on ? 'transparent' : '#e4ecff', standingsInk: on ? '#c9d6f0' : '#0a1430',
+      showMatches: () => this.setState({ tab: 'matches' }),
+      showStandings: () => this.setState({ tab: 'standings' }),
+      groups: [
+        { label: 'FINALS', rows: [
+          row('F 1-1', '10102Z', '1698Z', 167, '1764P', '197E', 122, 80),
+          row('F 1-2', '10102Z', '1698Z', 130, '1764P', '197E', 28, 81)
+        ] },
+        { label: 'SEMIFINALS', rows: [
+          row('SF 1-1', '10102Z', '1698Z', 135, '77678A', '12914X', 43, 74),
+          row('SF 2-1', '56S', '7701S', 87, '1764P', '197E', 127, 20)
+        ] },
+        { label: 'QUALIFICATIONS', rows: [
+          row('Q 1', '20004N', '2982A', 58, '5156B', '1764V', 108, 58),
+          row('Q 2', '77678A', '5327V', 50, '2145Y', '56S', 85, 35),
+          row('Q 3', '1698Z', '4393A', 140, '12914X', '2055A', 73, 47)
+        ] }
+      ],
+      standings: [
+        { rank: 1, number: '10102Z', name: 'Hard Drive', record: '9–0–0', wp: 18 },
+        { rank: 2, number: '2982B', name: 'Bagarre Bears', record: '9–0–0', wp: 18 },
+        { rank: 3, number: '1764P', name: 'Paradox', record: '8–1–0', wp: 17 },
+        { rank: 4, number: '1698Z', name: 'No Way', record: '8–1–0', wp: 16 },
+        { rank: 5, number: '4189R', name: 'Roomba', record: '8–1–0', wp: 16 },
+        { rank: 6, number: '77678A', name: '', record: '8–1–0', wp: 16 }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

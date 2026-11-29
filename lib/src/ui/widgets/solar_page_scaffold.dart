@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/solar_app_scope.dart';
-import '../theme/solar_chrome_palette.dart';
-import '../pages/onboarding_screen.dart';
+import '../theme/solar_ink.dart';
 import 'solar_navigation.dart';
 import 'solar_scaffold_metrics.dart';
 import 'solar_screen_background.dart';
 
+/// A tab page: big title on the left, search and profile buttons on the
+/// right, the page body, and the bottom tab bar.
 class SolarPageScaffold extends StatelessWidget {
   const SolarPageScaffold({
     required this.title,
@@ -31,80 +32,32 @@ class SolarPageScaffold extends StatelessWidget {
     if (account == null) {
       return const Scaffold(body: SizedBox.shrink());
     }
-    final chromeColor = solarChromeAccentColor(
-      controller.chromeAccentPreference,
-      customAccentValue: controller.customChromeAccentValue,
-    );
+    final ink = SolarInk.of(context);
     final topInset = MediaQuery.paddingOf(context).top;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: ink.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: Colors.transparent,
+        backgroundColor: ink.bg,
         extendBody: true,
-        drawer: SolarAppDrawer(
-          account: account,
-          onActionSelected: (action) {
-            Navigator.of(context).pop();
-            openSolarDrawerAction(context, action);
-          },
-          onSignOut: () async {
-            await controller.signOut();
-            if (!context.mounted) {
-              return;
-            }
-            Navigator.of(context).pushNamedAndRemoveUntil(
-              OnboardingScreen.routeName,
-              (route) => false,
-            );
-          },
-        ),
         body: SolarScreenBackground(
           padding: EdgeInsets.zero,
           respectSafeArea: false,
           child: Column(
             children: <Widget>[
-              Container(
-                padding: EdgeInsets.fromLTRB(20, topInset + 8, 20, 12),
-                decoration: BoxDecoration(
-                  color: chromeColor,
-                  borderRadius: const BorderRadius.only(
-                    bottomLeft: Radius.circular(solarHeaderCornerRadius),
-                    bottomRight: Radius.circular(solarHeaderCornerRadius),
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, topInset + 14, 20, 4),
+                child: SolarHeaderRow(
+                  title: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: solarTitleStyle(ink),
                   ),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Builder(
-                      builder: (context) {
-                        return InkWell(
-                          key: const ValueKey<String>('page-menu-button'),
-                          onTap: () => Scaffold.of(context).openDrawer(),
-                          borderRadius: BorderRadius.circular(18),
-                          child: const Padding(
-                            padding: EdgeInsets.all(6),
-                            child: SolarMenuGlyph(color: Colors.white),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.5,
-                        ),
-                      ),
-                    ),
-                    if (trailing != null)
-                      trailing!
-                    else
-                      const SizedBox(width: 42),
-                  ],
+                  trailing: trailing,
+                  showSearch: currentDestination != SolarNavDestination.search,
+                  showProfile:
+                      currentDestination != SolarNavDestination.profile,
                 ),
               ),
               Expanded(
@@ -120,6 +73,58 @@ class SolarPageScaffold extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+/// Title (or any leading widget) with the round search and profile buttons.
+class SolarHeaderRow extends StatelessWidget {
+  const SolarHeaderRow({
+    required this.title,
+    this.trailing,
+    this.showSearch = true,
+    this.showProfile = true,
+    this.extra = const <Widget>[],
+    super.key,
+  });
+
+  final Widget title;
+  final Widget? trailing;
+  final bool showSearch;
+  final bool showProfile;
+
+  /// More round buttons placed before search (for example notifications).
+  final List<Widget> extra;
+
+  @override
+  Widget build(BuildContext context) {
+    final buttons = <Widget>[
+      ?trailing,
+      ...extra,
+      if (showSearch)
+        SolarRoundButton(
+          key: const ValueKey<String>('header-search'),
+          icon: Icons.search_rounded,
+          tooltip: 'Search',
+          onTap: () => Navigator.of(context).pushNamed('/search'),
+        ),
+      if (showProfile)
+        SolarRoundButton(
+          key: const ValueKey<String>('header-profile'),
+          icon: Icons.person_outline_rounded,
+          tooltip: 'Profile',
+          style: SolarRoundButtonStyle.solid,
+          onTap: () => Navigator.of(context).pushNamed('/profile'),
+        ),
+    ];
+    return Row(
+      children: <Widget>[
+        Expanded(child: title),
+        for (final button in buttons) ...<Widget>[
+          const SizedBox(width: 10),
+          button,
+        ],
+      ],
     );
   }
 }

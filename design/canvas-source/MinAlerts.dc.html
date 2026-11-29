@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout notification setup</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column; padding: 22px 24px 34px">
+  <div style="display: flex; align-items: center; gap: 16px">
+    <a href="{{go.PickTeam}}" aria-label="Back" style="width: 44px; height: 44px; flex: none; border-radius: 22px; background: {{t.chip}}; color: {{t.ink}}; display: grid; place-items: center; text-decoration: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
+    </a>
+    <span style="flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px" aria-label="Step 3 of 3">
+      <span style="height: 4px; border-radius: 2px; background: {{t.ink}}"></span>
+      <span style="height: 4px; border-radius: 2px; background: {{t.ink}}"></span>
+      <span style="height: 4px; border-radius: 2px; background: {{t.ink}}"></span>
+    </span>
+  </div>
+  <p style="margin: 28px 0 0; font-size: 13px; font-weight: 600; color: {{t.muted}}">Step 3 of 3</p>
+  <h1 style="margin: 6px 0 0; font-size: 34px; line-height: 1.12; font-weight: 500; letter-spacing: -0.03em">Stay in the loop</h1>
+  <p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: {{t.muted}}">Pick what we tell you about. You can change this any time in your profile.</p>
+
+  <div style="display: grid; margin-top: 18px">
+    <sc-for list="{{alerts}}" as="a" hint-placeholder-count="4">
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) 52px; align-items: center; gap: 14px; padding: 16px 0; border-bottom: 1px solid {{t.line}}">
+        <span>
+          <span style="display: block; font-size: 15px; font-weight: 600">{{a.title}}</span>
+          <span style="display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: {{t.muted}}">{{a.body}}</span>
+        </span>
+        <button type="button" role="switch" aria-checked="{{a.on}}" aria-label="{{a.title}}" onClick="{{a.flip}}" style="width: 52px; height: 32px; box-sizing: border-box; padding: 3px; border: 0; border-radius: 16px; background: {{a.track}}; display: flex; justify-content: {{a.side}}">
+          <span style="width: 26px; height: 26px; border-radius: 13px; background: {{a.knob}}"></span>
+        </button>
+      </div>
+    </sc-for>
+  </div>
+
+  <span style="flex: 1"></span>
+  <a href="{{go.Home}}" style="display: flex; align-items: center; justify-content: center; height: 54px; border-radius: 27px; background: {{t.on}}; color: {{t.onInk}}; font-size: 15px; font-weight: 600; text-decoration: none">Turn on notifications</a>
+  <a href="{{go.Home}}" style="display: flex; align-items: center; justify-content: center; height: 48px; margin-top: 6px; color: {{t.ink}}; font-size: 14px; font-weight: 600; text-decoration: none">Not now</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { reminders: true, results: true, ranks: false, nearby: false };
+  }
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    const alerts = [
+      { key: 'reminders', title: 'Match reminders', body: '10 minutes before your team plays' },
+      { key: 'results', title: 'Results', body: 'Scores as soon as a match ends' },
+      { key: 'ranks', title: 'Rank changes', body: 'When your team moves up or down' },
+      { key: 'nearby', title: 'New events nearby', body: 'Competitions within 50 miles' }
+    ].map((a) => {
+      const on = this.state[a.key];
+      return { ...a, on, track: on ? t.on : t.line, knob: on ? t.onInk : (dark ? '#9ba2ae' : '#ffffff'), side: on ? 'flex-end' : 'flex-start', flip: () => this.setState({ [a.key]: !on }) };
+    });
+    return { t, go, alerts };
+  }
+}
+</script>
+</body>
+</html>

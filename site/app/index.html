@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f5f7">
+  <meta name="description" content="SolarScout for iPhone: your next match, win chances, standings, widgets and Live Activities for VEX V5, with the same numbers as Solar.">
+  <title>SolarScout app · Solar</title>
+  <link rel="stylesheet" href="/styles.css?v=refresh-14">
+  <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
+  <link rel="stylesheet" href="/chrome.css?v=8">
+  <script src="/theme.js?v=7" defer></script>
+  <script src="/profile.js?v=account-3" defer></script>
+  <script src="/newsletter.js?v=1" defer></script>
+  <script src="/app/solar-app.js?v=1" defer></script>
+  <style>
+    /* ---- Page palette: Apple-quiet light and dark, alliance red and blue kept for data ---- */
+    :root{--bg:#f5f5f7;--panel:#fff;--ink:#1d1d1f;--sub:#424245;--quiet:#6e6e73;--hair:#d2d2d7;--soft:#e8e8ed;
+      --red:#b42f40;--blue:#2752c7;--redCard:#ffe8e8;--blueCard:#dfe9ff;--accent:#2563eb;--glow:#2563eb22}
+    :root[data-theme=dark]{--bg:#000;--panel:#101114;--ink:#f5f5f7;--sub:#c7c7cc;--quiet:#8e8e93;--hair:#2c2c2e;--soft:#1c1c1e;
+      --red:#ff95a2;--blue:#a3bcff;--redCard:#3a1d26;--blueCard:#1b2944;--accent:#7aa2ff;--glow:#7aa2ff26}
+    html{overflow-x:clip;scroll-behavior:smooth}
+    body.app-page,:root[data-theme] body.app-page,:root[data-minimal] body.app-page{background:var(--bg)!important;color:var(--ink);transition:background-color .5s,color .5s}
+    /* clip (not hidden) keeps the sticky sections working while stopping off-screen widgets from
+       widening the page on phones. */
+    .app-page main{width:100%;max-width:none;margin:0;overflow-x:clip}
+    .app-page section{position:relative}
+    .app-page h1,.app-page h2,.app-page h3{color:var(--ink)}
+    :root:not([data-theme=dark]) .app-page .masthead::before{background:linear-gradient(180deg,#f5f5f7f2,#f5f5f7b3 55%,#f5f5f700)}
+    :root:not([data-theme=dark]) .app-page .top-nav{background:#ffffffb8;border-color:#0000000f;box-shadow:0 6px 24px #0000000f;color:#1d1d1f}
+    :root:not([data-theme=dark]) .app-page .top-nav>a[aria-current],:root:not([data-theme=dark]) .app-page .top-nav>a:hover{color:#000}
+    :root:not([data-theme=dark]) .app-page .nav-indicator{background:#0000000d}
+    :root:not([data-theme=dark]) .app-page .brand{color:#1d1d1f}
+    :root:not([data-theme=dark]) .app-page .theme-toggle{color:#1d1d1f;background:transparent;border-color:transparent;box-shadow:none}
+    :root[data-theme=dark] .app-page .masthead::before{background:linear-gradient(180deg,#000000f0,#000000b3 55%,#0000)}
+    :root[data-theme=dark] .app-page .top-nav{background:#1c1c1ec4;border-color:#ffffff1a}
+
+    .eyebrow{display:block;margin:0 0 14px;color:var(--accent);font-size:15px;font-weight:700;letter-spacing:-.01em}
+    .title{margin:0;font-size:clamp(40px,6.4vw,80px);line-height:1.02;letter-spacing:-.045em;font-weight:700}
+    .lede{margin:18px 0 0;max-width:620px;color:var(--quiet);font-size:clamp(17px,1.7vw,21px);line-height:1.45;letter-spacing:-.01em}
+    .center{text-align:center}.center .lede{margin-left:auto;margin-right:auto}
+
+    /* ---- The phone ---------------------------------------------------------------------- */
+    .phone{--w:300px;position:relative;width:var(--w);aspect-ratio:390/890;padding:calc(var(--w)*.036);border-radius:calc(var(--w)*.17);
+      background:linear-gradient(145deg,#3a3b3f,#1a1b1e 30%,#0d0d0f 70%,#2b2c30);box-shadow:0 0 0 1px #ffffff14 inset,0 0 0 calc(var(--w)*.008) #5b5c61 inset,
+      0 50px 100px -20px #00000055,0 30px 60px -30px #00000066;will-change:transform;transform-style:preserve-3d}
+    .phone::before{content:"";position:absolute;right:calc(var(--w)*-.012);top:28%;width:calc(var(--w)*.012);height:12%;border-radius:2px;background:#2a2b2f}
+    .screen{position:relative;height:100%;border-radius:calc(var(--w)*.135);overflow:hidden;background:var(--panel);isolation:isolate}
+    .status{position:absolute;inset:0 0 auto;height:5.4%;display:flex;align-items:center;justify-content:space-between;padding:0 9% 0 11%;
+      font-size:calc(var(--w)*.045);font-weight:700;color:#1d1d1f;z-index:3;transition:color .5s}
+    .status svg{height:calc(var(--w)*.04);fill:currentColor}
+    .island{position:absolute;left:50%;top:1.2%;width:31%;height:3.9%;transform:translateX(-50%);border-radius:99px;background:#000;z-index:4}
+    .shots{position:absolute;inset:5.4% 0 0;background:var(--panel)}
+    .shots img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;opacity:0;transform:scale(1.04) translateY(10px);
+      transition:opacity .6s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
+    .shots img.on{opacity:1;transform:none}
+    /* A phone shows its light or dark screens from its own data-look; by default it follows the page. */
+    .phone .d,.phone[data-look=light] .d{display:none}
+    .phone[data-look=dark] .d,:root[data-theme=dark] .phone:not([data-look=light]) .d{display:block}
+    .phone[data-look=dark] .l,:root[data-theme=dark] .phone:not([data-look=light]) .l{display:none}
+    .phone[data-look=dark] .status,:root[data-theme=dark] .phone:not([data-look=light]) .status{color:#fff}
+    .phone[data-look=dark] .screen,:root[data-theme=dark] .phone:not([data-look=light]) .screen{background:#0f1115}
+
+    /* ---- Hero ----------------------------------------------------------------------------- */
+    .hero{min-height:calc(100svh - 80px);padding:8vh 22px 0;display:flex;flex-direction:column;align-items:center;text-align:center}
+    .hero .title{font-size:clamp(56px,10vw,132px);letter-spacing:-.06em}
+    .hero .title span{background:linear-gradient(100deg,var(--ink) 20%,var(--accent) 50%,var(--ink) 80%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sheen 8s ease-in-out infinite}
+    @keyframes sheen{50%{background-position:100% 0}}
+    .hero-cta{display:flex;gap:12px;justify-content:center;margin-top:28px;flex-wrap:wrap}
+    .pill{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:99px;background:var(--ink);color:var(--bg);font-weight:700;font-size:15px;text-decoration:none;transition:transform .2s,opacity .2s}
+    .pill:hover{transform:translateY(-1px);opacity:.88}
+    .pill.ghost{background:transparent;color:var(--accent);padding-left:6px;padding-right:6px}
+    .hero-stage{position:relative;width:100%;height:clamp(560px,92vh,880px);margin-top:5vh;perspective:1600px;display:grid;place-items:start center}
+    .hero-stage .phone{--w:min(330px,70vw);margin-top:20px}
+    .float{position:absolute;left:50%;top:0;will-change:transform;pointer-events:none}
+
+    /* ---- Widgets (built to match the app's widgets) ---------------------------------------- */
+    .w{--u:1px;font-family:Manrope,system-ui,sans-serif;border-radius:calc(22*var(--u));color:var(--ink);background:var(--panel);
+      box-shadow:0 18px 50px -12px #00000040,0 0 0 1px #0000000a;padding:calc(15*var(--u));box-sizing:border-box;overflow:hidden;line-height:1.15}
+    :root[data-theme=dark] .w{box-shadow:0 18px 50px -12px #000c,0 0 0 1px #ffffff12}
+    .w small{display:block;font-size:calc(11*var(--u));font-weight:600;color:var(--quiet)}
+    .w .big{font-size:calc(40*var(--u));font-weight:500;letter-spacing:-.04em;line-height:1}
+    .w .r{color:var(--red);font-weight:600}.w .b{color:var(--blue);font-weight:600}
+    .w-s{width:calc(158*var(--u));height:calc(158*var(--u));background:var(--redCard);display:flex;flex-direction:column}
+    .w-s .t{font-size:calc(13*var(--u));font-weight:600;margin-top:calc(3*var(--u))}
+    .w-s .gap{flex:1}
+    .w-s .r,.w-s .m{font-size:calc(12*var(--u))}.w-s .m{color:var(--sub)}
+    .w-m{width:calc(338*var(--u));height:calc(158*var(--u));display:flex;gap:calc(14*var(--u));padding:calc(10*var(--u))}
+    .w-m .card{flex:1;border-radius:calc(16*var(--u));background:var(--redCard);padding:calc(12*var(--u));display:flex;flex-direction:column}
+    .w-m .card .big{font-size:calc(34*var(--u))}
+    .w-m .side{flex:1;display:flex;flex-direction:column;padding:calc(4*var(--u)) 0}
+    .w .gap{flex:1}
+    .w .rank{font-size:calc(30*var(--u));font-weight:500;letter-spacing:-.03em}.w .rank em{font-style:normal;font-size:calc(13*var(--u));color:var(--quiet);margin-left:calc(5*var(--u));letter-spacing:0}
+    .w .rec{font-size:calc(13*var(--u));font-weight:600}
+    .w .met{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(6*var(--u))}
+    .w .met b{display:block;font-size:calc(13*var(--u))}.w .met span{font-size:calc(11*var(--u));color:var(--quiet)}
+    .w-m .r,.w-m .b{font-size:calc(12*var(--u));font-weight:500}
+    .w-l{width:calc(338*var(--u));height:calc(354*var(--u));display:flex;flex-direction:column;padding:calc(17*var(--u))}
+    .w-l .head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:calc(6*var(--u))}
+    .w-l .head b{font-size:calc(15*var(--u))}.w-l .head span{font-size:calc(12*var(--u));color:var(--quiet)}
+    .w-l .row{display:flex;align-items:baseline;gap:calc(10*var(--u));padding:calc(9*var(--u)) 0;border-bottom:1px solid var(--soft)}
+    .w-l .row i{font-style:normal;width:calc(58*var(--u));font-size:calc(20*var(--u));font-weight:500;letter-spacing:-.02em}
+    .w-l .row span{flex:1;font-size:calc(12*var(--u));color:var(--quiet)}.w-l .row em{font-style:normal;font-size:calc(13*var(--u));font-weight:600}
+    .w-l .row em.dim{color:var(--quiet);font-weight:500}
+
+    /* Dynamic Island pill and Live Activity card */
+    .di{display:flex;align-items:center;justify-content:space-between;background:#000;color:#fff;border-radius:99px;font-family:Manrope,system-ui,sans-serif;
+      font-weight:600;box-shadow:0 18px 40px -12px #0008}
+    .di-c{width:250px;height:37px;padding:0 16px;font-size:14px}.di-c em{font-style:normal;color:#ff95a2;font-variant-numeric:tabular-nums}
+
+    /* ---- Sticky tour ------------------------------------------------------------------------ */
+    .tour{height:640vh}
+    .sticky{position:sticky;top:0;height:100vh;display:grid;align-items:center}
+    .tour .sticky{grid-template-columns:minmax(0,1fr) auto;gap:clamp(24px,6vw,110px);width:min(1180px,calc(100% - 44px));margin:0 auto}
+    .tour .phone{--w:min(330px,34vh);perspective:1200px}
+    .tour-copy{position:relative;min-height:340px}
+    .tour-copy article{position:absolute;inset:auto 0 auto 0;top:50%;transform:translateY(-40%);opacity:0;filter:blur(8px);transition:opacity .6s,transform .7s cubic-bezier(.2,.7,.2,1),filter .6s;pointer-events:none}
+    .tour-copy article.on{opacity:1;transform:translateY(-50%);filter:none;pointer-events:auto}
+    .tour-copy h2{margin:0;font-size:clamp(34px,4.6vw,60px);line-height:1.03;letter-spacing:-.045em}
+    .tour-copy p{margin:16px 0 0;max-width:470px;color:var(--quiet);font-size:clamp(16px,1.5vw,19px);line-height:1.5}
+    .tour-copy p b{color:var(--ink);font-weight:650}
+    .dots{position:absolute;left:0;bottom:calc(50% - 230px);display:flex;gap:8px}
+    .dots i{width:7px;height:7px;border-radius:99px;background:var(--hair);transition:width .4s,background .4s}
+    .dots i.on{width:26px;background:var(--ink)}
+
+    /* ---- Light and dark --------------------------------------------------------------------- */
+    .looks{height:300vh}
+    .looks .sticky{place-items:center;align-content:center;gap:34px;overflow:hidden;transition:background-color .6s}
+    .looks .sticky::before{content:"";position:absolute;inset:0;background:#000;clip-path:circle(var(--sweep,0%) at 50% 62%);z-index:0;pointer-events:none}
+    .looks .sticky{isolation:isolate}.looks .sticky>*{position:relative}
+    .looks .title,.looks .lede{transition:color .5s}
+    .looks.night .title{color:#f5f5f7}.looks.night .lede{color:#a1a1a6}
+    .duo{position:relative}
+    .duo .phone{--w:min(250px,24vh)}
+    .looks .sticky{padding-top:70px;box-sizing:border-box}
+    /* White text in difference mode reads black on the light half and white on the dark one,
+       even where the sweep's edge crosses a word. */
+    .looks .title,.looks.night .title{font-size:clamp(36px,5vw,66px);color:#fff;mix-blend-mode:difference}
+    .looks .lede,.looks.night .lede{color:#a1a1a6;mix-blend-mode:difference}
+    .looks .eyebrow{color:#7aa2ff}
+    .duo .phone.dark{position:absolute;inset:0;clip-path:inset(0 0 0 var(--wipe,100%));transition:none}
+    .duo .wipe-line{position:absolute;top:-4%;bottom:-4%;left:var(--wipe,100%);width:2px;background:linear-gradient(transparent,#7aa2ff,transparent);opacity:var(--line,0)}
+    .switch{display:inline-flex;padding:4px;border-radius:99px;background:var(--soft);gap:2px;position:relative;transition:background-color .5s}
+    .looks.night .switch{background:#1c1c1e}
+    .switch span{position:relative;z-index:1;padding:8px 18px;font-size:14px;font-weight:650;color:var(--quiet);transition:color .4s}
+    .switch span.on{color:var(--ink)}.looks.night .switch span.on{color:#f5f5f7}
+    .switch i{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:99px;background:var(--panel);box-shadow:0 2px 8px #0000001a;transition:transform .5s cubic-bezier(.6,0,.2,1),background-color .5s}
+    .looks.night .switch i{transform:translateX(100%);background:#3a3a3c}
+
+    /* ---- Widgets flying in ------------------------------------------------------------------ */
+    .wfly{height:300vh}
+    .wfly .sticky{grid-template-rows:auto auto;align-content:center;justify-items:center;gap:4vh;padding-top:72px;box-sizing:border-box;overflow:hidden}
+    .homescreen{--hs:min(760px,94vw,calc((100vh - 330px) * 1.46));position:relative;width:var(--hs);aspect-ratio:760/520;border-radius:44px;overflow:hidden;
+      background:radial-gradient(120% 90% at 20% 10%,#ffd8c2,transparent 55%),radial-gradient(90% 80% at 90% 30%,#c6d7ff,transparent 60%),radial-gradient(100% 90% at 50% 110%,#f6c3e0,transparent 60%),#eef0f7;
+      box-shadow:0 40px 90px -30px #0005,0 0 0 1px #0000000d;transition:background .6s}
+    :root[data-theme=dark] .homescreen{background:radial-gradient(120% 90% at 20% 10%,#3b1f4f,transparent 55%),radial-gradient(90% 80% at 90% 30%,#14306b,transparent 60%),radial-gradient(100% 90% at 50% 110%,#4a1630,transparent 60%),#07080d;box-shadow:0 40px 90px -30px #000,0 0 0 1px #ffffff12}
+    .homescreen .slot{position:absolute;will-change:transform,opacity}
+    .homescreen .w{--u:calc(var(--hs) / 760)}
+    .appicon{position:absolute;width:calc(var(--hs) * .085);aspect-ratio:1;border-radius:24%;background:#ffffff88;backdrop-filter:blur(8px);box-shadow:0 4px 14px #0000001a}
+    :root[data-theme=dark] .appicon{background:#ffffff1f}
+
+    /* ---- Live Activity ---------------------------------------------------------------------- */
+    .live{height:420vh}
+    .live .sticky{grid-template-columns:auto minmax(0,1fr);gap:clamp(24px,7vw,120px);width:min(1180px,calc(100% - 44px));margin:0 auto}
+    .lock{--w:min(330px,34vh)}
+    .lock .screen{background:linear-gradient(170deg,#273a6b,#101a35 45%,#05070f)!important}
+    .lock .status{color:#fff!important}
+    .lock .clock{position:absolute;top:12%;left:0;right:0;text-align:center;color:#fff;z-index:2}
+    .lock .clock small{display:block;font-size:calc(var(--w)*.05);font-weight:600;opacity:.85}
+    .lock .clock b{display:block;font-size:calc(var(--w)*.25);font-weight:600;letter-spacing:-.03em;line-height:1}
+    .lock .island{transition:width .7s cubic-bezier(.5,0,.1,1.2),height .7s cubic-bezier(.5,0,.1,1.2),border-radius .7s,top .7s;overflow:hidden;
+      display:flex;align-items:center;justify-content:space-between;color:#fff;font-weight:700;box-sizing:border-box;padding:0 6%}
+    .lock .island .ci{font-size:calc(var(--w)*.04);opacity:0;transition:opacity .3s}
+    .lock .island .ci em{font-style:normal;color:#ff95a2;font-variant-numeric:tabular-nums}
+    .lock .island .ex{position:absolute;inset:0;padding:7% 7% 0;opacity:0;transition:opacity .35s;display:flex;flex-direction:column;gap:6%}
+    .lock .island .ex .top{display:flex;justify-content:space-between;align-items:baseline}
+    .lock .island .ex b{font-size:calc(var(--w)*.065);font-weight:500;letter-spacing:-.02em}
+    .lock .island .ex span{font-size:calc(var(--w)*.038);color:#ffffff99;font-weight:500}
+    .lock .island .ex .teams{display:flex;justify-content:space-between;font-size:calc(var(--w)*.042)}
+    .lock .island .ex .teams .r{color:#ff95a2}.lock .island .ex .teams .b{color:#a3bcff}
+    .lock[data-phase="1"] .island,.lock[data-phase="2"] .island,.lock[data-phase="3"] .island{width:56%}
+    .lock[data-phase="1"] .island .ci{opacity:1}
+    .lock[data-phase="2"] .island{width:94%;height:22%;border-radius:calc(var(--w)*.12);top:1%}
+    .lock[data-phase="2"] .island .ex{opacity:1;transition-delay:.25s}
+    .lock[data-phase="3"] .island .ci,.lock[data-phase="4"] .island .ci{opacity:1}
+    .lock[data-phase="4"] .island{width:56%}
+    .lock .won,.lock[data-phase="4"] .countdown{display:none}.lock[data-phase="4"] .won{display:inline}
+    .la{position:absolute;left:4%;right:4%;bottom:12%;z-index:2;border-radius:calc(var(--w)*.09);padding:6% 6.5%;color:#f5f5f7;background:#16191fe6;backdrop-filter:blur(20px);
+      font-size:calc(var(--w)*.04);opacity:0;transform:translateY(30%) scale(.96);transition:opacity .6s,transform .7s cubic-bezier(.2,.7,.2,1)}
+    .lock[data-phase="3"] .la,.lock[data-phase="4"] .la{opacity:1;transform:none}
+    .la .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#9ea3ad}
+    .la .head{font-size:calc(var(--w)*.075);font-weight:500;letter-spacing:-.025em;color:#f5f5f7;margin:4% 0 3%}
+    .la .r{color:#ff95a2;font-weight:600}.la .b{color:#a3bcff;font-weight:600}
+    .la .bar{display:flex;gap:4px;height:4px;margin:3% 0}
+    .la .bar i{border-radius:4px;background:#ff95a2;width:0;transition:width 1.2s cubic-bezier(.2,.7,.2,1)}.la .bar i+i{background:#a3bcff;flex:1;width:auto}
+    .lock[data-phase="3"] .la .bar i:first-child{width:61%}
+    .la .after,.lock[data-phase="4"] .la .before{display:none}
+    .lock[data-phase="4"] .la .after{display:block;animation:pop .6s cubic-bezier(.2,.7,.2,1)}
+    .la .la-score{font-size:calc(var(--w)*.11);font-weight:500;letter-spacing:-.03em;color:#f5f5f7;margin:4% 0 2%}
+    .la .la-score .r,.la .la-score .b{font-weight:500}.la .la-score small{font-size:calc(var(--w)*.05);font-weight:700;margin-left:8px}
+    @keyframes pop{from{opacity:0;transform:translateY(8px) scale(.97)}}
+    .live-steps{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:4px}
+    .live-steps li{padding:10px 14px;border-radius:14px;color:var(--quiet);font-size:15.5px;font-weight:600;transition:background-color .4s,color .4s,transform .4s}
+    .live-steps li.on{background:var(--soft);color:var(--ink);transform:translateX(6px)}
+
+    /* ---- Feature list, outro ---------------------------------------------------------------- */
+    .features{width:min(1100px,calc(100% - 44px));margin:0 auto;padding:16vh 0 8vh}
+    .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:48px}
+    .tile{padding:28px;border-radius:26px;background:var(--panel);border:1px solid var(--soft);transition:transform .4s cubic-bezier(.2,.7,.2,1),box-shadow .4s}
+    .tile:hover{transform:translateY(-4px);box-shadow:0 24px 50px -24px #00000033}
+    .tile .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--glow);color:var(--accent)}
+    .tile .ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .tile h3{margin:18px 0 6px;font-size:19px;letter-spacing:-.02em}
+    .tile p{margin:0;color:var(--quiet);font-size:15px;line-height:1.5}
+    .outro{text-align:center;padding:14vh 22px 16vh}
+    .outro .title{font-size:clamp(48px,8vw,104px);letter-spacing:-.06em}
+    .outro .newsletter-form{margin-top:34px;border-color:var(--hair);background:var(--panel);box-shadow:none}
+    .outro .newsletter-form input[type=email]{color:var(--ink)}
+    .outro .newsletter-form input::placeholder{color:var(--quiet)}
+    .outro .newsletter-form button{background:var(--ink);color:var(--bg)}
+    .outro .newsletter-note{margin-top:14px;color:var(--quiet);font-size:14px}
+    .outro .newsletter-note a{color:var(--accent)}
+    .app-page footer{display:block;text-align:center;padding:0 0 40px;color:var(--quiet);font-size:14px}
+    .app-page footer a{color:var(--sub)}
+
+    .reveal{opacity:0;transform:translateY(40px);filter:blur(6px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1),filter .9s}
+    .reveal.in{opacity:1;transform:none;filter:none}
+    .grid .reveal:nth-child(3n+2){transition-delay:.08s}.grid .reveal:nth-child(3n){transition-delay:.16s}
+
+    @media(max-width:900px){
+      .tour .sticky,.live .sticky{grid-template-columns:1fr;grid-template-rows:auto auto;align-content:center;justify-items:center;gap:22px}
+      .tour .phone,.lock{--w:min(220px,25vh)}
+      .tour .sticky,.live .sticky,.looks .sticky,.wfly .sticky{padding-top:104px;box-sizing:border-box}
+      .live .title{font-size:34px}.live .lede{font-size:15px;margin-top:10px}
+      .looks .lede,.wfly .lede{font-size:15px}
+      .tour-copy{order:2;min-height:180px;width:100%;text-align:center}
+      .tour-copy p{margin-left:auto;margin-right:auto;font-size:15.5px}
+      .tour-copy h2{font-size:32px}
+      .dots{left:50%;transform:translateX(-50%);bottom:-18px}
+      .live-copy{text-align:center}.live-steps{display:none}
+      .live-copy .lede{margin-left:auto;margin-right:auto}
+      .grid{grid-template-columns:1fr}
+      .homescreen{border-radius:28px}
+    }
+    @media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;filter:none}.hero .title span{animation:none}}
+  </style>
+</head>
+<body class="app-page">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Solar home">solar<span class="brand-dot">.</span></a>
+    <nav class="top-nav" aria-label="Explore Solar"><span class="nav-indicator" aria-hidden="true"></span>
+      <a href="/#skills">Skills</a><a href="/#teams">Teams</a><a href="/#insights">Insights</a><a href="/#events">Events</a><a href="/#map">Map</a>
+      <a class="scoutvision-link" href="/scoutvision/">ScoutVision <span class="scoutvision-beta">Beta</span></a><a class="vision-ui-link" href="/vision-ui/">Vision UI</a><a class="app-link" href="/app/" aria-current="page">App</a>
+      <button id="profileToggle" type="button" aria-expanded="false" aria-controls="profilePanel">Profile</button>
+      <section id="profilePanel" hidden aria-label="Profile">
+        <button type="button" id="profileGoogle"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span>Continue with Google</span></button>
+        <form id="profileForm">
+          <label>Email<input name="email" type="email" autocomplete="email" required></label>
+          <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+          <button type="submit" value="login">Log in</button>
+          <button type="submit" value="signup">Sign up</button><p class="profile-consent">By signing up you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy policy</a>.</p>
+        </form>
+        <button type="button" id="profileLogout" hidden>Sign out</button>
+        <p id="profileStatus" role="status"></p>
+      </section>
+    </nav><button type="button" class="theme-toggle" aria-pressed="false" aria-label="Dark mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg></button>
+  </header>
+
+  <main>
+    <!-- Hero: the phone flies in and settles; widgets drift around it. -->
+    <section class="hero" aria-labelledby="appTitle">
+      <span class="eyebrow">SolarScout for iPhone</span>
+      <h1 class="title" id="appTitle"><span>SolarScout.</span></h1>
+      <p class="lede">Your whole VEX season, calm and quick. The next match, its win chance, your standing and the tools you need in the pits, with the same numbers as Solar.</p>
+      <div class="hero-cta"><a class="pill" href="#updates">Get notified at launch</a><a class="pill ghost" href="#tour">Take the tour ›</a></div>
+      <div class="hero-stage" id="heroStage" aria-hidden="true">
+        <div class="phone" id="heroPhone">
+          <div class="screen">
+            <div class="status"><span>1:49</span><svg viewBox="0 0 64 14"><rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/><rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/><rect x="34" y="1" width="25" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="36.5" y="3.5" width="18" height="7" rx="1.6"/><rect x="60.5" y="5" width="1.8" height="4" rx="1"/></svg></div>
+            <div class="island"></div>
+            <div class="shots"><img class="l on" src="/app/home-light.png" alt=""><img class="d on" src="/app/home-dark.png" alt=""></div>
+          </div>
+        </div>
+        <div class="float" data-x="-430" data-y="70" data-r="-8" data-speed=".34" data-bob="0">
+          <div class="w w-s"><small>Next match</small><div class="big">Q50</div><div class="t">1:57 PM</div><div class="gap"></div><div class="r">98601B · 8737H</div><div class="m">Demogorgan · 61%</div></div>
+        </div>
+        <div class="float" data-x="210" data-y="120" data-r="6" data-speed=".5" data-bob="1.4">
+          <div class="w w-m"><div class="card"><small>Next · 1:57 PM</small><div class="big">Q50</div><div class="gap"></div><div class="r">98601B · 8737H</div><div class="b">90262A · 3588T</div></div>
+            <div class="side"><small>Beach Brawl</small><div class="rank">#9<em>of 36</em></div><div class="rec">4-1-0</div><div class="gap"></div><div class="met"><div><b>8</b><span>WP</span></div><div><b>34</b><span>AP</span></div><div><b>412</b><span>SP</span></div></div></div></div>
+        </div>
+        <div class="float" data-x="-470" data-y="420" data-r="4" data-speed=".62" data-bob="2.6">
+          <div class="di di-c"><span>Q50</span><em class="countdown">8:00</em></div>
+        </div>
+        <div class="float" data-x="240" data-y="470" data-r="-5" data-speed=".42" data-bob="3.8">
+          <div class="w" style="width:250px;padding:16px 18px;background:#16191f;color:#f5f5f7"><small style="color:#9ea3ad">Q50 · Final</small><div style="font-size:34px;font-weight:500;letter-spacing:-.03em;margin:6px 0 4px"><span style="color:#ff95a2">86</span> <span style="color:#9ea3ad">–</span> <span style="color:#a3bcff">85</span> <b style="font-size:16px;margin-left:6px">Won</b></div><small style="color:#9ea3ad">Now #7 of 36 · 5-1-0 · 10 WP</small></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tour: the phone moves through the app while the copy changes. -->
+    <section class="tour" id="tour" aria-label="A tour of the app">
+      <div class="sticky">
+        <div class="tour-copy" id="tourCopy">
+          <article class="on"><span class="eyebrow">Home</span><h2>Your next match, first.</h2><p>Open the app and the next match is right there: the field, the time, your alliance partners and a <b>win chance</b>. Your standing and every match of the day sit just below.</p></article>
+          <article><span class="eyebrow">Match</span><h2>Every match has a number.</h2><p>Win chances come straight from Solar, built from earlier matches only, so they match <b>skyloft.tech</b> exactly. Each team's rank, record, WP, AP and SP are one glance away.</p></article>
+          <article><span class="eyebrow">Event</span><h2>The whole event, one page.</h2><p>Matches, standings, skills and awards for every Override event, with <b>OPR, DPR and CCWM</b> from Solar when you want to go deeper.</p></article>
+          <article><span class="eyebrow">Rankings</span><h2>Every team, ranked.</h2><p>World Skills and <b>Solar score</b> side by side, with your team pinned at the top so you never have to scroll for it.</p></article>
+          <article><span class="eyebrow">Events</span><h2>The season, at a glance.</h2><p>Your events, this week's events and signature events for the <b>Override</b> season, with where you're registered marked.</p></article>
+          <article><span class="eyebrow">Tools</span><h2>Made for the pits.</h2><p>A <b>skills timer</b> with your recent runs, a <b>score calculator</b> on the real Override field, and field notes you can jot between matches.</p></article>
+          <div class="dots" id="tourDots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="phone" id="tourPhone" aria-hidden="true">
+          <div class="screen">
+            <div class="status"><span>1:49</span><svg viewBox="0 0 64 14"><rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/><rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/><rect x="34" y="1" width="25" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="36.5" y="3.5" width="18" height="7" rx="1.6"/><rect x="60.5" y="5" width="1.8" height="4" rx="1"/></svg></div>
+            <div class="island"></div>
+            <div class="shots" id="tourShots">
+              <img class="l on" src="/app/home-light.png" alt=""><img class="d on" src="/app/home-dark.png" alt="">
+              <img class="l" src="/app/match-light.png" alt="" loading="lazy"><img class="d" src="/app/match-dark.png" alt="" loading="lazy">
+              <img class="l" src="/app/event-light.png" alt="" loading="lazy"><img class="d" src="/app/event-dark.png" alt="" loading="lazy">
+              <img class="l" src="/app/rankings-light.png" alt="" loading="lazy"><img class="d" src="/app/rankings-dark.png" alt="" loading="lazy">
+              <img class="l" src="/app/events-light.png" alt="" loading="lazy"><img class="d" src="/app/events-dark.png" alt="" loading="lazy">
+              <img class="l" src="/app/timer-light.png" alt="" loading="lazy"><img class="d" src="/app/timer-dark.png" alt="" loading="lazy">
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Light and dark: scroll sweeps the page and the phone from light to dark. -->
+    <section class="looks" id="looks" aria-labelledby="looksTitle">
+      <div class="sticky">
+        <div class="center"><span class="eyebrow">Light and dark</span><h2 class="title" id="looksTitle">Day games. Night games.</h2>
+          <p class="lede">Light, dark, or follow your iPhone. Every screen, widget and Live Activity is designed for both, and switches with a smooth fade.</p></div>
+        <div class="switch" aria-hidden="true"><i></i><span class="on" id="lookLight">Light</span><span id="lookDark">Dark</span></div>
+        <div class="duo" aria-hidden="true">
+          <div class="phone" data-look="light">
+            <div class="screen"><div class="status"><span>1:49</span></div><div class="island"></div><div class="shots"><img class="l on" src="/app/match-light.png" alt="" loading="lazy"></div></div>
+          </div>
+          <div class="phone dark" data-look="dark">
+            <div class="screen"><div class="status"><span>1:49</span></div><div class="island"></div><div class="shots"><img class="d on" src="/app/match-dark.png" alt="" loading="lazy"></div></div>
+          </div>
+          <span class="wipe-line"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Widgets fly in from all sides and land on a home screen. -->
+    <section class="wfly" id="widgets" aria-labelledby="widgetsTitle">
+      <div class="sticky">
+        <div class="center"><span class="eyebrow">Widgets</span><h2 class="title" id="widgetsTitle">The day, on your Home Screen.</h2>
+          <p class="lede">Small for the next match. Medium for your standing. Large for the whole day at the event. No app to open.</p></div>
+        <div class="homescreen" aria-hidden="true">
+          <span class="appicon" style="left:6%;top:6%"></span><span class="appicon" style="left:17.5%;top:6%"></span><span class="appicon" style="left:6%;top:24%"></span><span class="appicon" style="left:17.5%;top:24%"></span>
+          <span class="appicon" style="left:6%;top:76%"></span><span class="appicon" style="left:17.5%;top:76%"></span><span class="appicon" style="left:29%;top:76%"></span><span class="appicon" style="left:40.5%;top:76%"></span>
+          <div class="slot" style="left:30%;top:6%" data-fx="-620" data-fy="-260" data-fr="-24">
+            <div class="w w-s"><small>Next match</small><div class="big">Q50</div><div class="t">1:57 PM</div><div class="gap"></div><div class="r">98601B · 8737H</div><div class="m">Demogorgan · 61%</div></div>
+          </div>
+          <div class="slot" style="left:6%;top:42%" data-fx="-700" data-fy="380" data-fr="18">
+            <div class="w w-m"><div class="card"><small>Next · 1:57 PM</small><div class="big">Q50</div><div class="gap"></div><div class="r">98601B · 8737H</div><div class="b">90262A · 3588T</div></div>
+              <div class="side"><small>Beach Brawl</small><div class="rank">#9<em>of 36</em></div><div class="rec">4-1-0</div><div class="gap"></div><div class="met"><div><b>8</b><span>WP</span></div><div><b>34</b><span>AP</span></div><div><b>412</b><span>SP</span></div></div></div></div>
+          </div>
+          <div class="slot" style="left:53%;top:6%" data-fx="720" data-fy="120" data-fr="22">
+            <div class="w w-l"><div class="head"><b>Beach Brawl</b><span>#9 of 36 · 4-1-0</span></div>
+              <div class="row"><i>Q50</i><span>1:57 PM · Demogorgan · red</span><em>Next</em></div>
+              <div class="row"><i>Q61</i><span>3:05 PM · Vecna · blue</span><em></em></div>
+              <div class="row"><i>Q38</i><span>172 – 96</span><em>W</em></div>
+              <div class="row"><i>Q27</i><span>98 – 110</span><em class="dim">L</em></div>
+              <div class="gap"></div><div class="met"><div><b>8</b><span>WP</span></div><div><b>34</b><span>AP</span></div><div><b>412</b><span>SP</span></div></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Activity: Dynamic Island, expanded, lock screen, then the final score. -->
+    <section class="live" id="live" aria-labelledby="liveTitle">
+      <div class="sticky">
+        <div class="phone lock" id="lockPhone" data-look="dark" data-phase="0" aria-hidden="true">
+          <div class="screen">
+            <div class="status"><span>1:49</span><svg viewBox="0 0 64 14"><rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/><rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/><rect x="34" y="1" width="25" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="36.5" y="3.5" width="18" height="7" rx="1.6"/><rect x="60.5" y="5" width="1.8" height="4" rx="1"/></svg></div>
+            <div class="island"><span class="ci">Q50</span><span class="ci"><em class="countdown">8:00</em><em class="won">Won</em></span>
+              <div class="ex"><div class="top"><b>Q50 in <span class="mins" style="color:#fff;font-size:inherit;font-weight:inherit">8 min</span></b><span>Demogorgan</span></div>
+                <div class="teams"><span class="r">98601B · 8737H</span><span class="b">90262A · 3588T</span></div>
+                <div class="top"><span>61% win chance</span><span>#9 · 8 WP · 34 AP</span></div></div></div>
+            <div class="clock"><small>Saturday, January 17</small><b>1:49</b></div>
+            <div class="la">
+              <div class="before">
+                <div class="row"><span>Beach Brawl</span><span>Field Demogorgan</span></div>
+                <div class="row" style="color:#f5f5f7"><span class="head">Q50 in <span class="mins">8 min</span></span><span style="font-weight:600">1:57 PM</span></div>
+                <div class="row"><span class="r">98601B · 8737H</span><span class="b">90262A · 3588T</span></div>
+                <div class="bar"><i></i><i></i></div>
+                <div class="row"><span>61% win chance</span><span>You're red</span></div>
+              </div>
+              <div class="after">
+                <div class="row"><span>Q50 · Final</span><span>Next: Q61 at 3:05 PM</span></div>
+                <div class="la-score"><span class="r">86</span> <span style="color:#9ea3ad">–</span> <span class="b">85</span><small>Won</small></div>
+                <div class="row"><span>Now #7 of 36 · 5-1-0 · 10 WP</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="live-copy">
+          <span class="eyebrow">Live Activities</span>
+          <h2 class="title" id="liveTitle">Match day, on your Lock Screen.</h2>
+          <p class="lede">A countdown to your next match lives in the Dynamic Island. Press it for the field, your partners and the win chance. When the match ends, the final score and your new rank show up on their own.</p>
+          <ol class="live-steps" id="liveSteps">
+            <li>Countdown in the Dynamic Island</li>
+            <li>Press for the full match</li>
+            <li>Lock Screen before the match</li>
+            <li>The final score, and your new rank</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="features" aria-labelledby="featuresTitle">
+      <div class="center"><span class="eyebrow reveal">Everything in the app</span><h2 class="title reveal" id="featuresTitle">Minimal. And it does a lot.</h2></div>
+      <div class="grid">
+        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg></span><h3>Same numbers as Solar</h3><p>Win chances, OPR, DPR, CCWM and Solar score come from skyloft.tech, so the app and the site always agree.</p></div>
+        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 18 10 12l4 4 6-8"/></svg></span><h3>A win chance for every match</h3><p>Built from earlier matches only. When the site has no forecast yet, an estimate from the teams' Solar scores fills in, so there's always a number.</p></div>
+        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><h3>Every event page</h3><p>Matches, standings, skills, awards and teams, plus advanced stats, for every Override event.</p></div>
+        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg></span><h3>Rankings that matter</h3><p>World Skills and Solar score for the season, with your team pinned so you always see where you stand.</p></div>
+        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></span><h3>Tools for the pits</h3><p>A skills timer, a score calculator on the real Override field, and field notes, all in one tab.</p></div>
+        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span><h3>Heads-ups before you're up</h3><p>A notification 10 and 5 minutes before each match, and the result as soon as it's posted.</p></div>
+        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/></svg></span><h3>Widgets and Live Activities</h3><p>Small, medium and large widgets, plus a Live Activity with a countdown, the win chance and the final score.</p></div>
+        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg></span><h3>Light and dark</h3><p>Choose light or dark, or follow your iPhone. Red and blue stay for alliances; everything else stays out of the way.</p></div>
+        <div class="tile reveal"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 12c3-6 11-6 14 0-3 6-11 6-14 0z"/><circle cx="12" cy="12" r="2"/></svg></span><h3>Smooth everywhere</h3><p>Tabs cross-fade, buttons press in, sections slide open and the top bar glides in as you scroll.</p></div>
+      </div>
+    </section>
+
+    <section class="outro" id="updates" aria-labelledby="outroTitle">
+      <h2 class="title reveal" id="outroTitle">SolarScout.</h2>
+      <p class="lede reveal" style="margin-left:auto;margin-right:auto">Coming to iPhone for the Override season. Leave your email and we'll tell you the day it's out.</p>
+      <form class="newsletter-form reveal" data-source="app" novalidate>
+        <label class="visually-hidden" for="newsEmail">Email</label>
+        <input id="newsEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
+        <input class="news-trap" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <button type="submit">Notify me</button>
+      </form>
+      <p class="newsletter-note reveal" role="status">We'll only email you about the app. <a href="/privacy#newsletter">Privacy</a></p>
+    </section>
+  </main>
+  <footer><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · Made by <a href="/team/98601B">98601B</a></footer>
+</body>
+</html>

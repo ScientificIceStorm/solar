@@ -2,7 +2,9 @@ const int solarPrimaryProgramId = 1;
 const List<int> solarPrimaryProgramIds = <int>[solarPrimaryProgramId];
 
 const String solarPrimaryProgramFilter = 'V5RC';
-const String solarPreferredSeasonName = 'Push Back';
+
+/// The season the app treats as current: VEX V5 2026-2027, Override.
+const String solarPreferredSeasonName = 'Override';
 const String solarizeLabel = 'Solarize';
 
 bool isSolarPrimaryProgramText(String value) {
@@ -39,7 +41,7 @@ bool isSolarPrimaryProgramText(String value) {
 }
 
 bool isSolarPreferredSeasonText(String value) {
-  return _normalizeCompetitionText(value).contains('push back');
+  return _normalizeCompetitionText(value).contains('override');
 }
 
 int compareSolarSeasonPriority({

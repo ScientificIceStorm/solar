@@ -37,16 +37,16 @@ const comparedTeams = new Set();
 const pendingApi = new Map();
 const isRatingView = () => view === 'teams' || view === 'insights';
 
-function api(path, params) {
+function api(path, params, {quick = false} = {}) {
   const query = params ? '?' + new URLSearchParams(params) : '';
   const key = path + query;
   if (!pendingApi.has(key)) {
-    pendingApi.set(key, fetchApi(path, query).finally(() => pendingApi.delete(key)));
+    pendingApi.set(key, fetchApi(path, query, quick).finally(() => pendingApi.delete(key)));
   }
   return pendingApi.get(key);
 }
 
-// Every API call retries quietly (the page keeps its loading skeleton) when the data service is
+// Most API calls retry quietly (the page keeps its loading skeleton) when the data service is
 // slow, rate-limited or briefly down, and falls back to the last copy this browser saw. Only a
 // request that keeps failing with nothing saved reaches the page as an error.
 const API_RETRY_DELAYS = [1200, 2500, 4500, 7000];
@@ -66,17 +66,22 @@ function saveApi(key, data) {
     } catch {}
   }
 }
+<<<<<<< HEAD
 // Storage can be blocked outright; the site works without it.
 function stored(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
 async function fetchApi(path, query) {
+=======
+async function fetchApi(path, query, quick) {
+>>>>>>> efac47fd121a855e1c5cacf64aacaa8ecb7763e0
   const key = path + query;
+  const retryDelays = quick ? [] : API_RETRY_DELAYS;
   let lastError;
-  for (let attempt = 0; attempt <= API_RETRY_DELAYS.length; attempt++) {
+  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
     let status = 0;
     try {
-      const response = await fetch('/api/' + path + query, {signal: AbortSignal.timeout(25000)});
+      const response = await fetch('/api/' + path + query, {signal: AbortSignal.timeout(quick ? 10000 : 25000)});
       status = response.status;
       const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
       if (response.ok && data) {
@@ -92,9 +97,13 @@ async function fetchApi(path, query) {
         if (status >= 400 && !transientStatus(status)) throw error;
       } else lastError = error;
     }
+<<<<<<< HEAD
     // After a second failure, a copy this browser already has beats a longer wait.
     if (attempt >= 1 && savedApi(key)) break;
     if (attempt < API_RETRY_DELAYS.length) await new Promise((resolve) => setTimeout(resolve, API_RETRY_DELAYS[attempt]));
+=======
+    if (attempt < retryDelays.length) await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+>>>>>>> efac47fd121a855e1c5cacf64aacaa8ecb7763e0
   }
   const saved = savedApi(key);
   if (saved) return saved;
@@ -141,6 +150,7 @@ function switchView() {
   clearTimeout(browseRefreshTimer);
   const route = location.hash.slice(1);
   const detail = location.pathname.match(/^\/(team|event)\/([a-z0-9-]+)$/i);
+  if (!detail) document.title = 'solarscout.';
   const map = !detail && route === 'map';
   // Signed in, the front page is your dashboard (profile.js remembers the sign-in).
   const account = !detail && (route === 'account' || (!route && stored('solar-signed-in') === '1'));
@@ -151,6 +161,7 @@ function switchView() {
   ui.detail.hidden = !detail;
   // List pages hold the header still and scroll only their data (see styles.css).
   document.body.classList.toggle('list-view', !ui.browse.hidden);
+  ui.browsePanel.dataset.view = route;
   if (!detail) {
     detailId++;
     clearTimeout(eventRefreshTimer);
@@ -466,7 +477,8 @@ function render() {
         ...(view === 'skills' ? [row.eventSku, skillsEvents.get(row.eventSku)?.name] : [])];
     return fields.join(' ').toLowerCase().includes(query);
   });
-  ui.count.textContent = loading || listError ? '' : filtered.length.toLocaleString() + (isEvents ? ' events' : ' teams');
+  const indexing = isTeams && ratingIndexUpdating && !rows.length;
+  ui.count.textContent = loading || listError || indexing ? '' : filtered.length.toLocaleString() + (isEvents ? ' events' : ' teams');
   const pageSize = pageSizeFor();
   const start = page * pageSize;
   if (view === 'insights') filtered.sort((a, b) =>
@@ -482,7 +494,7 @@ function render() {
     if (loading && !listError) { showListSkeleton(); return; }
     if (listError) status(listError, loadRows);
     else status(loading ? 'Loading ' + (isEvents ? 'events' : isTeams ? 'OpenSkill rankings' : 'Skills results') + '…' :
-      isTeams && ratingIndexUpdating ? 'Indexing season matches…' :
+      indexing ? 'Loading team rankings…' :
       query ? 'No results match your search.' : isEvents ? 'No events for this season.' : 'No Skills results for these filters.');
     return;
   }
@@ -798,6 +810,11 @@ function replayButton(match) {
 
 function matchTable(matches, season, showOdds = true, focusTeam) {
   if (!matches.length) return '<p class="status">No matches have been posted.</p>';
+  // Match number order (Qualifier #1, #2, …; R16 #1-1, #1-2, #2-1, …), not the schedule order the
+  // data arrives in, where matches on two fields interleave.
+  const stageOf = (match) => stages.findIndex(([key]) => key === match.round);
+  matches = [...matches].sort((a, b) => stageOf(a) - stageOf(b) ||
+    (a.instance ?? 0) - (b.instance ?? 0) || (a.matchNumber ?? 0) - (b.matchNumber ?? 0));
   const phases = [
     ['Qualifications', matches.filter((match) => match.round === 'qualification')],
     ['Playoffs', matches.filter((match) => stages.slice(0, -1).some(([key]) => key === match.round))],
@@ -970,12 +987,16 @@ async function loadDetail(kind, code) {
             }).catch(() => extrasRequested.delete(kind));
           }
         }
+        // Standings RobotEvents hasn't sent yet (or a request that failed) are checked again
+        // here too, so they appear without a reload.
+        const waiting = (payload) => ['retrying', 'missing', 'previous'].includes(payload.standingsSource);
         const refresh = async () => {
           if (id !== detailId) return;
           try {
             if (!document.hidden) {
               const latest = await api('event', query);
               if (id !== detailId) return;
+<<<<<<< HEAD
               // A partial answer never replaces full results already on screen.
               if (!latest.partial || current.partial) {
                 partials = latest.partial ? partials + 1 : 0;
@@ -983,6 +1004,11 @@ async function loadDetail(kind, code) {
                 update('event', current);
               }
               if (extrasWanted) loadExtras();
+=======
+              active = latest.active || latest.partial || waiting(latest);
+              current = latest;
+              update('event', latest);
+>>>>>>> efac47fd121a855e1c5cacf64aacaa8ecb7763e0
             }
           } catch {
             // Keep the last usable event visible during an outage.
@@ -990,8 +1016,12 @@ async function loadDetail(kind, code) {
           const wait = refreshDelay(current);
           if (wait && id === detailId) eventRefreshTimer = setTimeout(refresh, wait);
         };
+<<<<<<< HEAD
         const wait = refreshDelay(data);
         if (wait) eventRefreshTimer = setTimeout(refresh, wait);
+=======
+        if (data.active || data.partial || waiting(data)) eventRefreshTimer = setTimeout(refresh, 12000);
+>>>>>>> efac47fd121a855e1c5cacf64aacaa8ecb7763e0
       }
     } else {
       await loadTeamDetail(code, season, id);
@@ -1009,6 +1039,7 @@ async function loadTeamDetail(code, season, id) {
   let identity;
   let skillsRequest;
   let rankingRequest;
+  let awpRequest;
   let failed = false;
   const show = (data, partial = false) => {
     if (id !== detailId) return;
@@ -1021,6 +1052,18 @@ async function loadTeamDetail(code, season, id) {
       renderTeamUpcoming(schedule, [...combined.values()], events === null);
     });
     const stats = $('officialStats');
+    const awp = stats.querySelector('[data-season-awp]');
+    awpRequest ||= api('team', {...query, awp: 1}).catch(() => null);
+    awpRequest.then((value) => {
+      if (id !== detailId || !awp.isConnected) return;
+      const missing = value?.missingDivisions || 0;
+      const count = Number.isInteger(value?.awp) && (!missing || value.countedDivisions)
+        ? value.awp + (missing ? '+' : '') : '—';
+      awp.querySelector('b').textContent = count;
+      awp.title = !value ? 'Qualification standings are temporarily unavailable.' : missing
+        ? 'Confirmed subtotal. Some division standings did not report enough information.'
+        : 'Autonomous Win Points from official qualification standings.';
+    });
     rankingRequest ||= api('openskill', {seasonId:season, gradeLevel:'All'}).catch(() => null);
     rankingRequest.then((leaderboard) => {
       if (id !== detailId || !stats.isConnected) return;
@@ -1069,6 +1112,7 @@ async function loadTeamDetail(code, season, id) {
         if (!document.hidden) {
           const latest = await api('team', query);
           if (id !== detailId) return;
+<<<<<<< HEAD
           // A partial answer never replaces full results already on screen.
           if (!latest.partial || current.partial) {
             current = latest;
@@ -1082,6 +1126,12 @@ async function loadTeamDetail(code, season, id) {
               failed = stalled;
               show(latest, latest.partial === true);
             }
+=======
+          if (latest._cachedAt !== lastVersion) {
+            lastVersion = latest._cachedAt;
+            awpRequest = null;
+            if (latest.team) show(latest);
+>>>>>>> efac47fd121a855e1c5cacf64aacaa8ecb7763e0
           }
         }
       } catch {}
@@ -1109,23 +1159,29 @@ function renderEvent(data, loadExtras) {
   let informationPending = false;
   let infoSelection = 0;
   let roster;
-  let rosterError = false;
+  let rosterError = '';
   let rosterLoading = false;
   let rosterOrder = 'number';
   let seasonRatings;
   let awards;
   let awardsError = false;
   let awardsLoading = false;
+  // Skills runs come back with the awards (one request), so the two tabs share a loader.
+  let skills;
   const upcoming = Boolean(event.start && new Date(event.start) > new Date());
   const sections = [
     ...(upcoming ? [['roster', 'Teams']] : []),
-    ['standings', 'Standings'], ['matches', 'Matches'],
+    ['standings', 'Standings'], ['matches', 'Matches'], ['skills', 'Skills'],
     ...(!upcoming ? [['roster', 'Teams']] : []),
     ['bracket', '<span class="hide-narrow">Alliance bracket</span><span class="show-small">Bracket</span>'], ['awards', 'Awards'], ['information', 'Information'],
   ];
   let section = sections[0][0];
+<<<<<<< HEAD
   let version = eventVersion(data);
   document.title = event.name + ' · Solar';
+=======
+  document.title = event.name + ' · solarscout.';
+>>>>>>> efac47fd121a855e1c5cacf64aacaa8ecb7763e0
   const divPicker = event.divisions.length > 1 ? '<label>Division <select id="division">' +
     event.divisions.map((item) => '<option value="' + escape(item.id) + '"' +
       (item.id === division?.id ? ' selected' : '') + '>' + escape(item.name) + '</option>').join('') +
@@ -1155,6 +1211,7 @@ function renderEvent(data, loadExtras) {
       '</td><td class="numeric">' + (row.skill?.matches || '—') + '</td>' +
       decimalCell(row.opr) + decimalCell(row.dpr) + decimalCell(row.ccwm) + '</tr>')
   )
+    : data.standingsSource === 'retrying' ? skeletonTable(['Rank', 'Team', 'W–L–T', 'WP', 'AP', 'SP'], 8)
     : '<p class="status">' + (data.standingsSource === 'missing'
       ? 'Matches have been scored but RobotEvents hasn’t posted standings yet. Solar checks again every minute.'
       : 'Standings have not been posted.') + '</p>';
@@ -1177,7 +1234,9 @@ function renderEvent(data, loadExtras) {
       escape(team.teamName) + '</td><td>' + escape(team.organization) + '</td><td>' +
       escape(locationText(team.location)) + '</td>' + decimalCell(rating(team)) + '</tr>'),
   ) : '<p class="status" role="status">' + (rosterError
-    ? 'Could not load the team list. <button type="button" id="retryRoster">Retry</button>'
+    ? escape(rosterError) + ' <button type="button" id="retryRoster">Retry</button> ' +
+      externalLink('https://events.vex.com/robot-competitions/vex-robotics-competition/' +
+        encodeURIComponent(event.sku) + '.html', 'Open on VEX Events')
     : roster ? 'No registered teams have been posted.' : 'Loading registered teams…') + '</p>';
   };
   const renderAwards = () => {
@@ -1205,11 +1264,42 @@ function renderEvent(data, loadExtras) {
     if (awardsLoading || awards) return;
     awardsLoading = true;
     awardsError = false;
-    api('event', {sku: event.sku, scouting: 1}).then((result) => { awards = result.awards || []; })
-      .catch(() => { awardsError = true; }).finally(() => {
+    api('event', {sku: event.sku, scouting: 1}).then((result) => {
+      awards = result.awards || [];
+      skills = result.skills || [];
+    }).catch(() => { awardsError = true; }).finally(() => {
         awardsLoading = false;
-        if (content.isConnected && section === 'awards') renderSection();
+        if (content.isConnected && ['awards', 'skills'].includes(section)) renderSection();
       });
+  };
+  // One row per team: driver and autonomous runs side by side, ranked as RobotEvents ranks them.
+  const renderSkills = () => {
+    if (!skills) {
+      return awardsError ? '<p class="status" role="status">Could not load skills. ' +
+        '<button type="button" id="retryAwards">Retry</button></p>' : skeletonTable(['Rank', 'Team', 'Skills', 'Driver', 'Autonomous'], 8);
+    }
+    if (!skills.length) {
+      return '<p class="status" role="status">' +
+        (upcoming ? 'Skills runs are posted once the event starts.' : 'No skills runs have been posted.') + '</p>';
+    }
+    const teams = new Map();
+    for (const run of skills) {
+      if (!run.team?.number || !['driver', 'programming'].includes(run.type)) continue;
+      const key = run.team?.number || String(run.team?.id);
+      const rank = run.rank > 0 ? run.rank : Infinity;
+      const row = teams.get(key) || {team: run.team, rank, driver: null, programming: null};
+      row.rank = Math.min(row.rank, rank);
+      if (!row[run.type] || run.score > row[run.type].score) row[run.type] = run;
+      teams.set(key, row);
+    }
+    const total = (row) => (row.driver?.score || 0) + (row.programming?.score || 0);
+    const rows = [...teams.values()].sort((a, b) => a.rank - b.rank || total(b) - total(a));
+    const run = (entry) => entry ? '<span class="skills-run"><b>' + escape(entry.score) + '</b><small>' +
+      escape(entry.attempts) + (entry.attempts === 1 ? ' attempt' : ' attempts') + '</small></span>' : '—';
+    return table([['Rank'], ['Team'], ['Skills', 'numeric'], ['Driver', 'numeric'], ['Autonomous', 'numeric']],
+      rows.map((row) => '<tr data-row-link><td>' + (Number.isFinite(row.rank) ? row.rank : '—') + '</td><td>' +
+        teamLink(row.team.number, event.seasonId) + '</td><td class="numeric"><span class="score">' + total(row) +
+        '</span></td><td class="numeric">' + run(row.driver) + '</td><td class="numeric">' + run(row.programming) + '</td></tr>'));
   };
   loadAnalyses({sku: event.sku}).then((added) => { if (added) markAnalyses(content); });
   const renderSection = (animate = false) => {
@@ -1218,6 +1308,7 @@ function renderEvent(data, loadExtras) {
       matches.map((match) => ({...match, webcast: match.completed ? information.webcasts[0] : null})) : matches;
     const html = section === 'information' ? eventInformation(event, information, informationPending, infoSelection) :
       section === 'awards' ? renderAwards() :
+      section === 'skills' ? renderSkills() :
       section === 'roster' ? renderRoster() :
       section === 'standings' ? standingsTable() :
       section === 'matches' ? (webcastLinks.length ?
@@ -1237,9 +1328,11 @@ function renderEvent(data, loadExtras) {
   const loadRoster = () => {
     if (rosterLoading || roster) return;
     rosterLoading = true;
-    rosterError = false;
-    api('event', {sku: event.sku, roster: 1}).then((teams) => { roster = teams; })
-      .catch(() => { rosterError = true; }).finally(() => {
+    rosterError = '';
+    api('event', {sku: event.sku, roster: 1}, {quick: true}).then((teams) => { roster = teams; })
+      .catch((error) => {
+        rosterError = error.status === 503 ? error.message : 'Could not load registered teams.';
+      }).finally(() => {
         rosterLoading = false;
         if (content.isConnected && section === 'roster') renderSection();
       });
@@ -1284,7 +1377,7 @@ function renderEvent(data, loadExtras) {
       tabs.querySelectorAll('[data-section]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
       section = button.dataset.section;
       if (section === 'roster') loadRoster();
-      if (section === 'awards') loadAwards();
+      if (section === 'awards' || section === 'skills') loadAwards();
       if (section === 'matches' || section === 'bracket') loadExtras?.();
       indicator.sync();
       if (['information', 'matches'].includes(section) && !information && !informationPending) {
@@ -1461,6 +1554,19 @@ function renderInsights(visible, filtered) {
 let reportRequest = 0;
 $('closeTeamEvent').onclick = () => $('teamEventDialog').close();
 
+// Event data names a team by its number only; the team's own name comes from its summary.
+const teamNames = new Map();
+function teamNameOf(team, season) {
+  if (team.teamName) return Promise.resolve(team.teamName);
+  if (team.name && team.name.toUpperCase() !== String(team.number).toUpperCase()) return Promise.resolve(team.name);
+  const key = season + ':' + String(team.number).toUpperCase();
+  if (!teamNames.has(key)) {
+    teamNames.set(key, api('team', {seasonId: season, number: team.number, summary: 1})
+      .then((data) => data.team?.teamName || '', () => { teamNames.delete(key); return ''; }));
+  }
+  return teamNames.get(key);
+}
+
 function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
   const token = ++reportRequest;
   const dialog = $('teamEventDialog');
@@ -1469,7 +1575,15 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
   let supplements;
   let supplementaryFailed = false;
   let detailPending = true;
-  $('teamEventTitle').textContent = team.number + ' · ' + (event.name || event.sku);
+  let standingsPending = false;
+  const title = (name) => {
+    const heading = $('teamEventTitle');
+    heading.replaceChildren(document.createTextNode(team.number + (name ? ' ' : '')));
+    if (name) heading.append(Object.assign(document.createElement('span'), {className: 'team-event-name', textContent: name}));
+    heading.append(' · ' + (event.name || event.sku));
+  };
+  title('');
+  teamNameOf(team, season).then((name) => { if (token === reportRequest && name) title(name); });
   if (!dialog.open) dialog.showModal();
   const redraw = () => {
     if (token !== reportRequest || !dialog.open) return;
@@ -1500,7 +1614,9 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
       metric('Scored matches', scores.length) + metric('Avg alliance points', average(scores.map((entry) => entry.value))) +
       metric('Avg opponent points', average(opponents)) + '</div>' + tiles.join('') +
       (detailPending ? skeletonTable(['', '', '', ''], 3) : !tiles.length ?
-        '<p>Official team standings are unavailable.</p>' : '') +
+        (standingsPending
+          ? '<p role="status">Official qualification standings are still loading. <button type="button" id="retryTeamStandings">Retry</button></p>'
+          : '<p>This team has no posted qualification standing.</p>') : '') +
       '<h3>Robot Skills and awards</h3>' +
       (supplements ? '<div class="stats">' + (skills.length ? skills.map((row) =>
         metric((row.type || 'Skills') + ' skills', shown(row.score) + (row.rank > 0 ? ' · #' + escape(row.rank) : ''))).join('') :
@@ -1509,16 +1625,23 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
         '<p role="status">' + (supplementaryFailed ? 'Skills and awards are unavailable.' : 'Loading Skills and awards…') + '</p>') +
       '<h3>Match results and predictions</h3>' +
       matchTable(matches, season, true, team.id);
+    const retryStandings = $('retryTeamStandings');
+    if (retryStandings) retryStandings.onclick = loadDetails;
   };
-  redraw();
   const divisions = [...new Set(initialMatches.map((match) => match.division.id))];
   if (divisionId != null && !divisions.includes(divisionId)) divisions.push(divisionId);
-  Promise.allSettled((divisions.length ? divisions : [undefined]).map((division) =>
-    api('event', {sku:event.sku, ...(division == null ? {} : {division})}))).then((results) => {
+  const loadDetails = async () => {
+    detailPending = true;
+    redraw();
+    const results = await Promise.allSettled((divisions.length ? divisions : [undefined]).map((division) =>
+      api('event', {sku:event.sku, ...(division == null ? {} : {division})}, {quick: true})));
     divisionRows = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
+    standingsPending = results.length > divisionRows.length || divisionRows.some((data) =>
+      data.standingsSource === 'missing' || (data.partial && !data.standings?.length));
     detailPending = false;
     redraw();
-  });
+  };
+  void loadDetails();
   api('event', {sku:event.sku, scouting:1}).then((data) => { supplements = data; })
     .catch(() => { supplementaryFailed = true; }).finally(redraw);
 }
@@ -1536,7 +1659,11 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   teamReplayObserver?.disconnect();
   const {team, events = [], skill, matches = []} = data;
   const stat = metric;
+<<<<<<< HEAD
   document.title = [team.number, team.teamName, 'Solar'].filter(Boolean).join(' · ');
+=======
+  document.title = team.number + ' · ' + team.teamName + ' · solarscout.';
+>>>>>>> efac47fd121a855e1c5cacf64aacaa8ecb7763e0
   const ratings = skill?.matches
     ? stat('OpenSkill', oneDecimal(skill.rating)) + stat('Skill mean', oneDecimal(skill.mean)) +
       stat('Uncertainty', '±' + oneDecimal(skill.uncertainty)) +
@@ -1576,7 +1703,8 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button><p>' +
     escape([team.organization, locationText(team.location)].filter(Boolean).join(' · ')) + '</p></div>' +
     '<section class="panel"><div class="detail-toolbar"><h2>Season overview</h2><label>Season <select id="teamSeason"></select>' +
-    '</label></div><div class="stats" id="officialStats">' + ratings +
+    '</label></div><div class="stats season-stats" id="officialStats">' + ratings +
+    '<span data-season-awp title="Autonomous Win Points"><small><abbr title="Autonomous Win Points">AWP</abbr></small><b>—</b></span>' +
     '</div>' + (partial ? '' : '<p class="status">Open a season event for its scouting report.</p>') + '</section>' +
     '<section class="panel upcoming-panel"><div class="detail-toolbar"><h2>Upcoming competitions</h2></div>' +
     '<div id="teamUpcomingList" aria-live="polite"></div></section>' +

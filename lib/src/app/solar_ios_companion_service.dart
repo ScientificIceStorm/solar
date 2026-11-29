@@ -24,8 +24,11 @@ class SolarIosCompanionService {
             ? null
             : '#${teamStats!.openSkillEntry!.ranking}',
         'rankingSummary': snapshot.focusRankingSummary,
-        'predictedScoreLine': _predictedScoreLine(snapshot),
+        'predictedScoreLine': null,
+        'redWinChance': _redWinChance(snapshot),
+        ..._standingPayload(snapshot),
         'upcoming': _upcomingPayload(snapshot),
+        'schedule': _schedulePayload(teamNumber, snapshot),
         'recentResults': snapshot.recentResults
             .map<Map<String, Object?>>(_resultPayload)
             .toList(growable: false),
@@ -91,12 +94,71 @@ class SolarIosCompanionService {
     };
   }
 
-  String? _predictedScoreLine(SolarNotificationCenterSnapshot snapshot) {
-    final prediction = snapshot.upcomingPrediction;
-    if (prediction == null) {
+  /// Red's chance to win the next match, 0-100, as skyloft.tech shows it.
+  int? _redWinChance(SolarNotificationCenterSnapshot snapshot) {
+    final forecast = snapshot.upcomingForecast;
+    if (forecast == null) {
       return null;
     }
-    return '${prediction.predictedRedScore}-${prediction.predictedBlueScore}';
+    return (forecast.red * 100).round().clamp(0, 100);
+  }
+
+  Map<String, Object?> _standingPayload(
+    SolarNotificationCenterSnapshot snapshot,
+  ) {
+    final ranking = snapshot.focusRanking;
+    if (ranking == null) {
+      return const <String, Object?>{};
+    }
+    int? points(int value) => value >= 0 ? value : null;
+    return <String, Object?>{
+      'eventRank': ranking.rank > 0 ? ranking.rank : null,
+      'eventTeamCount': snapshot.focusRankingTeamCount,
+      'eventRecord': '${ranking.wins}-${ranking.losses}-${ranking.ties}',
+      'wp': points(ranking.wp),
+      'ap': points(ranking.ap),
+      'sp': points(ranking.sp),
+    };
+  }
+
+  /// The next few matches at the event, for the large widget.
+  List<Map<String, Object?>> _schedulePayload(
+    String teamNumber,
+    SolarNotificationCenterSnapshot snapshot,
+  ) {
+    final upcomingId = snapshot.upcomingMatch?.id;
+    final upcomingAt = _estimatedScheduledAt(snapshot);
+    return snapshot.upcomingSchedule
+        .map<Map<String, Object?>>((match) {
+          final at = match.id == upcomingId
+              ? upcomingAt
+              : match.scheduled ?? match.started;
+          return <String, Object?>{
+            'id': match.id,
+            'matchLabel': _matchLabel(match),
+            'fieldName': match.field,
+            'scheduledAt': at?.millisecondsSinceEpoch,
+            'allianceColor': _allianceColorOf(teamNumber, match),
+          };
+        })
+        .toList(growable: false);
+  }
+
+  String? _allianceColorOf(String teamNumber, MatchSummary match) {
+    final key = teamNumber.trim().toUpperCase();
+    for (final alliance in match.alliances) {
+      if (alliance.teams.any(
+        (team) => team.number.trim().toUpperCase() == key,
+      )) {
+        final color = alliance.color.trim().toLowerCase();
+        return color.contains('red')
+            ? 'red'
+            : color.contains('blue')
+            ? 'blue'
+            : null;
+      }
+    }
+    return null;
   }
 
   String _allianceLabel(MatchSummary match, String color) {
@@ -105,7 +167,7 @@ class SolarIosCompanionService {
         return alliance.teams
             .map<String>((team) => team.number)
             .where((value) => value.trim().isNotEmpty)
-            .join(' • ');
+            .join(' · ');
       }
     }
     return '';

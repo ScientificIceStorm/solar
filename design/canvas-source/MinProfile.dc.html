@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout profile and settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; gap: 12px; padding: 22px 20px 0">
+    <a href="{{go.Home}}" aria-label="Back" style="width: 44px; height: 44px; border-radius: 22px; background: {{t.chip}}; color: {{t.ink}}; display: grid; place-items: center; flex: none; text-decoration: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
+    </a>
+  </header>
+
+  <div style="display: flex; align-items: center; gap: 14px; margin: 22px 20px 0">
+    <span style="width: 60px; height: 60px; border-radius: 30px; background: {{t.on}}; color: {{t.onInk}}; display: grid; place-items: center; font-size: 22px; font-weight: 600; flex: none">A</span>
+    <span>
+      <span style="display: block; font-size: 26px; font-weight: 500; letter-spacing: -0.03em">Albert</span>
+      <span style="display: block; font-size: 13px; color: {{t.muted}}">98601B · Basilisk (Troy)</span>
+    </span>
+  </div>
+
+  <h2 style="margin: 26px 20px 8px; font-size: 13px; font-weight: 600; color: {{t.muted}}">Appearance</h2>
+  <div role="radiogroup" aria-label="Appearance" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin: 0 20px; padding: 4px; border-radius: 24px; background: {{t.chip}}">
+    <a href="MinProfile.dc.html" role="radio" aria-checked="{{lightOn}}" style="display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border-radius: 20px; background: {{lightBg}}; color: {{lightInk}}; font-size: 13px; font-weight: 600; text-decoration: none">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"></path></svg>Light</a>
+    <a href="DarkProfile.dc.html" role="radio" aria-checked="{{darkOn}}" style="display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border-radius: 20px; background: {{darkBg}}; color: {{darkInk}}; font-size: 13px; font-weight: 600; text-decoration: none">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg>Dark</a>
+  </div>
+
+  <h2 style="margin: 24px 20px 2px; font-size: 13px; font-weight: 600; color: {{t.muted}}">Account</h2>
+  <sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+    <a href="{{r.href}}" style="display: flex; align-items: center; gap: 12px; min-height: 52px; margin: 0 20px; border-bottom: 1px solid {{t.line}}; color: {{t.ink}}; text-decoration: none">
+      <span style="flex: 1; font-size: 15px; font-weight: 500">{{r.label}}</span>
+      <span style="font-size: 13px; color: {{t.muted}}">{{r.value}}</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: {{t.muted}}"><path d="m9 6 6 6-6 6"></path></svg>
+    </a>
+  </sc-for>
+
+  <a href="{{go.Welcome}}" style="display: flex; align-items: center; min-height: 52px; margin: 8px 20px 0; color: {{t.red}}; font-size: 15px; font-weight: 600; text-decoration: none">Sign out</a>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="MinNav" active="None" dark="{{dark}}" hint-size="390px,80px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24', raised: '#2a303b' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726', raised: '#ffffff' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    return {
+      t, go, dark,
+      lightOn: !dark, darkOn: dark,
+      lightBg: dark ? 'transparent' : t.raised, lightInk: dark ? t.chipInk : t.ink,
+      darkBg: dark ? t.raised : 'transparent', darkInk: dark ? t.ink : t.chipInk,
+      rows: [
+        { label: 'My team', value: '98601B', href: go.PickTeam },
+        { label: 'Favorites', value: '3 teams', href: go.Rankings },
+        { label: 'Notifications', value: '2 on', href: go.Alerts },
+        { label: 'Email and password', value: '', href: go.Forgot },
+        { label: 'Privacy and terms', value: '', href: go.Profile }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
