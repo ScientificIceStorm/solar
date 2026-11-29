@@ -14,6 +14,7 @@ class SkyloftForecast {
     required this.red,
     required this.blue,
     this.estimated = false,
+    this.unrated = false,
   });
 
   final double red;
@@ -22,6 +23,9 @@ class SkyloftForecast {
   /// True when the site had no forecast and this one comes from the teams'
   /// skyloft.tech OPR instead.
   final bool estimated;
+
+  /// True when none of the teams has a rating yet (so this is 50/50).
+  final bool unrated;
 
   double chanceFor(String color) =>
       color.toLowerCase().contains('blue') ? blue : red;
@@ -95,7 +99,7 @@ class SkyloftForecasts {
   }
 
   /// The site's forecast for [match]; when it has none, an estimate from the
-  /// two alliances' skyloft.tech OPR. Null only when neither exists.
+  /// teams' Solar scores. Null only when the match has no teams yet.
   Future<SkyloftForecast?> forMatchOrEstimate(
     AppSessionController controller,
     MatchSummary match,
@@ -117,24 +121,31 @@ class SkyloftForecasts {
       for (final t in red.teams) t.number,
       for (final t in blue.teams) t.number,
     ]);
-    double? total(MatchAlliance alliance) {
+    // Solar score (0-100) per team; a team with no rating yet counts as an
+    // average team (the season median), so nobody rated means 50/50.
+    const neutral = 60.8;
+    var rated = 0;
+    double total(MatchAlliance alliance) {
       var sum = 0.0;
       for (final team in alliance.teams) {
-        final opr = ratings[team.number.trim().toUpperCase()]?.opr;
-        if (opr == null) return null;
-        sum += opr;
+        final score = ratings[team.number.trim().toUpperCase()]?.score;
+        if (score != null) rated++;
+        sum += score ?? neutral;
       }
       return sum;
     }
 
-    final redOpr = total(red);
-    final blueOpr = total(blue);
-    if (redOpr == null || blueOpr == null) return null;
-    // Slope fitted to skyloft.tech's own forecasts (64 matches, three
-    // events); on 66 played matches its favourite won 74% of the time.
-    const slope = 0.0251;
-    final p = 1 / (1 + math.exp(-slope * (redOpr - blueOpr)));
-    return SkyloftForecast(red: p, blue: 1 - p, estimated: true);
+    final gap = total(red) - total(blue);
+    // Slope fitted to 194 of skyloft.tech's own forecasts; on 197 played
+    // matches its favourite won 73% of the time.
+    const slope = 0.024;
+    final p = 1 / (1 + math.exp(-slope * gap));
+    return SkyloftForecast(
+      red: p,
+      blue: 1 - p,
+      estimated: true,
+      unrated: rated == 0,
+    );
   }
 
   /// The forecast for [match], or null when the site has none.
