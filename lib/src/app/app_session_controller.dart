@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config/solar_config.dart';
 import '../core/api_exception.dart';
+import '../core/solar_event_freshness.dart';
 import '../core/solar_competition_scope.dart';
 import '../models/open_skill_models.dart';
 import '../models/robot_events_models.dart';
@@ -168,6 +169,7 @@ class AppSessionController extends ChangeNotifier {
       <String, Future<int>>{};
   final Map<String, Future<List<MatchSummary>>> _teamScheduleCache =
       <String, Future<List<MatchSummary>>>{};
+  final Map<String, DateTime> _liveResultLoadedAt = {};
   final Map<String, Future<List<MatchSummary>>> _teamMatchHistoryCache =
       <String, Future<List<MatchSummary>>>{};
   final Map<String, Future<List<TeamSummary>>> _liveSearchTeamRequestCache =
@@ -1701,6 +1703,9 @@ class AppSessionController extends ChangeNotifier {
     required Duration ttl,
     bool force = false,
     bool cacheEmptyResults = false,
+    // Load before answering when the saved copy has expired, instead of showing
+    // it and refreshing behind it. It is still the fallback if loading fails.
+    bool awaitFresh = false,
     List<T> fallback = const [],
     bool Function(List<T> items)? isUsable,
   }) async {
@@ -1722,7 +1727,9 @@ class AppSessionController extends ChangeNotifier {
             fromJson: fromJson,
           );
           final refreshKey = '$namespace|$cacheKey';
-          if (fresh == null && _cacheRefreshes.add(refreshKey)) {
+          if (fresh == null &&
+              !awaitFresh &&
+              _cacheRefreshes.add(refreshKey)) {
             _runInBackground(() async {
               try {
                 await _loadCachedList<T>(
@@ -1748,7 +1755,7 @@ class AppSessionController extends ChangeNotifier {
               }
             }());
           }
-          return cached;
+          if (fresh != null || !awaitFresh) return cached;
         }
         if (isCacheable && !usable) {
           await _diskCacheStore.clear(namespace, cacheKey);
@@ -1866,7 +1873,30 @@ class AppSessionController extends ChangeNotifier {
     return nextDay.difference(now);
   }
 
+  static const _liveResultsTtl = Duration(seconds: 30);
+
+  bool _resultsMayChange(EventSummary? event) =>
+      event != null && solarEventResultsMayChange(event, DateTime.now());
+
+  /// Drops an in-memory result of a changing event once it is [_liveResultsTtl]
+  /// old, so the next request for it loads new scores.
+  void _expireLiveResult<K>(
+    Map<K, Object> cache,
+    K key,
+    String namespace,
+    EventSummary? event,
+  ) {
+    if (!_resultsMayChange(event)) return;
+    final id = '$namespace|$key';
+    final now = DateTime.now();
+    final loadedAt = _liveResultLoadedAt[id];
+    if (loadedAt != null && now.difference(loadedAt) < _liveResultsTtl) return;
+    cache.remove(key);
+    _liveResultLoadedAt[id] = now;
+  }
+
   Duration _eventCacheTtl(EventSummary? event) {
+    if (_resultsMayChange(event)) return _liveResultsTtl;
     return _isPastEvent(event)
         ? const Duration(days: 180)
         : const Duration(hours: 2);
@@ -2300,6 +2330,12 @@ class AppSessionController extends ChangeNotifier {
     }
 
     final cacheKey = '$eventId:$divisionId';
+    _expireLiveResult(
+      _divisionRankingsCache,
+      cacheKey,
+      'division_rankings',
+      resolveKnownEvent(eventId),
+    );
     return _divisionRankingsCache.putIfAbsent(cacheKey, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2308,9 +2344,10 @@ class AppSessionController extends ChangeNotifier {
 
       final event = resolveKnownEvent(eventId);
       final rankings = await _loadCachedList<RankingRecord>(
-        namespace: 'division_rankings',
+        namespace: 'division_rankings_v2',
         cacheKey: cacheKey,
         ttl: _eventCacheTtl(event),
+        awaitFresh: _resultsMayChange(event),
         cacheEmptyResults: _isPastEvent(event),
         fromJson: RankingRecord.fromJson,
         toJson: (item) => item.toJson(),
@@ -2342,6 +2379,12 @@ class AppSessionController extends ChangeNotifier {
     }
 
     final cacheKey = '$eventId:$divisionId';
+    _expireLiveResult(
+      _divisionMatchesCache,
+      cacheKey,
+      'division_matches',
+      resolveKnownEvent(eventId),
+    );
     return _divisionMatchesCache.putIfAbsent(cacheKey, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2350,9 +2393,10 @@ class AppSessionController extends ChangeNotifier {
 
       final event = resolveKnownEvent(eventId);
       final matches = await _loadCachedList<MatchSummary>(
-        namespace: 'division_matches',
+        namespace: 'division_matches_v2',
         cacheKey: cacheKey,
         ttl: _eventCacheTtl(event),
+        awaitFresh: _resultsMayChange(event),
         cacheEmptyResults: _isPastEvent(event),
         fromJson: MatchSummary.fromJson,
         toJson: (item) => item.toJson(),
@@ -2553,6 +2597,12 @@ class AppSessionController extends ChangeNotifier {
     }
 
     final cacheKey = '${account.team.id}:$eventId';
+    _expireLiveResult(
+      _teamScheduleCache,
+      cacheKey,
+      'team_event_schedule',
+      resolveKnownEvent(eventId),
+    );
     return _teamScheduleCache.putIfAbsent(cacheKey, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2561,9 +2611,10 @@ class AppSessionController extends ChangeNotifier {
 
       final event = resolveKnownEvent(eventId);
       final matches = await _loadCachedList<MatchSummary>(
-        namespace: 'team_event_schedule',
+        namespace: 'team_event_schedule_v2',
         cacheKey: cacheKey,
         ttl: _eventCacheTtl(event),
+        awaitFresh: _resultsMayChange(event),
         cacheEmptyResults: _isPastEvent(event),
         fromJson: MatchSummary.fromJson,
         toJson: (item) => item.toJson(),
@@ -2607,6 +2658,14 @@ class AppSessionController extends ChangeNotifier {
     if (force) {
       _teamMatchHistoryCache.remove(cacheKey);
     }
+    if (eventId != null) {
+      _expireLiveResult(
+        _teamMatchHistoryCache,
+        cacheKey,
+        'team_match_history',
+        resolveKnownEvent(eventId),
+      );
+    }
 
     return _teamMatchHistoryCache.putIfAbsent(cacheKey, () async {
       final api = _api;
@@ -2616,10 +2675,11 @@ class AppSessionController extends ChangeNotifier {
 
       final event = eventId == null ? null : resolveKnownEvent(eventId);
       final matches = await _loadCachedList<MatchSummary>(
-        namespace: 'team_match_history',
+        namespace: 'team_match_history_v2',
         cacheKey: cacheKey,
         force: force,
         ttl: event == null ? _dailyCacheTtl() : _eventCacheTtl(event),
+        awaitFresh: _resultsMayChange(event),
         cacheEmptyResults: event != null && _isPastEvent(event),
         fromJson: MatchSummary.fromJson,
         toJson: (item) => item.toJson(),

@@ -14,12 +14,27 @@ async function matchVideo(meta) {
   if (!Number.isInteger(meta.matchId)) return null;
   try {
     const query = new URLSearchParams({sku: meta.sku, division: String(meta.division || 1), streams: "1"});
-    const links = await (await fetch("/api/event?" + query)).json();
+    // The replay opens without its broadcast rather than waiting on it.
+    const links = await (await fetch("/api/event?" + query, {signal: AbortSignal.timeout(8000)})).json();
     const link = new URL(links[meta.matchId]);
     const id = link.pathname.split("/").pop();
     const start = Number(link.searchParams.get("start"));
     return /youtube/.test(link.hostname) && /^[\w-]{11}$/.test(id) && Number.isFinite(start) ? {id, start} : null;
   } catch { return null; }
+}
+
+// A published analysis, asked for again if the connection or the service stumbles.
+async function publishedRecord(id) {
+  for (let attempt = 0; ; attempt++) {
+    let response;
+    try {
+      response = await fetch("/api/scoutvision/matches/" + id, {signal: AbortSignal.timeout(20000)});
+      if (response.ok) return await response.json();
+    } catch { response = undefined; }
+    if (response?.status === 404) throw new Error("This analysis was not found.");
+    if (attempt >= 2) throw new Error("Solar could not load this analysis. Reload the page to try again.");
+    await new Promise(resolve => setTimeout(resolve, 1500 * (attempt + 1)));
+  }
 }
 
 function titlebar(event, round, extra) {
@@ -34,9 +49,7 @@ try {
   let data;
   if (published) {
     if (!uuid.test(published)) throw new Error("This analysis link is not valid.");
-    const response = await fetch("/api/scoutvision/matches/" + published);
-    if (!response.ok) throw new Error(response.status === 404 ? "This analysis was not found." : "Solar could not load this analysis.");
-    const record = await response.json();
+    const record = await publishedRecord(published);
     const meta = record.meta;
     data = record.replay;
     data.finalScore = meta.official || data.finalScore;

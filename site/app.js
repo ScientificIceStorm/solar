@@ -21,6 +21,7 @@ let page = 0;
 let loadId = 0;
 let detailId = 0;
 let searchIndex;
+let searchSeason;
 let listError = '';
 let loading = false;
 let seasonsReady = false;
@@ -58,9 +59,16 @@ function saveApi(key, data) {
     const text = JSON.stringify(data);
     if (text.length < 400000) localStorage.setItem('solarApi:' + key, text);
   } catch {
-    // Storage full: drop older saved responses and carry on.
-    try { Object.keys(localStorage).filter((k) => k.startsWith('solarApi:')).slice(0, 20).forEach((k) => localStorage.removeItem(k)); } catch {}
+    // Storage full: drop older saved responses and try once more.
+    try {
+      Object.keys(localStorage).filter((k) => k.startsWith('solarApi:')).slice(0, 20).forEach((k) => localStorage.removeItem(k));
+      localStorage.setItem('solarApi:' + key, JSON.stringify(data));
+    } catch {}
   }
+}
+// Storage can be blocked outright; the site works without it.
+function stored(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
 }
 async function fetchApi(path, query) {
   const key = path + query;
@@ -77,11 +85,15 @@ async function fetchApi(path, query) {
       }
       lastError = new Error(data?.error || 'Could not load data.');
       lastError.status = status;
-      if (!transientStatus(status)) throw lastError;
+      // A success status with an unreadable body is a broken response, worth asking again.
+      if (!response.ok && !transientStatus(status)) throw lastError;
     } catch (error) {
-      if (error === lastError && !transientStatus(status)) throw error;
-      lastError = error;
+      if (error === lastError) {
+        if (status >= 400 && !transientStatus(status)) throw error;
+      } else lastError = error;
     }
+    // After a second failure, a copy this browser already has beats a longer wait.
+    if (attempt >= 1 && savedApi(key)) break;
     if (attempt < API_RETRY_DELAYS.length) await new Promise((resolve) => setTimeout(resolve, API_RETRY_DELAYS[attempt]));
   }
   const saved = savedApi(key);
@@ -131,7 +143,7 @@ function switchView() {
   const detail = location.pathname.match(/^\/(team|event)\/([a-z0-9-]+)$/i);
   const map = !detail && route === 'map';
   // Signed in, the front page is your dashboard (profile.js remembers the sign-in).
-  const account = !detail && (route === 'account' || (!route && localStorage.getItem('solar-signed-in') === '1'));
+  const account = !detail && (route === 'account' || (!route && stored('solar-signed-in') === '1'));
   $('mapView').hidden = !map;
   $('accountView').hidden = !account;
   ui.home.hidden = Boolean(detail) || map || account || Object.hasOwn(views, route);
@@ -195,7 +207,16 @@ function switchView() {
   syncNav();
 }
 
-async function initialize() {
+let seasonRequest;
+let seasonAttempts = 0;
+let seasonTimer;
+function initialize() {
+  if (seasonsReady) return Promise.resolve();
+  clearTimeout(seasonTimer);
+  return seasonRequest ||= loadSeasons().finally(() => { seasonRequest = undefined; });
+}
+
+async function loadSeasons() {
   status('Loading seasons…');
   if (Object.hasOwn(views, location.hash.slice(1))) showListSkeleton();
   try {
@@ -215,9 +236,11 @@ async function initialize() {
       const picker = $('teamSeason');
       if (picker) populateTeamSeasons(picker, picker.value);
     } else switchView();
-    if (!ui.home.hidden && ui.homeQuery.value.trim()) searchHome();
+    if (!ui.home.hidden && ui.homeQuery.value.trim()) setTimeout(searchHome);
   } catch {
     status('Could not load VEX seasons.', initialize);
+    seasonTimer = setTimeout(initialize, Math.min(60000, 5000 * 2 ** seasonAttempts++));
+    if (!$('mapView').hidden) window.solarMapUnavailable?.(initialize);
     if (!ui.detail.hidden && location.pathname.startsWith('/team/') &&
         !/^\d+$/.test(new URLSearchParams(location.search).get('season') || '')) {
       detailError('Could not load seasons.', initialize);
@@ -597,8 +620,14 @@ async function searchHome() {
   if (query.length < 2) return [];
   ui.suggestions.textContent = 'Searching…';
   try {
-    if (!seasonsReady) return [];
+    if (!seasonsReady) await initialize();
+    if (!seasonsReady) {
+      ui.suggestions.textContent = 'Search is unavailable. Try again.';
+      return [];
+    }
     const seasonId = ui.season.value;
+    if (searchSeason !== seasonId) searchIndex = undefined;
+    searchSeason = seasonId;
     searchIndex ??= Promise.allSettled([
       api('skills', {seasonId, gradeLevel: 'High School'}),
       api('skills', {seasonId, gradeLevel: 'Middle School'}),
@@ -896,6 +925,20 @@ function detailError(message, retry) {
   if (retry) ui.detail.querySelector('button').addEventListener('click', retry);
 }
 
+// How long until an open event or team page asks for new results; 0 once they're final.
+function refreshDelay(data) {
+  if (data.partial) return 5000;
+  if (data.active || data.stale) return 12000;
+  return data.settling ? 60000 : 0;
+}
+
+// After this many partial answers in a row, the page says the full results are delayed.
+const STALLED_AFTER = 6;
+// What a page shows: it is only redrawn when this changes.
+const eventVersion = (data) => JSON.stringify([data.partial === true, data.stalled === true,
+  data.event, data.standings, data.standingsSource, data.matches]);
+const teamVersion = (data) => JSON.stringify([data.partial === true, data.team, data.events, data.matches, data.skill]);
+
 async function loadDetail(kind, code) {
   const id = ++detailId;
   clearTimeout(eventRefreshTimer);
@@ -910,35 +953,45 @@ async function loadDetail(kind, code) {
       if (params.has('division')) query.division = params.get('division');
       const data = await api('event', query);
       if (id === detailId) {
-        let extrasLoaded = false;
+        let extrasWanted = false;
+        const extrasRequested = new Set();
         let current = data;
+        let partials = data.partial ? 1 : 0;
         const update = renderEvent(data, () => loadExtras());
         function loadExtras() {
-          if (!current.matches?.length || extrasLoaded) return;
-          extrasLoaded = true;
+          extrasWanted = true;
+          if (!current.matches?.length) return;
+          // Each is asked for once; a failed one is asked for again.
           for (const kind of ['history', 'streams']) {
+            if (extrasRequested.has(kind)) continue;
+            extrasRequested.add(kind);
             api('event', {...query, [kind]: 1}).then((payload) => {
               if (id === detailId) update(kind, payload);
-            }).catch(() => {});
+            }).catch(() => extrasRequested.delete(kind));
           }
         }
         const refresh = async () => {
           if (id !== detailId) return;
-          let active = true;
           try {
             if (!document.hidden) {
               const latest = await api('event', query);
               if (id !== detailId) return;
-              active = latest.active || latest.partial;
-              current = latest;
-              update('event', latest);
+              // A partial answer never replaces full results already on screen.
+              if (!latest.partial || current.partial) {
+                partials = latest.partial ? partials + 1 : 0;
+                current = {...latest, stalled: partials >= STALLED_AFTER};
+                update('event', current);
+              }
+              if (extrasWanted) loadExtras();
             }
           } catch {
             // Keep the last usable event visible during an outage.
           }
-          if (active && id === detailId) eventRefreshTimer = setTimeout(refresh, 12000);
+          const wait = refreshDelay(current);
+          if (wait && id === detailId) eventRefreshTimer = setTimeout(refresh, wait);
         };
-        if (data.active || data.partial) eventRefreshTimer = setTimeout(refresh, 12000);
+        const wait = refreshDelay(data);
+        if (wait) eventRefreshTimer = setTimeout(refresh, wait);
       }
     } else {
       await loadTeamDetail(code, season, id);
@@ -1006,24 +1059,37 @@ async function loadTeamDetail(code, season, id) {
     complete = true;
     if (id !== detailId) return;
     if (!data.team) return detailError('Team not found.');
+    let lastVersion = teamVersion(data);
+    let current = data;
+    let partials = data.partial ? 1 : 0;
     show(data, data.partial === true);
-    let lastVersion = data._cachedAt;
     const refresh = async () => {
       if (id !== detailId) return;
       try {
         if (!document.hidden) {
           const latest = await api('team', query);
           if (id !== detailId) return;
-          if (latest._cachedAt !== lastVersion) {
-            lastVersion = latest._cachedAt;
-            if (latest.team) show(latest);
+          // A partial answer never replaces full results already on screen.
+          if (!latest.partial || current.partial) {
+            current = latest;
+            if (!latest.partial && !latest.team) return detailError('Team not found.');
+            partials = latest.partial ? partials + 1 : 0;
+            // Nothing but placeholders for a while: say so and offer a retry.
+            const stalled = partials >= STALLED_AFTER && !latest.matches?.length;
+            const version = teamVersion(latest);
+            if (latest.team && (stalled !== failed || version !== lastVersion)) {
+              lastVersion = version;
+              failed = stalled;
+              show(latest, latest.partial === true);
+            }
           }
-          if (!latest.active) return;
         }
       } catch {}
-      if (id === detailId) eventRefreshTimer = setTimeout(refresh, 12000);
+      const wait = refreshDelay(current);
+      if (wait && id === detailId) eventRefreshTimer = setTimeout(refresh, wait);
     };
-    if (data.active) eventRefreshTimer = setTimeout(refresh, 12000);
+    const wait = refreshDelay(data);
+    if (wait) eventRefreshTimer = setTimeout(refresh, wait);
   } catch (error) {
     failed = true;
     if (identity) show(identity, true);
@@ -1058,6 +1124,7 @@ function renderEvent(data, loadExtras) {
     ['bracket', '<span class="hide-narrow">Alliance bracket</span><span class="show-small">Bracket</span>'], ['awards', 'Awards'], ['information', 'Information'],
   ];
   let section = sections[0][0];
+  let version = eventVersion(data);
   document.title = event.name + ' · Solar';
   const divPicker = event.divisions.length > 1 ? '<label>Division <select id="division">' +
     event.divisions.map((item) => '<option value="' + escape(item.id) + '"' +
@@ -1156,10 +1223,15 @@ function renderEvent(data, loadExtras) {
       section === 'matches' ? (webcastLinks.length ?
         '<div class="event-webcasts">' + webcastLinks.join(' · ') + '</div>' : '') +
         matchTable(matchRows, event.seasonId) : bracket(matches, event.seasonId);
+    const waiting = data.partial && ['standings', 'matches', 'bracket'].includes(section);
+    // Until the full results arrive, an empty list means "not loaded", not "nothing posted".
+    const empty = section === 'standings' ? !standings.length : !matches.length;
     content.innerHTML = '<div class="' + (section === 'information' ? '' : 'panel ') +
       (animate ? 'event-section-enter' : '') + '">' +
-      (data.partial && ['standings', 'matches', 'bracket'].includes(section) ?
-        '<p class="status" role="status">Showing saved results while full event data loads.</p>' : '') + html + '</div>';
+      (waiting ? '<p class="status" role="status">' + (data.stalled ?
+        'Full event results are taking longer than usual. Solar keeps trying.' : empty ?
+        'Loading event results…' : 'Showing saved results while full event data loads.') + '</p>' : '') +
+      (waiting && empty ? (data.stalled ? '' : skeletonTable(['', '', '', '', ''], 6)) : html) + '</div>';
     markAnalyses(content);
   };
   const loadRoster = () => {
@@ -1235,7 +1307,9 @@ function renderEvent(data, loadExtras) {
   });
   return (kind, payload) => {
     if (kind === 'event') {
-      if (data._cachedAt && data._cachedAt === payload._cachedAt) return;
+      const next = eventVersion(payload);
+      if (next === version) return;
+      version = next;
       data = payload;
       standings = payload.standings || [];
       matches = payload.matches || [];
@@ -1462,7 +1536,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   teamReplayObserver?.disconnect();
   const {team, events = [], skill, matches = []} = data;
   const stat = metric;
-  document.title = team.number + ' · ' + team.teamName + ' · Solar';
+  document.title = [team.number, team.teamName, 'Solar'].filter(Boolean).join(' · ');
   const ratings = skill?.matches
     ? stat('OpenSkill', oneDecimal(skill.rating)) + stat('Skill mean', oneDecimal(skill.mean)) +
       stat('Uncertainty', '±' + oneDecimal(skill.uncertainty)) +
@@ -1851,6 +1925,13 @@ eventSearchDialog.addEventListener('click', (event) => {
 });
 window.addEventListener('hashchange', () => {
   if (eventSearchDialog.open) eventSearchDialog.close();
+});
+
+// Coming back online reloads whatever failed to load.
+window.addEventListener('online', () => {
+  if (!seasonsReady) {
+    if (!location.pathname.startsWith('/event/')) initialize();
+  } else if (!ui.browse.hidden && listError) loadRows();
 });
 
 switchView();

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/app_session_controller.dart';
 import '../../app/solar_app_scope.dart';
+import '../../core/solar_event_freshness.dart';
 import '../../models/robot_events_models.dart';
 import '../models/team_stats_snapshot.dart';
 import '../widgets/solar_event_subpage_scaffold.dart';
@@ -53,6 +56,28 @@ class _EventTeamScreenState extends State<EventTeamScreen> {
   Future<TeamStatsSnapshot>? _teamStatsFuture;
   Future<List<MatchSummary>>? _scheduleFuture;
   _EventTeamTab _selectedTab = _EventTeamTab.schedule;
+  Timer? _resultsTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (solarEventResultsMayChange(widget.args.event, DateTime.now())) {
+      _resultsTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        // Only the screen in view asks for new scores.
+        if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+        final controller = SolarAppScope.of(context);
+        setState(() {
+          _scheduleFuture = _loadSchedule(controller, force: false);
+        });
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _resultsTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {

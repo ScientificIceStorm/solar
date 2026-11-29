@@ -79,6 +79,7 @@ Future<Map<String, dynamic>> solarEventInformation(
     'source': source.toString(),
     'sections': sections,
     'webcasts': links.toList(),
+    if (page == null) 'unavailable': true,
   };
 }
 
@@ -231,7 +232,11 @@ Future<Map<String, List<String>>> _loadCatalog() async {
   final url = Uri.https(_host, '/webcasts');
   final page = await _readPage(url);
   final result = <String, List<String>>{};
-  if (page == null) return result;
+  if (page == null) {
+    // Ask again soon rather than treating the list as empty for ten minutes.
+    _catalogExpires = DateTime.now().add(const Duration(minutes: 1));
+    return result;
+  }
   for (final row in page.querySelectorAll('tr')) {
     final sku = RegExp(
       r'\b(?:RE|VE)-[A-Z0-9]+-\d{2}-\d+\b',

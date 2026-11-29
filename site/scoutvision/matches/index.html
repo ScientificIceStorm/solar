@@ -73,7 +73,7 @@ body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-dec
 .event .round time{text-transform:none;letter-spacing:0}
 </style><link rel="stylesheet" href="/scoutvision/solar-shell.css?v=solar1">
 <link rel="stylesheet" href="/scoutvision/solar-theme.css?v=solar7">
-<script src="/profile.js?v=account-3" defer></script>
+<script src="/profile.js?v=account-4" defer></script>
 <script src="/scoutvision/sv-nav.js?v=1" defer></script>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
 <link rel="stylesheet" href="/chrome.css?v=6">
@@ -196,10 +196,21 @@ body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-dec
     return elim ? 10 - Math.log2(+elim[1]) : /^QF/.test(r) ? 7 : /^SF/.test(r) ? 8 : /^F/.test(r) ? 9 : 0;
   };
   const number = round => (String(round || '').match(/(\d+)(?:-(\d+))?\s*$/) || []).slice(1).map(Number);
+  // A brief outage is retried before the page says it failed.
+  const published = async () => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const response = await fetch('/api/scoutvision/matches', {signal: AbortSignal.timeout(15000)});
+        if (!response.ok) throw new Error();
+        return await response.json();
+      } catch (error) {
+        if (attempt >= 2) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+      }
+    }
+  };
   try {
-    const response = await fetch('/api/scoutvision/matches');
-    if (!response.ok) throw new Error();
-    const {matches = []} = await response.json();
+    const {matches = []} = await published();
     if (!matches.length) { count.textContent = 'No matches have been published yet.'; return; }
     const events = new Map();
     for (const match of matches) {
@@ -227,7 +238,12 @@ body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-dec
         <div class="events">${cards}</div>`;
     }).join('');
   } catch {
-    count.textContent = 'Published matches could not be loaded. Try again in a moment.';
+    count.textContent = 'Published matches could not be loaded. ';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Retry';
+    retry.onclick = () => location.reload();
+    count.append(retry);
   }
 })();
 

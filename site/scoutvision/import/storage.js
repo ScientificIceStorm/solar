@@ -13,7 +13,8 @@ function database() {
       }
     };
     request.onsuccess = () => {
-      request.result.onversionchange = () => request.result.close();
+      // A newer tab is upgrading: close, and open again on the next use.
+      request.result.onversionchange = () => { opening = undefined; request.result.close(); };
       resolve(request.result);
     };
     request.onerror = () => reject(request.error);

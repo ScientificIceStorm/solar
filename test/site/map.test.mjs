@@ -68,16 +68,16 @@ test('falls back to the default providers when the config request fails', async 
   assert.deepEqual((await loadMapConfig(async () => new Response('', {status: 404}))).styles, defaultConfig.styles);
 });
 
-const ask = async (env) => (await worker.fetch(new Request('https://skyloft.tech/api/map-config'), env, {})).json();
+const ask = (env) => worker.fetch(new Request('https://skyloft.tech/api/map-config'), env, {});
 
-test('the worker serves map settings only from environment variables', async () => {
-  assert.deepEqual(await ask({}), {styles: {}});
-  assert.deepEqual(await ask({MAP_STYLE_LIGHT_URL: 'https://t.example/s.json?key={key}', MAP_API_KEY: 'a b',
-    MAP_SATELLITE_TILES_URL: 'none'}), {styles: {light: 'https://t.example/s.json?key=a%20b'}, satellite: false});
-  // A template without its key is ignored rather than sent to the provider broken.
-  assert.deepEqual(await ask({MAP_STYLE_DARK_URL: 'https://t.example/d?key={key}'}), {styles: {}});
-  // The key is never exposed unless a configured URL uses it.
-  assert.ok(!JSON.stringify(await ask({MAP_API_KEY: 'secret'})).includes('secret'));
+// The map moved to Mapbox: the worker hands out the deployment's public token and nothing else.
+test('the worker serves only a public Mapbox token', async () => {
+  for (const env of [{}, {MAPBOX_PUBLIC_TOKEN: 'sk.secret'}]) {
+    const response = await ask(env);
+    assert.equal(response.status, 503);
+    assert.ok(!(await response.text()).includes('sk.secret'));
+  }
+  assert.deepEqual(await (await ask({MAPBOX_PUBLIC_TOKEN: 'pk.public'})).json(), {token: 'pk.public'});
 });
 
 test('satellite style keeps imagery plus basemap labels', () => {
