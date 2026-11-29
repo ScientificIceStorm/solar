@@ -162,12 +162,12 @@ class _ResultAndOdds extends StatelessWidget {
           : blue.score > red.score
           ? 'blue'
           : null;
-      if (f == null) {
+      if (f == null || f.unrated) {
         verdict = winner == null ? 'A tie.' : '${_cap(winner)} won.';
       } else {
         final favored = f.favored;
         final pct = (f.chanceFor(favored) * 100).round();
-        final source = f.estimated ? 'team ratings had' : 'Solar had';
+        final source = f.estimated ? 'Solar scores had' : 'Solar had';
         if (winner == null) {
           verdict = 'A tie. ${_cap(source)} $favored at $pct%.';
         } else if (winner == favored) {
@@ -228,8 +228,10 @@ class _ResultAndOdds extends StatelessWidget {
                 ),
                 Expanded(
                   child: Text(
-                    f!.estimated
-                        ? 'From team ratings'
+                    f!.unrated
+                        ? 'Even odds (teams not rated yet)'
+                        : f.estimated
+                        ? 'From Solar scores'
                         : played
                         ? 'Forecast going in'
                         : 'Win chance',
