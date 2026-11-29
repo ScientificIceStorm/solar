@@ -17,6 +17,10 @@
   const day = (date) => date.toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
   const pct = (value) => Math.round(value * 100) + '%';
   let request = 0;
+  // The sign-in the dashboard was last drawn for, so repeated notices don't redraw it.
+  let drawnFor, drawnAt = 0, showing;
+  const signature = (session) => session ? JSON.stringify([session.user.id,
+    session.user.user_metadata?.team, session.user.user_metadata?.favorites]) : '';
 
   // ---- line chart: one axis, 2px lines, 8px markers, crosshair tooltip, table view -------
   function lineChart({title, note, series, format = (v) => v.toFixed(1)}) {
@@ -117,11 +121,21 @@
     return card;
   }
 
+  // The newest season that has started, as the rest of the site picks it.
+  function currentSeason(seasons) {
+    const year = new Date().getFullYear();
+    const startYear = (item) => Number(item.name?.match(/20\d{2}/)?.[0]) || 0;
+    const found = seasons.filter((item) => startYear(item) <= year)
+      .sort((a, b) => startYear(b) - startYear(a) || b.id - a.id)[0];
+    if (!found) throw new Error('No seasons available.');
+    return found.id;
+  }
+
   async function render(team) {
     const id = ++request;
     root.replaceChildren(el('p', {class: 'account-empty', text: 'Loading ' + team + '…'}));
     const {seasons} = await api('seasons');
-    const season = seasons[0].id;
+    const season = currentSeason(seasons);
     // The profile first: it makes sure the server holds this team's matches for the history.
     const [profile, board] = await Promise.all([
       api('team', {seasonId: season, number: team}),
@@ -131,9 +145,13 @@
     const info = profile.team || {number: team};
     const ratingOf = new Map((board.rows || []).map((row) => [row.teamNumber, row.skill?.rating]));
     const me = (board.rows || []).find((row) => row.teamNumber === team);
-    const played = (profile.matches || []).filter((m) => m.completed && m.alliances.every((a) => Number.isInteger(a.score)));
     const side = (m) => m.alliances.find((a) => a.teams.some((t) => t.number.toUpperCase() === team));
     const other = (m) => m.alliances.find((a) => a !== side(m));
+    // Scored matches with this team on one of two alliances.
+    const played = (profile.matches || []).filter((m) => m.completed && m.alliances.every((a) => Number.isInteger(a.score)) &&
+      side(m) && other(m));
+    // A profile still loading on the server is asked for again.
+    if (profile.partial) setTimeout(() => { if (id === request && !root.hidden) render(team).catch(() => {}); }, 8000);
 
     // Matches against Solar's predictions (scored qualification and elimination matches).
     let wins = 0, expected = 0, counted = 0;
@@ -194,7 +212,7 @@
       el('div', {class: 'account-grid'},
         slot('account-chart', 'OpenSkill after each event', async () => {
           const history = await api('team', {seasonId: season, number: team, history: 1});
-          if (history.loading) setTimeout(() => { if (id === request && !root.hidden) render(team); }, 15000);
+          if (history.loading) setTimeout(() => { if (id === request && !root.hidden) render(team).catch(() => {}); }, 15000);
           return lineChart({title: 'OpenSkill after each event', note: history.loading ? 'Solar is still loading this season’s results; this chart fills in shortly.' :
             'Conservative rating (μ − 3σ) with only the results known at that point. Hover for rank.',
             series: [{name: 'OpenSkill', color: BLUE, points: (history.events || []).filter((row) => Number.isFinite(row.rating)).map((row) => ({
@@ -225,8 +243,10 @@
           return upcomingCard(later, season);
         }, id),
         slot('', 'ScoutVision analyses', async () => {
-          const response = await fetch('/api/scoutvision/matches?team=' + encodeURIComponent(team));
-          return analysesCard(response.ok ? (await response.json()).matches || [] : []);
+          const response = await fetch('/api/scoutvision/matches?team=' + encodeURIComponent(team),
+            {signal: AbortSignal.timeout(15000)});
+          if (!response.ok) throw new Error('analyses unavailable');
+          return analysesCard((await response.json()).matches || []);
         }, id),
       ),
       favoriteTeams(board.rows || [], season),
@@ -350,6 +370,8 @@
   // Pick the team the dashboard follows: first sign-in, or "Change team".
   let pickerRows = null;
   async function pickTeam(cancel) {
+    request++;
+    drawnFor = undefined;
     const input = el('input', {type: 'search', placeholder: 'Team number or name, like 98601B', 'aria-label': 'Your team', autocomplete: 'off'});
     const list = el('div', {class: 'team-picks', role: 'listbox'});
     const note = el('p', {class: 'account-muted', role: 'status'});
@@ -369,15 +391,15 @@
     if (cancel) root.querySelector('.plain').onclick = cancel;
     input.focus();
     try {
-      if (!pickerRows) {
+      if (!pickerRows?.length) {
         const {seasons} = await api('seasons');
-        pickerRows = (await api('openskill', {seasonId: seasons[0].id, gradeLevel: 'All'})).rows || [];
+        pickerRows = (await api('openskill', {seasonId: currentSeason(seasons), gradeLevel: 'All'})).rows || [];
       }
-    } catch { pickerRows = []; }
+    } catch { note.textContent = 'Team search is unavailable right now. Enter your full team number.'; }
     input.oninput = () => {
       const query = input.value.trim().toLowerCase();
       if (query.length < 2) { list.replaceChildren(); return; }
-      const hits = pickerRows.filter((row) => [row.teamNumber, row.teamName, row.organization].join(' ').toLowerCase().includes(query))
+      const hits = (pickerRows || []).filter((row) => [row.teamNumber, row.teamName, row.organization].join(' ').toLowerCase().includes(query))
         .sort((a, b) => Number(b.teamNumber.toLowerCase().startsWith(query)) - Number(a.teamNumber.toLowerCase().startsWith(query)) || a.rank - b.rank).slice(0, 6);
       list.replaceChildren(...hits.map((row) => {
         const button = el('button', {type: 'button', class: 'team-pick'}, el('b', {text: row.teamNumber}),
@@ -436,13 +458,30 @@
       el('p', {text: message}), button));
   }
 
-  async function show() {
+  function failed(message) {
+    drawnFor = undefined;
+    const retry = el('button', {type: 'button', class: 'account-button', text: 'Retry'});
+    retry.onclick = () => show();
+    root.replaceChildren(el('div', {class: 'account-card account-welcome'},
+      el('p', {class: 'account-empty', text: message}), retry));
+  }
+
+  // Calls made while one is connecting share it.
+  function show() {
     root.hidden = false;
-    try { await window.solarProfile?.connect(); } catch (error) { signedOut(error.message); return; }
+    return showing ||= draw().finally(() => { showing = undefined; });
+  }
+
+  async function draw() {
+    try { await window.solarProfile?.connect(); } catch (error) { drawnFor = undefined; signedOut(error.message); return; }
     const session = window.solarProfile?.session;
+    // Opening the page asks several times at once; draw it once.
+    if (session && signature(session) === drawnFor && Date.now() - drawnAt < 30000) return;
+    drawnFor = signature(session);
+    drawnAt = Date.now();
     if (!session) {
       if (!location.hash) {        // the remembered sign-in has expired: back to the front page
-        localStorage.removeItem('solar-signed-in');
+        try { localStorage.removeItem('solar-signed-in'); } catch {}
         dispatchEvent(new HashChangeEvent('hashchange'));
         return;
       }
@@ -450,9 +489,15 @@
     }
     const team = String(session.user.user_metadata?.team || '').toUpperCase();
     if (!team) return pickTeam();
-    render(team).catch((error) => root.replaceChildren(el('p', {class: 'account-empty', text: error.message})));
+    render(team).catch(() => failed('Couldn’t load your dashboard.'));
   }
   window.solarAccount = {show};
-  window.solarProfile?.onChange(() => { if (!root.hidden) show(); });
+  // Token refreshes repeat the same sign-in: only a real change redraws, and never over the
+  // picker of someone choosing their first team.
+  window.solarProfile?.onChange((session) => {
+    if (root.hidden || showing || signature(session) === drawnFor) return;
+    if (session && !session.user.user_metadata?.team && root.querySelector('.team-picker')) return;
+    show();
+  });
   if (location.hash === '#account') show();
 })();

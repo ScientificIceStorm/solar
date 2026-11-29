@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/app_session_controller.dart';
 import '../../app/solar_app_scope.dart';
+import '../../core/solar_event_freshness.dart';
 import '../../models/open_skill_models.dart';
 import '../../models/robot_events_models.dart';
 import '../models/solar_match_prediction.dart';
@@ -43,10 +46,17 @@ class _EventDivisionScreenState extends State<EventDivisionScreen>
   Future<List<RankingRecord>>? _rankingsFuture;
   Future<List<MatchSummary>>? _matchesFuture;
   Future<List<TeamSummary>>? _eventTeamsFuture;
+  Timer? _resultsTimer;
 
   @override
   void initState() {
     super.initState();
+    if (solarEventResultsMayChange(widget.args.event, DateTime.now())) {
+      _resultsTimer = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => _refreshResults(),
+      );
+    }
     _tabController = TabController(length: 4, vsync: this)
       ..addListener(() {
         if (mounted) {
@@ -76,8 +86,29 @@ class _EventDivisionScreenState extends State<EventDivisionScreen>
     }
   }
 
+  void _refreshResults() {
+    final controller = _sessionController;
+    // Only the screen in view asks for new scores.
+    if (!mounted ||
+        controller == null ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    setState(() {
+      _rankingsFuture = controller.fetchDivisionRankings(
+        eventId: widget.args.event.id,
+        divisionId: widget.args.division.id,
+      );
+      _matchesFuture = controller.fetchDivisionMatches(
+        eventId: widget.args.event.id,
+        divisionId: widget.args.division.id,
+      );
+    });
+  }
+
   @override
   void dispose() {
+    _resultsTimer?.cancel();
     _tabController.dispose();
     _rankingsSearchController.dispose();
     super.dispose();

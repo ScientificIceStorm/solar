@@ -271,6 +271,7 @@ footer a{text-decoration:none}footer a:hover{text-decoration:underline}.divider{
 .replay-dialog::backdrop{background:#07172bc2;backdrop-filter:blur(5px)}
 .replay-dialog header{display:flex;justify-content:space-between;align-items:center;padding:9px 13px}
 .replay-dialog iframe{display:block;width:100%;aspect-ratio:16/9;border:0;background:#111d2d}
+#closeReplay{flex:none;display:grid;place-items:center;width:44px;height:44px;margin-left:12px;padding:0;font-size:32px;font-weight:600;line-height:1}
 .replay-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 13px;font-size:12px}
 .replay-controls a{margin-left:auto;color:#1649a7}
 .replay-controls label{display:inline-flex;align-items:center;gap:6px;color:#435776}
