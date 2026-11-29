@@ -891,19 +891,31 @@ Future<void> _handleRequest(
           // A failed rankings request (VEX rate limits right after a restart) is not the
           // same as RobotEvents having no standings: say so, and retry soon.
           var standingsFailed = false;
-          final (matchSnapshot, standings) = await (
-            _officialDivisionMatches(api, event, division,
-              maxAge: matchMaxAge, waitForRefresh: true),
-            api.robotEvents
-                .fetchDivisionRankings(
-                  eventId: event.id,
-                  divisionId: division.id,
-                )
-                .onError<Exception>((_, _) {
-                  standingsFailed = true;
-                  return <RankingRecord>[];
-                }),
-          ).wait;
+          // Finish all match pages before placing the optional standings request in the VEX queue.
+          final matchSnapshot = await _officialDivisionMatches(
+            api,
+            event,
+            division,
+            maxAge: matchMaxAge,
+            waitForRefresh: true,
+          );
+          final standingsAge = active
+              ? const Duration(seconds: 45)
+              : monitorResults
+              ? const Duration(minutes: 2)
+              : const Duration(hours: 12);
+          var rows = <Map<String, dynamic>>[];
+          var standingsStale = false;
+          try {
+            final official = await _officialDivisionStandings(
+              api, event, division, standingsAge,
+            );
+            rows = (official['standings'] as List).cast<Map<String, dynamic>>();
+            final standingsAt = DateTime.tryParse(official['_cachedAt'] as String? ?? '');
+            standingsStale = standingsAt != null && now.difference(standingsAt) >= standingsAge;
+          } on Exception {
+            standingsFailed = true;
+          }
           final matchesAt = DateTime.tryParse(matchSnapshot['_cachedAt'] as String? ?? '');
           final matches = (matchSnapshot['matches'] as List)
               .cast<Map<String, dynamic>>()
@@ -929,13 +941,11 @@ Future<void> _handleRequest(
           final divisionRatings = prior.ratings.isEmpty
               ? analysis.ratings
               : SolarMatchAnalysis(matches, now: now, openSkill: true).ratings;
-          standings.sort((a, b) => a.rank.compareTo(b.rank));
           // A failed or empty rankings request must not wipe standings that
           // were already posted: keep the last official ones and retry soon.
           // (Standings can't be rebuilt from scores; DQs and corrections only
           // show up in RobotEvents' own rankings.)
-          var rows = standings.map((row) => row.toJson()).toList();
-          String? source;
+          String? source = standingsStale ? 'previous' : null;
           if (rows.isEmpty) {
             final previous = await savedStandings();
             if (previous.isNotEmpty) {
