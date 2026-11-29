@@ -116,6 +116,9 @@ Future<Map<String, List<String>>> _seasonWebcasts(
                   fallbacks: false,
                 );
                 await Future<void>.delayed(const Duration(milliseconds: 500));
+                if (data['unavailable'] == true) {
+                  throw SolarApiException('Event page unavailable');
+                }
                 return {'webcasts': data['webcasts']};
               },
             );

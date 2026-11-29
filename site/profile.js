@@ -10,6 +10,11 @@
   const SIGNED_IN = 'solar-signed-in';
   let connection, current = null;
   const listeners = new Set();
+  // Storage can be blocked outright; sign-in simply isn't remembered then.
+  const remembered = () => { try { return Boolean(localStorage.getItem(SIGNED_IN)); } catch { return false; } };
+  const remember = (on) => {
+    try { if (on) localStorage.setItem(SIGNED_IN, '1'); else localStorage.removeItem(SIGNED_IN); } catch {}
+  };
 
   // Favourites live on the account (Supabase user data) with the team you follow.
   function favorites(session = current) {
@@ -51,14 +56,14 @@
       teamInput.value = session?.user.user_metadata?.team || '';
     }
     // Remembered so the front page can open on the dashboard without waiting for sign-in.
-    if (session) localStorage.setItem(SIGNED_IN, '1'); else localStorage.removeItem(SIGNED_IN);
+    remember(Boolean(session));
     syncFavorites();
     listeners.forEach((listener) => listener(session));
     if (was !== Boolean(session) && location.pathname === '/' && !location.hash) dispatchEvent(new HashChangeEvent('hashchange'));
   }
   function connect() {
     return connection ??= (async () => {
-      const config = await fetch('/api/profile-config');
+      const config = await fetch('/api/profile-config', {signal: AbortSignal.timeout(10000)});
       if (!config.ok) throw new Error('Profile sign-in is awaiting setup.');
       const {url, key} = await config.json();
       const {createClient} = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm');
@@ -169,10 +174,10 @@
     open, saveTeam, saveData, toggleFavorite,
     // Called by pages after they draw favourite buttons.
     syncFavorites() {
-      if (current || !localStorage.getItem(SIGNED_IN)) syncFavorites();
+      if (current || !remembered()) syncFavorites();
       else connect().then(syncFavorites).catch(() => {});
     },
   };
   if (new URLSearchParams(location.search).get('profile') === '1') open(true);
-  if (location.hash === '#account' || localStorage.getItem(SIGNED_IN)) connect().catch(() => {});
+  if (location.hash === '#account' || remembered()) connect().catch(() => {});
 })();

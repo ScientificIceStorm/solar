@@ -12,7 +12,7 @@
   const list = get('mapEvents');
   const filter = get('mapFilter');
   const search = get('mapSearch');
-  let calendar, season, failure, selected;
+  let calendar, season, failure, selected, retry;
   let events = [];
   const assets = new Map();
   let starting, map, hovered, searchTimer;
@@ -87,6 +87,7 @@
       !calendar && !rows.length ? 'Loading events…' :
       rows.length ? rows.length + (rows.length === 1 ? ' event' : ' events') : 'No events match this filter.';
     list.append(caption);
+    if (failure && retry) list.append(listButton('map-more', 'Retry', retry));
     appendRows(rows, 0);
   }
 
@@ -370,13 +371,26 @@
   });
   updateZoomButtons();
 
+  // The seasons list failed, so there is no calendar to ask for yet.
+  window.solarMapUnavailable = (again) => {
+    failure = true;
+    retry = () => {
+      failure = false;
+      updateList();
+      again();
+    };
+    updateList();
+  };
+
   window.loadCaliforniaMap = (seasonId, loadEvents) => {
     openMap();
+    if (seasonId) failure = false;
     if (seasonId && season !== seasonId) {
       season = seasonId;
       failure = false;
       selected = undefined;
       shown = pageSize;
+      retry = () => window.loadCaliforniaMap(seasonId, loadEvents);
       loadEvents(seasonId).then((rows) => {
         if (season !== seasonId) return;
         calendar = rows;
