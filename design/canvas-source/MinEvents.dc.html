@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SolarScout events</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{t.bg}}; font-family: Manrope, system-ui, sans-serif; color: {{t.ink}}; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; gap: 12px; padding: 22px 20px 0">
+    <h1 style="flex: 1; margin: 0; font-size: 34px; line-height: 1.12; font-weight: 500; letter-spacing: -0.03em">Find events</h1>
+    <a href="{{go.Notifications}}" aria-label="Notifications" style="width: 44px; height: 44px; box-sizing: border-box; border-radius: 22px; border: 1px solid {{t.line}}; color: {{t.ink}}; display: grid; place-items: center; text-decoration: none">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"></path></svg>
+    </a>
+    <a href="{{go.Profile}}" aria-label="Profile" style="width: 44px; height: 44px; border-radius: 22px; background: {{t.on}}; color: {{t.onInk}}; display: grid; place-items: center; text-decoration: none">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"></circle><path d="M5.5 20c1.2-3.4 3.6-5 6.5-5s5.3 1.6 6.5 5"></path></svg>
+    </a>
+  </header>
+
+  <a href="{{go.Search}}" style="display: flex; align-items: center; gap: 10px; height: 50px; margin: 18px 20px 0; padding: 0 18px; border-radius: 25px; background: {{t.chip}}; color: {{t.muted}}; font-size: 15px; font-weight: 500; text-decoration: none">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path></svg>
+    Search events, places or codes
+  </a>
+
+  <div role="tablist" aria-label="Show" style="display: flex; gap: 6px; padding: 14px 20px 6px">
+    <sc-for list="{{chips}}" as="c" hint-placeholder-count="4">
+      <button type="button" role="tab" aria-selected="{{c.on}}" onClick="{{c.pick}}" style="height: 40px; padding: 0 12px; border-radius: 20px; border: 0; font: 600 13px Manrope, system-ui, sans-serif; background: {{c.bg}}; color: {{c.ink}}; white-space: nowrap">{{c.label}}</button>
+    </sc-for>
+  </div>
+
+  <sc-for list="{{events}}" as="e" hint-placeholder-count="4">
+    <a href="{{go.Event}}" style="display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 14px; margin: 8px 20px 0; padding: 14px 16px; border-radius: 22px; background: {{e.bg}}; color: {{t.ink}}; text-decoration: none">
+      <span style="text-align: center; line-height: 1.05">
+        <span style="display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: {{t.muted}}">{{e.month}}</span>
+        <span style="display: block; font-size: 26px; font-weight: 500; letter-spacing: -0.03em">{{e.day}}</span>
+      </span>
+      <span style="min-width: 0">
+        <span style="display: block; font-size: 15px; font-weight: 600; line-height: 1.3">{{e.name}}</span>
+        <span style="display: block; margin-top: 2px; font-size: 12.5px; color: {{e.placeInk}}">{{e.place}}</span>
+      </span>
+      <span style="font-size: 13px; font-weight: 600; text-align: right; white-space: nowrap">{{e.right}}</span>
+    </a>
+  </sc-for>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="MinNav" active="Events" dark="{{dark}}" hint-size="390px,80px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { chip: 'Yours' };
+  }
+  renderVals() {
+    const dark = this.props.dark === true;
+    const t = dark
+      ? { bg: '#0f1217', ink: '#eef0f4', sub: '#b9bfca', muted: '#9ba2ae', line: '#252a33', chip: '#1c2028', chipInk: '#c3c8d2', on: '#eef0f4', onInk: '#0f1217', card: '#1b2944', soft: '#171b22', red: '#ff7d8c', blue: '#8aabff', rule: '#ffffff24' }
+      : { bg: '#ffffff', ink: '#111827', sub: '#4b5260', muted: '#6b7280', line: '#eceef2', chip: '#f2f3f5', chipInk: '#4b5260', on: '#111827', onInk: '#ffffff', card: '#dfe9ff', soft: '#f6f7f9', red: '#c8364a', blue: '#2f5fd8', rule: '#11182726' };
+    const go = {};
+    for (const n of ['Home', 'EventDay', 'Events', 'Event', 'Rankings', 'Search', 'Match', 'Team', 'Profile', 'Notifications', 'Welcome', 'SignIn', 'SignUp', 'Forgot', 'PickTeam', 'Alerts', 'Timer', 'Score', 'Annotate']) go[n] = (dark ? 'Dark' : 'Min') + n + '.dc.html';
+    const pick = this.state.chip;
+    const lists = {
+      'Yours': [
+        { month: 'JAN', day: '17', name: 'Beach Brawl @ McBride High School', place: 'Long Beach · Registered', right: '', mine: true },
+        { month: 'NOV', day: '15', name: 'Beach Brawl', place: 'Long Beach · 4–1–0', right: '#9', mine: false },
+        { month: 'SEP', day: '13', name: 'Maker Faire OC, Day 2', place: 'Costa Mesa · 3–2–0', right: '#17', mine: false }
+      ],
+      'This week': [
+        { month: 'DEC', day: '2', name: 'Knight City Friendly', place: 'Lynwood, CA', right: '', mine: false },
+        { month: 'DEC', day: '4', name: 'Lone Star Showdown', place: 'Houston, TX', right: '', mine: false },
+        { month: 'DEC', day: '5', name: 'Griffiths Gauntlet, December Invitational', place: 'Downey, CA · Middle school', right: '', mine: false },
+        { month: 'DEC', day: '5', name: 'TUSD MS Override', place: 'Irvine, CA · Middle school', right: '', mine: false },
+        { month: 'DEC', day: '6', name: 'Great Lakes Scrimmage', place: 'Ann Arbor, MI', right: '', mine: false }
+      ],
+      'Registered': [
+        { month: 'JAN', day: '17', name: 'Beach Brawl @ McBride High School', place: 'Long Beach · 36 teams', right: '50 days', mine: true }
+      ],
+      'Signature': [
+        { month: 'DEC', day: '12', name: 'Desert Duel Signature Event', place: 'Phoenix, AZ · 2 days', right: '', mine: false },
+        { month: 'JAN', day: '23', name: 'Northern Lights Signature Event', place: 'Minneapolis, MN · 2 days', right: '', mine: false },
+        { month: 'FEB', day: '6', name: 'Pacific Coast Signature Event', place: 'San Diego, CA · 2 days', right: '', mine: false },
+        { month: 'OCT', day: '16', name: 'Harbor Havoc', place: 'Portland, ME · Finished', right: '', mine: false }
+      ]
+    };
+    const events = lists[pick].map((e) => ({ ...e, bg: e.mine ? t.card : t.soft, placeInk: e.mine ? t.sub : t.muted }));
+    return {
+      t, go, dark, events,
+      chips: Object.keys(lists).map((label) => ({
+        label, on: label === pick,
+        bg: label === pick ? t.on : t.chip, ink: label === pick ? t.onInk : t.chipInk,
+        pick: () => this.setState({ chip: label })
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>
