@@ -589,6 +589,10 @@ Future<void> main(List<String> arguments) async {
     unawaited(background(() => _warmCurrentLists(api)));
     unawaited(background(() => _warmCurrentRatings(api)));
     unawaited(background(() => _scanWebcastArchive(api)));
+    unawaited(background(() => _syncRecentMatches(api)));
+    Timer.periodic(const Duration(minutes: 1), (_) {
+      unawaited(background(() => _syncRecentMatches(api)));
+    });
     Timer.periodic(const Duration(minutes: 10), (_) {
       unawaited(background(() => _warmCurrentLists(api)));
     });
@@ -701,23 +705,42 @@ Future<void> _handleRequest(
       }
       final event = EventSummary.fromJson(rawEvent);
       if (request.uri.queryParameters['scouting'] == '1') {
-        final detail = await _siteSnapshot(
-          'scouting-event-${event.id}',
-          _eventToday(event, DateTime.now())
-              ? const Duration(minutes: 2)
-              : const Duration(days: 1),
-          () async {
-            final (skills, awards) = await (
-              api.robotEvents.fetchEventSkills(event.id),
-              api.robotEvents.fetchEventAwards(event.id),
-            ).wait;
-            return {
-              'skills': skills.map((row) => row.toJson()).toList(),
-              'awards': awards.map((row) => row.toJson()).toList(),
-            };
-          },
-        );
-        return _writeJson(request.response, detail);
+        final maxAge = _watchEventResults(event, DateTime.now())
+            ? const Duration(minutes: 2)
+            : const Duration(days: 1);
+        final previous = await _readSiteSnapshot('scouting-event-${event.id}');
+        Future<List?> load(
+          String field,
+          Future<List<Map<String, dynamic>>> Function() fetch,
+        ) async {
+          try {
+            final data = await _siteSnapshot(
+              'scouting-$field-${event.id}',
+              maxAge,
+              () async => {field: await fetch()},
+            ).timeout(const Duration(seconds: 8));
+            return data[field] as List;
+          } on Exception {
+            return previous?[field] as List?;
+          }
+        }
+        final (skills, awards) = await (
+          load('skills', () async => (await api.robotEvents.fetchEventSkills(event.id))
+              .map((row) => row.toJson()).toList()),
+          load('awards', () async => (await api.robotEvents.fetchEventAwards(event.id))
+              .map((row) => row.toJson()).toList()),
+        ).wait;
+        if (skills == null && awards == null) {
+          return _writeError(request.response, HttpStatus.serviceUnavailable,
+            'VEX Events has not returned Skills or awards. Try again shortly.');
+        }
+        final partial = skills == null || awards == null;
+        if (partial) request.response.headers.set('Cache-Control', 'no-store');
+        return _writeJson(request.response, {
+          'skills': ?skills,
+          'awards': ?awards,
+          if (partial) 'partial': true,
+        });
       }
       if (request.uri.queryParameters['information'] == '1') {
         final information = await _eventInformation(event.sku, event: event);
@@ -767,6 +790,8 @@ Future<void> _handleRequest(
       }
       final now = DateTime.now();
       final active = _eventToday(event, now);
+      final monitorResults = _watchEventResults(event, now);
+      final matchMaxAge = _divisionMatchAge(event, now);
       final divisionKey = 'division-v6-${event.id}-${division?.id}';
       final savedDivision = await _readSiteSnapshot(divisionKey);
 
@@ -784,21 +809,36 @@ Future<void> _handleRequest(
 
       Future<Map<String, dynamic>> indexedDivision() async {
         final cached = await _readSiteSnapshot(
-          'rated-matches-${event.id}-${division?.id}',
+          _divisionMatchesKey(event.id, division?.id),
         );
+        final divisionAt = DateTime.tryParse(
+          (savedDivision?['matchesUpdatedAt'] ?? savedDivision?['_cachedAt']) as String? ?? '',
+        );
+        final matchesAt = DateTime.tryParse(cached?['_cachedAt'] as String? ?? '');
+        if (savedDivision != null &&
+            (matchesAt == null || divisionAt?.isBefore(matchesAt) == false)) {
+          return {
+            ...savedDivision,
+            'matchesUpdatedAt': divisionAt?.toUtc().toIso8601String(),
+            'partial': true,
+          };
+        }
         final indexed = <(int, int, int), MatchSummary>{};
         _rememberMatches(indexed, cached?['matches']);
-        for (final entry
-            in _openSkillSeasonMatches[event.seasonId]?.entries ??
-                const <MapEntry<(int, int, int), MatchSummary>>[]) {
-          if (entry.key.$1 == event.id && entry.key.$2 == division?.id) {
-            indexed[entry.key] = entry.value;
+        if (cached == null) {
+          for (final entry
+              in _openSkillSeasonMatches[event.seasonId]?.entries ??
+                  const <MapEntry<(int, int, int), MatchSummary>>[]) {
+            if (entry.key.$1 == event.id && entry.key.$2 == division?.id) {
+              indexed[entry.key] = entry.value;
+            }
           }
         }
         final standings = await savedStandings();
         return {
           'event': event.toJson(),
           'division': division?.toJson(),
+          'matchesUpdatedAt': matchesAt?.toUtc().toIso8601String(),
           if (standings.isNotEmpty) ...{
             'standings': standings,
             'standingsSource': 'previous',
@@ -838,14 +878,12 @@ Future<void> _handleRequest(
       final snapshotLoad = _siteSnapshot(
         divisionKey,
         active
-            ? const Duration(seconds: 12)
+            ? matchMaxAge
             : savedDivision?['standingsSource'] == 'retrying'
             ? const Duration(seconds: 15)
             : standingsPending
             ? const Duration(minutes: 1)
-            : event.end?.isBefore(now) == true
-            ? const Duration(days: 1)
-            : const Duration(minutes: 15),
+            : matchMaxAge,
         () async {
           if (division == null) {
             return <String, Object?>{'event': event.toJson()};
@@ -853,7 +891,9 @@ Future<void> _handleRequest(
           // A failed rankings request (VEX rate limits right after a restart) is not the
           // same as RobotEvents having no standings: say so, and retry soon.
           var standingsFailed = false;
-          final (standings, matches) = await (
+          final (matchSnapshot, standings) = await (
+            _officialDivisionMatches(api, event, division,
+              maxAge: matchMaxAge, waitForRefresh: true),
             api.robotEvents
                 .fetchDivisionRankings(
                   eventId: event.id,
@@ -863,11 +903,12 @@ Future<void> _handleRequest(
                   standingsFailed = true;
                   return <RankingRecord>[];
                 }),
-            api.robotEvents.fetchDivisionMatches(
-              eventId: event.id,
-              divisionId: division.id,
-            ),
           ).wait;
+          final matchesAt = DateTime.tryParse(matchSnapshot['_cachedAt'] as String? ?? '');
+          final matches = (matchSnapshot['matches'] as List)
+              .cast<Map<String, dynamic>>()
+              .map(MatchSummary.fromJson)
+              .toList();
           final seasonHistory =
               _openSkillSeasonMatches[event.seasonId]?.values ??
               const <MatchSummary>[];
@@ -923,6 +964,9 @@ Future<void> _handleRequest(
             'event': event.toJson(),
             'division': division.toJson(),
             'active': active,
+            'matchesUpdatedAt': matchesAt?.toUtc().toIso8601String(),
+            if (matchesAt == null || now.difference(matchesAt) >= matchMaxAge)
+              'matchesStale': true,
             'standingsSource': ?source,
             if (oddsLoading) _provisional: true,
             'standings': rows
@@ -943,6 +987,9 @@ Future<void> _handleRequest(
             ],
           };
         },
+        waitForRefresh: monitorResults,
+        // Don't give an old match snapshot a fresh timestamp when VEX is unavailable.
+        shouldSave: (data) => data['matchesStale'] != true,
       );
       final data = detailsOnly
           ? await snapshotLoad
@@ -1016,9 +1063,18 @@ Future<void> _handleRequest(
           for (final row in fixed) '${row['id']}': row['forecast'],
         });
       }
-      if (active) request.response.headers.set('X-Solar-Live', '1');
+      if (monitorResults) request.response.headers.set('X-Solar-Live', '1');
+      final checkedMatches = DateTime.tryParse(
+        (data['matchesUpdatedAt'] ?? data['_cachedAt']) as String? ?? '',
+      );
+      final matchesStale = monitorResults &&
+          (checkedMatches == null ||
+              DateTime.now().difference(checkedMatches) >
+                  matchMaxAge + const Duration(seconds: 10));
       // Partial data and standings still to come must not sit in the edge cache.
       if (data['partial'] == true ||
+          matchesStale ||
+          data['matchesStale'] == true ||
           const {'retrying', 'missing'}.contains(data['standingsSource'])) {
         request.response.headers.set('Cache-Control', 'no-store');
       }
@@ -1029,6 +1085,9 @@ Future<void> _handleRequest(
           learn: data[_provisional] != true && data['partial'] != true,
         ),
         'active': active,
+        'monitorResults': monitorResults,
+        'matchesUpdatedAt': checkedMatches?.toUtc().toIso8601String(),
+        if (matchesStale) 'matchesStale': true,
         'nextLiveCheck': event.start?.toIso8601String(),
       });
     }
