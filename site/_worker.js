@@ -352,7 +352,7 @@ async function newsletter(request, env) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return error('Enter a full email address, like you@example.com.', 400);
   const key = 'newsletter:' + email;
   if (await env.MATCHES.get(key) !== null) return Response.json({ok: true, already: true}, {headers: {'Cache-Control': 'no-store'}});
-  const source = ['vision-ui', 'scoutvision'].includes(body?.source) ? body.source : 'site';
+  const source = ['vision-ui', 'scoutvision', 'app'].includes(body?.source) ? body.source : 'site';
   await env.MATCHES.put(key, '', {metadata: {at: new Date().toISOString(), source}});
   return Response.json({ok: true}, {headers: {'Cache-Control': 'no-store'}});
 }
