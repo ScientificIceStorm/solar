@@ -2,818 +2,732 @@ import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
-import 'event_awards_screen.dart';
-import 'event_division_screen.dart';
-import 'event_schedule_screen.dart';
-import 'event_skills_screen.dart';
-import '../widgets/solar_event_photo.dart';
-import '../widgets/solar_event_team_list.dart';
+import '../services/skyloft_ratings.dart';
+import '../theme/solar_ink.dart';
+import '../widgets/solar_kit.dart';
+import '../widgets/solar_match_row.dart';
+import 'event_team_screen.dart';
+import 'match_details_screen.dart';
 
+/// One event: its matches, standings, skills, awards and teams. Events with
+/// several divisions get a division picker.
 class EventDetailsScreen extends StatefulWidget {
-  const EventDetailsScreen({required this.event, super.key});
+  const EventDetailsScreen({
+    required this.event,
+    this.initialTab = 'Matches',
+    this.initialDivisionId,
+    this.highlightTeamNumber,
+    super.key,
+  });
 
   static const routeName = '/event-details';
 
   final EventSummary event;
+  final String initialTab;
+  final int? initialDivisionId;
+  final String? highlightTeamNumber;
 
   @override
   State<EventDetailsScreen> createState() => _EventDetailsScreenState();
 }
 
 class _EventDetailsScreenState extends State<EventDetailsScreen> {
-  Future<int?>? _teamCountFuture;
+  static const List<String> _tabs = <String>[
+    'Matches',
+    'Standings',
+    'Skills',
+    'Awards',
+    'Teams',
+  ];
+
+  late String _tab = _tabs.contains(widget.initialTab)
+      ? widget.initialTab
+      : 'Matches';
+  late int _division = _startDivision();
+  bool _advanced = false;
+
+  final Map<int, Future<List<MatchSummary>>> _matches =
+      <int, Future<List<MatchSummary>>>{};
+  final Map<int, Future<List<RankingRecord>>> _rankings =
+      <int, Future<List<RankingRecord>>>{};
+  final Map<int, Future<Map<String, SkyloftRating>>> _ratings =
+      <int, Future<Map<String, SkyloftRating>>>{};
+  Future<List<SkillAttempt>>? _skills;
+  Future<List<AwardSummary>>? _awards;
+  Future<List<TeamSummary>>? _teams;
+
+  int _startDivision() {
+    final divisions = widget.event.divisions;
+    if (widget.initialDivisionId != null) return widget.initialDivisionId!;
+    return divisions.isEmpty ? 1 : divisions.first.id;
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _teamCountFuture ??= SolarAppScope.of(
-      context,
-    ).fetchEventTeamCount(widget.event.id);
+    if (widget.initialDivisionId == null) {
+      final mine = SolarAppScope.of(
+        context,
+      ).currentTeamDivisionForEvent(widget.event.id);
+      if (mine != null && mine.id != _division) {
+        _division = mine.id;
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = SolarAppScope.of(context);
-    final teamNumber = controller.currentAccount?.team.number ?? 'Your team';
+    final ink = SolarInk.of(context);
     final event = widget.event;
-    final isBookmarked = controller.isBookmarkedEvent(event.id);
-    final isCurrentTeamEvent = controller.isCurrentTeamEvent(event.id);
-    final currentTeamDivision = controller.currentTeamDivisionForEvent(
-      event.id,
-    );
-    final divisionsButtonLabel =
-        isCurrentTeamEvent && currentTeamDivision != null
-        ? 'View other divisions'
-        : 'View divisions';
+    final mine =
+        widget.highlightTeamNumber ?? controller.currentAccount?.team.number;
+    _teams ??= controller.fetchEventTeams(event.id);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F8),
-      body: StretchingOverscrollIndicator(
-        axisDirection: AxisDirection.down,
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: <Widget>[
-              Stack(
-                clipBehavior: Clip.none,
-                children: <Widget>[
-                  SizedBox(
-                    height: 470,
-                    child: SolarEventPhoto(
-                      location: event.location,
-                      overlay: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: <Color>[
-                              Colors.black.withValues(alpha: 0.22),
-                              Colors.black.withValues(alpha: 0.08),
-                              Colors.black.withValues(alpha: 0.28),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SafeArea(
-                    bottom: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-                      child: Column(
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              _TopOverlayButton(
-                                icon: Icons.arrow_back_ios_new_rounded,
-                                onTap: () => Navigator.of(context).pop(),
-                              ),
-                              const SizedBox(width: 18),
-                              const Expanded(
-                                child: Text(
-                                  'Event Details',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 30,
-                                    fontWeight: FontWeight.w300,
-                                    letterSpacing: -0.9,
-                                  ),
-                                ),
-                              ),
-                              _TopOverlayButton(
-                                icon: isBookmarked
-                                    ? Icons.bookmark_rounded
-                                    : Icons.bookmark_border_rounded,
-                                onTap: () async {
-                                  final messenger = ScaffoldMessenger.of(
-                                    context,
-                                  );
-                                  await controller.toggleBookmarkedEvent(event);
-                                  if (!mounted) {
-                                    return;
-                                  }
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        isBookmarked
-                                            ? 'Removed from saved events.'
-                                            : 'Saved event for later.',
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 28,
-                    right: 28,
-                    bottom: -44,
-                    child: FutureBuilder<int?>(
-                      future: _teamCountFuture,
-                      builder: (context, snapshot) {
-                        return _EventHeroMetaCard(
-                          date: event.start,
-                          locationLabel: _eventLocationLabel(event.location),
-                          teamCount: snapshot.data,
-                          divisionCount: event.divisions.length,
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 74, 28, 34),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      _displayEventName(event.name),
-                      style: const TextStyle(
-                        color: Color(0xFF1A1B33),
-                        fontSize: 42,
-                        fontWeight: FontWeight.w300,
-                        height: 1.05,
-                        letterSpacing: -1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _InfoLine(
-                      icon: Icons.calendar_month_rounded,
-                      label: _eventDateRangeLabel(
-                        start: event.start,
-                        end: event.end,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _InfoLine(
-                      icon: Icons.location_on_rounded,
-                      label: _eventLocationLabel(event.location),
-                    ),
-                    const SizedBox(height: 30),
-                    if (isCurrentTeamEvent) ...<Widget>[
-                      _EventActionButton(
-                        label: 'View $teamNumber schedule',
-                        color: const Color(0xFF5A67F3),
-                        onTap: () {
-                          Navigator.of(context).pushNamed(
-                            EventScheduleScreen.routeName,
-                            arguments: event,
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 18),
-                    ],
-                    if (currentTeamDivision != null) ...<Widget>[
-                      _EventActionButton(
-                        label: 'View your division',
-                        color: const Color(0xFF111111),
-                        onTap: () {
-                          Navigator.of(context).pushNamed(
-                            EventDivisionScreen.routeName,
-                            arguments: EventDivisionScreenArgs(
-                              event: event,
-                              division: currentTeamDivision,
-                              highlightTeamNumber:
-                                  controller.currentAccount?.team.number,
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 18),
-                    ],
-                    _EventActionButton(
-                      label: divisionsButtonLabel,
-                      color: const Color(0xFF111111),
-                      onTap: () => _showDivisionPicker(context, event),
-                    ),
-                    const SizedBox(height: 22),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: _SmallEventActionButton(
-                            label: 'View skills',
-                            onTap: () {
-                              Navigator.of(context).pushNamed(
-                                EventSkillsScreen.routeName,
-                                arguments: event,
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 18),
-                        Expanded(
-                          child: _SmallEventActionButton(
-                            label: 'View awards',
-                            onTap: () {
-                              Navigator.of(context).pushNamed(
-                                EventAwardsScreen.routeName,
-                                arguments: event,
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    _SmallEventActionButton(
-                      label: 'View team list',
-                      onTap: () => _showSolarizeTeams(context, event),
-                    ),
-                  ],
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final bookmarked = controller.isBookmarkedEvent(event.id);
+        final children = <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: SolarBackHeader(
+              caption: event.eventType.trim().isEmpty
+                  ? ''
+                  : _titleCase(event.eventType),
+              actions: <Widget>[
+                SolarRoundButton(
+                  key: const ValueKey<String>('event-bookmark'),
+                  icon: bookmarked
+                      ? Icons.star_rounded
+                      : Icons.star_outline_rounded,
+                  tooltip: bookmarked ? 'Remove from saved' : 'Save event',
+                  onTap: () => controller.toggleBookmarkedEvent(event),
                 ),
-              ),
-            ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showDivisionPicker(BuildContext context, EventSummary event) {
-    final controller = SolarAppScope.of(context);
-    final highlightTeamNumber = controller.currentAccount?.team.number;
-
-    return showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) {
-        return Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+              ],
+            ),
           ),
-          decoration: const BoxDecoration(
-            color: Color(0xFFF7F5F8),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Center(
-                    child: Container(
-                      width: 48,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFD5D4DD),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'Divisions',
-                    style: TextStyle(
-                      color: Color(0xFF24243A),
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Expanded(
-                    child: ListView.builder(
-                      padding: EdgeInsets.zero,
-                      itemCount: event.divisions.length,
-                      itemBuilder: (context, index) {
-                        final division = event.divisions[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: InkWell(
-                            onTap: () {
-                              Navigator.of(context).pop();
-                              Navigator.of(context).pushNamed(
-                                EventDivisionScreen.routeName,
-                                arguments: EventDivisionScreenArgs(
-                                  event: event,
-                                  division: division,
-                                  highlightTeamNumber: highlightTeamNumber,
-                                ),
-                              );
-                            },
-                            borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.96),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Row(
-                                children: <Widget>[
-                                  Expanded(
-                                    child: Text(
-                                      division.name,
-                                      style: const TextStyle(
-                                        color: Color(0xFF24243A),
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  const Icon(
-                                    Icons.arrow_forward_ios_rounded,
-                                    size: 16,
-                                    color: Color(0xFF7C7F94),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+            child: Text(
+              event.name,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: solarTitleStyle(
+                ink,
+                size: event.name.length > 40 ? 28 : 34,
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+            child: Text(
+              <String>[
+                solarDateRange(event.start, event.end),
+                if (event.location.venue.trim().isNotEmpty)
+                  event.location.venue.trim(),
+                solarPlace(event.location),
+              ].where((p) => p.isNotEmpty).join(' · '),
+              style: TextStyle(color: ink.muted, fontSize: 13, height: 1.4),
+            ),
+          ),
+          if (event.divisions.length > 1) ...<Widget>[
+            const SizedBox(height: 14),
+            SolarChipRow(
+              labels: <String>[for (final d in event.divisions) d.name],
+              selected: event.divisions
+                  .firstWhere(
+                    (d) => d.id == _division,
+                    orElse: () => event.divisions.first,
+                  )
+                  .name,
+              onSelected: (name) => setState(
+                () => _division = event.divisions
+                    .firstWhere((d) => d.name == name)
+                    .id,
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          SolarChipRow(
+            labels: _tabs,
+            selected: _tab,
+            onSelected: (tab) => setState(() => _tab = tab),
+          ),
+          if (_tab == 'Standings')
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SolarChip(
+                  key: const ValueKey<String>('event-advanced-stats'),
+                  label: 'Advanced stats',
+                  selected: _advanced,
+                  outlined: true,
+                  onTap: () => setState(() => _advanced = !_advanced),
+                ),
+              ),
+            ),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 240),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.02),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(
+              key: ValueKey<String>('$_tab-$_division-$_advanced'),
+              child: switch (_tab) {
+                'Standings' => _standings(context, mine),
+                'Skills' => _skillsTab(context, mine),
+                'Awards' => _awardsTab(context),
+                'Teams' => _teamsTab(context, mine),
+                _ => _matchesTab(context, mine),
+              },
+            ),
+          ),
+        ];
+        return SolarPage(
+          child: ListView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: const EdgeInsets.only(bottom: 48),
+            children: children,
+          ),
         );
       },
     );
   }
 
-  Future<void> _showSolarizeTeams(BuildContext context, EventSummary event) {
+  Widget _matchesTab(BuildContext context, String? mine) {
     final controller = SolarAppScope.of(context);
-    final highlightTeamNumber = controller.currentAccount?.team.number;
-    final searchController = TextEditingController();
-
-    return showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Container(
-              height: MediaQuery.sizeOf(context).height * 0.82,
-              decoration: const BoxDecoration(
-                color: Color(0xFFF7F5F8),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Center(
-                        child: Container(
-                          width: 48,
-                          height: 5,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFD5D4DD),
-                            borderRadius: BorderRadius.circular(99),
+    final future = _matches.putIfAbsent(
+      _division,
+      () => controller.fetchDivisionMatches(
+        eventId: widget.event.id,
+        divisionId: _division,
+      ),
+    );
+    return FutureBuilder<List<MatchSummary>>(
+      future: future,
+      builder: (context, snapshot) {
+        final matches = snapshot.data;
+        if (matches == null) {
+          return SolarNote(
+            snapshot.hasError ? 'Matches could not load.' : 'Loading matches…',
+            loading: !snapshot.hasError,
+          );
+        }
+        if (matches.isEmpty) {
+          return const SolarNote('No matches posted yet.');
+        }
+        final groups = <String, List<MatchSummary>>{};
+        for (final match in matches) {
+          groups
+              .putIfAbsent(_roundGroup(match.round), () => <MatchSummary>[])
+              .add(match);
+        }
+        final order = <String>[
+          'Finals',
+          'Semifinals',
+          'Quarterfinals',
+          'Round of 16',
+          'Eliminations',
+          'Qualifications',
+          'Practice',
+        ];
+        final mineKey = mine?.trim().toUpperCase();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (final name in order)
+              if (groups[name] != null)
+                SolarCollapsible(
+                  title: name,
+                  subtitle: '${groups[name]!.length} matches',
+                  initiallyOpen:
+                      name == order.firstWhere((n) => groups[n] != null) ||
+                      (mineKey != null &&
+                          groups[name]!.any(
+                            (m) => m.alliances.any(
+                              (a) => a.teams.any(
+                                (t) => t.number.trim().toUpperCase() == mineKey,
+                              ),
+                            ),
+                          ) &&
+                          name == 'Qualifications'),
+                  children: <Widget>[
+                    for (final match
+                        in (groups[name]!..sort(
+                          (a, b) => _matchOrder(b).compareTo(_matchOrder(a)),
+                        )))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: SolarMatchRow(
+                          match: match,
+                          highlightTeamNumber: mine,
+                          onTap: () => Navigator.of(context).pushNamed(
+                            MatchDetailsScreen.routeName,
+                            arguments: MatchDetailsScreenArgs(
+                              match: match,
+                              event: widget.event,
+                              highlightTeamNumber: mine,
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 18),
-                      const Text(
-                        'Event Teams',
-                        style: TextStyle(
-                          color: Color(0xFF24243A),
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        event.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF8E92A7),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.96),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: TextField(
-                          controller: searchController,
-                          onChanged: (_) => setModalState(() {}),
-                          decoration: InputDecoration(
-                            border: InputBorder.none,
-                            hintText: 'Search teams',
-                            prefixIcon: const Icon(Icons.search_rounded),
-                            suffixIcon: searchController.text.trim().isEmpty
-                                ? null
-                                : IconButton(
-                                    onPressed: () {
-                                      searchController.clear();
-                                      setModalState(() {});
-                                    },
-                                    icon: const Icon(Icons.close_rounded),
-                                  ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Expanded(
-                        child: FutureBuilder<List<TeamSummary>>(
-                          future: controller.fetchEventTeams(event.id),
-                          builder: (context, snapshot) {
-                            if (!snapshot.hasData) {
-                              return const Center(
-                                child: SizedBox(
-                                  width: 28,
-                                  height: 28,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.4,
-                                  ),
-                                ),
-                              );
-                            }
-
-                            final query = searchController.text
-                                .trim()
-                                .toLowerCase();
-                            final filteredTeams = snapshot.data!
-                                .where((team) {
-                                  if (query.isEmpty) {
-                                    return true;
-                                  }
-                                  return team.number.toLowerCase().contains(
-                                        query,
-                                      ) ||
-                                      team.teamName.toLowerCase().contains(
-                                        query,
-                                      ) ||
-                                      team.organization.toLowerCase().contains(
-                                        query,
-                                      );
-                                })
-                                .toList(growable: false);
-
-                            return SolarEventTeamList(
-                              controller: controller,
-                              teams: filteredTeams,
-                              highlightTeamNumber: highlightTeamNumber,
-                              emptyLabel: query.isEmpty
-                                  ? 'No event teams available yet.'
-                                  : 'No teams matched your search.',
-                              event: event,
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
-              ),
-            );
-          },
+          ],
         );
       },
-    ).whenComplete(searchController.dispose);
+    );
+  }
+
+  Widget _standings(BuildContext context, String? mine) {
+    final controller = SolarAppScope.of(context);
+    final ink = SolarInk.of(context);
+    final future = _rankings.putIfAbsent(
+      _division,
+      () => controller.fetchDivisionRankings(
+        eventId: widget.event.id,
+        divisionId: _division,
+      ),
+    );
+    final ratings = _ratings.putIfAbsent(
+      _division,
+      () => future.then(
+        (rows) => SkyloftRatings.instance.forTeams(
+          controller,
+          rows.map((r) => r.team.number),
+        ),
+      ),
+    );
+    return FutureBuilder<List<Object>>(
+      future: Future.wait<Object>(<Future<Object>>[future, _teams!, ratings]),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return SolarNote(
+            snapshot.hasError
+                ? 'Standings could not load.'
+                : 'Loading standings…',
+            loading: !snapshot.hasError,
+          );
+        }
+        final rankings = (snapshot.data![0] as List<RankingRecord>).toList()
+          ..sort((a, b) => a.rank.compareTo(b.rank));
+        final teams = <String, TeamSummary>{
+          for (final t in snapshot.data![1] as List<TeamSummary>)
+            t.number.trim().toUpperCase(): t,
+        };
+        final rated = snapshot.data![2] as Map<String, SkyloftRating>;
+        if (rankings.isEmpty) {
+          return const SolarNote('Standings are not posted yet.');
+        }
+        final mineKey = mine?.trim().toUpperCase();
+        return Column(
+          children: <Widget>[
+            const SizedBox(height: 6),
+            for (final r in rankings)
+              _StandingRow(
+                ranking: r,
+                name:
+                    teams[r.team.number.trim().toUpperCase()]?.teamName ??
+                    r.team.name,
+                mine: r.team.number.trim().toUpperCase() == mineKey,
+                advanced: _advanced,
+                opr: rated[r.team.number.trim().toUpperCase()]?.opr,
+                dpr: rated[r.team.number.trim().toUpperCase()]?.dpr,
+                ccwm: rated[r.team.number.trim().toUpperCase()]?.ccwm,
+                onTap: () => _openTeam(context, r.team, teams),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Text(
+                _advanced
+                    ? 'OPR, DPR and CCWM are season ratings from Solar, the same as on skyloft.tech.'
+                    : 'WP win points · AP autonomous points · SP strength of schedule',
+                style: TextStyle(color: ink.muted, fontSize: 12),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _skillsTab(BuildContext context, String? mine) {
+    _skills ??= SolarAppScope.of(context).fetchEventSkills(widget.event.id);
+    return FutureBuilder<List<SkillAttempt>>(
+      future: _skills,
+      builder: (context, snapshot) {
+        final attempts = snapshot.data;
+        if (attempts == null) {
+          return SolarNote(
+            snapshot.hasError ? 'Skills could not load.' : 'Loading skills…',
+            loading: !snapshot.hasError,
+          );
+        }
+        final best = <String, (TeamReference, int, int)>{};
+        for (final a in attempts) {
+          final key = a.team.number.trim().toUpperCase();
+          final current = best[key] ?? (a.team, 0, 0);
+          final driver = a.type.toLowerCase().contains('driver');
+          best[key] = (
+            a.team,
+            driver ? (a.score > current.$2 ? a.score : current.$2) : current.$2,
+            driver ? current.$3 : (a.score > current.$3 ? a.score : current.$3),
+          );
+        }
+        final rows = best.values.toList()
+          ..sort((a, b) => (b.$2 + b.$3).compareTo(a.$2 + a.$3));
+        if (rows.isEmpty) {
+          return const SolarNote('No skills runs posted yet.');
+        }
+        final mineKey = mine?.trim().toUpperCase();
+        final ink = SolarInk.of(context);
+        return Column(
+          children: <Widget>[
+            const SizedBox(height: 6),
+            for (var i = 0; i < rows.length; i++)
+              SolarRow(
+                leading: SizedBox(
+                  width: 36,
+                  child: Text(
+                    '${i + 1}',
+                    style: TextStyle(
+                      color: ink.ink,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                title: rows[i].$1.number,
+                subtitle: rows[i].$1.number.trim().toUpperCase() == mineKey
+                    ? 'You'
+                    : null,
+                trailing: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Text(
+                      '${rows[i].$2 + rows[i].$3}',
+                      style: TextStyle(
+                        color: ink.ink,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    Text(
+                      '${rows[i].$2} driver · ${rows[i].$3} auto',
+                      style: TextStyle(color: ink.muted, fontSize: 11.5),
+                    ),
+                  ],
+                ),
+                onTap: () => _openTeam(context, rows[i].$1, const {}),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _awardsTab(BuildContext context) {
+    _awards ??= SolarAppScope.of(context).fetchEventAwards(widget.event.id);
+    return FutureBuilder<List<AwardSummary>>(
+      future: _awards,
+      builder: (context, snapshot) {
+        final awards = snapshot.data;
+        if (awards == null) {
+          return SolarNote(
+            snapshot.hasError ? 'Awards could not load.' : 'Loading awards…',
+            loading: !snapshot.hasError,
+          );
+        }
+        if (awards.isEmpty) {
+          return const SolarNote('No awards posted yet.');
+        }
+        final sorted = List<AwardSummary>.of(awards)
+          ..sort((a, b) => a.order.compareTo(b.order));
+        return Column(
+          children: <Widget>[
+            const SizedBox(height: 6),
+            for (final award in sorted)
+              SolarRow(
+                title: award.title.replaceAll(RegExp(r'\s*\(.*\)$'), ''),
+                subtitle: award.recipients.isEmpty
+                    ? 'Not given yet'
+                    : award.recipients.join(', '),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _teamsTab(BuildContext context, String? mine) {
+    final ink = SolarInk.of(context);
+    return FutureBuilder<List<TeamSummary>>(
+      future: _teams,
+      builder: (context, snapshot) {
+        final teams = snapshot.data;
+        if (teams == null) {
+          return SolarNote(
+            snapshot.hasError ? 'Teams could not load.' : 'Loading teams…',
+            loading: !snapshot.hasError,
+          );
+        }
+        if (teams.isEmpty) {
+          return const SolarNote('No teams registered yet.');
+        }
+        final sorted = List<TeamSummary>.of(teams)
+          ..sort((a, b) => _teamSortKey(a).compareTo(_teamSortKey(b)));
+        final mineKey = mine?.trim().toUpperCase();
+        return Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${teams.length} teams',
+                  style: solarLabelStyle(ink),
+                ),
+              ),
+            ),
+            for (final team in sorted)
+              SolarRow(
+                title: team.number,
+                subtitle: <String>[
+                  team.teamName,
+                  solarPlace(team.location),
+                ].where((p) => p.trim().isNotEmpty).join(' · '),
+                trailing: team.number.trim().toUpperCase() == mineKey
+                    ? Text(
+                        'You',
+                        style: TextStyle(
+                          color: ink.blue,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      )
+                    : Icon(
+                        Icons.chevron_right_rounded,
+                        color: ink.muted,
+                        size: 18,
+                      ),
+                onTap: () => openSolarEventTeamScreen(
+                  context,
+                  event: widget.event,
+                  team: team,
+                  highlightTeamNumber: team.number,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _openTeam(
+    BuildContext context,
+    TeamReference team,
+    Map<String, TeamSummary> teams,
+  ) {
+    final summary =
+        teams[team.number.trim().toUpperCase()] ??
+        SolarAppScope.of(context).resolveKnownTeamSummary(
+          teamNumber: team.number,
+          teamId: team.id,
+          teamName: team.name,
+        );
+    openSolarEventTeamScreen(
+      context,
+      event: widget.event,
+      team: summary,
+      highlightTeamNumber: team.number,
+    );
   }
 }
 
-class _TopOverlayButton extends StatelessWidget {
-  const _TopOverlayButton({required this.icon, required this.onTap});
+String _titleCase(String value) => value
+    .split(RegExp(r'[\s_]+'))
+    .where((w) => w.isNotEmpty)
+    .map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase())
+    .join(' ');
 
-  final IconData icon;
+String _teamSortKey(TeamSummary team) {
+  final digits = RegExp(r'^\d+').firstMatch(team.number)?.group(0) ?? '';
+  return '${digits.padLeft(8, '0')}${team.number}';
+}
+
+int _matchOrder(MatchSummary match) =>
+    (match.scheduled ?? match.started)?.millisecondsSinceEpoch ??
+    match.matchNumber * 1000 + match.instance;
+
+String _roundGroup(MatchRound round) => switch (round) {
+  MatchRound.finals => 'Finals',
+  MatchRound.semifinals => 'Semifinals',
+  MatchRound.quarterfinals => 'Quarterfinals',
+  MatchRound.round16 => 'Round of 16',
+  MatchRound.round32 ||
+  MatchRound.round64 ||
+  MatchRound.round128 => 'Eliminations',
+  MatchRound.practice => 'Practice',
+  _ => 'Qualifications',
+};
+
+class _StandingRow extends StatelessWidget {
+  const _StandingRow({
+    required this.ranking,
+    required this.name,
+    required this.mine,
+    required this.advanced,
+    required this.opr,
+    required this.dpr,
+    required this.ccwm,
+    required this.onTap,
+  });
+
+  final RankingRecord ranking;
+  final String name;
+  final bool mine;
+  final bool advanced;
+  final double? opr;
+  final double? dpr;
+  final double? ccwm;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: Container(
-        width: 58,
-        height: 58,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.22),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-        ),
-        child: Icon(icon, color: Colors.white, size: 28),
-      ),
-    );
-  }
-}
-
-class _EventHeroMetaCard extends StatelessWidget {
-  const _EventHeroMetaCard({
-    required this.date,
-    required this.locationLabel,
-    required this.teamCount,
-    required this.divisionCount,
-  });
-
-  final DateTime? date;
-  final String locationLabel;
-  final int? teamCount;
-  final int divisionCount;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x16000000),
-            blurRadius: 28,
-            offset: Offset(0, 16),
-          ),
-        ],
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: _MetaPill(
-              icon: Icons.calendar_month_rounded,
-              title: _eventDateLabel(date),
-              subtitle: teamCount == null
-                  ? 'Teams loading'
-                  : '$teamCount teams',
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: _MetaPill(
-              icon: Icons.location_on_rounded,
-              title: locationLabel,
-              subtitle: '$divisionCount divisions',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetaPill extends StatelessWidget {
-  const _MetaPill({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
+    final ink = SolarInk.of(context);
+    String fixed(double? v) => v == null ? '–' : v.toStringAsFixed(1);
+    final stats = <(String, String)>[
+      ('WP', '${ranking.wp}'),
+      ('AP', '${ranking.ap}'),
+      ('SP', '${ranking.sp}'),
+      if (advanced) ...<(String, String)>[
+        ('OPR', fixed(opr)),
+        ('DPR', fixed(dpr)),
+        ('CCWM', fixed(ccwm)),
+      ],
+    ];
+    final body = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Container(
-          width: 58,
-          height: 58,
-          decoration: BoxDecoration(
-            color: const Color(0xFFECEEFF),
-            borderRadius: BorderRadius.circular(20),
+        SizedBox(
+          width: 40,
+          child: Text(
+            mine ? 'You' : '${ranking.rank}',
+            style: mine
+                ? TextStyle(
+                    color: ink.blue,
+                    fontSize: 12,
+                    height: 2,
+                    fontWeight: FontWeight.w700,
+                  )
+                : TextStyle(
+                    color: ink.ink,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -0.6,
+                  ),
           ),
-          child: Icon(icon, color: const Color(0xFF5A67F3), size: 30),
         ),
-        const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                title,
-                maxLines: 2,
-                style: const TextStyle(
-                  color: Color(0xFF272844),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: <InlineSpan>[
+                          TextSpan(
+                            text: ranking.team.number,
+                            style: TextStyle(
+                              color: ink.ink,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (name.trim().isNotEmpty &&
+                              name.trim() != ranking.team.number)
+                            TextSpan(
+                              text: '  $name',
+                              style: TextStyle(
+                                color: mine ? ink.sub : ink.muted,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Text(
+                    mine
+                        ? '#${ranking.rank} · ${ranking.wins}–${ranking.losses}–${ranking.ties}'
+                        : '${ranking.wins}–${ranking.losses}–${ranking.ties}',
+                    style: TextStyle(
+                      color: ink.ink,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 6),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  color: Color(0xFF8E92A7),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
+              Row(
+                children: <Widget>[
+                  for (final (label, value) in stats)
+                    Expanded(
+                      child: SolarStat(
+                        value: value,
+                        label: label,
+                        valueSize: 13,
+                      ),
+                    ),
+                  for (var i = stats.length; i < 6; i++)
+                    const Expanded(child: SizedBox()),
+                ],
               ),
             ],
           ),
         ),
       ],
     );
-  }
-}
-
-class _EventActionButton extends StatelessWidget {
-  const _EventActionButton({
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(24),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: color.withValues(alpha: 0.18),
-              blurRadius: 24,
-              offset: const Offset(0, 14),
-            ),
-          ],
-        ),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                label.toUpperCase(),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 1.1,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: SolarPressable(
+        onTap: onTap,
+        child: mine
+            ? Container(
+                margin: const EdgeInsets.symmetric(vertical: 6),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: ink.card,
+                  borderRadius: BorderRadius.circular(22),
                 ),
-              ),
-            ),
-            Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(
-                  alpha: color == Color(0xFF111111) ? 1 : 0.14,
+                child: body,
+              )
+            : Container(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: ink.line)),
                 ),
-                shape: BoxShape.circle,
+                child: body,
               ),
-              child: Icon(
-                Icons.arrow_forward_rounded,
-                color: color == const Color(0xFF111111)
-                    ? Colors.black
-                    : Colors.white,
-                size: 28,
-              ),
-            ),
-          ],
-        ),
       ),
-    );
-  }
-}
-
-class _SmallEventActionButton extends StatelessWidget {
-  const _SmallEventActionButton({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
-        decoration: BoxDecoration(
-          color: const Color(0xFF111111),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Center(
-          child: Text(
-            label.toUpperCase(),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              letterSpacing: 1,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-String _eventDateLabel(DateTime? date) {
-  if (date == null) {
-    return 'Date pending';
-  }
-
-  const months = <String>[
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  return '${months[date.month - 1]} ${date.day}, ${date.year}';
-}
-
-String _eventDateRangeLabel({DateTime? start, DateTime? end}) {
-  if (start == null && end == null) {
-    return 'Date pending';
-  }
-  if (start != null && end != null) {
-    final sameDay =
-        start.year == end.year &&
-        start.month == end.month &&
-        start.day == end.day;
-    if (sameDay) {
-      return _eventDateLabel(start);
-    }
-    return '${_eventDateLabel(start)} to ${_eventDateLabel(end)}';
-  }
-  return _eventDateLabel(start ?? end);
-}
-
-String _eventLocationLabel(LocationSummary location) {
-  final parts = <String>[
-    if (location.venue.isNotEmpty) location.venue,
-    if (location.city.isNotEmpty) location.city,
-    if (location.region.isNotEmpty) location.region,
-    if (location.country.isNotEmpty) location.country,
-  ];
-  return parts.isEmpty ? 'Location pending' : parts.join(', ');
-}
-
-String _displayEventName(String value) {
-  return value
-      .replaceAll('VEX V5 Robotics Competition High School', 'High School')
-      .replaceAll('VEX V5 Robotics Competition Middle School', 'Middle School');
-}
-
-class _InfoLine extends StatelessWidget {
-  const _InfoLine({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Icon(icon, size: 18, color: const Color(0xFF5A67F3)),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: Color(0xFF6B6F84),
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              height: 1.4,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

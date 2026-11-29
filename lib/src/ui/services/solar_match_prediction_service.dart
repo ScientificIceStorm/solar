@@ -407,9 +407,7 @@ class SolarMatchPredictionService {
     }
 
     if (redWinProbability > 0.43 && redWinProbability < 0.57) {
-      insights.add(
-        'Upset risk is high here. One big mistake could flip it.',
-      );
+      insights.add('Upset risk is high here. One big mistake could flip it.');
     }
 
     if (insights.isEmpty) {

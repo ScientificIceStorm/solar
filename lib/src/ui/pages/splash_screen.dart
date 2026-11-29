@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
-import '../widgets/solar_brand_mark.dart';
-import '../widgets/solar_screen_background.dart';
+import '../theme/solar_ink.dart';
 import 'home_screen.dart';
 import 'onboarding_screen.dart';
 import 'reset_password_screen.dart';
 
+/// A quiet mark while the app starts, then on to the right first page.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key, this.isBootstrapping = false});
 
@@ -29,22 +29,15 @@ class _SplashScreenState extends State<SplashScreen> {
     if (widget.isBootstrapping) {
       return;
     }
-
     _timer = Timer(Duration.zero, () {
-      if (!mounted) {
-        return;
-      }
-
+      if (!mounted) return;
       final controller = SolarAppScope.of(context);
-      final nextScreen = controller.isPasswordRecoveryActive
-          ? const ResetPasswordScreen(forceRecoveryMode: true)
+      final next = controller.isPasswordRecoveryActive
+          ? ResetPasswordScreen.routeName
           : controller.isSignedIn
-          ? const HomeScreen()
-          : const OnboardingScreen();
-
-      Navigator.of(
-        context,
-      ).pushReplacement(MaterialPageRoute<void>(builder: (_) => nextScreen));
+          ? HomeScreen.routeName
+          : OnboardingScreen.routeName;
+      Navigator.of(context).pushReplacementNamed(next);
     });
   }
 
@@ -56,9 +49,19 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: SolarScreenBackground(
-        child: Center(child: SolarBrandMark(iconSize: 112, wordmarkSize: 46)),
+    final brightness = MediaQuery.platformBrightnessOf(context);
+    final ink = brightness == Brightness.dark
+        ? SolarInk.darkInk
+        : SolarInk.light;
+    return Scaffold(
+      backgroundColor: ink.bg,
+      body: Center(
+        child: Container(
+          width: 72,
+          height: 72,
+          decoration: BoxDecoration(color: ink.chip, shape: BoxShape.circle),
+          child: Icon(Icons.wb_sunny_outlined, color: ink.ink, size: 32),
+        ),
       ),
     );
   }
