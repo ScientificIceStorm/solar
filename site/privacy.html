@@ -7,9 +7,10 @@
   <meta name="description" content="How Solar (skyloft.tech) handles your information.">
   <title>Privacy policy · Solar</title>
   <link rel="stylesheet" href="/styles.css?v=refresh-11-live">
-  <link rel="stylesheet" href="/chrome.css?v=8">
+  <link rel="stylesheet" href="/chrome.css?v=9">
+  <link rel="stylesheet" href="/footer.css?v=5">
   <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-  <script src="/theme.js?v=7" defer></script>
+  <script src="/theme.js?v=8" defer></script>
 </head>
 <body class="legal-page">
   <header class="masthead">
@@ -20,28 +21,29 @@
   <main>
     <article class="panel legal">
       <h1>Privacy policy</h1>
-      <p class="legal-date">Effective November 29, 2026</p>
-      <p>Solar (skyloft.tech) is a free site for VEX V5 Robotics Competition rankings, event pages, team scouting and ScoutVision match analysis. This page explains what information Solar handles, why, and the choices you have. Solar is independent and is not affiliated with VEX Robotics, the REC Foundation or RobotEvents.</p>
+      <p class="legal-date">Updated November 29, 2026</p>
+      <p>This policy explains how Solar handles information on skyloft.tech, including ScoutVision, Vision UI and the Solar app landing page. Solar is a free, independent site for VEX V5 Robotics Competition results and match analysis.</p>
+      <p><a href="#children">Children’s privacy</a> · <a href="#security">Data storage and security</a> · <a href="#contact">Privacy requests</a></p>
 
       <h2>Competition data</h2>
-      <p>Most of Solar is built from public competition records published on RobotEvents: team numbers and names, schools or organizations, locations, match results, rankings, skills scores and awards. Solar shows and analyses these records (for example ratings and win probabilities). If something about your team is wrong, the fix has to be made on RobotEvents; Solar picks it up from there.</p>
+      <p>Solar displays public competition records from RobotEvents, including team numbers and names, schools or organizations, locations, results, rankings, scores and awards. We use these records to calculate ratings and other match statistics. For an error in the official record, contact RobotEvents or the event organizer. For a privacy concern about what Solar displays, contact us directly.</p>
 
       <h2>Accounts</h2>
-      <p>You can use Solar without an account. If you create one, Solar stores your email address, a securely hashed password (or your Google sign-in, if you choose “Continue with Google”) and the team number you choose to follow. Accounts are run by our authentication provider, Supabase. Your email is used only to sign you in, confirm your account and reset your password; Solar does not send marketing email and does not sell or share it. You can sign out at any time and ask us to delete your account (see Contact).</p>
+      <p>Public rankings, event pages and published replays are available without an account. If you create an account, Supabase Auth processes your email address, sign-in information and account details. If you choose Google sign-in, Google and Supabase process the sign-in and share the account information needed to set up or identify your account, such as your email address. If you save a team or favorite teams or events, those choices are stored with your account. We use account data to sign you in, deliver account messages and remember what you follow. We use your email for product updates if you sign up separately for the newsletter.</p>
 
       <h2 id="newsletter">Newsletter</h2>
-      <p>If you sign up for updates on the Vision UI, ScoutVision or App pages, Solar stores your email address, when you signed up and which page you used. It is used only to send occasional news about Solar, ScoutVision and Vision UI, and is never sold or shared. You can unsubscribe at any time by replying to any update or emailing us (see Contact), and your address is then deleted.</p>
+      <p>If you sign up on the ScoutVision, Vision UI or App page, we store your email address, the signup time and the page you signed up from to send Solar product updates. To unsubscribe or request deletion of your signup information, reply to an update or <a href="#contact">email us</a>.</p>
 
       <h2>ScoutVision Match studio</h2>
       <ul>
-        <li><b>Your video stays on your device.</b> Videos you open in the Match studio are processed in your browser. They are not uploaded to Solar.</li>
-        <li><b>Published analyses are public.</b> When an analysis finishes, Solar publishes it unless you untick <i>Publish to Solar</i>: the robot paths, goal and toggle states, scoring plays, the event, match and team numbers, and the scores. Anyone can view published analyses from event and team pages. They contain no video and no account details.</li>
-        <li><b>Optional sharing.</b> If you turn on sharing, the single frames you check or review are sent with your answers to help train ScoutVision. Sharing is off unless you turn it on.</li>
-        <li><b>Saved on your device.</b> Replays you build, trained detector settings and scoring checks are kept in your browser’s storage until you remove them or clear your browser data.</li>
+        <li><b>Local video processing.</b> The Match studio processes the video file you open in your browser. Solar does not receive the whole video file. Saved builds, detector settings and scoring checks can stay in your browser until you delete them or clear the site’s browser data.</li>
+        <li><b>Public replays.</b> <i>Publish to Solar</i> is selected by default. Uncheck it before running an analysis if you want to keep the results on your device. Published replays can include robot paths, scoring plays, goal and toggle states, team numbers, event and match details, scores, and a link to event footage if provided. Anyone can view or copy a published replay.</li>
+        <li><b>Optional training contributions.</b> If you enable sharing, ScoutVision sends selected still frames and your annotations to Solar to improve the match analysis tools. A contribution can also include match or team identifiers, the position in the video, image dimensions, the submission time and the country inferred from the request. The sharing setting is saved in your browser. Turn it off to stop future contributions. Only share frames you have permission to share that do not show identifiable people or display their personal information.</li>
       </ul>
 
-      <h2>Match videos</h2>
-      <p>Event and team pages can play official event broadcasts from YouTube at the moment a match happened. Those players are provided by YouTube in privacy-enhanced mode and load only when you press play; YouTube’s own privacy policy applies to them.</p>
+      <h2>Match videos and event map</h2>
+      <p>Solar can show match footage through YouTube or Vimeo. Loading an embedded player or opening a video link can send your IP address and device or browser information to the player provider. The <a href="https://policies.google.com/privacy">Google privacy policy</a> and <a href="https://vimeo.com/privacy">Vimeo privacy policy</a> explain how those providers handle this information.</p>
+      <p>When you open the event map, your browser connects to Mapbox to load map content. Mapbox can receive your IP address, browser details, the site address and information about the map areas you view. It can also store a usage identifier in your browser. Solar does not send your account details or saved teams to Mapbox or request your device’s location. See the <a href="https://www.mapbox.com/legal/privacy">Mapbox privacy policy</a>.</p>
 
       <h2 id="app">SolarScout app</h2>
       <p>The SolarScout iPhone app does not collect your personal data: no accounts on our servers, no ads, no analytics, no tracking and no location.</p>
@@ -54,36 +56,33 @@
         <li><strong>No accounts.</strong> The app has no sign-in on our servers and collects no personal data. Questions about the app: <a href="mailto:vexsolarscout@gmail.com">vexsolarscout@gmail.com</a>.</li>
       </ul>
 
-      <h2>Event map (Mapbox)</h2>
-      <p>The Map page uses <a href="https://www.mapbox.com/" target="_blank" rel="noopener">Mapbox</a> to draw the map. Nothing is requested from Mapbox until you open that page. When you do:</p>
+      <h2 id="security">Data storage and security</h2>
+      <p>Solar serves pages and accepts submissions over HTTPS. Supabase’s authentication API uses HTTPS, and Supabase Auth stores password hashes. Newsletter records and published replays are stored in Cloudflare Workers KV. If sharing is available and you enable it, the frames and annotations you send are stored in Cloudflare R2, which encrypts stored objects. Solar’s administrative download endpoints for newsletter and training records require authorization. Published replays are public by design.</p>
+      <p>Cloudflare processes IP addresses and request information to serve the site and help prevent abuse. Solar uses an hourly hash derived from the IP address to rate-limit submissions. We use Cloudflare Web Analytics to measure page views without analytics cookies. Your browser may store sign-in state and site preferences, and embedded services may use their own storage as described above.</p>
+
+      <h2 id="children">Children’s privacy (COPPA)</h2>
+      <p>Solar accounts, newsletter signups and ScoutVision submissions are for people age 13 or older. Children under 13 can view public rankings, event information and published replays without creating an account or submitting information. Hosting and embedded services can receive technical information during a visit, as described above.</p>
+      <p>Solar does not offer a parental-consent signup or submission process for children under 13. Please do not enter a child’s email address, submit a child’s personal information or share a frame that identifies a child. Where the U.S. Children’s Online Privacy Protection Act (COPPA) requires verifiable parental consent, a parent’s or teacher’s informal permission does not replace it.</p>
+      <p>If you are a parent or legal guardian and think Solar received your child’s personal information, <a href="#contact">contact us</a>. You can ask to review or delete information we hold and ask us to stop collecting or using it. We may take reasonable steps to verify your identity and authority before disclosing information. If we learn that we collected personal information from a child under 13 without consent where it was required, we will stop using it and take steps to delete it from the systems we control. Please do not include extra information about your child in your first message.</p>
+
+      <h2 id="retention">Retention and your choices</h2>
       <ul>
-        <li><b>Your browser connects to Mapbox.</b> It downloads the map software and map images, so Mapbox receives your IP address, browser details, the address of this site and the map areas you view.</li>
-        <li><b>Mapbox collects usage information.</b> Its software reports events such as the map loading and how quickly it loaded, with a random identifier.</li>
-        <li><b>Data is saved in your browser.</b> Mapbox keeps that identifier and related timestamps in local storage, and keeps downloaded map images in a cache. Clearing this site’s browser data removes them.</li>
+        <li><b>Accounts.</b> You can change the teams and events you save, sign out, or email us to request account access, correction or deletion.</li>
+        <li><b>Newsletter.</b> You can unsubscribe or ask us to remove your signup record.</li>
+        <li><b>ScoutVision.</b> You can clear locally saved data from your browser and ask us to remove a public replay or training contribution. Include a replay link, or the event, match and approximate submission time so we can locate it. Removing a replay from Solar does not remove copies others have saved.</li>
       </ul>
-      <p>Solar does not send your account details or team number to Mapbox, and does not ask for your device’s location. Mapbox handles this information under the <a href="https://www.mapbox.com/legal/privacy" target="_blank" rel="noopener">Mapbox Privacy Policy</a>. If you prefer not to share it, don’t open the Map page.</p>
-
-      <h2>Hosting, security and analytics</h2>
-      <p>Solar is hosted on Cloudflare. Like any web host, Cloudflare processes your IP address and basic request details to deliver pages and protect the site from abuse. To limit uploads, Solar counts requests per visitor for one hour using a one-way hash; the IP address itself is not stored. Solar uses Cloudflare Web Analytics, which counts page views without cookies and without tracking you across sites. Solar does not use advertising or cross-site tracking cookies.</p>
-
-      <h2>Children</h2>
-      <p>Many VEX competitors are students. You can browse Solar without giving any personal information. Accounts are meant for people 13 and older; younger students should use Solar without an account or with a parent or teacher. If you believe a child under 13 has created an account, contact us and we will delete it.</p>
-
-      <h2>Your choices</h2>
-      <ul>
-        <li>Browse without an account, and untick <i>Publish to Solar</i> for any analysis you want to keep private.</li>
-        <li>Ask us to delete your account, or to remove an analysis you published.</li>
-        <li>Unsubscribe from the newsletter at any time.</li>
-        <li>Clear ScoutVision data saved in your browser at any time from your browser settings.</li>
-      </ul>
+      <p>When handling a deletion request, we may retain information to the extent needed to resolve the request, protect the service or meet legal obligations. Information that providers hold under their own privacy policies may need to be requested from those providers.</p>
 
       <h2>Changes</h2>
-      <p>If Solar starts handling information in a new way, this page will be updated and the effective date above will change.</p>
+      <p>We update the date above when this policy changes. We will provide any additional notice or choices required by law.</p>
 
       <h2 id="contact">Contact</h2>
-      <p>Questions or requests about your information: <a href="mailto:albertzx777@gmail.com">albertzx777@gmail.com</a>.</p>
+      <p>For privacy questions, parental requests or reports about a ScoutVision submission, email the Solar site operator at <a href="mailto:albertzx777@gmail.com">albertzx777@gmail.com</a>.</p>
     </article>
   </main>
-  <footer class="legal-footer"><span>Solar</span><span class="made-by">Made by <a href="/team/98601B">98601B</a></span></footer>
+  <footer class="site-footer">
+      <p><strong>SolarScout</strong><span class="divider">/</span>VEX V5 Robotics Competition<span class="divider">/</span><span class="made-by">Made by <a href="/team/98601B">98601B</a></span></p>
+      <div class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/developers">Developers</a><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></div>
+    </footer>
 </body>
 </html>
