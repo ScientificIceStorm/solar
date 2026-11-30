@@ -1997,7 +1997,7 @@ function wireSlidingIndicator(group, control, selected) {
   sync();
   return {sync, disconnect: () => observer.disconnect()};
 }
-const {sync: syncNav} = wireSlidingIndicator(topNav, '.top-nav > a', '.top-nav > [aria-current]');
+const {sync: syncNav} = wireSlidingIndicator(topNav, '.top-nav > a, .top-nav > .platforms-toggle', '.top-nav > [aria-current]');
 
 const eventSearchDialog = $('eventSearchDialog');
 const eventQuery = $('eventQuery');
