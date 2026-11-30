@@ -108,9 +108,8 @@ body.sv-replay .dashboard .event.current { background:#e6eefb; border-color:#173
 body.sv-replay .dashboard .analysis-table thead { background:#e7eefb; }
 body.sv-replay .dashboard .analysis-table .selected { background:#e6eefb; }
 body.sv-replay .dashboard .analysis-table .analysis-pick[aria-pressed="true"] { background:#e6eefb; border-color:#173d9b; }
-body.sv-replay button { color:#182b52; }
+body.sv-replay button:not(.theme-toggle,.platforms-toggle) { color:#182b52; }
 body.sv-replay .play { background:#173d9b; color:#fff; border-color:#173d9b; }
-body.sv-replay #profileToggle { padding:7px 12px; }
 body.sv-replay .analysis-summary > div { background:#e7eefbcc; border-color:#d9e3f7; color:#152443; }
 body.sv-replay .analysis-summary dt { color:#56698a; }
 body.sv-replay .analysis-summary dd { color:#13254a; }
@@ -167,7 +166,7 @@ body.sv-body::before,body.sv-replay::before{content:"";position:fixed;inset:0;z-
 [data-theme=dark] body.sv-replay .dashboard .analysis-table .selected,[data-theme=dark] body.sv-replay .dashboard .analysis-table .analysis-pick[aria-pressed="true"]{background:#ffffff14;border-color:#8cc2ff}
 [data-theme=dark] body.sv-replay .dashboard .analysis-table thead{background:#ffffff0d}
 [data-theme=dark] body.sv-replay .analysis-summary dt{color:#93a5c6}
-[data-theme=dark] body.sv-replay button,[data-theme=dark] body.sv-replay .dashboard button:not(.play):not(#play),[data-theme=dark] body.sv-replay .dashboard select{background:#0f1d3d;color:#e4ecff;border-color:#ffffff26}
+[data-theme=dark] body.sv-replay button:not(.theme-toggle,.platforms-toggle),[data-theme=dark] body.sv-replay .dashboard button:not(.play):not(#play),[data-theme=dark] body.sv-replay .dashboard select{background:#0f1d3d;color:#e4ecff;border-color:#ffffff26}
 [data-theme=dark] body.sv-replay .dashboard button:not(.play):not(#play):hover{background:#1a2b55}
 [data-theme=dark] body.sv-replay .mode-switch{background:#0b1630a8;border-color:#ffffff24}
 [data-theme=dark] body.sv-replay .mode-switch button,[data-theme=dark] body.sv-replay .dashboard .mode-switch button:not(.play):not(#play){background:transparent;color:#c6d4ee}

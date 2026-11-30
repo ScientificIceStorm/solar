@@ -1,5 +1,5 @@
 // Solar page chrome shared by the main pages: light/dark theme toggle, the masthead fade once the
-// page scrolls, custom filter dropdowns, and the circle ripple on nav items, filters and buttons.
+// page scrolls, the Platforms menu, custom filter dropdowns, and the circle ripple on nav items, filters and buttons.
 (() => {
   const root = document.documentElement;
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -86,6 +86,43 @@
     row.scrollTo({left: tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth'});
   });
 
+  // ---- Platforms menu ----------------------------------------------------------------------------
+  const platforms = document.querySelector('.platforms-toggle');
+  const menu = document.getElementById('platformsMenu');
+  if (platforms && menu && masthead) {
+    // Centred under its button, kept inside the screen.
+    const place = () => {
+      const button = platforms.getBoundingClientRect(), head = masthead.getBoundingClientRect();
+      const left = button.left + button.width / 2 - menu.offsetWidth / 2;
+      menu.style.left = `${Math.max(8, Math.min(left, root.clientWidth - menu.offsetWidth - 8)) - head.left}px`;
+      menu.style.top = `${button.bottom - head.top + 10}px`;
+    };
+    const show = (visible) => {
+      platforms.setAttribute('aria-expanded', String(visible));
+      menu.hidden = !visible;
+      if (visible) place();
+    };
+    platforms.addEventListener('click', () => show(menu.hidden));
+    document.addEventListener('click', (event) => {
+      if (!platforms.contains(event.target) && !menu.contains(event.target)) show(false);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || menu.hidden) return;
+      show(false);
+      platforms.focus();
+    });
+    // The menu follows the nav in the page, so Tab moves from the button into it and then onwards.
+    const leaving = (event) => {
+      const next = event.relatedTarget;
+      if (next && next !== platforms && !menu.contains(next)) show(false);
+    };
+    platforms.addEventListener('focusout', leaving);
+    menu.addEventListener('focusout', leaving);
+    addEventListener('resize', () => show(false));
+    // The nav scrolls sideways on phones; an open menu stays under its button.
+    platforms.parentElement.addEventListener('scroll', () => { if (!menu.hidden) place(); }, {passive: true});
+  }
+
   // ---- Table labels ----------------------------------------------------------------------------
   // Phone layouts show each table cell with its column name; label every table that was built
   // without them (standings, rosters, scouting, ScoutVision boards) from its header row.
@@ -111,8 +148,8 @@
   if (nav && !document.querySelector('script[src*="/app.js"]')) {
     let pill = nav.querySelector('.nav-indicator');
     if (!pill) { pill = document.createElement('span'); pill.className = 'nav-indicator'; pill.setAttribute('aria-hidden', 'true'); nav.prepend(pill); }
-    const links = () => [...nav.children].filter((el) => el.matches('a, #profileToggle'));
-    const sync = (target = nav.querySelector(':scope > a[aria-current]')) => {
+    const links = () => [...nav.children].filter((el) => el.matches('a, .platforms-toggle'));
+    const sync = (target = nav.querySelector(':scope > [aria-current]')) => {
       if (target) { pill.style.transform = `translateX(${target.offsetLeft}px)`; pill.style.width = `${target.offsetWidth}px`; }
       pill.classList.toggle('shown', Boolean(target));
     };
@@ -292,7 +329,7 @@
   new MutationObserver(enhanceAll).observe(document.body, {childList: true, subtree: true});
 
   // ---- Ripple ------------------------------------------------------------------------------------
-  const RIPPLE = '.top-nav > a, #profileToggle, .theme-toggle, .select-button, .toolbar button, .table-footer button, .detail-tabs button, #profilePanel button, .home-search button, .event-search-trigger';
+  const RIPPLE = '.top-nav > a, .platforms-toggle, #profileToggle, .theme-toggle, .select-button, .toolbar button, .table-footer button, .detail-tabs button, #profilePanel button, .home-search button, .event-search-trigger';
   document.addEventListener('pointerdown', (event) => {
     const host = event.target.closest(RIPPLE);
     if (!host || host.disabled || minimal() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
