@@ -98,7 +98,7 @@ void main() {
     await _tapVisible(tester, find.text('Get started'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Step 1 of 3'), findsOneWidget);
+    expect(find.text('Step 1 of 4'), findsOneWidget);
     expect(find.text('Team number'), findsOneWidget);
   });
 
@@ -110,7 +110,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1400));
     await _pumpUntilVisible(tester, find.text('Get started'));
     await _tapVisible(tester, find.text('Get started'));
-    await _pumpUntilVisible(tester, find.text('Step 1 of 3'));
+    await _pumpUntilVisible(tester, find.text('Step 1 of 4'));
 
     await tester.enterText(
       find.descendant(
@@ -120,9 +120,15 @@ void main() {
       '98601Y',
     );
     await _tapVisible(tester, find.text('Continue').last);
-    await _pumpUntilVisible(tester, find.text('Step 2 of 3'));
+    await _pumpUntilVisible(tester, find.text('Step 2 of 4'));
     await _tapVisible(tester, find.text('Continue').last);
-    await _pumpUntilVisible(tester, find.text('Step 3 of 3'));
+    await _pumpUntilVisible(tester, find.text('Step 3 of 4'));
+    await _tapVisible(
+      tester,
+      find.byKey(const ValueKey<String>('onboarding-delays-on')),
+    );
+    await _tapVisible(tester, find.text('Continue').last);
+    await _pumpUntilVisible(tester, find.text('Step 4 of 4'));
     await _tapVisible(tester, find.text('Finish'));
     await _pumpUntilVisible(
       tester,
@@ -149,6 +155,14 @@ void main() {
           .first,
     );
     expect(find.text('Sign out'), findsOneWidget);
+    // Turned on during onboarding, and shown on in Profile.
+    final delays = tester.widget<Switch>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('profile-adjust-delays')),
+        matching: find.byType(Switch),
+      ),
+    );
+    expect(delays.value, isTrue);
   });
 
   testWidgets('home search shows both team and event results', (tester) async {
@@ -216,7 +230,7 @@ void main() {
           )
           .first,
     );
-    expect(find.text('Program'), findsOneWidget);
+    expect(find.text('Division'), findsOneWidget);
 
     Navigator.of(tester.element(find.byType(ProfileScreen))).pop();
     await tester.pumpAndSettle();

@@ -3,6 +3,25 @@ import 'package:flutter/services.dart';
 import '../models/robot_events_models.dart';
 import '../ui/models/solar_notification_center_snapshot.dart';
 import '../ui/models/team_stats_snapshot.dart';
+import '../ui/services/solar_running_late.dart';
+
+/// What iOS currently allows for the app.
+class SolarCompanionStatus {
+  const SolarCompanionStatus({
+    this.supported = false,
+    this.liveActivitiesAllowed = false,
+    this.liveActivityShowing = false,
+    this.notifications = 'unknown',
+  });
+
+  /// Live Activities exist on this device (iOS 16.1+).
+  final bool supported;
+  final bool liveActivitiesAllowed;
+  final bool liveActivityShowing;
+
+  /// "allowed", "denied", "notDetermined" or "unknown".
+  final String notifications;
+}
 
 class SolarIosCompanionService {
   const SolarIosCompanionService();
@@ -13,10 +32,13 @@ class SolarIosCompanionService {
     required String teamNumber,
     required SolarNotificationCenterSnapshot snapshot,
     TeamStatsSnapshot? teamStats,
+    bool liveActivities = true,
+    Map<int, DateTime> nudges = const <int, DateTime>{},
   }) async {
     try {
       await _channel.invokeMethod<void>('syncCompanion', <String, Object?>{
         'teamNumber': teamNumber,
+        'liveActivities': liveActivities,
         'teamName': teamStats?.team.teamName,
         'recordLabel': teamStats?.recordLabel,
         'worldRankLabel': teamStats?.skillsRankLabel,
@@ -28,7 +50,7 @@ class SolarIosCompanionService {
         'redWinChance': _redWinChance(snapshot),
         ..._standingPayload(snapshot),
         'upcoming': _upcomingPayload(snapshot),
-        'schedule': _schedulePayload(teamNumber, snapshot),
+        'schedule': _schedulePayload(teamNumber, snapshot, nudges),
         'recentResults': snapshot.recentResults
             .map<Map<String, Object?>>(_resultPayload)
             .toList(growable: false),
@@ -38,6 +60,45 @@ class SolarIosCompanionService {
       // iOS-only bridge.
     } on PlatformException {
       // Keep the app responsive even if native sync is unavailable.
+    }
+  }
+
+  Future<SolarCompanionStatus> status() async {
+    try {
+      final map = await _channel.invokeMapMethod<String, Object?>(
+        'companionStatus',
+      );
+      if (map == null) return const SolarCompanionStatus();
+      return SolarCompanionStatus(
+        supported: map['supported'] == true,
+        liveActivitiesAllowed: map['liveActivitiesAllowed'] == true,
+        liveActivityShowing: map['liveActivityShowing'] == true,
+        notifications: (map['notifications'] as String?) ?? 'unknown',
+      );
+    } on MissingPluginException {
+      return const SolarCompanionStatus();
+    } on PlatformException {
+      return const SolarCompanionStatus();
+    }
+  }
+
+  Future<void> openSettings() async {
+    try {
+      await _channel.invokeMethod<void>('openSettings');
+    } on MissingPluginException {
+      // iOS-only bridge.
+    } on PlatformException {
+      // Ignore bridge errors.
+    }
+  }
+
+  Future<bool> previewLiveActivity() async {
+    try {
+      return await _channel.invokeMethod<bool>('previewLiveActivity') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
     }
   }
 
@@ -121,27 +182,53 @@ class SolarIosCompanionService {
     };
   }
 
-  /// The next few matches at the event, for the large widget.
+  /// The team's remaining matches at the event: the large widget shows the
+  /// first two, and iOS schedules alerts 10 and 5 minutes before each.
   List<Map<String, Object?>> _schedulePayload(
     String teamNumber,
     SolarNotificationCenterSnapshot snapshot,
+    Map<int, DateTime> nudges,
   ) {
-    final upcomingId = snapshot.upcomingMatch?.id;
+    final upcoming = snapshot.upcomingMatch;
     final upcomingAt = _estimatedScheduledAt(snapshot);
+    // If the event is running late, later matches will be too.
+    final base = upcoming?.scheduled ?? upcoming?.started;
+    final delay = upcomingAt != null && base != null
+        ? upcomingAt.difference(base)
+        : Duration.zero;
     return snapshot.upcomingSchedule
         .map<Map<String, Object?>>((match) {
-          final at = match.id == upcomingId
+          final at = match.id == upcoming?.id
               ? upcomingAt
-              : match.scheduled ?? match.started;
+              : (match.scheduled ?? match.started)?.add(delay);
+          final color = _allianceColorOf(teamNumber, match);
           return <String, Object?>{
             'id': match.id,
             'matchLabel': _matchLabel(match),
             'fieldName': match.field,
             'scheduledAt': at?.millisecondsSinceEpoch,
-            'allianceColor': _allianceColorOf(teamNumber, match),
+            'allianceColor': color,
+            'partners': color == null
+                ? null
+                : _partnersOf(teamNumber, match, color),
+            'redAlliance': _allianceLabel(match, 'red'),
+            'blueAlliance': _allianceLabel(match, 'blue'),
+            'nudgeAt': nudges[match.id]?.add(delay).millisecondsSinceEpoch,
           };
         })
         .toList(growable: false);
+  }
+
+  String _partnersOf(String teamNumber, MatchSummary match, String color) {
+    final key = teamNumber.trim().toUpperCase();
+    for (final alliance in match.alliances) {
+      if (!alliance.color.toLowerCase().contains(color)) continue;
+      return alliance.teams
+          .map((team) => team.number.trim())
+          .where((n) => n.isNotEmpty && n.toUpperCase() != key)
+          .join(' · ');
+    }
+    return '';
   }
 
   String? _allianceColorOf(String teamNumber, MatchSummary match) {
@@ -173,6 +260,8 @@ class SolarIosCompanionService {
     return '';
   }
 
+  /// When the next match should start: the schedule, or, with "Adjust for
+  /// delays" on, the schedule plus how late the event is running.
   DateTime? _estimatedScheduledAt(SolarNotificationCenterSnapshot snapshot) {
     final upcoming = snapshot.upcomingMatch;
     if (upcoming == null) {
@@ -183,28 +272,18 @@ class SolarIosCompanionService {
     if (base == null) {
       return null;
     }
+    final lateness = SolarRunningLate.instance;
+    if (!lateness.enabled) return base;
 
-    Duration delay = Duration.zero;
-    for (final result in snapshot.recentResults) {
-      if (result.match.event.id != upcoming.event.id) {
-        continue;
-      }
-      final scheduled = result.match.scheduled;
-      final started = result.match.started;
-      if (scheduled == null || started == null) {
-        continue;
-      }
-      final candidate = started.difference(scheduled);
-      if (candidate.inMinutes <= 0) {
-        continue;
-      }
-      if (candidate.inMinutes > 45) {
-        continue;
-      }
-      delay = candidate;
-      break;
-    }
-    return base.add(delay);
+    // The division's delay when its matches have been loaded; otherwise
+    // learn it from the team's own results at this event.
+    final known = lateness.delayFor(upcoming);
+    if (known > Duration.zero) return base.add(known);
+    lateness.learn(<MatchSummary>[
+      for (final result in snapshot.recentResults)
+        if (result.match.event.id == upcoming.event.id) result.match,
+    ]);
+    return base.add(lateness.delayFor(upcoming));
   }
 
   String _matchLabel(MatchSummary match) {

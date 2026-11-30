@@ -94,6 +94,61 @@ Checks that should pass: `flutter analyze` (one existing info in a test),
   data and ignores the app's own sync while it runs. Debug builds only
   (`ios/Runner/SolarCompanionDemo.swift`, behind `#if DEBUG`).
 
+## Event streams, info and search (branch app/event-info-streams)
+
+- Event page has an **Info** tab: the stream (plays in the app when it's a
+  YouTube video, otherwise opens the channel), the organizer's agenda as time
+  rows, and the other organizer sections as collapsible blocks. Data comes from
+  `skyloft.tech/api/event?sku=…&information=1` (`skyloft_event_info.dart`).
+- Match page shows **Watch this match** when skyloft.tech has found the moment
+  in the event's YouTube stream (`…&division=…&streams=1`), or **Watch the live
+  stream** during the event. Video plays in a sheet (`solar_video.dart`,
+  `webview_flutter`), loaded as a skyloft.tech page so YouTube allows the embed.
+- Matches without their own moment in a stream show **Watch the event
+  stream** (the event's YouTube video plays in the same sheet).
+- Tools tab has a **Manual** section: Read manual opens the V5 Override game
+  manual in the app. It goes through VEX's manuals hub
+  (manuals.vex.com), following its current V5 Override link, so a new
+  version (2.2 on Dec 10) shows up without an app update.
+- Every event tab has a **Find a team** filter; Teams can be sorted **By Solar
+  score**.
+- Team pages work out OPR/DPR/CCWM from their event matches when skyloft.tech
+  has no season rating for them (teams with no skills runs) — `solar_opr.dart`.
+- Match alerts: iOS schedules "Q50 in 10 min" / "in 5 min" for every match the
+  team has left at the event (up to 28), with the field, time and partners, so
+  they arrive even if the app isn't opened in between. Times shift with the
+  event's running delay.
+- Events tab: This week and Signature wait for the whole season's list (with a
+  retry) instead of showing only your events; tournaments starting this week
+  come before long-running leagues; Signature also uses RobotEvents' `level`.
+
+## Match day (same branch)
+
+- **Adjust for delays** (onboarding step 3, Profile): upcoming match times,
+  the match page ("≈ 1:16 PM · running 12 min late"), alerts, widgets and the
+  Live Activity move back by how late the division is running — the median of
+  the five most recent (started − scheduled) gaps (`solar_running_late.dart`).
+- **Next match countdown**: "in 24 min" or "3 matches away" (unplayed
+  division matches scheduled before yours). Onboarding step 3 and Profile.
+- **Offline mode**: saves every part of your unfinished events (matches,
+  standings, skills, awards, teams, organizer info, stream moments) into the
+  disk cache, which the app already falls back to when a load fails; re-saves
+  every 3 minutes while on, so results catch up once the phone is online.
+- Home: swipe the next-match card between your team and favorites with a
+  match coming up; **Up next** lists the matches after it; **Watch live**
+  appears on match days when the event has a stream.
+- Event page: a Watch button under the date, and a minimal **Bracket** tab
+  (`solar_bracket.dart`).
+- Team pages show the team's name even when opened from a match row.
+- Streams also come from the organizer's own text (the Webcast section),
+  one per video, labelled by day ("DAY 2 · Monday, November 23"); a match
+  without its own replay moment plays the stream for the day it's on.
+- Live Activity: carries the match after yours and goes stale at your
+  match's time, so the Lock Screen and Dynamic Island move on to the next
+  match without the app running. A sync also skips a match whose time is
+  more than 10 minutes past when a later one is scheduled. Demo:
+  `-SolarCompanionDemo passed`.
+
 ## Mac setup notes
 
 - Xcode is `/Applications/Xcode-27.2.0.app` (selected with `xcode-select`).

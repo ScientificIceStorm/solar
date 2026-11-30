@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Colours for the minimal SolarScout look: white (or near-black) pages, one
 /// soft card colour, plain lists, and red/blue kept for alliances only.
@@ -349,7 +350,7 @@ class _PressedState extends State<_Pressed> {
       onTapDown: (_) => setState(() => _down = true),
       onTapUp: (_) => setState(() => _down = false),
       onTapCancel: () => setState(() => _down = false),
-      onTap: widget.onTap,
+      onTap: solarHaptic(widget.onTap),
       child: AnimatedScale(
         scale: _down ? 0.95 : 1,
         duration: const Duration(milliseconds: 130),
@@ -414,7 +415,7 @@ class SolarSegments extends StatelessWidget {
                     Expanded(
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => onSelected(label),
+                        onTap: solarHaptic(() => onSelected(label)),
                         child: Center(
                           child: AnimatedDefaultTextStyle(
                             duration: const Duration(milliseconds: 220),
@@ -476,3 +477,21 @@ class SolarStat extends StatelessWidget {
     );
   }
 }
+
+/// A tap handler with a light haptic tick, for taps built on InkWell or
+/// GestureDetector (SolarPressable already does this).
+VoidCallback? solarHaptic(VoidCallback? onTap) => onTap == null
+    ? null
+    : () {
+        HapticFeedback.selectionClick();
+        onTap();
+      };
+
+/// The same for switches and other value changes.
+ValueChanged<T>? solarHapticValue<T>(ValueChanged<T>? onChanged) =>
+    onChanged == null
+    ? null
+    : (value) {
+        HapticFeedback.selectionClick();
+        onChanged(value);
+      };

@@ -7,7 +7,9 @@ import '../../app/app_session_controller.dart';
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../models/app_account.dart';
+import '../services/skyloft_event_info.dart';
 import '../services/skyloft_forecasts.dart';
+import '../services/solar_running_late.dart';
 import '../models/solar_notification_center_snapshot.dart';
 import '../models/team_stats_snapshot.dart';
 import '../theme/solar_ink.dart';
@@ -16,6 +18,7 @@ import '../widgets/solar_match_row.dart';
 import '../widgets/solar_navigation.dart';
 import '../widgets/solar_scaffold_metrics.dart';
 import '../widgets/solar_team_link.dart';
+import '../widgets/solar_video.dart';
 import 'event_details_screen.dart';
 import 'match_details_screen.dart';
 
@@ -32,6 +35,16 @@ class _HomeScreenState extends State<HomeScreen> {
   AppSessionController? _sessionController;
   bool _didRequestLaunchWarmup = false;
   String _chip = 'All';
+  Timer? _searchWarmup;
+
+  @override
+  void dispose() {
+    _searchWarmup?.cancel();
+    super.dispose();
+  }
+
+  Future<Map<int, List<String>>>? _awards;
+  String _awardsKey = '';
 
   @override
   void didChangeDependencies() {
@@ -44,8 +57,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!_didRequestLaunchWarmup) {
       _didRequestLaunchWarmup = true;
-      unawaited(controller.preloadSearchEvents());
-      unawaited(controller.preloadSearchTeams());
+      // What's on this screen loads first; the season-wide lists for search
+      // (many pages from RobotEvents) wait a few seconds so they don't
+      // compete with it.
+      _searchWarmup?.cancel();
+      _searchWarmup = Timer(const Duration(seconds: 4), () {
+        if (!mounted) return;
+        unawaited(controller.preloadSearchEvents());
+        unawaited(controller.preloadSearchTeams());
+      });
       unawaited(controller.fetchQuickviewSnapshot());
       unawaited(controller.fetchNotificationCenterSnapshot());
       if (!controller.isRefreshingTeamStats &&
@@ -121,6 +141,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   future: controller.fetchNotificationCenterSnapshot(),
                   builder: (context, snapshot) {
                     final notifications = snapshot.data;
+                    final matchDay = _matchDayEvent(notifications);
                     return ListView(
                       physics: const AlwaysScrollableScrollPhysics(
                         parent: BouncingScrollPhysics(),
@@ -136,6 +157,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: _HomeHeader(
                             account: account,
+                            atEvent: matchDay,
                             unread: notifications == null
                                 ? 0
                                 : notifications.unreadCount(
@@ -149,7 +171,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Text(
-                            '${_greeting(DateTime.now())},\n${_firstName(account)}',
+                            matchDay != null
+                                ? 'Match day,\n${_firstName(account)}'
+                                : '${_greeting(DateTime.now())},\n${_firstName(account)}',
                             style: solarTitleStyle(ink),
                           ),
                         ),
@@ -216,32 +240,38 @@ class _HomeScreenState extends State<HomeScreen> {
     final match = notifications?.upcomingMatch;
     final children = <Widget>[];
 
-    if (match != null) {
+    final controller = SolarAppScope.of(context);
+    final own = teamNumber.trim().toUpperCase();
+    final favorites = controller.followedTeams
+        .where((t) => t.number.trim().toUpperCase() != own)
+        .toList(growable: false);
+    if (match != null || favorites.isNotEmpty) {
       final event = notifications?.upcomingEvent;
       children.add(
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-          child: FutureBuilder<SkyloftForecast?>(
-            future: SkyloftForecasts.instance.forMatchOrEstimate(
-              SolarAppScope.of(context),
-              match,
-            ),
-            builder: (context, forecast) => _NextMatchCard(
-              match: match,
-              teamNumber: teamNumber,
-              forecast: forecast.data,
-              onTap: () => Navigator.of(context).pushNamed(
-                MatchDetailsScreen.routeName,
-                arguments: MatchDetailsScreenArgs(
-                  match: match,
-                  event: event,
-                  highlightTeamNumber: teamNumber,
-                ),
-              ),
-            ),
+        _NextMatchPager(
+          key: ValueKey<String>(
+            'next-${match?.id}-${favorites.map((t) => t.number).join(',')}',
           ),
+          own: match == null
+              ? null
+              : _PagerEntry(
+                  team: account.team,
+                  mine: true,
+                  event: event,
+                  matches: <MatchSummary>[
+                    match,
+                    for (final m
+                        in notifications?.upcomingSchedule ??
+                            const <MatchSummary>[])
+                      if (m.id != match.id) m,
+                  ],
+                ),
+          favorites: favorites,
         ),
       );
+    }
+    if (match != null) {
+      final event = notifications?.upcomingEvent;
       final standing = _standingAt(teamStats, match.event.id);
       if (standing != null) {
         children.add(
@@ -249,6 +279,9 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
             child: _StandingBox(
               standing: standing,
+              teamCount: notifications?.focusRanking?.event.id == match.event.id
+                  ? notifications?.focusRankingTeamCount
+                  : null,
               onTap: event == null
                   ? null
                   : () => Navigator.of(
@@ -266,6 +299,21 @@ class _HomeScreenState extends State<HomeScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
           child: _NextEventCard(event: events.first),
+        ),
+      );
+    }
+    // Away from events: where the team stands this season.
+    if (match == null && teamStats.totalMatches > 0) {
+      final solar = teamStats.openSkillEntry?.ranking;
+      children.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          child: _SeasonBox(
+            solarRank: solar == null || solar <= 0 ? '--' : '#$solar',
+            skillsRank: teamStats.skillsRankLabel,
+            record: teamStats.recordLabel.replaceAll('-', '–'),
+            onTap: () => openSolarTeamProfileForSummary(context, account.team),
+          ),
         ),
       );
     }
@@ -306,23 +354,35 @@ class _HomeScreenState extends State<HomeScreen> {
           const SolarNote('No match results this season yet.'),
       ];
     }
+    final eventIds = <int>{for (final m in played) m.event.id}.toList()..sort();
+    final awardsKey = '${account.team.number}:${eventIds.join(',')}';
+    if (_awards == null || awardsKey != _awardsKey) {
+      _awardsKey = awardsKey;
+      _awards = SolarAppScope.of(
+        context,
+      ).fetchTeamAwardsByEvent(account.team.number, eventIds);
+    }
     return <Widget>[
       const SolarSectionTitle(title: 'Results'),
-      SolarMatchesByEvent(
-        matches: played,
-        highlightTeamNumber: account.team.number,
-        eventsById: <int, EventSummary>{
-          for (final e in teamStats.allEvents) e.id: e,
-        },
-        standingsByEvent: <int, RankingRecord>{
-          for (final r in teamStats.rankings) r.event.id: r,
-        },
-        onTapMatch: (match) => Navigator.of(context).pushNamed(
-          MatchDetailsScreen.routeName,
-          arguments: MatchDetailsScreenArgs(
-            match: match,
-            event: _eventFor(teamStats, match),
-            highlightTeamNumber: account.team.number,
+      FutureBuilder<Map<int, List<String>>>(
+        future: _awards,
+        builder: (context, snapshot) => SolarMatchesByEvent(
+          awardsByEvent: snapshot.data ?? const <int, List<String>>{},
+          matches: played,
+          highlightTeamNumber: account.team.number,
+          eventsById: <int, EventSummary>{
+            for (final e in teamStats.allEvents) e.id: e,
+          },
+          standingsByEvent: <int, RankingRecord>{
+            for (final r in teamStats.rankings) r.event.id: r,
+          },
+          onTapMatch: (match) => Navigator.of(context).pushNamed(
+            MatchDetailsScreen.routeName,
+            arguments: MatchDetailsScreenArgs(
+              match: match,
+              event: _eventFor(teamStats, match),
+              highlightTeamNumber: account.team.number,
+            ),
           ),
         ),
       ),
@@ -350,7 +410,9 @@ class _HomeScreenState extends State<HomeScreen> {
       const SizedBox(height: 10),
       for (final team in teams)
         InkWell(
-          onTap: () => openSolarTeamProfileForSummary(context, team),
+          onTap: solarHaptic(
+            () => openSolarTeamProfileForSummary(context, team),
+          ),
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 20),
             padding: const EdgeInsets.symmetric(vertical: 14),
@@ -435,6 +497,28 @@ EventSummary? _eventFor(TeamStatsSnapshot stats, MatchSummary match) {
   return null;
 }
 
+/// The event when today is match day: the team has a match coming up at an
+/// event that's on now (or the match is today).
+EventSummary? _matchDayEvent(SolarNotificationCenterSnapshot? notifications) {
+  final match = notifications?.upcomingMatch;
+  final event = notifications?.upcomingEvent;
+  if (match == null || event == null) return null;
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  DateTime day(DateTime d) {
+    final l = d.toLocal();
+    return DateTime(l.year, l.month, l.day);
+  }
+
+  final start = event.start == null ? null : day(event.start!);
+  final end = event.end == null ? start : day(event.end!);
+  final ongoing =
+      start != null && !today.isBefore(start) && !today.isAfter(end!);
+  final when = match.scheduled ?? match.started;
+  final matchToday = when != null && day(when) == today;
+  return ongoing || matchToday ? event : null;
+}
+
 RankingRecord? _standingAt(TeamStatsSnapshot stats, int eventId) {
   for (final ranking in stats.rankings) {
     if (ranking.event.id == eventId) {
@@ -449,9 +533,13 @@ class _HomeHeader extends StatelessWidget {
     required this.account,
     required this.unread,
     required this.onNotifications,
+    this.atEvent,
   });
 
   final AppAccount account;
+
+  /// On match day: the event, shown in place of the team and opened on tap.
+  final EventSummary? atEvent;
   final int unread;
   final VoidCallback onNotifications;
 
@@ -463,8 +551,18 @@ class _HomeHeader extends StatelessWidget {
       children: <Widget>[
         Expanded(
           child: InkWell(
+            key: ValueKey<String>(
+              atEvent == null ? 'home-team' : 'home-at-event',
+            ),
             borderRadius: BorderRadius.circular(22),
-            onTap: () => openSolarTeamProfileForSummary(context, team),
+            onTap: solarHaptic(
+              () => atEvent == null
+                  ? openSolarTeamProfileForSummary(context, team)
+                  : Navigator.of(context).pushNamed(
+                      EventDetailsScreen.routeName,
+                      arguments: atEvent,
+                    ),
+            ),
             child: Row(
               children: <Widget>[
                 Container(
@@ -474,7 +572,13 @@ class _HomeHeader extends StatelessWidget {
                     color: ink.chip,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.shield_outlined, size: 20, color: ink.ink),
+                  child: Icon(
+                    atEvent == null
+                        ? Icons.shield_outlined
+                        : Icons.place_outlined,
+                    size: 20,
+                    color: ink.ink,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -482,11 +586,13 @@ class _HomeHeader extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        'Your team',
+                        atEvent == null ? 'Your team' : 'At the event',
                         style: TextStyle(color: ink.muted, fontSize: 12),
                       ),
                       Text(
-                        team.teamName.trim().isEmpty
+                        atEvent != null
+                            ? atEvent!.name
+                            : team.teamName.trim().isEmpty
                             ? team.number
                             : '${team.number} · ${team.teamName}',
                         maxLines: 1,
@@ -569,9 +675,11 @@ class _NextEventCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(28),
       child: InkWell(
         borderRadius: BorderRadius.circular(28),
-        onTap: () => Navigator.of(
-          context,
-        ).pushNamed(EventDetailsScreen.routeName, arguments: event),
+        onTap: solarHaptic(
+          () => Navigator.of(
+            context,
+          ).pushNamed(EventDetailsScreen.routeName, arguments: event),
+        ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
           child: Column(
@@ -657,10 +765,14 @@ class _NextMatchCard extends StatelessWidget {
     required this.teamNumber,
     required this.forecast,
     required this.onTap,
+    this.isOwn = true,
   });
 
   final MatchSummary match;
   final String teamNumber;
+
+  /// Your own team's card ("you're red"); a favorite's card names the team.
+  final bool isOwn;
 
   /// skyloft.tech's forecast for this match (null when it has none).
   final SkyloftForecast? forecast;
@@ -714,7 +826,7 @@ class _NextMatchCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(28),
       child: InkWell(
         borderRadius: BorderRadius.circular(28),
-        onTap: onTap,
+        onTap: solarHaptic(onTap),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
           child: Column(
@@ -738,8 +850,22 @@ class _NextMatchCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Text(
-                          "Next match · you're $ours",
+                        Text.rich(
+                          TextSpan(
+                            children: <InlineSpan>[
+                              TextSpan(
+                                text: isOwn
+                                    ? "Next match · you're $ours"
+                                    : '$teamNumber · $ours',
+                              ),
+                              const TextSpan(text: ' · '),
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.baseline,
+                                baseline: TextBaseline.alphabetic,
+                                child: _Countdown(match: match),
+                              ),
+                            ],
+                          ),
                           style: TextStyle(color: ink.sub, fontSize: 13),
                         ),
                       ],
@@ -771,7 +897,10 @@ class _NextMatchCard extends StatelessWidget {
                   Expanded(
                     child: _CardFact(
                       value: solarMatchTimeLabel(match),
-                      label: 'Scheduled',
+                      label:
+                          SolarRunningLate.instance.expectedStart(match) == null
+                          ? 'Scheduled'
+                          : 'Expected',
                     ),
                   ),
                   if (chance != null)
@@ -822,9 +951,16 @@ class _CardFact extends StatelessWidget {
 }
 
 class _StandingBox extends StatelessWidget {
-  const _StandingBox({required this.standing, required this.onTap});
+  const _StandingBox({
+    required this.standing,
+    required this.onTap,
+    this.teamCount,
+  });
 
   final RankingRecord standing;
+
+  /// Teams in the division, for "of 36".
+  final int? teamCount;
   final VoidCallback? onTap;
 
   @override
@@ -838,7 +974,7 @@ class _StandingBox extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
+        onTap: solarHaptic(onTap),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Column(
@@ -859,7 +995,9 @@ class _StandingBox extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'your standing',
+                      teamCount != null && teamCount! > 0
+                          ? 'of $teamCount · your standing'
+                          : 'your standing',
                       style: TextStyle(color: ink.muted, fontSize: 13),
                     ),
                   ),
@@ -898,6 +1036,77 @@ class _StandingBox extends StatelessWidget {
   }
 }
 
+/// The season at a glance on the home screen: Solar rank, skills rank and
+/// record, opening the team page.
+class _SeasonBox extends StatelessWidget {
+  const _SeasonBox({
+    required this.solarRank,
+    required this.skillsRank,
+    required this.record,
+    required this.onTap,
+  });
+
+  final String solarRank;
+  final String skillsRank;
+  final String record;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Material(
+      color: ink.soft,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: ink.line),
+      ),
+      child: InkWell(
+        key: const ValueKey<String>('home-season'),
+        borderRadius: BorderRadius.circular(22),
+        onTap: solarHaptic(onTap),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'This season',
+                style: TextStyle(color: ink.muted, fontSize: 13),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: SolarStat(
+                      value: solarRank,
+                      label: 'Solar rank',
+                      valueSize: 22,
+                    ),
+                  ),
+                  Expanded(
+                    child: SolarStat(
+                      value: skillsRank,
+                      label: 'Skills rank',
+                      valueSize: 22,
+                    ),
+                  ),
+                  Expanded(
+                    child: SolarStat(
+                      value: record,
+                      label: 'Record',
+                      valueSize: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _EventRow extends StatelessWidget {
   const _EventRow({required this.event});
 
@@ -908,9 +1117,11 @@ class _EventRow extends StatelessWidget {
     final ink = SolarInk.of(context);
     final start = event.start?.toLocal();
     return InkWell(
-      onTap: () => Navigator.of(
-        context,
-      ).pushNamed(EventDetailsScreen.routeName, arguments: event),
+      onTap: solarHaptic(
+        () => Navigator.of(
+          context,
+        ).pushNamed(EventDetailsScreen.routeName, arguments: event),
+      ),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 20),
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -959,6 +1170,370 @@ class _EventRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Next match: your team first, then each favorite with a match coming up.
+// Swipe left and right between them; the matches after it sit underneath.
+
+class _PagerEntry {
+  const _PagerEntry({
+    required this.team,
+    required this.matches,
+    required this.mine,
+    this.event,
+  });
+
+  final TeamSummary team;
+
+  /// The next match first, then the rest still to play.
+  final List<MatchSummary> matches;
+  final bool mine;
+  final EventSummary? event;
+}
+
+class _NextMatchPager extends StatefulWidget {
+  const _NextMatchPager({
+    required this.own,
+    required this.favorites,
+    super.key,
+  });
+
+  final _PagerEntry? own;
+  final List<TeamSummary> favorites;
+
+  @override
+  State<_NextMatchPager> createState() => _NextMatchPagerState();
+}
+
+class _NextMatchPagerState extends State<_NextMatchPager> {
+  Future<List<_PagerEntry>>? _favorites;
+  int _index = 0;
+  int _direction = 1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_favorites != null || widget.favorites.isEmpty) return;
+    final controller = SolarAppScope.of(context);
+    _favorites = Future.wait(
+      widget.favorites.map(
+        (team) => controller
+            .upcomingMatchesForTeam(team)
+            .then(
+              (matches) => _PagerEntry(
+                team: team,
+                matches: matches,
+                mine: false,
+                event: matches.isEmpty
+                    ? null
+                    : controller.resolveKnownEvent(matches.first.event.id),
+              ),
+            )
+            .catchError(
+              (Object _) => _PagerEntry(
+                team: team,
+                matches: const <MatchSummary>[],
+                mine: false,
+              ),
+            ),
+      ),
+    ).then((all) => all.where((e) => e.matches.isNotEmpty).toList());
+  }
+
+  void _go(int to, int count) {
+    if (to < 0 || to >= count || to == _index) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _direction = to > _index ? 1 : -1;
+      _index = to;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return FutureBuilder<List<_PagerEntry>>(
+      future: _favorites,
+      builder: (context, snapshot) {
+        final pages = <_PagerEntry>[
+          if (widget.own != null) widget.own!,
+          ...?snapshot.data,
+        ];
+        if (pages.isEmpty) return const SizedBox.shrink();
+        final index = _index.clamp(0, pages.length - 1);
+        final page = pages[index];
+        final match = page.matches.first;
+        final rest = page.matches.skip(1).take(4).toList();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragEnd: (details) {
+                final v = details.primaryVelocity ?? 0;
+                if (v < -200) _go(index + 1, pages.length);
+                if (v > 200) _go(index - 1, pages.length);
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 320),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) {
+                    final incoming =
+                        child.key == ValueKey<String>(page.team.number);
+                    final dx = (incoming ? 0.18 : -0.18) * _direction;
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: Offset(dx, 0),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.topCenter,
+                    children: <Widget>[...previous, ?current],
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey<String>(page.team.number),
+                    child: FutureBuilder<SkyloftForecast?>(
+                      future: SkyloftForecasts.instance.forMatchOrEstimate(
+                        SolarAppScope.of(context),
+                        match,
+                      ),
+                      builder: (context, forecast) => _NextMatchCard(
+                        match: match,
+                        teamNumber: page.team.number,
+                        isOwn: page.mine,
+                        forecast: forecast.data,
+                        onTap: () => Navigator.of(context).pushNamed(
+                          MatchDetailsScreen.routeName,
+                          arguments: MatchDetailsScreenArgs(
+                            match: match,
+                            event: page.event,
+                            highlightTeamNumber: page.team.number,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (pages.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    for (var i = 0; i < pages.length; i++)
+                      GestureDetector(
+                        onTap: () => _go(i, pages.length),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 250),
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          width: i == index ? 18 : 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: i == index ? ink.ink : ink.line,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 2),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      rest.isEmpty ? '' : 'Up next',
+                      style: solarSectionStyle(ink),
+                    ),
+                  ),
+                  _WatchLive(match: match, event: page.event),
+                ],
+              ),
+            ),
+            for (final next in rest)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: SolarMatchRow(
+                  match: next,
+                  highlightTeamNumber: page.team.number,
+                  onTap: () => Navigator.of(context).pushNamed(
+                    MatchDetailsScreen.routeName,
+                    arguments: MatchDetailsScreenArgs(
+                      match: next,
+                      event: page.event,
+                      highlightTeamNumber: page.team.number,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// "in 24 min" or "3 matches away", following the user's choice, kept
+/// current while the card is on screen.
+class _Countdown extends StatefulWidget {
+  const _Countdown({required this.match});
+
+  final MatchSummary match;
+
+  @override
+  State<_Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<_Countdown> {
+  Timer? _tick;
+  Future<int?>? _away;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() => _away = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final style = TextStyle(
+      color: ink.ink,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    );
+    final controller = SolarAppScope.of(context);
+    if (controller.countMatchesUntilNext) {
+      _away ??= controller.matchesUntil(widget.match);
+      return FutureBuilder<int?>(
+        future: _away,
+        builder: (context, snapshot) {
+          final away = snapshot.data;
+          if (away == null) return Text(_timeUntil(widget.match), style: style);
+          return Text(
+            away == 0
+                ? 'you\'re up next'
+                : away == 1
+                ? '1 match away'
+                : '$away matches away',
+            style: style,
+          );
+        },
+      );
+    }
+    return Text(_timeUntil(widget.match), style: style);
+  }
+}
+
+String _timeUntil(MatchSummary match) {
+  final at = SolarRunningLate.instance.displayTime(match);
+  if (at == null) return 'time TBD';
+  final left = at.difference(DateTime.now());
+  if (left.inMinutes <= 0) return 'now';
+  if (left.inMinutes < 60) return 'in ${left.inMinutes} min';
+  if (left.inHours < 24) {
+    final minutes = left.inMinutes % 60;
+    return minutes == 0
+        ? 'in ${left.inHours} h'
+        : 'in ${left.inHours} h ${minutes} min';
+  }
+  final days = (left.inHours / 24).ceil();
+  return days == 1 ? 'tomorrow' : 'in $days days';
+}
+
+/// A quiet "Watch live" pill while the match's event is on and has a stream.
+class _WatchLive extends StatelessWidget {
+  const _WatchLive({required this.match, required this.event});
+
+  final MatchSummary match;
+  final EventSummary? event;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final when = (match.scheduled ?? match.started)?.toLocal();
+    final now = DateTime.now();
+    final today =
+        when != null &&
+        when.year == now.year &&
+        when.month == now.month &&
+        when.day == now.day;
+    final sku = (event?.sku ?? match.event.sku).trim();
+    if (!today || sku.isEmpty) return const SizedBox.shrink();
+    return FutureBuilder<SkyloftEventInfo>(
+      future: SkyloftEvents.instance.info(sku),
+      builder: (context, snapshot) {
+        final link = event?.livestreamLink.trim() ?? '';
+        final pick = snapshot.data?.streamFor(
+          eventStart: event?.start,
+          at: DateTime.now(),
+        );
+        final streams = <String>[
+          if (pick != null) pick.url else if (link.startsWith('http')) link,
+        ];
+        if (streams.isEmpty) return const SizedBox.shrink();
+        return SolarPressable(
+          onTap: () => openSolarVideo(
+            context,
+            url: streams.first,
+            title: 'Live stream',
+            subtitle: event?.name ?? match.event.name,
+          ),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(10, 7, 14, 7),
+            decoration: BoxDecoration(
+              color: ink.chip,
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: ink.red,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  'Watch live',
+                  style: TextStyle(
+                    color: ink.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

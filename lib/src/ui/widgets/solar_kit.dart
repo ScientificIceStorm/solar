@@ -12,7 +12,7 @@ class SolarPressable extends StatefulWidget {
     required this.child,
     required this.onTap,
     this.scale = 0.97,
-    this.haptic = false,
+    this.haptic = true,
     super.key,
   });
 
@@ -549,6 +549,7 @@ class SolarCollapsible extends StatefulWidget {
     required this.children,
     this.subtitle,
     this.trailing,
+    this.note,
     this.initiallyOpen = false,
     super.key,
   });
@@ -556,6 +557,9 @@ class SolarCollapsible extends StatefulWidget {
   final String title;
   final String? subtitle;
   final String? trailing;
+
+  /// A highlighted line under the subtitle (awards won at an event).
+  final String? note;
   final List<Widget> children;
   final bool initiallyOpen;
 
@@ -599,6 +603,33 @@ class _SolarCollapsibleState extends State<SolarCollapsible> {
                           widget.subtitle!,
                           style: TextStyle(color: ink.muted, fontSize: 12.5),
                         ),
+                      if (widget.note != null) ...<Widget>[
+                        const SizedBox(height: 4),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Padding(
+                              padding: const EdgeInsets.only(top: 1),
+                              child: Icon(
+                                Icons.emoji_events_outlined,
+                                size: 14,
+                                color: ink.ink,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                widget.note!,
+                                style: TextStyle(
+                                  color: ink.ink,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -651,6 +682,7 @@ class SolarMatchesByEvent extends StatelessWidget {
     this.highlightTeamNumber,
     this.eventsById = const <int, EventSummary>{},
     this.standingsByEvent = const <int, RankingRecord>{},
+    this.awardsByEvent = const <int, List<String>>{},
     this.playedOnly = true,
     super.key,
   });
@@ -659,6 +691,9 @@ class SolarMatchesByEvent extends StatelessWidget {
   final String? highlightTeamNumber;
   final Map<int, EventSummary> eventsById;
   final Map<int, RankingRecord> standingsByEvent;
+
+  /// Awards the highlighted team won, by event id.
+  final Map<int, List<String>> awardsByEvent;
   final bool playedOnly;
   final void Function(MatchSummary match) onTapMatch;
 
@@ -736,6 +771,9 @@ class SolarMatchesByEvent extends StatelessWidget {
       title: name,
       subtitle: parts.join(' · '),
       trailing: standing == null ? null : '#${standing.rank}',
+      note: (awardsByEvent[eventId]?.isEmpty ?? true)
+          ? null
+          : awardsByEvent[eventId]!.map(solarAwardName).join(' · '),
       initiallyOpen: open,
       children: <Widget>[
         for (final match in list)
@@ -751,6 +789,11 @@ class SolarMatchesByEvent extends StatelessWidget {
     );
   }
 }
+
+/// An award title without RobotEvents' program suffix:
+/// "Tournament Champions (VRC/VEXU/VAIRC)" → "Tournament Champions".
+String solarAwardName(String title) =>
+    title.replaceAll(RegExp(r'\s*\([^)]*\)\s*$'), '').trim();
 
 const List<String> solarMonths = <String>[
   'Jan',

@@ -33,6 +33,13 @@ struct SolarScheduledMatchPayload: Codable {
   let fieldName: String
   let scheduledAt: Int64?
   let allianceColor: String?
+  /// The user's alliance partners, e.g. "8737H" (alerts only).
+  let partners: String?
+  var redAlliance: String? = nil
+  var blueAlliance: String? = nil
+  /// When the match is two matches away (the start of the match two before
+  /// it in the division), for a "head to the field" nudge.
+  var nudgeAt: Int64? = nil
 }
 
 struct SolarCompanionPayload: Codable {
@@ -56,6 +63,8 @@ struct SolarCompanionPayload: Codable {
   let schedule: [SolarScheduledMatchPayload]?
   let recentResults: [SolarRecentResultPayload]
   let updatedAt: Int64?
+  /// False when the user turned Live Activities off in the app.
+  var liveActivities: Bool? = nil
 }
 
 enum SolarCompanionStore {
