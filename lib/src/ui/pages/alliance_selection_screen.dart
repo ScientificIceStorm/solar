@@ -11,6 +11,7 @@ import '../services/solar_scouting.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/scout_notes_view.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_match_row.dart';
 import '../widgets/solar_team_link.dart';
 import 'profile_screen.dart' show showSolarSheet;
 
@@ -45,13 +46,29 @@ class AllianceSelectionScreen extends StatefulWidget {
       _AllianceSelectionScreenState();
 }
 
+/// Your matches with or against one team: how many, and how they went for
+/// you.
+class _Shared {
+  int wins = 0;
+  int losses = 0;
+  int ties = 0;
+  String? last;
+
+  int get count => wins + losses + ties;
+  String get record => '$wins–$losses${ties > 0 ? '–$ties' : ''}';
+}
+
 /// One team in the division with what the card shows.
 class _Candidate {
-  const _Candidate({required this.ranking, this.rating, this.opr});
+  _Candidate({required this.ranking, this.rating, this.opr});
 
   final RankingRecord ranking;
   final SkyloftRating? rating;
   final SolarOprRow? opr;
+
+  /// This season, at any event.
+  final _Shared together = _Shared();
+  final _Shared against = _Shared();
 
   String get number => ranking.team.number.trim().toUpperCase();
   String get name {
@@ -98,6 +115,7 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
       );
     } catch (_) {}
     final opr = computeOpr(matches);
+    final mine = controller.currentAccount?.team.number.trim().toUpperCase();
     final list = <_Candidate>[
       for (final r in rankings)
         _Candidate(
@@ -108,7 +126,62 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
           opr: opr[r.team.number.trim().toUpperCase()],
         ),
     ]..sort((a, b) => a.ranking.rank.compareTo(b.ranking.rank));
+    if (mine != null) {
+      _addShared(list, mine, <MatchSummary>[
+        ...?controller.teamStats?.matchHistory,
+        ...matches,
+      ]);
+    }
     return list;
+  }
+
+  /// Goes through your played matches this season (and this division's) and
+  /// counts, for each team, the ones you played with them and against them.
+  void _addShared(
+    List<_Candidate> teams,
+    String mine,
+    List<MatchSummary> matches,
+  ) {
+    final byNumber = <String, _Candidate>{for (final c in teams) c.number: c};
+    final seen = <int>{};
+    DateTime when(MatchSummary m) => m.started ?? m.scheduled ?? DateTime(0);
+    final ordered = matches.toList()
+      ..sort((a, b) => when(a).compareTo(when(b)));
+    for (final m in ordered) {
+      if (!seen.add(m.id) || m.alliances.length < 2) continue;
+      MatchAlliance? ours;
+      MatchAlliance? theirs;
+      for (final a in m.alliances) {
+        if (a.teams.any((t) => t.number.trim().toUpperCase() == mine)) {
+          ours = a;
+        } else {
+          theirs = a;
+        }
+      }
+      if (ours == null || theirs == null) continue;
+      final played = m.started != null || ours.score + theirs.score > 0;
+      if (!played) continue;
+      final label = solarMatchScreenLabel(m);
+      void count(_Shared s) {
+        if (ours!.score > theirs!.score) {
+          s.wins++;
+        } else if (ours.score < theirs.score) {
+          s.losses++;
+        } else {
+          s.ties++;
+        }
+        s.last = label;
+      }
+
+      for (final t in ours.teams) {
+        final c = byNumber[t.number.trim().toUpperCase()];
+        if (c != null && c.number != mine) count(c.together);
+      }
+      for (final t in theirs.teams) {
+        final c = byNumber[t.number.trim().toUpperCase()];
+        if (c != null) count(c.against);
+      }
+    }
   }
 
   void _mark(String team, PickMark mark) {
@@ -219,6 +292,12 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
                     (c) => c.number != mine && !picks.containsKey(c.number),
                   )
                   .toList();
+              // Just marked the last team: go straight to the list.
+              if (left.isEmpty && _history.isNotEmpty) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && !_list) setState(() => _list = true);
+                });
+              }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -228,8 +307,7 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
                     child: Text(
                       left.isEmpty
                           ? 'Every team is marked.'
-                          : '${left.length} to go · swipe right for yes, '
-                                'left for no',
+                          : '${left.length} to go',
                       style: TextStyle(color: ink.muted, fontSize: 13),
                     ),
                   ),
@@ -245,26 +323,55 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
                           )
                         : Padding(
                             padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                            child: _SwipeCard(
-                              key: ValueKey<String>(
-                                'card-${left.first.number}',
-                              ),
-                              onSwipe: (yes) => setState(
-                                () => _mark(
-                                  left.first.number,
-                                  yes ? PickMark.yes : PickMark.no,
-                                ),
-                              ),
-                              child: _TeamCard(
-                                candidate: left.first,
-                                myRank: myRank,
-                                note: scoutNoteSummary(
-                                  _scouting.note(
-                                    left.first.number,
-                                    widget.event.id,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: <Widget>[
+                                // The next card waits just behind, so one
+                                // flows into the next.
+                                if (left.length > 1)
+                                  IgnorePointer(
+                                    child: Transform.translate(
+                                      offset: const Offset(0, 12),
+                                      child: Transform.scale(
+                                        scale: 0.94,
+                                        child: Opacity(
+                                          opacity: 0.55,
+                                          child: _TeamCard(
+                                            candidate: left[1],
+                                            myRank: myRank,
+                                            note: '',
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                _ComeForward(
+                                  key: ValueKey<String>(
+                                    'front-${left.first.number}',
+                                  ),
+                                  child: _SwipeCard(
+                                    key: ValueKey<String>(
+                                      'card-${left.first.number}',
+                                    ),
+                                    onSwipe: (yes) => setState(
+                                      () => _mark(
+                                        left.first.number,
+                                        yes ? PickMark.yes : PickMark.no,
+                                      ),
+                                    ),
+                                    child: _TeamCard(
+                                      candidate: left.first,
+                                      myRank: myRank,
+                                      note: scoutNoteSummary(
+                                        _scouting.note(
+                                          left.first.number,
+                                          widget.event.id,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
                           ),
                   ),
@@ -326,7 +433,6 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
     Map<String, PickMark> picks,
     String? mine,
   ) {
-    final ink = SolarInk.of(context);
     final shown = teams.where((c) {
       if (_filter == 'All') return true;
       final mark = picks[c.number];
@@ -377,13 +483,6 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
               ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-          child: Text(
-            'Saved on this phone only.',
-            style: TextStyle(color: ink.muted, fontSize: 12),
-          ),
-        ),
       ],
     );
   }
@@ -427,6 +526,31 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The new front card grows from where the waiting card sat, so the deck
+/// moves on smoothly.
+class _ComeForward extends StatelessWidget {
+  const _ComeForward({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Transform.translate(
+        offset: Offset(0, 12 * (1 - t)),
+        child: Transform.scale(
+          scale: 0.94 + 0.06 * t,
+          child: Opacity(opacity: 0.55 + 0.45 * t, child: child),
+        ),
+      ),
+      child: child,
     );
   }
 }
@@ -512,6 +636,7 @@ class _TeamCard extends StatelessWidget {
               ],
             ),
           ),
+          _SharedLines(candidate: candidate),
           if (note.isNotEmpty) ...<Widget>[
             const SizedBox(height: 10),
             Text('Your note', style: TextStyle(color: ink.muted, fontSize: 12)),
@@ -525,6 +650,68 @@ class _TeamCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// "With you" and "Against you": your record alongside and against this team
+/// this season, or a quiet line when you've never met.
+class _SharedLines extends StatelessWidget {
+  const _SharedLines({required this.candidate});
+
+  final _Candidate candidate;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final rows = <(String, _Shared)>[
+      if (candidate.together.count > 0) ('With you', candidate.together),
+      if (candidate.against.count > 0) ('Against you', candidate.against),
+    ];
+    if (rows.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(
+          'You haven’t played with or against them yet',
+          style: TextStyle(color: ink.muted, fontSize: 13),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (final (label, shared) in rows)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: ink.line)),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(color: ink.muted, fontSize: 13),
+                  ),
+                ),
+                Text(
+                  '${shared.count} match${shared.count == 1 ? '' : 'es'} · '
+                  '${shared.wins > shared.losses
+                      ? 'you won'
+                      : shared.wins < shared.losses
+                      ? 'you lost'
+                      : 'even'} ${shared.record}'
+                  '${shared.last == null ? '' : ' · last ${shared.last}'}',
+                  style: TextStyle(
+                    color: ink.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -619,13 +806,28 @@ class _SwipeCardState extends State<_SwipeCard>
                 fit: StackFit.expand,
                 children: <Widget>[
                   widget.child,
+                  // The card's edge picks up blue (yes) or red (no) as it
+                  // leans.
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: (t >= 0 ? ink.blue : ink.red).withValues(
+                            alpha: t.abs(),
+                          ),
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                  ),
                   // A quiet word in the corner as the card leans.
                   Positioned(
                     top: 20,
                     right: 22,
                     child: Opacity(
                       opacity: t > 0 ? t : 0,
-                      child: _Stamp('Yes', ink.ink),
+                      child: _Stamp('Yes', ink.blue),
                     ),
                   ),
                   Positioned(
@@ -633,7 +835,7 @@ class _SwipeCardState extends State<_SwipeCard>
                     right: 22,
                     child: Opacity(
                       opacity: t < 0 ? -t : 0,
-                      child: _Stamp('No', ink.muted),
+                      child: _Stamp('No', ink.red),
                     ),
                   ),
                 ],
@@ -702,13 +904,13 @@ class _DeckButton extends StatelessWidget {
           height: size,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: solid ? ink.ink : ink.bg,
-            border: Border.all(color: solid ? ink.ink : ink.line, width: 1.2),
+            color: solid ? ink.blue : ink.bg,
+            border: Border.all(color: solid ? ink.blue : ink.line, width: 1.2),
           ),
           child: Icon(
             icon,
             size: small ? 22 : 26,
-            color: solid ? ink.onInk : ink.ink,
+            color: solid ? Colors.white : ink.ink,
           ),
         ),
       ),
@@ -735,13 +937,20 @@ class _ListRow extends StatelessWidget {
     final r = candidate.ranking;
     final faded = mark == PickMark.no;
     final opr = candidate.opr?.opr;
+    // Your team and the teams you want stand out as soft blue cards.
+    final yes = mark == PickMark.yes;
+    final card = mine || yes;
     final row = Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20),
-      padding: EdgeInsets.symmetric(horizontal: mine ? 14 : 0, vertical: 12),
+      margin: EdgeInsets.fromLTRB(20, card ? 4 : 0, 20, card ? 4 : 0),
+      padding: EdgeInsets.symmetric(horizontal: card ? 14 : 0, vertical: 12),
       decoration: BoxDecoration(
-        color: mine ? ink.card : null,
-        borderRadius: mine ? BorderRadius.circular(18) : null,
-        border: mine ? null : Border(bottom: BorderSide(color: ink.line)),
+        color: mine
+            ? ink.card
+            : yes
+            ? ink.blue.withValues(alpha: ink.dark ? 0.22 : 0.10)
+            : null,
+        borderRadius: card ? BorderRadius.circular(18) : null,
+        border: card ? null : Border(bottom: BorderSide(color: ink.line)),
       ),
       child: Opacity(
         opacity: faded ? 0.4 : 1,
@@ -792,7 +1001,7 @@ class _ListRow extends StatelessWidget {
                   null => '',
                 },
                 style: TextStyle(
-                  color: mark == PickMark.yes ? ink.ink : ink.muted,
+                  color: mark == PickMark.yes ? ink.blue : ink.muted,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),

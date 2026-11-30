@@ -209,8 +209,11 @@ Future<void> openSolarWebPage(
   String? followLink,
   String? until,
   String? fallback,
+  String? filePath,
+  String? offlineFile,
 }) async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+  if (filePath == null &&
+      (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS)) {
     await openSolarLink(url);
     return;
   }
@@ -222,6 +225,8 @@ Future<void> openSolarWebPage(
         followLink: followLink,
         until: until,
         fallback: fallback,
+        filePath: filePath,
+        offlineFile: offlineFile,
       ),
     ),
   );
@@ -234,10 +239,19 @@ class _WebPage extends StatefulWidget {
     this.followLink,
     this.until,
     this.fallback,
+    this.filePath,
+    this.offlineFile,
   });
 
   final String url;
   final String title;
+
+  /// A file on the phone to show instead of [url] (the saved manual).
+  final String? filePath;
+
+  /// A file on the phone to fall back to when [url] can't load (no
+  /// connection).
+  final String? offlineFile;
 
   /// A pattern for a link on the first page to go straight to (for a hub
   /// page that always lists the current version); the page stays hidden
@@ -253,10 +267,11 @@ class _WebPage extends StatefulWidget {
 class _WebPageState extends State<_WebPage> {
   late final WebViewController _controller;
   int _progress = 0;
-  late bool _ready = widget.until == null;
+  late bool _ready = widget.until == null || widget.filePath != null;
+  bool _usedOffline = false;
 
   Future<void> _settle(String url) async {
-    if (_ready || !mounted) return;
+    if (_ready || !mounted || _usedOffline) return;
     if (url.contains(widget.until!)) {
       setState(() => _ready = true);
       return;
@@ -281,9 +296,22 @@ class _WebPageState extends State<_WebPage> {
             if (mounted) setState(() => _progress = value);
           },
           onPageFinished: (url) => _settle(url),
+          onWebResourceError: (error) {
+            final offline = widget.offlineFile;
+            if (offline == null || _usedOffline) return;
+            if (error.isForMainFrame == false) return;
+            _usedOffline = true;
+            if (mounted) setState(() => _ready = true);
+            _controller.loadFile(offline);
+          },
         ),
-      )
-      ..loadRequest(Uri.parse(widget.url));
+      );
+    final file = widget.filePath;
+    if (file != null) {
+      _controller.loadFile(file);
+    } else {
+      _controller.loadRequest(Uri.parse(widget.url));
+    }
   }
 
   @override

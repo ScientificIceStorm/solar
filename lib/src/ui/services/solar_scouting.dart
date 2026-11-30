@@ -104,15 +104,18 @@ class SolarScouting extends ChangeNotifier {
       if (file == null || !await file.exists()) return;
       final json = jsonDecode(await file.readAsString());
       if (json is! Map) return;
+      // Anything changed while reading wins over what was saved.
       for (final raw in (json['notes'] as List?) ?? const <Object?>[]) {
         final note = ScoutNote.fromJson(raw);
-        if (note != null) _notes[_key(note.team, note.eventId)] = note;
+        if (note != null)
+          _notes.putIfAbsent(_key(note.team, note.eventId), () => note);
       }
       final picks = json['picks'];
       if (picks is Map) {
         picks.forEach((eventId, marks) {
           final id = int.tryParse('$eventId');
           if (id == null || marks is! Map) return;
+          final current = _picks[id];
           _picks[id] = <String, PickMark>{
             for (final entry in marks.entries)
               if (entry.key is String &&
@@ -120,6 +123,7 @@ class SolarScouting extends ChangeNotifier {
                 entry.key as String: PickMark.values.firstWhere(
                   (m) => m.name == entry.value,
                 ),
+            ...?current,
           };
         });
       }
@@ -133,6 +137,8 @@ class SolarScouting extends ChangeNotifier {
     notifyListeners();
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 400), () async {
+      // Never write before the saved file has been read, or it'd be lost.
+      await load();
       final file = await _file();
       if (file == null) return;
       final json = <String, Object?>{

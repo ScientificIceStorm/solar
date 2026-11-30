@@ -10,6 +10,7 @@ class SceneDelegate: FlutterSceneDelegate {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     if let flutterViewController = window?.rootViewController as? FlutterViewController {
       SolarCompanionCenter.shared.configure(with: flutterViewController.binaryMessenger)
+      SolarManualSaver.shared.configure(with: flutterViewController.binaryMessenger)
     }
 
     if let context = connectionOptions.urlContexts.first {

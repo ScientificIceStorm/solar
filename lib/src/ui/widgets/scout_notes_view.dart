@@ -110,11 +110,6 @@ class _ScoutNotesViewState extends State<ScoutNotesView> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  'Saved on this phone only.',
-                  style: TextStyle(color: ink.muted, fontSize: 12),
-                ),
               ] else if (widget.event == null && others.isEmpty)
                 const SolarNote(
                   'Open this team from an event to take notes on it there.',

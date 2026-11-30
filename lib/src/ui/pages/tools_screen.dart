@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../theme/solar_ink.dart';
+import '../services/solar_manual_store.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_video.dart';
 import '../widgets/solar_navigation.dart';
@@ -78,12 +79,68 @@ class _ToolsScreenState extends State<ToolsScreen> {
 
 /// The official Override manual and Q&A. The links are VEX's own pages, so
 /// they always show the current version.
-class _Manual extends StatelessWidget {
+class _Manual extends StatefulWidget {
   const _Manual();
 
+  @override
+  State<_Manual> createState() => _ManualState();
+}
+
+class _ManualState extends State<_Manual> {
   static const String _manual = 'https://manuals.vex.com/';
   static const String _qa = 'https://events.vex.com/V5RC/2026-2027/QA';
   static const String _allManuals = 'https://www.vexrobotics.com/26-27-manuals';
+
+  /// The copy saved on the phone, so the manual opens with no connection.
+  SavedManual? _saved;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SolarManualStore.saved().then((saved) {
+      if (!mounted) return;
+      setState(() {
+        _saved = saved;
+      });
+      // Keep a copy for offline without being asked, and refresh it once
+      // it's a week old (VEX updates the manual through the season).
+      final stale =
+          saved == null ||
+          DateTime.now().difference(saved.savedAt) > const Duration(days: 7);
+      if (stale) _save(quiet: true);
+    });
+  }
+
+  Future<void> _save({bool quiet = false}) async {
+    if (_saving || !SolarManualStore.supported) return;
+    setState(() => _saving = true);
+    final saved = await SolarManualStore.save();
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      if (saved != null) _saved = saved;
+    });
+    if (saved == null && !quiet) {
+      solarToast(context, 'Couldn’t save the manual. Check your connection.');
+    }
+  }
+
+  /// Online (current, with VEX's search) when there's a connection; the
+  /// saved copy when there isn't.
+  void _read() {
+    // VEX's manual hub always lists the current version; jump straight to
+    // the V5 Override game manual on it.
+    openSolarWebPage(
+      context,
+      url: _manual,
+      title: 'Override game manual',
+      followLink: r'/v5/override/v[0-9.]+/game/?$',
+      until: '/v5/override/',
+      fallback: 'https://manuals.vex.com/v5/override/v2.1/game/',
+      offlineFile: _saved?.path,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -117,11 +174,13 @@ class _Manual extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(color: ink.muted, fontSize: 13),
-                    ),
+                    if (subtitle.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(color: ink.muted, fontSize: 13),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -139,24 +198,10 @@ class _Manual extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 128),
       children: <Widget>[
         Text('Game manual', style: solarTitleStyle(ink, size: 28)),
-        const SizedBox(height: 6),
-        Text(
-          'VEX V5 Robotics Competition 2026–2027: Override. The official '
-          'rules, straight from VEX, so it’s always the current version.',
-          style: TextStyle(color: ink.muted, fontSize: 14, height: 1.45),
-        ),
         const SizedBox(height: 18),
         SolarPressable(
-          // VEX's manual hub always lists the current version; jump straight
-          // to the V5 Override game manual on it.
-          onTap: () => openSolarWebPage(
-            context,
-            url: _manual,
-            title: 'Override game manual',
-            followLink: r'/v5/override/v[0-9.]+/game/?$',
-            until: '/v5/override/',
-            fallback: 'https://manuals.vex.com/v5/override/v2.1/game/',
-          ),
+          key: const ValueKey<String>('read-manual'),
+          onTap: _read,
           child: Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
@@ -203,13 +248,13 @@ class _Manual extends StatelessWidget {
         row(
           Icons.forum_outlined,
           'Official Q&A',
-          'Rulings from the Game Design Committee',
+          '',
           () => openSolarWebPage(context, url: _qa, title: 'Official Q&A'),
         ),
         row(
           Icons.folder_open_outlined,
           'All 2026–27 manuals',
-          'Past versions and the update schedule',
+          '',
           () => openSolarWebPage(
             context,
             url: _allManuals,

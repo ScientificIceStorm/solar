@@ -26,6 +26,7 @@
 		A10000010000000000000005 /* SolarMatchActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000040000000000000009 /* SolarMatchActivityAttributes.swift */; };
 		A10000010000000000000006 /* SolarCompanionWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A10000040000000000000006 /* SolarCompanionWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AFD7A0A52D8A97C863F87DD3 /* SolarCompanionDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEAC5A4CEAEFD24992E4E884 /* SolarCompanionDemo.swift */; };
+		B2AE068B62B5BC590101704E /* SolarManualSaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 759F186CB6BFE99F9BD26DB8 /* SolarManualSaver.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -82,6 +83,7 @@
 		45D7B1A3ACD8665AF366EEFD /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		759F186CB6BFE99F9BD26DB8 /* SolarManualSaver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SolarManualSaver.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
@@ -206,6 +208,7 @@
 				A10000040000000000000001 /* Runner.entitlements */,
 				BEAC5A4CEAEFD24992E4E884 /* SolarCompanionDemo.swift */,
 				3E5B3A799B00A49884AD3179 /* SolarShortcuts.swift */,
+				759F186CB6BFE99F9BD26DB8 /* SolarManualSaver.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -490,6 +493,7 @@
 				A10000010000000000000003 /* SolarMatchActivityAttributes.swift in Sources */,
 				AFD7A0A52D8A97C863F87DD3 /* SolarCompanionDemo.swift in Sources */,
 				5EBBA315F0BA92F5C21D4C95 /* SolarShortcuts.swift in Sources */,
+				B2AE068B62B5BC590101704E /* SolarManualSaver.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
