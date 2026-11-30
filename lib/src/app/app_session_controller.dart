@@ -25,6 +25,7 @@ import '../ui/services/solar_disk_cache_store.dart';
 import '../ui/services/skyloft_event_info.dart';
 import '../ui/services/skyloft_forecasts.dart';
 import '../ui/services/solar_running_late.dart';
+import '../ui/services/solar_scouting.dart';
 import '../ui/services/solar_scrimmage_service.dart';
 import '../ui/services/solarize_history_service.dart';
 import '../ui/services/team_directory_service.dart';
@@ -110,6 +111,13 @@ class AppSessionController extends ChangeNotifier {
   bool get countMatchesUntilNext => _countMatchesUntilNext;
 
   bool _offlineMode = false;
+  bool _liveActivities = true;
+  bool get liveActivities => _liveActivities;
+  String? _gradeLevel;
+
+  /// High School or Middle School: what the user picked, else the team's
+  /// grade on RobotEvents.
+  String get gradeLevel => defaultWorldSkillsGradeLevel;
 
   /// Your events are saved on the phone and kept fresh while online.
   bool get offlineMode => _offlineMode;
@@ -312,8 +320,16 @@ class AppSessionController extends ChangeNotifier {
       _preloadedWorldSkillsRankings;
 
   String get defaultWorldSkillsGradeLevel {
-    final grade = _currentAccount?.team.grade ?? 'High School';
+    final grade = _gradeLevel ?? _currentAccount?.team.grade ?? 'High School';
     return _worldSkillsGradeLevel(grade);
+  }
+
+  Future<void> setGradeLevel(String value) async {
+    final grade = _worldSkillsGradeLevel(value);
+    if (_gradeLevel == grade) return;
+    _gradeLevel = grade;
+    await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
+    notifyListeners();
   }
 
   bool get isSignedIn => _currentAccount != null;
@@ -391,7 +407,9 @@ class AppSessionController extends ChangeNotifier {
     _hasCompletedOnboarding = settings.hasCompletedOnboarding;
     _preferredSeasonId = settings.preferredSeasonId;
     _themeModePreference = settings.themeModePreference;
-    _competitionPreference = settings.competitionPreference;
+    // The app covers VEX V5 only; anyone who picked another program before
+    // goes back to V5.
+    _competitionPreference = AppCompetitionPreference.vexV5;
     _followMode = settings.followMode;
     _chromeAccentPreference = settings.chromeAccentPreference;
     _customChromeAccentValue = settings.customChromeAccentValue;
@@ -405,6 +423,8 @@ class AppSessionController extends ChangeNotifier {
     SolarRunningLate.instance.enabled = _adjustForDelays;
     _countMatchesUntilNext = settings.countMatchesUntilNext;
     _offlineMode = settings.offlineMode;
+    _liveActivities = settings.liveActivities;
+    _gradeLevel = settings.gradeLevel;
     _developerScrimmageStartAtMillis = settings.developerScrimmageStartAtMillis;
     _teamRatings = settings.teamRatings;
 
@@ -441,7 +461,7 @@ class AppSessionController extends ChangeNotifier {
         allowExpired: true,
       );
       if (cached != null && cached.isNotEmpty) {
-        _teamStats = cached.first;
+        _teamStats = _withLocalScrimmage(cached.first);
         _primeSearchEvents(cached.first.allEvents);
       }
       _runInBackground(refreshInBackground());
@@ -454,8 +474,12 @@ class AppSessionController extends ChangeNotifier {
     bool? adjustForDelays,
     bool? countMatchesUntilNext,
     bool? offlineMode,
+    String? gradeLevel,
   }) async {
     _hasCompletedOnboarding = true;
+    if (gradeLevel != null) {
+      _gradeLevel = _worldSkillsGradeLevel(gradeLevel);
+    }
     if (countMatchesUntilNext != null) {
       _countMatchesUntilNext = countMatchesUntilNext;
     }
@@ -570,6 +594,24 @@ class AppSessionController extends ChangeNotifier {
     await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
     notifyListeners();
   }
+
+  Future<void> setLiveActivities(bool value) async {
+    if (_liveActivities == value) return;
+    _liveActivities = value;
+    await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
+    notifyListeners();
+    _runInBackground(syncIosCompanion());
+  }
+
+  /// Whether iOS allows Live Activities and notifications for the app.
+  Future<SolarCompanionStatus> companionStatus() =>
+      _iosCompanionService.status();
+
+  Future<void> openSystemSettings() => _iosCompanionService.openSettings();
+
+  /// Puts a sample Live Activity on the lock screen for a minute.
+  Future<bool> previewLiveActivity() =>
+      _iosCompanionService.previewLiveActivity();
 
   Future<void> setOfflineMode(bool value) async {
     if (_offlineMode == value) return;
@@ -730,6 +772,9 @@ class AppSessionController extends ChangeNotifier {
     _developerScrimmageStartAtMillis ??=
         _defaultDeveloperScrimmageStartAt().millisecondsSinceEpoch;
     _clearTeamDerivedCaches();
+    _notificationCenterSnapshotFuture = null;
+    final stats = _teamStats;
+    if (stats != null) _teamStats = _withLocalScrimmage(stats);
     await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
     notifyListeners();
   }
@@ -883,11 +928,17 @@ class AppSessionController extends ChangeNotifier {
   Future<void> signOut() async {
     await _authService.signOut();
     await _clearSignedInState();
+    await SolarScouting.instance.clearAll();
   }
 
   Future<void> refreshTeamStats() {
     return _teamRefreshFuture ??= _refreshTeamStats().whenComplete(() {
       _teamRefreshFuture = null;
+      // Whatever the refresh found (or failed to), the next match and the
+      // home screen are worked out again from it, not from before it.
+      _quickviewSnapshotFuture = null;
+      _notificationCenterSnapshotFuture = null;
+      if (!_disposed) notifyListeners();
     });
   }
 
@@ -2987,7 +3038,39 @@ class AppSessionController extends ChangeNotifier {
       teamNumber: account.team.number,
       snapshot: snapshot,
       teamStats: _teamStats,
+      liveActivities: _liveActivities,
+      nudges: await _twoMatchesAway(snapshot),
     );
+  }
+
+  /// For each of your upcoming matches, when the match two before it in the
+  /// division is scheduled: the moment to head to the field.
+  Future<Map<int, DateTime>> _twoMatchesAway(
+    SolarNotificationCenterSnapshot snapshot,
+  ) async {
+    final next = snapshot.upcomingMatch;
+    if (next == null || snapshot.upcomingSchedule.isEmpty) {
+      return const <int, DateTime>{};
+    }
+    List<MatchSummary> division;
+    try {
+      division = await fetchDivisionMatches(
+        eventId: next.event.id,
+        divisionId: next.division.id,
+      );
+    } catch (_) {
+      return const <int, DateTime>{};
+    }
+    final order = division.where((m) => m.scheduled != null).toList()
+      ..sort((a, b) => a.scheduled!.compareTo(b.scheduled!));
+    final index = <int, int>{
+      for (var i = 0; i < order.length; i++) order[i].id: i,
+    };
+    return <int, DateTime>{
+      for (final mine in snapshot.upcomingSchedule)
+        if ((index[mine.id] ?? 0) >= 2)
+          mine.id: order[index[mine.id]! - 2].scheduled!,
+    };
   }
 
   Future<void> clearIosCompanion() {
@@ -3253,7 +3336,7 @@ class AppSessionController extends ChangeNotifier {
 
   TeamStatsSnapshot _withLocalScrimmage(TeamStatsSnapshot snapshot) {
     if (!_developerScrimmageEnabled) {
-      return snapshot;
+      return _withoutLocalScrimmage(snapshot);
     }
 
     final scrimmage = _scrimmagePackageForTeam(snapshot.team);
@@ -3281,7 +3364,33 @@ class AppSessionController extends ChangeNotifier {
     );
   }
 
+  /// The snapshot with the practice event taken out (it can linger in a
+  /// saved snapshot after the developer switch is turned off).
+  TeamStatsSnapshot _withoutLocalScrimmage(TeamStatsSnapshot snapshot) {
+    const id = SolarScrimmageService.eventId;
+    final hasIt =
+        snapshot.allEvents.any((e) => e.id == id) ||
+        snapshot.upcomingEvents.any((e) => e.id == id) ||
+        snapshot.rankings.any((r) => r.event.id == id) ||
+        snapshot.matchHistory.any((m) => m.event.id == id);
+    if (!hasIt) return snapshot;
+    return TeamStatsSnapshot(
+      team: snapshot.team,
+      allEvents: snapshot.allEvents.where((e) => e.id != id).toList(),
+      upcomingEvents: snapshot.upcomingEvents.where((e) => e.id != id).toList(),
+      rankings: snapshot.rankings.where((r) => r.event.id != id).toList(),
+      matchHistory: snapshot.matchHistory
+          .where((m) => m.event.id != id)
+          .toList(),
+      openSkillEntry: snapshot.openSkillEntry,
+      worldSkillsEntry: snapshot.worldSkillsEntry,
+      lastUpdated: snapshot.lastUpdated,
+      errorMessage: snapshot.errorMessage,
+    );
+  }
+
   SolarScrimmagePackage? _scrimmagePackageForCurrentTeam() {
+    if (!_developerScrimmageEnabled) return null;
     final team = _currentAccount?.team ?? _teamStats?.team;
     if (team == null) {
       return null;
@@ -4038,6 +4147,8 @@ class AppSessionController extends ChangeNotifier {
         adjustForDelays: _adjustForDelays,
         countMatchesUntilNext: _countMatchesUntilNext,
         offlineMode: _offlineMode,
+        liveActivities: _liveActivities,
+        gradeLevel: _gradeLevel,
         developerScrimmageStartAtMillis: _developerScrimmageStartAtMillis,
         teamRatings: _teamRatings,
       ),

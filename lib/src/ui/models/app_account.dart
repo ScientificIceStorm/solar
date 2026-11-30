@@ -95,6 +95,8 @@ class AppSettings {
     this.adjustForDelays = false,
     this.countMatchesUntilNext = false,
     this.offlineMode = false,
+    this.liveActivities = true,
+    this.gradeLevel,
     this.developerScrimmageStartAtMillis,
     this.teamRatings = const <String, int>{},
   });
@@ -123,6 +125,13 @@ class AppSettings {
 
   /// Save your events on the phone and keep them fresh while online.
   final bool offlineMode;
+
+  /// Show the next match on the lock screen and Dynamic Island (iOS).
+  final bool liveActivities;
+
+  /// "High School" or "Middle School", picked in onboarding; null follows
+  /// the team's grade on RobotEvents.
+  final String? gradeLevel;
   final int? developerScrimmageStartAtMillis;
   final Map<String, int> teamRatings;
 
@@ -143,6 +152,8 @@ class AppSettings {
     bool? adjustForDelays,
     bool? countMatchesUntilNext,
     bool? offlineMode,
+    bool? liveActivities,
+    String? gradeLevel,
     int? developerScrimmageStartAtMillis,
     Map<String, int>? teamRatings,
     bool clearCurrentUserEmail = false,
@@ -187,6 +198,8 @@ class AppSettings {
       countMatchesUntilNext:
           countMatchesUntilNext ?? this.countMatchesUntilNext,
       offlineMode: offlineMode ?? this.offlineMode,
+      liveActivities: liveActivities ?? this.liveActivities,
+      gradeLevel: gradeLevel ?? this.gradeLevel,
       developerScrimmageStartAtMillis: clearDeveloperScrimmageStartAtMillis
           ? null
           : developerScrimmageStartAtMillis ??
@@ -255,6 +268,8 @@ class AppSettings {
       adjustForDelays: (json['adjustForDelays'] as bool?) ?? false,
       countMatchesUntilNext: (json['countMatchesUntilNext'] as bool?) ?? false,
       offlineMode: (json['offlineMode'] as bool?) ?? false,
+      liveActivities: (json['liveActivities'] as bool?) ?? true,
+      gradeLevel: json['gradeLevel'] as String?,
       developerScrimmageStartAtMillis:
           json['developerScrimmageStartAtMillis'] is num
           ? (json['developerScrimmageStartAtMillis'] as num).toInt()
@@ -291,6 +306,8 @@ class AppSettings {
       'adjustForDelays': adjustForDelays,
       'countMatchesUntilNext': countMatchesUntilNext,
       'offlineMode': offlineMode,
+      'liveActivities': liveActivities,
+      'gradeLevel': gradeLevel,
       'developerScrimmageStartAtMillis': developerScrimmageStartAtMillis,
       'teamRatings': teamRatings,
     };

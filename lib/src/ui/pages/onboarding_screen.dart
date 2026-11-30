@@ -38,6 +38,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _adjustForDelays = false;
   bool _countMatches = false;
   bool _offline = false;
+
+  /// Null until picked: then the team's grade on RobotEvents is used.
+  String? _grade;
   bool _finishing = false;
 
   @override
@@ -95,6 +98,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         adjustForDelays: _adjustForDelays,
         countMatchesUntilNext: _countMatches,
         offlineMode: _offline,
+        gradeLevel: _grade,
       );
       if (!mounted) return;
       Navigator.of(
@@ -160,8 +164,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           _Step(
             step: 2,
-            title: 'Your program',
-            subtitle: 'Events, teams and rankings follow this.',
+            title: 'Your division',
+            subtitle: 'Rankings and search follow this.',
             onBack: () => _go(1),
             primary: 'Continue',
             onPrimary: () => _go(3),
@@ -170,12 +174,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                for (final value in AppCompetitionPreference.values)
-                  _Choice(
-                    label: _programLabel(value),
-                    selected: value == _competition,
-                    onTap: () => setState(() => _competition = value),
-                  ),
+                SolarSegments(
+                  key: const ValueKey<String>('onboarding-grade'),
+                  labels: const <String>['High School', 'Middle School'],
+                  selected: _grade ?? 'High School',
+                  onSelected: (value) => setState(() => _grade = value),
+                ),
                 const SizedBox(height: 18),
                 SolarField(
                   label: 'Other teams to follow (optional)',
@@ -263,13 +267,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 }
-
-String _programLabel(AppCompetitionPreference value) => switch (value) {
-  AppCompetitionPreference.vexV5 => 'VEX V5',
-  AppCompetitionPreference.vexIQ => 'VEX IQ',
-  AppCompetitionPreference.vexU => 'VEX U',
-  AppCompetitionPreference.vexAI => 'VEX AI',
-};
 
 class _Welcome extends StatelessWidget {
   const _Welcome({required this.onStart, required this.onSignIn});
@@ -574,7 +571,7 @@ class _Toggle extends StatelessWidget {
             Switch.adaptive(
               value: value,
               activeTrackColor: ink.on,
-              onChanged: onChanged,
+              onChanged: solarHapticValue(onChanged),
             ),
           ],
         ),

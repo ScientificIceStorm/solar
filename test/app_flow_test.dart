@@ -230,7 +230,7 @@ void main() {
           )
           .first,
     );
-    expect(find.text('Program'), findsOneWidget);
+    expect(find.text('Division'), findsOneWidget);
 
     Navigator.of(tester.element(find.byType(ProfileScreen))).pop();
     await tester.pumpAndSettle();

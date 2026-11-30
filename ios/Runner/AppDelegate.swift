@@ -9,11 +9,25 @@ import workmanager_apple
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // iOS only accepts background task handlers registered before launch
+    // finishes. Without this, the first schedule from Dart registers it late
+    // and iOS stops the app (it crashed on fresh installs on a real phone).
+    WorkmanagerPlugin.registerPeriodicTask(
+      withIdentifier: "dev.minzhang.solar.refresh",
+      earliestBeginInSeconds: NSNumber(value: 15 * 60)
+    )
     WorkmanagerPlugin.registerLaunchHandlers()
     WorkmanagerPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
     }
     UNUserNotificationCenter.current().delegate = self
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.didBecomeActiveNotification,
+      object: nil,
+      queue: .main
+    ) { _ in
+      SolarCompanionCenter.shared.clearBadge()
+    }
     #if DEBUG
     SolarCompanionCenter.shared.loadDemoIfRequested()
     #endif

@@ -129,7 +129,7 @@ class SolarMatchRow extends StatelessWidget {
 
     return Material(
       color: Colors.transparent,
-      child: InkWell(onTap: onTap, child: content),
+      child: InkWell(onTap: solarHaptic(onTap), child: content),
     );
   }
 }

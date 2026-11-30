@@ -5,6 +5,24 @@ import '../ui/models/solar_notification_center_snapshot.dart';
 import '../ui/models/team_stats_snapshot.dart';
 import '../ui/services/solar_running_late.dart';
 
+/// What iOS currently allows for the app.
+class SolarCompanionStatus {
+  const SolarCompanionStatus({
+    this.supported = false,
+    this.liveActivitiesAllowed = false,
+    this.liveActivityShowing = false,
+    this.notifications = 'unknown',
+  });
+
+  /// Live Activities exist on this device (iOS 16.1+).
+  final bool supported;
+  final bool liveActivitiesAllowed;
+  final bool liveActivityShowing;
+
+  /// "allowed", "denied", "notDetermined" or "unknown".
+  final String notifications;
+}
+
 class SolarIosCompanionService {
   const SolarIosCompanionService();
 
@@ -14,10 +32,13 @@ class SolarIosCompanionService {
     required String teamNumber,
     required SolarNotificationCenterSnapshot snapshot,
     TeamStatsSnapshot? teamStats,
+    bool liveActivities = true,
+    Map<int, DateTime> nudges = const <int, DateTime>{},
   }) async {
     try {
       await _channel.invokeMethod<void>('syncCompanion', <String, Object?>{
         'teamNumber': teamNumber,
+        'liveActivities': liveActivities,
         'teamName': teamStats?.team.teamName,
         'recordLabel': teamStats?.recordLabel,
         'worldRankLabel': teamStats?.skillsRankLabel,
@@ -29,7 +50,7 @@ class SolarIosCompanionService {
         'redWinChance': _redWinChance(snapshot),
         ..._standingPayload(snapshot),
         'upcoming': _upcomingPayload(snapshot),
-        'schedule': _schedulePayload(teamNumber, snapshot),
+        'schedule': _schedulePayload(teamNumber, snapshot, nudges),
         'recentResults': snapshot.recentResults
             .map<Map<String, Object?>>(_resultPayload)
             .toList(growable: false),
@@ -39,6 +60,45 @@ class SolarIosCompanionService {
       // iOS-only bridge.
     } on PlatformException {
       // Keep the app responsive even if native sync is unavailable.
+    }
+  }
+
+  Future<SolarCompanionStatus> status() async {
+    try {
+      final map = await _channel.invokeMapMethod<String, Object?>(
+        'companionStatus',
+      );
+      if (map == null) return const SolarCompanionStatus();
+      return SolarCompanionStatus(
+        supported: map['supported'] == true,
+        liveActivitiesAllowed: map['liveActivitiesAllowed'] == true,
+        liveActivityShowing: map['liveActivityShowing'] == true,
+        notifications: (map['notifications'] as String?) ?? 'unknown',
+      );
+    } on MissingPluginException {
+      return const SolarCompanionStatus();
+    } on PlatformException {
+      return const SolarCompanionStatus();
+    }
+  }
+
+  Future<void> openSettings() async {
+    try {
+      await _channel.invokeMethod<void>('openSettings');
+    } on MissingPluginException {
+      // iOS-only bridge.
+    } on PlatformException {
+      // Ignore bridge errors.
+    }
+  }
+
+  Future<bool> previewLiveActivity() async {
+    try {
+      return await _channel.invokeMethod<bool>('previewLiveActivity') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
     }
   }
 
@@ -127,6 +187,7 @@ class SolarIosCompanionService {
   List<Map<String, Object?>> _schedulePayload(
     String teamNumber,
     SolarNotificationCenterSnapshot snapshot,
+    Map<int, DateTime> nudges,
   ) {
     final upcoming = snapshot.upcomingMatch;
     final upcomingAt = _estimatedScheduledAt(snapshot);
@@ -152,6 +213,7 @@ class SolarIosCompanionService {
                 : _partnersOf(teamNumber, match, color),
             'redAlliance': _allianceLabel(match, 'red'),
             'blueAlliance': _allianceLabel(match, 'blue'),
+            'nudgeAt': nudges[match.id]?.add(delay).millisecondsSinceEpoch,
           };
         })
         .toList(growable: false);

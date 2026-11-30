@@ -6,6 +6,7 @@ import '../models/team_stats_snapshot.dart';
 import '../services/skyloft_ratings.dart';
 import '../services/solar_opr.dart';
 import '../theme/solar_ink.dart';
+import '../widgets/scout_notes_view.dart';
 import '../widgets/solar_kit.dart';
 import 'event_details_screen.dart';
 import 'match_details_screen.dart';
@@ -31,6 +32,27 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   bool _advanced = false;
   SkyloftRating? _rating;
   bool _ratingLoaded = false;
+
+  /// Awards the team won, by event id, and which events they were looked
+  /// up for.
+  Map<int, List<String>> _awards = const <int, List<String>>{};
+  String _awardsKey = '';
+
+  void _loadAwards(String teamNumber, TeamStatsSnapshot stats) {
+    final ids = <int>{
+      for (final m in stats.matchHistory) m.event.id,
+      for (final e in stats.allEvents)
+        if (e.start != null && e.start!.isBefore(DateTime.now())) e.id,
+    }.toList()..sort();
+    final key = '$teamNumber:${ids.join(',')}';
+    if (ids.isEmpty || key == _awardsKey) return;
+    _awardsKey = key;
+    SolarAppScope.of(context).fetchTeamAwardsByEvent(teamNumber, ids).then((
+      awards,
+    ) {
+      if (mounted && _awardsKey == key) setState(() => _awards = awards);
+    }, onError: (_) {});
+  }
 
   @override
   void didChangeDependencies() {
@@ -101,6 +123,18 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Without an event to go on, notes go on the team's event that's on now,
+  /// else its latest one.
+  EventSummary? _noteEvent(TeamStatsSnapshot stats) {
+    final now = DateTime.now();
+    final started =
+        stats.allEvents
+            .where((e) => e.start != null && !e.start!.isAfter(now))
+            .toList()
+          ..sort((a, b) => b.start!.compareTo(a.start!));
+    return started.isEmpty ? null : started.first;
   }
 
   @override
@@ -247,7 +281,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                 ),
                 const SizedBox(height: 16),
                 SolarChipRow(
-                  labels: const <String>['Matches', 'Events'],
+                  labels: const <String>['Matches', 'Events', 'Notes'],
                   selected: _tab,
                   onSelected: (tab) => setState(() => _tab = tab),
                   trailing: SolarChip(
@@ -261,6 +295,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                 const SizedBox(height: 4),
               ];
 
+              _loadAwards(team.number, stats);
               final eventsById = <int, EventSummary>{
                 for (final e in stats.allEvents) e.id: e,
                 if (widget.event != null) widget.event!.id: widget.event!,
@@ -268,7 +303,15 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
               final standings = <int, RankingRecord>{
                 for (final r in stats.rankings) r.event.id: r,
               };
-              if (_tab == 'Matches') {
+              if (_tab == 'Notes') {
+                children.add(
+                  ScoutNotesView(
+                    key: ValueKey<String>('notes-${team.number}'),
+                    team: team.number,
+                    event: widget.event ?? _noteEvent(stats),
+                  ),
+                );
+              } else if (_tab == 'Matches') {
                 var matches = stats.matchHistory;
                 if (widget.event != null) {
                   // The event this page was opened from comes first.
@@ -294,6 +337,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                       highlightTeamNumber: team.number,
                       eventsById: eventsById,
                       standingsByEvent: standings,
+                      awardsByEvent: _awards,
                       onTapMatch: (match) => Navigator.of(context).pushNamed(
                         MatchDetailsScreen.routeName,
                         arguments: MatchDetailsScreenArgs(
@@ -336,6 +380,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                         if (standing != null)
                           '${standing.wins}–${standing.losses}–${standing.ties}',
                         if (upcomingIds.contains(event.id)) 'Registered',
+                        ...?_awards[event.id]?.map(solarAwardName),
                       ].where((p) => p.isNotEmpty).join(' · '),
                       trailing: standing == null ? null : '#${standing.rank}',
                       onTap: () => Navigator.of(context).pushNamed(

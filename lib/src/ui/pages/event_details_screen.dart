@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/app_session_controller.dart';
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../services/skyloft_event_info.dart';
@@ -9,6 +10,7 @@ import '../widgets/solar_bracket.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_match_row.dart';
 import '../widgets/solar_video.dart';
+import 'alliance_selection_screen.dart';
 import 'event_team_screen.dart';
 import 'match_details_screen.dart';
 
@@ -18,7 +20,7 @@ import 'match_details_screen.dart';
 class EventDetailsScreen extends StatefulWidget {
   const EventDetailsScreen({
     required this.event,
-    this.initialTab = 'Matches',
+    this.initialTab,
     this.initialDivisionId,
     this.highlightTeamNumber,
     super.key,
@@ -27,7 +29,9 @@ class EventDetailsScreen extends StatefulWidget {
   static const routeName = '/event-details';
 
   final EventSummary event;
-  final String initialTab;
+
+  /// The tab to open on; by default the first one.
+  final String? initialTab;
   final int? initialDivisionId;
   final String? highlightTeamNumber;
 
@@ -36,19 +40,75 @@ class EventDetailsScreen extends StatefulWidget {
 }
 
 class _EventDetailsScreenState extends State<EventDetailsScreen> {
-  static const List<String> _tabs = <String>[
-    'Matches',
-    'Standings',
-    'Bracket',
-    'Skills',
-    'Awards',
-    'Teams',
-    'Info',
-  ];
+  /// What the tabs follow: has the division posted standings, and have
+  /// eliminations started? Learned from the loaded data, guessed from the
+  /// event's dates until then.
+  final Map<int, bool> _hasStandings = <int, bool>{};
+  final Map<int, bool> _hasElims = <int, bool>{};
+  final Set<int> _learning = <int>{};
 
-  late String _tab = _tabs.contains(widget.initialTab)
-      ? widget.initialTab
-      : 'Matches';
+  /// Before the event (no standings yet) the teams and the organizer's info
+  /// come first. The bracket only appears once eliminations start. Skills
+  /// and awards are last.
+  List<String> get _tabs {
+    final started =
+        _hasStandings[_division] ??
+        (widget.event.start != null &&
+            !widget.event.start!.isAfter(DateTime.now()));
+    final elims = _hasElims[_division] ?? false;
+    return <String>[
+      if (started) ...<String>['Matches', 'Standings'],
+      if (elims) 'Bracket',
+      'Teams',
+      'Info',
+      if (!started) 'Matches',
+      'Skills',
+      'Awards',
+    ];
+  }
+
+  late String? _picked = widget.initialTab;
+
+  /// The open tab: the one picked if it's showing, else the first.
+  String get _tab {
+    final tabs = _tabs;
+    final picked = _picked;
+    return picked != null && tabs.contains(picked) ? picked : tabs.first;
+  }
+
+  /// Loads the division's matches and standings once, so the tabs can
+  /// settle (and the Matches and Standings tabs open instantly).
+  void _learnDivision(AppSessionController controller) {
+    final division = _division;
+    if (!_learning.add(division)) return;
+    final matches = _matches.putIfAbsent(
+      division,
+      () => controller.fetchDivisionMatches(
+        eventId: widget.event.id,
+        divisionId: division,
+      ),
+    );
+    final rankings = _rankings.putIfAbsent(
+      division,
+      () => controller.fetchDivisionRankings(
+        eventId: widget.event.id,
+        divisionId: division,
+      ),
+    );
+    matches.then((list) {
+      final elims = bracketRounds(list).isNotEmpty;
+      if (mounted && _hasElims[division] != elims) {
+        setState(() => _hasElims[division] = elims);
+      }
+    }, onError: (_) {});
+    rankings.then((rows) {
+      final has = rows.isNotEmpty;
+      if (mounted && _hasStandings[division] != has) {
+        setState(() => _hasStandings[division] = has);
+      }
+    }, onError: (_) {});
+  }
+
   late int _division = _startDivision();
   bool _advanced = false;
 
@@ -112,6 +172,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     final mine =
         widget.highlightTeamNumber ?? controller.currentAccount?.team.number;
     _teams ??= controller.fetchEventTeams(event.id);
+    _learnDivision(controller);
 
     return AnimatedBuilder(
       animation: controller,
@@ -185,7 +246,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
           SolarChipRow(
             labels: _tabs,
             selected: _tab,
-            onSelected: (tab) => setState(() => _tab = tab),
+            onSelected: (tab) => setState(() => _picked = tab),
           ),
           if (_tab != 'Info')
             Padding(
@@ -212,15 +273,28 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
           if (_tab == 'Standings')
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: SolarChip(
-                  key: const ValueKey<String>('event-advanced-stats'),
-                  label: 'Advanced stats',
-                  selected: _advanced,
-                  outlined: true,
-                  onTap: () => setState(() => _advanced = !_advanced),
-                ),
+              child: Row(
+                children: <Widget>[
+                  SolarChip(
+                    key: const ValueKey<String>('event-advanced-stats'),
+                    label: 'Advanced stats',
+                    selected: _advanced,
+                    outlined: true,
+                    onTap: () => setState(() => _advanced = !_advanced),
+                  ),
+                  const SizedBox(width: 8),
+                  SolarChip(
+                    key: const ValueKey<String>('event-pick-list'),
+                    label: 'Pick list',
+                    selected: false,
+                    outlined: true,
+                    onTap: () => AllianceSelectionScreen.open(
+                      context,
+                      event: event,
+                      divisionId: _division,
+                    ),
+                  ),
+                ],
               ),
             ),
           AnimatedSwitcher(

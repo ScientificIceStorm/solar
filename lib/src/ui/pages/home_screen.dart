@@ -35,6 +35,14 @@ class _HomeScreenState extends State<HomeScreen> {
   AppSessionController? _sessionController;
   bool _didRequestLaunchWarmup = false;
   String _chip = 'All';
+  Timer? _searchWarmup;
+
+  @override
+  void dispose() {
+    _searchWarmup?.cancel();
+    super.dispose();
+  }
+
   Future<Map<int, List<String>>>? _awards;
   String _awardsKey = '';
 
@@ -49,8 +57,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!_didRequestLaunchWarmup) {
       _didRequestLaunchWarmup = true;
-      unawaited(controller.preloadSearchEvents());
-      unawaited(controller.preloadSearchTeams());
+      // What's on this screen loads first; the season-wide lists for search
+      // (many pages from RobotEvents) wait a few seconds so they don't
+      // compete with it.
+      _searchWarmup?.cancel();
+      _searchWarmup = Timer(const Duration(seconds: 4), () {
+        if (!mounted) return;
+        unawaited(controller.preloadSearchEvents());
+        unawaited(controller.preloadSearchTeams());
+      });
       unawaited(controller.fetchQuickviewSnapshot());
       unawaited(controller.fetchNotificationCenterSnapshot());
       if (!controller.isRefreshingTeamStats &&
@@ -126,6 +141,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   future: controller.fetchNotificationCenterSnapshot(),
                   builder: (context, snapshot) {
                     final notifications = snapshot.data;
+                    final matchDay = _matchDayEvent(notifications);
                     return ListView(
                       physics: const AlwaysScrollableScrollPhysics(
                         parent: BouncingScrollPhysics(),
@@ -141,6 +157,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: _HomeHeader(
                             account: account,
+                            atEvent: matchDay,
                             unread: notifications == null
                                 ? 0
                                 : notifications.unreadCount(
@@ -154,7 +171,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Text(
-                            '${_greeting(DateTime.now())},\n${_firstName(account)}',
+                            matchDay != null
+                                ? 'Match day,\n${_firstName(account)}'
+                                : '${_greeting(DateTime.now())},\n${_firstName(account)}',
                             style: solarTitleStyle(ink),
                           ),
                         ),
@@ -260,6 +279,9 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
             child: _StandingBox(
               standing: standing,
+              teamCount: notifications?.focusRanking?.event.id == match.event.id
+                  ? notifications?.focusRankingTeamCount
+                  : null,
               onTap: event == null
                   ? null
                   : () => Navigator.of(
@@ -277,6 +299,21 @@ class _HomeScreenState extends State<HomeScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
           child: _NextEventCard(event: events.first),
+        ),
+      );
+    }
+    // Away from events: where the team stands this season.
+    if (match == null && teamStats.totalMatches > 0) {
+      final solar = teamStats.openSkillEntry?.ranking;
+      children.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          child: _SeasonBox(
+            solarRank: solar == null || solar <= 0 ? '--' : '#$solar',
+            skillsRank: teamStats.skillsRankLabel,
+            record: teamStats.recordLabel.replaceAll('-', '–'),
+            onTap: () => openSolarTeamProfileForSummary(context, account.team),
+          ),
         ),
       );
     }
@@ -373,7 +410,9 @@ class _HomeScreenState extends State<HomeScreen> {
       const SizedBox(height: 10),
       for (final team in teams)
         InkWell(
-          onTap: () => openSolarTeamProfileForSummary(context, team),
+          onTap: solarHaptic(
+            () => openSolarTeamProfileForSummary(context, team),
+          ),
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 20),
             padding: const EdgeInsets.symmetric(vertical: 14),
@@ -458,6 +497,28 @@ EventSummary? _eventFor(TeamStatsSnapshot stats, MatchSummary match) {
   return null;
 }
 
+/// The event when today is match day: the team has a match coming up at an
+/// event that's on now (or the match is today).
+EventSummary? _matchDayEvent(SolarNotificationCenterSnapshot? notifications) {
+  final match = notifications?.upcomingMatch;
+  final event = notifications?.upcomingEvent;
+  if (match == null || event == null) return null;
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  DateTime day(DateTime d) {
+    final l = d.toLocal();
+    return DateTime(l.year, l.month, l.day);
+  }
+
+  final start = event.start == null ? null : day(event.start!);
+  final end = event.end == null ? start : day(event.end!);
+  final ongoing =
+      start != null && !today.isBefore(start) && !today.isAfter(end!);
+  final when = match.scheduled ?? match.started;
+  final matchToday = when != null && day(when) == today;
+  return ongoing || matchToday ? event : null;
+}
+
 RankingRecord? _standingAt(TeamStatsSnapshot stats, int eventId) {
   for (final ranking in stats.rankings) {
     if (ranking.event.id == eventId) {
@@ -472,9 +533,13 @@ class _HomeHeader extends StatelessWidget {
     required this.account,
     required this.unread,
     required this.onNotifications,
+    this.atEvent,
   });
 
   final AppAccount account;
+
+  /// On match day: the event, shown in place of the team and opened on tap.
+  final EventSummary? atEvent;
   final int unread;
   final VoidCallback onNotifications;
 
@@ -486,8 +551,18 @@ class _HomeHeader extends StatelessWidget {
       children: <Widget>[
         Expanded(
           child: InkWell(
+            key: ValueKey<String>(
+              atEvent == null ? 'home-team' : 'home-at-event',
+            ),
             borderRadius: BorderRadius.circular(22),
-            onTap: () => openSolarTeamProfileForSummary(context, team),
+            onTap: solarHaptic(
+              () => atEvent == null
+                  ? openSolarTeamProfileForSummary(context, team)
+                  : Navigator.of(context).pushNamed(
+                      EventDetailsScreen.routeName,
+                      arguments: atEvent,
+                    ),
+            ),
             child: Row(
               children: <Widget>[
                 Container(
@@ -497,7 +572,13 @@ class _HomeHeader extends StatelessWidget {
                     color: ink.chip,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.shield_outlined, size: 20, color: ink.ink),
+                  child: Icon(
+                    atEvent == null
+                        ? Icons.shield_outlined
+                        : Icons.place_outlined,
+                    size: 20,
+                    color: ink.ink,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -505,11 +586,13 @@ class _HomeHeader extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        'Your team',
+                        atEvent == null ? 'Your team' : 'At the event',
                         style: TextStyle(color: ink.muted, fontSize: 12),
                       ),
                       Text(
-                        team.teamName.trim().isEmpty
+                        atEvent != null
+                            ? atEvent!.name
+                            : team.teamName.trim().isEmpty
                             ? team.number
                             : '${team.number} · ${team.teamName}',
                         maxLines: 1,
@@ -592,9 +675,11 @@ class _NextEventCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(28),
       child: InkWell(
         borderRadius: BorderRadius.circular(28),
-        onTap: () => Navigator.of(
-          context,
-        ).pushNamed(EventDetailsScreen.routeName, arguments: event),
+        onTap: solarHaptic(
+          () => Navigator.of(
+            context,
+          ).pushNamed(EventDetailsScreen.routeName, arguments: event),
+        ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
           child: Column(
@@ -741,7 +826,7 @@ class _NextMatchCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(28),
       child: InkWell(
         borderRadius: BorderRadius.circular(28),
-        onTap: onTap,
+        onTap: solarHaptic(onTap),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
           child: Column(
@@ -866,9 +951,16 @@ class _CardFact extends StatelessWidget {
 }
 
 class _StandingBox extends StatelessWidget {
-  const _StandingBox({required this.standing, required this.onTap});
+  const _StandingBox({
+    required this.standing,
+    required this.onTap,
+    this.teamCount,
+  });
 
   final RankingRecord standing;
+
+  /// Teams in the division, for "of 36".
+  final int? teamCount;
   final VoidCallback? onTap;
 
   @override
@@ -882,7 +974,7 @@ class _StandingBox extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
+        onTap: solarHaptic(onTap),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Column(
@@ -903,7 +995,9 @@ class _StandingBox extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'your standing',
+                      teamCount != null && teamCount! > 0
+                          ? 'of $teamCount · your standing'
+                          : 'your standing',
                       style: TextStyle(color: ink.muted, fontSize: 13),
                     ),
                   ),
@@ -942,6 +1036,77 @@ class _StandingBox extends StatelessWidget {
   }
 }
 
+/// The season at a glance on the home screen: Solar rank, skills rank and
+/// record, opening the team page.
+class _SeasonBox extends StatelessWidget {
+  const _SeasonBox({
+    required this.solarRank,
+    required this.skillsRank,
+    required this.record,
+    required this.onTap,
+  });
+
+  final String solarRank;
+  final String skillsRank;
+  final String record;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Material(
+      color: ink.soft,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: ink.line),
+      ),
+      child: InkWell(
+        key: const ValueKey<String>('home-season'),
+        borderRadius: BorderRadius.circular(22),
+        onTap: solarHaptic(onTap),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'This season',
+                style: TextStyle(color: ink.muted, fontSize: 13),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: SolarStat(
+                      value: solarRank,
+                      label: 'Solar rank',
+                      valueSize: 22,
+                    ),
+                  ),
+                  Expanded(
+                    child: SolarStat(
+                      value: skillsRank,
+                      label: 'Skills rank',
+                      valueSize: 22,
+                    ),
+                  ),
+                  Expanded(
+                    child: SolarStat(
+                      value: record,
+                      label: 'Record',
+                      valueSize: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _EventRow extends StatelessWidget {
   const _EventRow({required this.event});
 
@@ -952,9 +1117,11 @@ class _EventRow extends StatelessWidget {
     final ink = SolarInk.of(context);
     final start = event.start?.toLocal();
     return InkWell(
-      onTap: () => Navigator.of(
-        context,
-      ).pushNamed(EventDetailsScreen.routeName, arguments: event),
+      onTap: solarHaptic(
+        () => Navigator.of(
+          context,
+        ).pushNamed(EventDetailsScreen.routeName, arguments: event),
+      ),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 20),
         padding: const EdgeInsets.symmetric(vertical: 12),

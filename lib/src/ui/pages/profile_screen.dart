@@ -1,12 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/app_session_controller.dart';
+import '../../app/solar_ios_companion_service.dart';
 import '../../app/solar_app_scope.dart';
 import '../../core/api_exception.dart';
 import '../../models/robot_events_models.dart';
 import '../models/app_account.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
+import 'legal_screen.dart';
 import 'onboarding_screen.dart';
 
 /// Profile and settings in one place: appearance, your name and team, the
@@ -123,20 +126,16 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 onTap: () => _editFavorites(context, controller),
               ),
-              if (account.email.trim().isNotEmpty)
-                SolarRow(
-                  title: 'Password',
-                  trailing: const _Value(''),
-                  onTap: () => _editPassword(context, controller),
-                ),
               _Label('Competition'),
               SolarRow(
-                key: const ValueKey<String>('profile-competition'),
-                title: 'Program',
-                trailing: _Value(
-                  _competitionLabel(controller.competitionPreference),
+                key: const ValueKey<String>('profile-grade'),
+                title: 'Division',
+                trailing: _Value(controller.gradeLevel),
+                onTap: () => controller.setGradeLevel(
+                  controller.gradeLevel == 'Middle School'
+                      ? 'High School'
+                      : 'Middle School',
                 ),
-                onTap: () => _pickCompetition(context, controller),
               ),
               SolarRow(
                 key: const ValueKey<String>('profile-season'),
@@ -155,7 +154,7 @@ class ProfileScreen extends StatelessWidget {
                 trailing: Switch.adaptive(
                   value: controller.adjustForDelays,
                   activeTrackColor: ink.on,
-                  onChanged: controller.setAdjustForDelays,
+                  onChanged: solarHapticValue(controller.setAdjustForDelays),
                 ),
               ),
               SolarRow(
@@ -179,8 +178,23 @@ class ProfileScreen extends StatelessWidget {
                 trailing: Switch.adaptive(
                   value: controller.offlineMode,
                   activeTrackColor: ink.on,
-                  onChanged: controller.setOfflineMode,
+                  onChanged: solarHapticValue(controller.setOfflineMode),
                 ),
+              ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+                _LockScreenSection(controller: controller),
+              _Label('About'),
+              SolarRow(
+                key: const ValueKey<String>('profile-privacy'),
+                title: 'Privacy policy',
+                trailing: const _Value(''),
+                onTap: () => LegalScreen.open(context, SolarLegalPage.privacy),
+              ),
+              SolarRow(
+                key: const ValueKey<String>('profile-terms'),
+                title: 'Terms of service',
+                trailing: const _Value(''),
+                onTap: () => LegalScreen.open(context, SolarLegalPage.terms),
               ),
               _Label('Other'),
               SolarRow(
@@ -189,7 +203,9 @@ class ProfileScreen extends StatelessWidget {
                 trailing: Switch.adaptive(
                   value: controller.developerScrimmageEnabled,
                   activeTrackColor: ink.on,
-                  onChanged: controller.setDeveloperScrimmageEnabled,
+                  onChanged: solarHapticValue(
+                    controller.setDeveloperScrimmageEnabled,
+                  ),
                 ),
               ),
               Padding(
@@ -225,13 +241,6 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 }
-
-String _competitionLabel(AppCompetitionPreference value) => switch (value) {
-  AppCompetitionPreference.vexV5 => 'VEX V5',
-  AppCompetitionPreference.vexIQ => 'VEX IQ',
-  AppCompetitionPreference.vexU => 'VEX U',
-  AppCompetitionPreference.vexAI => 'VEX AI',
-};
 
 class _Label extends StatelessWidget {
   const _Label(this.text);
@@ -391,46 +400,6 @@ void _editTeam(
   );
 }
 
-void _editPassword(BuildContext context, AppSessionController controller) {
-  final current = TextEditingController();
-  final next = TextEditingController();
-  final confirm = TextEditingController();
-  showSolarSheet<void>(
-    context,
-    title: 'Change password',
-    builder: (sheet) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        SolarField(
-          label: 'Current password',
-          controller: current,
-          obscure: true,
-        ),
-        const SizedBox(height: 12),
-        SolarField(label: 'New password', controller: next, obscure: true),
-        const SizedBox(height: 12),
-        SolarField(
-          label: 'Confirm new password',
-          controller: confirm,
-          obscure: true,
-        ),
-        const SizedBox(height: 18),
-        SolarPillButton(
-          label: 'Save',
-          onTap: () => _guard(
-            sheet,
-            () => controller.updatePassword(
-              currentPassword: current.text,
-              newPassword: next.text,
-              confirmPassword: confirm.text,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 void _editFavorites(BuildContext context, AppSessionController controller) {
   final field = TextEditingController(
     text: controller.favoriteTeamNumbers.join(', '),
@@ -468,27 +437,6 @@ void _editFavorites(BuildContext context, AppSessionController controller) {
             ),
           ),
         ),
-      ],
-    ),
-  );
-}
-
-void _pickCompetition(BuildContext context, AppSessionController controller) {
-  showSolarSheet<void>(
-    context,
-    title: 'Program',
-    builder: (sheet) => Column(
-      children: <Widget>[
-        for (final value in AppCompetitionPreference.values)
-          SolarRow(
-            padding: EdgeInsets.zero,
-            title: _competitionLabel(value),
-            trailing: value == controller.competitionPreference
-                ? Icon(Icons.check_rounded, color: SolarInk.of(sheet).ink)
-                : null,
-            onTap: () =>
-                _guard(sheet, () => controller.setCompetitionPreference(value)),
-          ),
       ],
     ),
   );
@@ -552,6 +500,164 @@ void _pickSeason(BuildContext context, AppSessionController controller) {
           ),
         );
       },
+    ),
+  );
+}
+
+/// Live Activity, notifications and widgets: what iOS allows, a switch for
+/// the Live Activity, a preview, and how to add widgets.
+class _LockScreenSection extends StatefulWidget {
+  const _LockScreenSection({required this.controller});
+
+  final AppSessionController controller;
+
+  @override
+  State<_LockScreenSection> createState() => _LockScreenSectionState();
+}
+
+class _LockScreenSectionState extends State<_LockScreenSection>
+    with WidgetsBindingObserver {
+  SolarCompanionStatus? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from iOS Settings: show what changed.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  Future<void> _load() async {
+    final status = await widget.controller.companionStatus();
+    if (mounted) setState(() => _status = status);
+  }
+
+  Future<void> _preview() async {
+    final shown = await widget.controller.previewLiveActivity();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          shown
+              ? 'Lock your phone to see it. It goes away in a minute.'
+              : 'Turn on Live Activities for SolarScout in Settings first.',
+        ),
+      ),
+    );
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final controller = widget.controller;
+    final status = _status;
+    final blocked = status != null && !status.liveActivitiesAllowed;
+    final notificationsOff = status != null && status.notifications == 'denied';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _Label('Lock screen & widgets'),
+        if (status == null || status.supported) ...<Widget>[
+          SolarRow(
+            key: const ValueKey<String>('profile-live-activity'),
+            title: 'Live Activity',
+            subtitle: blocked
+                ? 'Off in iOS Settings · tap to turn on'
+                : 'Your next match on the lock screen and Dynamic Island '
+                      'on event days',
+            onTap: blocked ? controller.openSystemSettings : null,
+            trailing: Switch.adaptive(
+              value: controller.liveActivities && !blocked,
+              activeTrackColor: ink.on,
+              onChanged: solarHapticValue(
+                blocked
+                    ? (_) => controller.openSystemSettings()
+                    : controller.setLiveActivities,
+              ),
+            ),
+          ),
+          SolarRow(
+            title: 'Preview Live Activity',
+            trailing: const _Value(''),
+            onTap: _preview,
+          ),
+        ],
+        SolarRow(
+          title: 'Match alerts',
+          subtitle: notificationsOff
+              ? 'Off in iOS Settings · tap to turn on'
+              : '10 and 5 minutes before each match',
+          trailing: _Value(
+            status == null
+                ? ''
+                : notificationsOff
+                ? 'Off'
+                : 'On',
+          ),
+          onTap: controller.openSystemSettings,
+        ),
+        SolarRow(
+          title: 'Add widgets',
+          trailing: const _Value(''),
+          onTap: () => _widgetHelp(context),
+        ),
+      ],
+    );
+  }
+}
+
+void _widgetHelp(BuildContext context) {
+  final ink = SolarInk.of(context);
+  Widget step(String n, String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        SizedBox(
+          width: 24,
+          child: Text(
+            n,
+            style: TextStyle(color: ink.muted, fontWeight: FontWeight.w600),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(color: ink.ink, fontSize: 15, height: 1.35),
+          ),
+        ),
+      ],
+    ),
+  );
+  showSolarSheet<void>(
+    context,
+    title: 'Add widgets',
+    builder: (sheet) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        step(
+          '1',
+          'Touch and hold an empty spot on your Home Screen until the apps jiggle.',
+        ),
+        step('2', 'Tap Edit in the top corner, then Add Widget.'),
+        step('3', 'Search for SolarScout, pick a size and tap Add Widget.'),
+        step(
+          '4',
+          'For the lock screen: touch and hold the lock screen, tap Customize, then tap the area under the time.',
+        ),
+      ],
     ),
   );
 }

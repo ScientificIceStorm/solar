@@ -12,7 +12,7 @@ class SolarPressable extends StatefulWidget {
     required this.child,
     required this.onTap,
     this.scale = 0.97,
-    this.haptic = false,
+    this.haptic = true,
     super.key,
   });
 
