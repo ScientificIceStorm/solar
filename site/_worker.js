@@ -10,6 +10,39 @@ const routes = {
 
 const SCORE_WAIT_MS = 4000;
 
+const snapshotOrigin = 'https://raw.githubusercontent.com/ScientificIceStorm/solar/solar-score-data/';
+const snapshotGrades = new Map([['All', 'all'], ['High School', 'high-school'],
+  ['Middle School', 'middle-school'], ['College', 'college']]);
+
+function snapshotPath(url) {
+  if (url.pathname === '/api/seasons') return 'seasons.json';
+  const season = url.searchParams.get('seasonId');
+  if (!season || !/^[1-9][0-9]{0,5}$/.test(season)) return null;
+  if (url.pathname === '/api/events') return 'events/' + season + '.json';
+  const grade = snapshotGrades.get(url.searchParams.get('gradeLevel') ?? 'High School');
+  if (!grade || (url.pathname !== '/api/openskill' && url.pathname !== '/api/skills') ||
+      (url.pathname === '/api/skills' && grade === 'all')) return null;
+  return url.pathname.slice(5) + '/' + season + '/' + grade + '.json';
+}
+
+async function readPublicSnapshot(path) {
+  try {
+    const response = await fetch(new URL(path, snapshotOrigin), {
+      signal: AbortSignal.timeout(4500),
+      cf: {cacheEverything: true, cacheTtlByStatus: {'200-299': 180, '404': 30, '500-599': 0}},
+    });
+    if (!response.ok) return null;
+    // GitHub serves repository text as text/plain. These paths only point to generated JSON.
+    return new Response(response.body, {headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=120',
+      'X-Solar-Data-Source': 'scheduled-snapshot',
+    }});
+  } catch {
+    return null;
+  }
+}
+
 function error(message, status) {
   return Response.json({error: message}, {status, headers: {'Cache-Control': 'no-store'}});
 }
@@ -404,6 +437,11 @@ async function route(request, env, ctx) {
   const keys = routes[url.pathname];
   if (!keys) return error('Unknown API route.', 404);
   if (url.search.length > 300) return error('Invalid filters.', 400);
+  const dataPath = snapshotPath(url);
+  if (dataPath) {
+    const snapshot = await readPublicSnapshot(dataPath);
+    if (snapshot) return snapshot;
+  }
   let origin;
   try { origin = new URL(env.SOLAR_API_ORIGIN); } catch {}
   const local = ['localhost', '127.0.0.1'].includes(url.hostname) &&
