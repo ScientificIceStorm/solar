@@ -1,3 +1,4 @@
+import '../../core/solar_event_freshness.dart';
 import '../../models/robot_events_models.dart';
 import '../../models/open_skill_models.dart';
 import '../../models/world_skills_models.dart';
@@ -83,16 +84,42 @@ class TeamStatsSnapshot {
         (errorMessage?.trim().isNotEmpty ?? false);
   }
 
-  List<EventSummary> get futureEvents {
-    if (allEvents.isEmpty) {
-      return upcomingEvents;
-    }
+  EventSummary? competitionEvent(DateTime now) {
+    final candidates = <int, EventSummary>{
+      for (final event in upcomingEvents) event.id: event,
+      for (final event in allEvents) event.id: event,
+    };
+    final cancelled = RegExp(r'\bcancell?ed\b', caseSensitive: false);
+    final active = candidates.values.where((event) {
+      if (cancelled.hasMatch(event.name) || !solarEventIsUnderway(event, now)) {
+        return false;
+      }
+      // A league registration can span months. Its scheduled matches identify
+      // the days the team actually competes.
+      if (event.eventType.toLowerCase().contains('league')) {
+        final local = now.toLocal();
+        return matchHistory.any((match) {
+          final date = (match.started ?? match.scheduled)?.toLocal();
+          return match.event.id == event.id &&
+              date != null &&
+              date.year == local.year &&
+              date.month == local.month &&
+              date.day == local.day;
+        });
+      }
+      return true;
+    }).toList()..sort((a, b) => b.start!.compareTo(a.start!));
+    return active.firstOrNull;
+  }
 
+  List<EventSummary> get futureEvents {
     final now = DateTime.now();
-    final events = allEvents
+    final events = (allEvents.isEmpty ? upcomingEvents : allEvents)
         .where((event) {
           final anchor = event.end ?? event.start;
-          return anchor == null || !anchor.isBefore(now);
+          return anchor == null ||
+              solarEventIsUnderway(event, now) ||
+              !anchor.isBefore(now);
         })
         .toList(growable: false);
 
@@ -108,7 +135,9 @@ class TeamStatsSnapshot {
     final events =
         allEvents.where((event) {
           final anchor = event.end ?? event.start;
-          return anchor != null && anchor.isBefore(now);
+          return anchor != null &&
+              !solarEventIsUnderway(event, now) &&
+              anchor.isBefore(now);
         }).toList()..sort((a, b) {
           final aStart = a.start ?? DateTime.fromMillisecondsSinceEpoch(0);
           final bStart = b.start ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -161,10 +190,7 @@ class TeamStatsSnapshot {
 
   List<MatchSummary> get completedMatches {
     return matchHistory
-        .where((match) {
-          return match.alliances.length >= 2 &&
-              match.alliances.every((alliance) => alliance.score >= 0);
-        })
+        .where((match) => match.hasPostedResult)
         .toList(growable: false);
   }
 

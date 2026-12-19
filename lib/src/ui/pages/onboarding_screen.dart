@@ -369,12 +369,7 @@ class _Step extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                SolarRoundButton(
-                  icon: Icons.arrow_back_rounded,
-                  tooltip: 'Back',
-                  style: SolarRoundButtonStyle.filled,
-                  onTap: onBack,
-                ),
+                SolarBackButton(onBack: onBack),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Row(
