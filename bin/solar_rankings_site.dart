@@ -14,6 +14,7 @@ import 'solar_division_metrics.dart';
 import 'solar_streams.dart';
 
 part 'solar_season_index.dart';
+part 'solar_publish_data.dart';
 part 'solar_team_standings.dart';
 
 const _defaultPort = 8787;
@@ -536,6 +537,8 @@ Future<void> main(List<String> arguments) async {
   final parser = ArgParser()
     ..addOption('host', defaultsTo: '127.0.0.1')
     ..addOption('port', defaultsTo: '$_defaultPort')
+    ..addOption('publish-dir', help: 'Build public data snapshots and exit')
+    ..addOption('refresh-minutes', defaultsTo: '18', help: 'Time budget for the season refresh')
     ..addFlag('help', abbr: 'h', negatable: false);
 
   final results = parser.parse(arguments);
@@ -543,6 +546,7 @@ Future<void> main(List<String> arguments) async {
     stdout.writeln(
       'Usage: dart run bin/solar_rankings_site.dart [--host 127.0.0.1] [--port 8787]',
     );
+    stdout.writeln(parser.usage);
     return;
   }
 
@@ -553,6 +557,15 @@ Future<void> main(List<String> arguments) async {
         ? 'solar.local.json'
         : 'assets/config/solar.local.json',
   );
+  if (results['publish-dir'] case final String path) {
+    try {
+      final minutes = int.parse(results['refresh-minutes'] as String);
+      await _publishSolarData(api, Directory(path), Duration(minutes: minutes));
+    } finally {
+      api.close();
+    }
+    return;
+  }
   final siteDirectory = Directory(_siteDirectoryName);
 
   if (!await siteDirectory.exists()) {

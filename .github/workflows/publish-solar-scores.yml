@@ -1,0 +1,70 @@
+name: Publish Solar Scores
+
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      refresh_minutes:
+        description: Maximum minutes spent refreshing match results
+        type: number
+        default: 2
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-solar-scores
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SOLAR_SITE_CACHE_DIR: .solar-publisher-cache
+      SOLAR_SITE_SEED_DIR: deploy/seed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.10.4
+      - uses: actions/cache/restore@v4
+        id: solar-cache
+        with:
+          path: .solar-publisher-cache/companion
+          key: solar-publisher-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: solar-publisher-v1-
+      - name: Check out the last public snapshot
+        run: |
+          git fetch --quiet origin refs/heads/solar-score-data
+          git worktree add --detach "$RUNNER_TEMP/solar-public" FETCH_HEAD
+      - name: Restore the initial VEX match index
+        if: steps.solar-cache.outputs.cache-matched-key == ''
+        run: |
+          mkdir -p .solar-publisher-cache/companion
+          tar -xzf "$RUNNER_TEMP/solar-public/index/verified-matches.tar.gz" -C .solar-publisher-cache/companion
+      - name: Calculate Solar Scores from VEX data
+        id: calculate
+        env:
+          ROBOEVENTS_API_KEY: ${{ secrets.SOLAR_SCORE_VEX_KEY }}
+          REFRESH_MINUTES: ${{ inputs.refresh_minutes || 18 }}
+        run: |
+          cp deploy/origin/pubspec.yaml pubspec.yaml
+          dart pub get
+          dart run bin/solar_rankings_site.dart --publish-dir "$RUNNER_TEMP/solar-public" --refresh-minutes "$REFRESH_MINUTES"
+      - uses: actions/cache/save@v4
+        if: always() && steps.calculate.outcome != 'skipped'
+        with:
+          path: .solar-publisher-cache/companion
+          key: solar-publisher-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Publish the verified data
+        working-directory: ${{ runner.temp }}/solar-public
+        run: |
+          git add -- seasons.json events openskill skills
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git -c user.name='SolarScout data publisher' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh Solar data from VEX Events'
+          git push origin HEAD:refs/heads/solar-score-data

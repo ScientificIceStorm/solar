@@ -32,6 +32,7 @@ let disconnectEventIndicator;
 let browseRefreshTimer;
 let webcastIndex = {};
 let ratingIndexUpdating = false;
+let ratingDataThrough = null;
 let insightMetric = 'score';
 const comparedTeams = new Set();
 const pendingApi = new Map();
@@ -260,6 +261,7 @@ async function loadRows() {
   rows = [];
   webcastIndex = {};
   ratingIndexUpdating = false;
+  ratingDataThrough = null;
   listError = '';
   loading = true;
   ui.region.replaceChildren(new Option('All regions', ''));
@@ -283,6 +285,9 @@ async function loadRows() {
     rows = isRatingView() ? result.rows : view === 'skills' ?
       result.sort((a, b) => a.rank - b.rank) : result;
     ratingIndexUpdating = isRatingView() && result.updating;
+    if (isRatingView() && result.snapshot && Number.isFinite(Date.parse(result.sourceLatestMatchAt))) {
+      ratingDataThrough = new Date(result.sourceLatestMatchAt);
+    }
     if (view !== 'events') {
       const regions = [...new Set(rows.map((row) => row.eventRegion || row.region).filter(Boolean))].sort();
       ui.region.append(...regions.map((region) => new Option(region, region)));
@@ -492,7 +497,9 @@ function render() {
       query ? 'No results match your search.' : isEvents ? 'No events for this season.' : 'No Skills results for these filters.');
     return;
   }
-  status('');
+  status(isTeams && ratingDataThrough ? 'Includes results through ' + ratingDataThrough.toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric',
+  }) + '.' : '');
   if (isEvents) {
     renderCalendar(filtered);
     return;
