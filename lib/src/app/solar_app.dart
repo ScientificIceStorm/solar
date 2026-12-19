@@ -27,6 +27,7 @@ import '../ui/pages/splash_screen.dart';
 import '../ui/pages/notifications_screen.dart';
 import '../ui/shell/solar_shell.dart';
 import '../ui/widgets/solar_navigation.dart';
+import '../ui/widgets/solar_page_reveal.dart';
 import '../ui/pages/verification_screen.dart';
 import '../ui/pages/team_profile_screen.dart';
 import '../ui/pages/tools_screen.dart';
@@ -295,6 +296,7 @@ class _SolarAppState extends State<SolarApp> with WidgetsBindingObserver {
               return _buildPageRoute<void>(
                 settings: settings,
                 builder: builder,
+                context: _navigatorKey.currentContext ?? context,
               );
             },
           );
@@ -434,28 +436,37 @@ const Set<String> _tabRouteNames = <String>{
 PageRoute<T> _buildPageRoute<T>({
   required RouteSettings settings,
   required WidgetBuilder builder,
+  required BuildContext context,
 }) {
   final routeName = settings.name;
-  if (routeName != null && _tabRouteNames.contains(routeName)) {
-    // Arriving at the tabs (after sign-in or onboarding): a soft fade.
-    return PageRouteBuilder<T>(
-      settings: settings,
-      pageBuilder: (context, animation, secondaryAnimation) => builder(context),
-      transitionDuration: const Duration(milliseconds: 360),
-      reverseTransitionDuration: const Duration(milliseconds: 260),
-      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-          FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-            ),
-            child: child,
-          ),
-    );
+  final entersTabs = routeName != null && _tabRouteNames.contains(routeName);
+  final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
+  // Keep the native interactive back swipe on iOS.
+  if (!entersTabs &&
+      !reduceMotion &&
+      Theme.of(context).platform == TargetPlatform.iOS) {
+    return CupertinoPageRoute<T>(builder: builder, settings: settings);
   }
-  // Every other page slides in from the right with a parallax push (and can
-  // be swiped back on iPhone).
-  return CupertinoPageRoute<T>(builder: builder, settings: settings);
+
+  return PageRouteBuilder<T>(
+    settings: settings,
+    pageBuilder: (context, animation, secondaryAnimation) => builder(context),
+    transitionDuration: reduceMotion ? Duration.zero : solarNavigationDuration,
+    reverseTransitionDuration: reduceMotion
+        ? Duration.zero
+        : solarNavigationReverseDuration,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (reduceMotion) return child;
+      if (entersTabs) {
+        return FadeTransition(
+          opacity: animation.drive(CurveTween(curve: Curves.easeOutCubic)),
+          child: child,
+        );
+      }
+      return SolarPageReveal(animation: animation, child: child);
+    },
+  );
 }
 
 ThemeData _buildTheme({

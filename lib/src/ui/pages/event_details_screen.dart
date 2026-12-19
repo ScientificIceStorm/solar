@@ -5,6 +5,7 @@ import '../../models/robot_events_models.dart';
 import '../services/skyloft_ratings.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_refresh_indicator.dart';
 import '../widgets/solar_match_row.dart';
 import 'event_team_screen.dart';
 import 'match_details_screen.dart';
@@ -45,6 +46,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
       : 'Matches';
   late int _division = _startDivision();
   bool _advanced = false;
+  final _reloadIndicator = GlobalKey<RefreshIndicatorState>();
+  final _tabGuide = GlobalKey();
 
   final Map<int, Future<List<MatchSummary>>> _matches =
       <int, Future<List<MatchSummary>>>{};
@@ -75,6 +78,71 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     }
   }
 
+  bool _guideIsBehindHeader() {
+    final guide = _tabGuide.currentContext?.findRenderObject();
+    return guide is RenderBox &&
+        guide.attached &&
+        guide.localToGlobal(Offset.zero).dy + guide.size.height <=
+            MediaQuery.paddingOf(context).top + 54;
+  }
+
+  Widget _guide({Key? key}) => SolarSegments(
+    key: key,
+    labels: _tabs,
+    selected: _tab,
+    onSelected: (tab) => setState(() => _tab = tab),
+  );
+
+  Future<void> _reloadTab() {
+    final controller = SolarAppScope.of(context);
+    final eventId = widget.event.id;
+    final division = _division;
+    late Future<Object> request;
+
+    setState(() {
+      switch (_tab) {
+        case 'Standings':
+          final rows = controller.fetchDivisionRankings(
+            eventId: eventId,
+            divisionId: division,
+            force: true,
+          );
+          _rankings[division] = rows;
+          final ratings = rows.then(
+            (rows) => SkyloftRatings.instance.forTeams(
+              controller,
+              rows.map((r) => r.team.number),
+            ),
+          );
+          _ratings[division] = ratings;
+          request = Future.wait<Object>([rows, ratings]);
+        case 'Skills':
+          request = _skills = controller.fetchEventSkills(eventId, force: true);
+        case 'Awards':
+          request = _awards = controller.fetchEventAwards(eventId, force: true);
+        case 'Teams':
+          request = _teams = controller.fetchEventTeams(eventId, force: true);
+        default:
+          request = _matches[division] = controller.fetchDivisionMatches(
+            eventId: eventId,
+            divisionId: division,
+            force: true,
+          );
+      }
+    });
+
+    return solarRefresh(() async {
+      await request;
+    });
+  }
+
+  SolarRoundButton _reloadButton({double size = 44}) => SolarRoundButton(
+    icon: Icons.refresh_rounded,
+    tooltip: 'Reload event results',
+    size: size,
+    onTap: () => _reloadIndicator.currentState?.show(),
+  );
+
   @override
   Widget build(BuildContext context) {
     final controller = SolarAppScope.of(context);
@@ -82,7 +150,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     final event = widget.event;
     final mine =
         widget.highlightTeamNumber ?? controller.currentAccount?.team.number;
-    _teams ??= controller.fetchEventTeams(event.id);
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
     return AnimatedBuilder(
       animation: controller,
@@ -96,6 +164,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                   ? ''
                   : _titleCase(event.eventType),
               actions: <Widget>[
+                _reloadButton(),
                 SolarRoundButton(
                   key: const ValueKey<String>('event-bookmark'),
                   icon: bookmarked
@@ -149,10 +218,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
             ),
           ],
           const SizedBox(height: 14),
-          SolarChipRow(
-            labels: _tabs,
-            selected: _tab,
-            onSelected: (tab) => setState(() => _tab = tab),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: _guide(key: _tabGuide),
           ),
           if (_tab == 'Standings')
             Padding(
@@ -169,14 +237,31 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               ),
             ),
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 240),
+            duration: reducedMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 215),
+            reverseDuration: reducedMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 140),
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
+            layoutBuilder: (current, previous) => Stack(
+              children: [
+                for (final child in previous)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: ExcludeSemantics(child: IgnorePointer(child: child)),
+                  ),
+                ?current,
+              ],
+            ),
             transitionBuilder: (child, animation) => FadeTransition(
               opacity: animation,
               child: SlideTransition(
                 position: Tween<Offset>(
-                  begin: const Offset(0, 0.02),
+                  begin: const Offset(0, 0.008),
                   end: Offset.zero,
                 ).animate(animation),
                 child: child,
@@ -196,7 +281,10 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         ];
         return SolarPage(
           collapsedTitle: event.name,
+          collapsedPinned: _guide(),
+          showCollapsedPinned: _guideIsBehindHeader,
           collapsedActions: <Widget>[
+            _reloadButton(size: 36),
             SolarRoundButton(
               icon: bookmarked
                   ? Icons.star_rounded
@@ -206,12 +294,17 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               onTap: () => controller.toggleBookmarkedEvent(event),
             ),
           ],
-          child: ListView(
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
+          child: SolarRefreshIndicator(
+            indicatorKey: _reloadIndicator,
+            top: 96,
+            onRefresh: _reloadTab,
+            child: ListView(
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              padding: const EdgeInsets.only(bottom: 48),
+              children: children,
             ),
-            padding: const EdgeInsets.only(bottom: 48),
-            children: children,
           ),
         );
       },
@@ -306,6 +399,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
   Widget _standings(BuildContext context, String? mine) {
     final controller = SolarAppScope.of(context);
     final ink = SolarInk.of(context);
+    _teams ??= controller.fetchEventTeams(widget.event.id);
     final future = _rankings.putIfAbsent(
       _division,
       () => controller.fetchDivisionRankings(
@@ -484,6 +578,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
   }
 
   Widget _teamsTab(BuildContext context, String? mine) {
+    _teams ??= SolarAppScope.of(context).fetchEventTeams(widget.event.id);
     final ink = SolarInk.of(context);
     return FutureBuilder<List<TeamSummary>>(
       future: _teams,

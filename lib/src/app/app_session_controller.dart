@@ -109,12 +109,14 @@ class AppSessionController extends ChangeNotifier {
   Map<String, int> _teamRatings = const <String, int>{};
   bool _isRefreshingTeamStats = false;
   Future<void>? _teamRefreshFuture;
+  Future<void>? _matchDayRefreshFuture;
   DateTime? _lastForegroundRefresh;
 
   String _snapshotKey(TeamSummary team) =>
       '${_worldSkillsProgramFilterForCurrentCompetition()}|${team.number.toUpperCase()}|${_preferredSeasonId ?? 'current'}';
 
   Future<void> refreshInBackground() async {
+    _runInBackground(refreshMatchDay());
     if (_disposed ||
         (_lastForegroundRefresh != null &&
             DateTime.now().difference(_lastForegroundRefresh!) <
@@ -127,6 +129,23 @@ class AppSessionController extends ChangeNotifier {
     _dataRevision++;
     notifyListeners();
     await refreshTeamStats();
+  }
+
+  Future<void> refreshMatchDay() {
+    if (_disposed || _teamStats?.competitionEvent(DateTime.now()) == null) {
+      return Future<void>.value();
+    }
+    return _matchDayRefreshFuture ??= _refreshMatchDay().whenComplete(() {
+      _matchDayRefreshFuture = null;
+    });
+  }
+
+  Future<void> _refreshMatchDay() async {
+    _quickviewSnapshotFuture = null;
+    _notificationCenterSnapshotFuture = null;
+    final sync = syncIosCompanion();
+    notifyListeners();
+    await sync;
   }
 
   Future<void> _refreshChangedSelection() async {
@@ -723,20 +742,39 @@ class AppSessionController extends ChangeNotifier {
               programIds: _searchProgramIdsForCurrentCompetition(),
             );
       final normalizedTeamNumber = account.team.number.trim().toUpperCase();
-      WorldSkillsEntry? refreshedSkills;
-      if (activeSeasonId != null && normalizedTeamNumber.isNotEmpty) {
+      final seedWorldSkillsEntry = _seedWorldSkillsEntryForTeam(
+        teamNumber: normalizedTeamNumber,
+        teamId: account.team.id,
+      );
+      final seedOpenSkillEntry = _seedOpenSkillEntryForTeam(
+        teamNumber: normalizedTeamNumber,
+        teamId: account.team.id,
+      );
+      Future<WorldSkillsEntry?> refreshSkills() async {
+        if (activeSeasonId == null || normalizedTeamNumber.isEmpty) return null;
         final entries = await fetchWorldSkillsRankings(
           seasonId: activeSeasonId,
           gradeLevel: _worldSkillsGradeLevel(resolvedTeam.grade),
           force: true,
         );
-        refreshedSkills = entries.where((entry) {
+        return entries.where((entry) {
           if (resolvedTeam.id > 0 && entry.teamId > 0) {
             return entry.teamId == resolvedTeam.id;
           }
           return entry.teamNumber.trim().toUpperCase() == normalizedTeamNumber;
         }).firstOrNull;
       }
+
+      // Competition registrations and schedules needn't wait for World Skills.
+      final (initialSnapshot, refreshedSkills) = await (
+        _teamDirectory.loadTeamStats(
+          resolvedTeam,
+          preferredSeasonId: activeSeasonId,
+          seedWorldSkillsEntry: seedWorldSkillsEntry,
+          seedOpenSkillEntry: seedOpenSkillEntry,
+        ),
+        refreshSkills(),
+      ).wait;
       if (_disposed ||
           _currentAccount?.normalizedEmail != account.normalizedEmail ||
           _snapshotKey(_currentAccount!.team) != selectionKey) {
@@ -748,22 +786,7 @@ class AppSessionController extends ChangeNotifier {
         _teamStatsCache.clear();
         notifyListeners();
       }
-      final seedWorldSkillsEntry =
-          refreshedSkills ??
-          _seedWorldSkillsEntryForTeam(
-            teamNumber: normalizedTeamNumber,
-            teamId: account.team.id,
-          );
-      final seedOpenSkillEntry = _seedOpenSkillEntryForTeam(
-        teamNumber: normalizedTeamNumber,
-        teamId: account.team.id,
-      );
-      var snapshot = await _teamDirectory.loadTeamStats(
-        resolvedTeam,
-        preferredSeasonId: activeSeasonId,
-        seedWorldSkillsEntry: refreshedSkills,
-        seedOpenSkillEntry: seedOpenSkillEntry,
-      );
+      var snapshot = initialSnapshot;
       final skills =
           refreshedSkills ?? snapshot.worldSkillsEntry ?? seedWorldSkillsEntry;
       if (skills != null && !identical(snapshot.worldSkillsEntry, skills)) {
@@ -1724,9 +1747,7 @@ class AppSessionController extends ChangeNotifier {
             fromJson: fromJson,
           );
           final refreshKey = '$namespace|$cacheKey';
-          if (fresh == null &&
-              !awaitFresh &&
-              _cacheRefreshes.add(refreshKey)) {
+          if (fresh == null && !awaitFresh && _cacheRefreshes.add(refreshKey)) {
             _runInBackground(() async {
               try {
                 await _loadCachedList<T>(
@@ -1858,7 +1879,9 @@ class AppSessionController extends ChangeNotifier {
     final upcoming = allEvents
         .where((event) {
           final anchor = event.end ?? event.start;
-          return anchor == null || !anchor.isBefore(now);
+          return anchor == null ||
+              solarEventIsUnderway(event, now) ||
+              !anchor.isBefore(now);
         })
         .toList(growable: false);
     return upcoming.take(6).toList(growable: false);
@@ -1904,7 +1927,10 @@ class AppSessionController extends ChangeNotifier {
       return false;
     }
     final anchor = event.end ?? event.start;
-    return anchor != null && anchor.isBefore(DateTime.now());
+    final now = DateTime.now();
+    return anchor != null &&
+        !solarEventIsUnderway(event, now) &&
+        anchor.isBefore(now);
   }
 
   Future<Map<String, List<RankingRecord>>> _loadSolarizeTeamRankings(
@@ -2222,7 +2248,10 @@ class AppSessionController extends ChangeNotifier {
     });
   }
 
-  Future<List<TeamSummary>> fetchEventTeams(int eventId) {
+  Future<List<TeamSummary>> fetchEventTeams(
+    int eventId, {
+    bool force = false,
+  }) async {
     final scrimmage = _scrimmagePackageForCurrentTeam();
     if (scrimmage != null && eventId == scrimmage.event.id) {
       return Future<List<TeamSummary>>.value(
@@ -2243,6 +2272,10 @@ class AppSessionController extends ChangeNotifier {
       );
     }
 
+    if (force) {
+      await _eventTeamsCache[eventId];
+      _eventTeamsCache.remove(eventId);
+    }
     return _eventTeamsCache.putIfAbsent(eventId, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2252,6 +2285,7 @@ class AppSessionController extends ChangeNotifier {
       final event = resolveKnownEvent(eventId);
       final teams = await _loadCachedList<TeamSummary>(
         namespace: 'event_teams',
+        force: force,
         cacheKey: '$eventId',
         ttl: _eventCacheTtl(event),
         cacheEmptyResults: _isPastEvent(event),
@@ -2318,7 +2352,8 @@ class AppSessionController extends ChangeNotifier {
   Future<List<RankingRecord>> fetchDivisionRankings({
     required int eventId,
     required int divisionId,
-  }) {
+    bool force = false,
+  }) async {
     final scrimmage = _scrimmagePackageForCurrentTeam();
     if (scrimmage != null &&
         eventId == scrimmage.event.id &&
@@ -2333,6 +2368,10 @@ class AppSessionController extends ChangeNotifier {
       'division_rankings',
       resolveKnownEvent(eventId),
     );
+    if (force) {
+      await _divisionRankingsCache[cacheKey];
+      _divisionRankingsCache.remove(cacheKey);
+    }
     return _divisionRankingsCache.putIfAbsent(cacheKey, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2342,6 +2381,7 @@ class AppSessionController extends ChangeNotifier {
       final event = resolveKnownEvent(eventId);
       final rankings = await _loadCachedList<RankingRecord>(
         namespace: 'division_rankings_v2',
+        force: force,
         cacheKey: cacheKey,
         ttl: _eventCacheTtl(event),
         awaitFresh: _resultsMayChange(event),
@@ -2367,7 +2407,8 @@ class AppSessionController extends ChangeNotifier {
   Future<List<MatchSummary>> fetchDivisionMatches({
     required int eventId,
     required int divisionId,
-  }) {
+    bool force = false,
+  }) async {
     final scrimmage = _scrimmagePackageForCurrentTeam();
     if (scrimmage != null &&
         eventId == scrimmage.event.id &&
@@ -2382,6 +2423,10 @@ class AppSessionController extends ChangeNotifier {
       'division_matches',
       resolveKnownEvent(eventId),
     );
+    if (force) {
+      await _divisionMatchesCache[cacheKey];
+      _divisionMatchesCache.remove(cacheKey);
+    }
     return _divisionMatchesCache.putIfAbsent(cacheKey, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2391,6 +2436,7 @@ class AppSessionController extends ChangeNotifier {
       final event = resolveKnownEvent(eventId);
       final matches = await _loadCachedList<MatchSummary>(
         namespace: 'division_matches_v2',
+        force: force,
         cacheKey: cacheKey,
         ttl: _eventCacheTtl(event),
         awaitFresh: _resultsMayChange(event),
@@ -2423,12 +2469,19 @@ class AppSessionController extends ChangeNotifier {
     });
   }
 
-  Future<List<SkillAttempt>> fetchEventSkills(int eventId) {
+  Future<List<SkillAttempt>> fetchEventSkills(
+    int eventId, {
+    bool force = false,
+  }) async {
     final scrimmage = _scrimmagePackageForCurrentTeam();
     if (scrimmage != null && eventId == scrimmage.event.id) {
       return Future<List<SkillAttempt>>.value(scrimmage.skills);
     }
 
+    if (force) {
+      await _eventSkillsCache[eventId];
+      _eventSkillsCache.remove(eventId);
+    }
     return _eventSkillsCache.putIfAbsent(eventId, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2438,6 +2491,7 @@ class AppSessionController extends ChangeNotifier {
       final event = resolveKnownEvent(eventId);
       final skills = await _loadCachedList<SkillAttempt>(
         namespace: 'event_skills',
+        force: force,
         cacheKey: '$eventId',
         ttl: _eventCacheTtl(event),
         cacheEmptyResults: _isPastEvent(event),
@@ -2460,12 +2514,19 @@ class AppSessionController extends ChangeNotifier {
     });
   }
 
-  Future<List<AwardSummary>> fetchEventAwards(int eventId) {
+  Future<List<AwardSummary>> fetchEventAwards(
+    int eventId, {
+    bool force = false,
+  }) async {
     final scrimmage = _scrimmagePackageForCurrentTeam();
     if (scrimmage != null && eventId == scrimmage.event.id) {
       return Future<List<AwardSummary>>.value(const <AwardSummary>[]);
     }
 
+    if (force) {
+      await _eventAwardsCache[eventId];
+      _eventAwardsCache.remove(eventId);
+    }
     return _eventAwardsCache.putIfAbsent(eventId, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2475,6 +2536,7 @@ class AppSessionController extends ChangeNotifier {
       final event = resolveKnownEvent(eventId);
       final awards = await _loadCachedList<AwardSummary>(
         namespace: 'event_awards',
+        force: force,
         cacheKey: '$eventId',
         ttl: _eventCacheTtl(event),
         cacheEmptyResults: _isPastEvent(event),
@@ -2707,7 +2769,7 @@ class AppSessionController extends ChangeNotifier {
     });
   }
 
-  Future<SolarQuickviewSnapshot?> fetchQuickviewSnapshot() async {
+  Future<SolarQuickviewSnapshot?> fetchQuickviewSnapshot() {
     if (_quickviewSnapshotFuture != null) {
       return _quickviewSnapshotFuture!;
     }
@@ -2789,6 +2851,37 @@ class AppSessionController extends ChangeNotifier {
       return null;
     }
 
+    final now = DateTime.now();
+    final competition = teamStats.competitionEvent(now);
+    if (competition != null) {
+      final saved = teamStats.matchHistory
+          .where((match) => match.event.id == competition.id)
+          .toList();
+      final fetched = await fetchTeamScheduleForEvent(
+        competition.id,
+      ).timeout(const Duration(seconds: 5), onTimeout: () => saved);
+      final schedule =
+          (fetched.isEmpty ? saved : fetched)
+              .where(
+                (match) =>
+                    match.round != MatchRound.none &&
+                    match.round != MatchRound.practice,
+              )
+              .toList()
+            ..sort(
+              (a, b) => (a.scheduled ?? a.started ?? now).compareTo(
+                b.scheduled ?? b.started ?? now,
+              ),
+            );
+      final pending = solarPendingCompetitionMatches(schedule, now);
+      return SolarQuickviewSnapshot(
+        event: competition,
+        nextQualifyingMatch: pending.firstOrNull,
+        futureMatches: pending,
+        competitionMatches: schedule,
+      );
+    }
+
     final futureEvents = teamStats.futureEvents;
     if (futureEvents.isEmpty) {
       return null;
@@ -2798,7 +2891,12 @@ class AppSessionController extends ChangeNotifier {
     final schedules =
         await Future.wait<MapEntry<EventSummary, List<MatchSummary>>>(
           trackedEvents.map((event) async {
-            final schedule = await fetchTeamScheduleForEvent(event.id);
+            final schedule = await fetchTeamScheduleForEvent(event.id).timeout(
+              const Duration(seconds: 4),
+              onTimeout: () => teamStats.matchHistory
+                  .where((match) => match.event.id == event.id)
+                  .toList(),
+            );
             return MapEntry<EventSummary, List<MatchSummary>>(event, schedule);
           }),
         );
@@ -2849,7 +2947,24 @@ class AppSessionController extends ChangeNotifier {
   Future<SolarNotificationCenterSnapshot>
   _loadNotificationCenterSnapshot() async {
     final quickview = await fetchQuickviewSnapshot();
-    final recentResults = await _loadRecentMatchResults(limit: 4);
+    final account = _currentAccount;
+    final atCompetition =
+        account != null &&
+        quickview != null &&
+        _teamStats?.competitionEvent(DateTime.now())?.id == quickview.event.id;
+    final recentResults = atCompetition
+        ? quickview.competitionMatches.reversed
+              .map(
+                (match) => _recentResultForMatch(
+                  match,
+                  teamNumber: account.team.number,
+                  event: quickview.event,
+                ),
+              )
+              .whereType<SolarRecentMatchResult>()
+              .take(4)
+              .toList()
+        : await _loadRecentMatchResults(limit: 4);
 
     var upcomingEvent = quickview?.event;
     var upcomingMatch =
@@ -2904,10 +3019,9 @@ class AppSessionController extends ChangeNotifier {
     SkyloftForecast? upcomingForecast;
     if (upcomingMatch != null) {
       try {
-        upcomingForecast = await SkyloftForecasts.instance.forMatchOrEstimate(
-          this,
-          upcomingMatch,
-        );
+        upcomingForecast = await SkyloftForecasts.instance
+            .forMatchOrEstimate(this, upcomingMatch)
+            .timeout(const Duration(seconds: 2), onTimeout: () => null);
       } catch (_) {
         upcomingForecast = null;
       }
@@ -2917,7 +3031,7 @@ class AppSessionController extends ChangeNotifier {
       upcomingEvent: upcomingEvent,
       upcomingMatch: upcomingMatch,
       recentResults: recentResults,
-    );
+    ).timeout(const Duration(seconds: 2), onTimeout: () => null);
 
     final upcomingSchedule = upcomingMatch == null
         ? const <MatchSummary>[]
@@ -2933,6 +3047,7 @@ class AppSessionController extends ChangeNotifier {
       upcomingMatch: upcomingMatch,
       upcomingForecast: upcomingForecast,
       upcomingSchedule: upcomingSchedule,
+      competitionMatches: quickview?.competitionMatches ?? const [],
       focusRankingSummary: focus?.summary,
       focusRanking: focus?.ranking,
       focusRankingTeamCount: focus?.teamCount,
@@ -3203,7 +3318,14 @@ class AppSessionController extends ChangeNotifier {
 
     final results = <SolarRecentMatchResult>[];
     for (final event in events.take(4)) {
-      final matches = await fetchTeamScheduleForEvent(event.id);
+      final fromHistory = teamStats.matchHistory.where(
+        (match) => match.event.id == event.id,
+      );
+      final matches = fromHistory.isNotEmpty
+          ? fromHistory.toList()
+          : await fetchTeamScheduleForEvent(
+              event.id,
+            ).timeout(const Duration(seconds: 3), onTimeout: () => const []);
       for (final match in matches.reversed) {
         final recentResult = _recentResultForMatch(
           match,
@@ -3232,7 +3354,7 @@ class AppSessionController extends ChangeNotifier {
     required String teamNumber,
     required EventSummary event,
   }) {
-    if (_isFuturePendingMatch(match)) {
+    if (!match.hasPostedResult) {
       return null;
     }
 
@@ -3269,10 +3391,7 @@ class AppSessionController extends ChangeNotifier {
   bool _isFuturePendingMatch(MatchSummary match) {
     final now = DateTime.now();
     final anchor = match.scheduled ?? match.started;
-    final hasOfficialScores =
-        match.alliances.length >= 2 &&
-        match.alliances.every((alliance) => alliance.score >= 0);
-    return !hasOfficialScores && (anchor == null || !anchor.isBefore(now));
+    return !match.hasPostedResult && (anchor == null || !anchor.isBefore(now));
   }
 
   Future<({String summary, RankingRecord ranking, int teamCount})?>

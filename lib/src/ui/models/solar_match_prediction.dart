@@ -6,11 +6,13 @@ class SolarQuickviewSnapshot {
     required this.event,
     required this.futureMatches,
     this.nextQualifyingMatch,
+    this.competitionMatches = const <MatchSummary>[],
   });
 
   final EventSummary event;
   final MatchSummary? nextQualifyingMatch;
   final List<MatchSummary> futureMatches;
+  final List<MatchSummary> competitionMatches;
 
   bool get hasUpcomingMatch => nextQualifyingMatch != null;
 }

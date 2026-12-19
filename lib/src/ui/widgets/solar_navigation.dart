@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../shell/solar_shell.dart';
 import '../theme/solar_ink.dart';
+import 'solar_page_reveal.dart';
 
 enum SolarNavDestination { home, rankings, search, calendar, profile, tools }
 
@@ -107,6 +108,7 @@ class SolarBottomNavBar extends StatelessWidget {
     }
     final ink = SolarInk.of(context);
     final index = _tabs.indexWhere((t) => t.$1 == current);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: ink.bg,
@@ -124,13 +126,17 @@ class SolarBottomNavBar extends StatelessWidget {
                 final slot = box.maxWidth / _tabs.length;
                 return Stack(
                   children: <Widget>[
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 320),
-                      curve: Curves.easeOutBack,
-                      left: (index < 0 ? 0 : index) * slot + (slot - 56) / 2,
+                    AnimatedPositionedDirectional(
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : solarNavigationDuration,
+                      curve: Curves.easeOutCubic,
+                      start: (index < 0 ? 0 : index) * slot + (slot - 56) / 2,
                       top: index < 0 ? 11 : 4,
                       child: AnimatedOpacity(
-                        duration: const Duration(milliseconds: 200),
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
                         opacity: index < 0 ? 0 : 1,
                         child: Container(
                           width: 56,
@@ -184,6 +190,9 @@ class _BottomBarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
     return Semantics(
       label: label,
       selected: selected,
@@ -199,7 +208,7 @@ class _BottomBarItem extends StatelessWidget {
               child: Center(
                 child: TweenAnimationBuilder<Color?>(
                   tween: ColorTween(end: selected ? ink.ink : ink.muted),
-                  duration: const Duration(milliseconds: 220),
+                  duration: duration,
                   builder: (context, color, _) =>
                       Icon(icon, size: 21, color: color),
                 ),
@@ -208,10 +217,10 @@ class _BottomBarItem extends StatelessWidget {
             const SizedBox(height: 3),
             AnimatedOpacity(
               opacity: selected ? 1 : 0,
-              duration: const Duration(milliseconds: 220),
+              duration: duration,
               child: AnimatedSlide(
-                offset: selected ? Offset.zero : const Offset(0, -0.4),
-                duration: const Duration(milliseconds: 260),
+                offset: selected ? Offset.zero : const Offset(0, -0.2),
+                duration: duration,
                 curve: Curves.easeOutCubic,
                 child: Text(
                   label,

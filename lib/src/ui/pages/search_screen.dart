@@ -43,11 +43,37 @@ class _SearchScreenState extends State<SearchScreen> {
     SearchResultScope.events => 'Events',
     _ => 'All',
   };
+  final _searchFocus = FocusNode();
+  Animation<double>? _entryAnimation;
   AppSessionController? _controller;
   Timer? _debounce;
 
   /// Event status filter: All, Upcoming, Ongoing or Finished.
   String _status = 'All';
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.args.initialQuery.isNotEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      final animation = route?.animation;
+      if (animation == null || animation.isCompleted) {
+        _focusOnEntry(AnimationStatus.completed);
+      } else {
+        _entryAnimation = animation;
+        animation.addStatusListener(_focusOnEntry);
+      }
+    });
+  }
+
+  void _focusOnEntry(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    _entryAnimation?.removeStatusListener(_focusOnEntry);
+    _entryAnimation = null;
+    if (ModalRoute.isCurrentOf(context) != false) _searchFocus.requestFocus();
+  }
 
   @override
   void didChangeDependencies() {
@@ -66,6 +92,8 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _entryAnimation?.removeStatusListener(_focusOnEntry);
+    _searchFocus.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -121,7 +149,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 hint: 'Teams, events or places',
                 controller: _query,
                 onChanged: _changed,
-                autofocus: widget.args.initialQuery.isEmpty,
+                focusNode: _searchFocus,
               ),
             ),
             const SizedBox(height: 14),

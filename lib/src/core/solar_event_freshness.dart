@@ -1,5 +1,38 @@
 import '../models/robot_events_models.dart';
 
+DateTime solarEventDay(DateTime value) {
+  // VEX publishes calendar dates as midnight UTC or midnight Eastern.
+  return DateTime(value.year, value.month, value.day);
+}
+
+bool solarEventIsUnderway(EventSummary event, DateTime now) {
+  final start = event.start;
+  if (start == null) return false;
+  final local = now.toLocal();
+  final today = DateTime(local.year, local.month, local.day);
+  return !solarEventDay(start).isAfter(today) &&
+      !solarEventDay(event.end ?? start).isBefore(today);
+}
+
+List<MatchSummary> solarPendingCompetitionMatches(
+  Iterable<MatchSummary> schedule,
+  DateTime now,
+) {
+  final local = now.toLocal();
+  final today = DateTime(local.year, local.month, local.day);
+  return schedule.where((match) {
+    final time = match.scheduled ?? match.started;
+    return match.round != MatchRound.none &&
+        match.round != MatchRound.practice &&
+        !match.hasPostedResult &&
+        (time == null || !time.isBefore(today));
+  }).toList()..sort(
+    (a, b) => (a.scheduled ?? a.started ?? now).compareTo(
+      b.scheduled ?? b.started ?? now,
+    ),
+  );
+}
+
 /// Whether [event]'s results may still be changing, so saved copies of them
 /// should only be trusted briefly.
 ///
