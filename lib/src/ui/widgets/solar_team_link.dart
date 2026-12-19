@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../pages/team_profile_screen.dart';
+import '../theme/solar_ink.dart';
 
 Future<void> openSolarTeamProfileForSummary(
   BuildContext context,
@@ -71,19 +72,20 @@ class SolarTeamLinkText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap:
-          onTap ??
-          () {
-            openSolarTeamProfileForReference(
-              context,
-              teamNumber: teamNumber,
-              teamId: teamId,
-              teamName: teamName,
-              organization: organization,
-              robotName: robotName,
-              grade: grade,
-            );
-          },
+      onTap: solarHaptic(
+        onTap ??
+            () {
+              openSolarTeamProfileForReference(
+                context,
+                teamNumber: teamNumber,
+                teamId: teamId,
+                teamName: teamName,
+                organization: organization,
+                robotName: robotName,
+                grade: grade,
+              );
+            },
+      ),
       borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: padding,

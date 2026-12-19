@@ -30,6 +30,11 @@ struct SolarMatchActivityAttributes: ActivityAttributes {
     var blueScore: Int?
     var nextMatchLabel: String?
     var nextScheduledAt: Int64?
+    // The match after this one, shown once this one's time has passed so the
+    // activity moves on even when the app isn't open.
+    var nextFieldName: String?
+    var nextRedAlliance: String?
+    var nextBlueAlliance: String?
   }
 
   var teamNumber: String

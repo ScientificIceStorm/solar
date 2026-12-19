@@ -1,14 +1,18 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../theme/solar_ink.dart';
+import '../services/solar_manual_store.dart';
+import '../widgets/solar_kit.dart';
+import '../widgets/solar_video.dart';
 import '../widgets/solar_navigation.dart';
 
 /// Tools tab: a skills timer, a match score calculator on the Override field,
-/// and field notes you can draw on.
+/// field notes you can draw on, and the game manual.
 class ToolsScreen extends StatefulWidget {
   const ToolsScreen({super.key});
 
@@ -44,7 +48,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: SolarSegments(
-                  labels: const <String>['Timer', 'Score', 'Field notes'],
+                  labels: const <String>['Timer', 'Score', 'Notes', 'Manual'],
                   selected: _tool,
                   onSelected: (tool) => setState(() => _tool = tool),
                 ),
@@ -52,7 +56,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
               Expanded(
                 child: switch (_tool) {
                   'Score' => const _ScoreCalculator(),
-                  'Field notes' => const _FieldNotes(),
+                  'Notes' => const _FieldNotes(),
+                  'Manual' => const _Manual(),
                   _ => const _SkillsTimer(),
                 },
               ),
@@ -65,6 +70,198 @@ class _ToolsScreenState extends State<ToolsScreen> {
               navigateToSolarDestination(context, destination),
         ),
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Game manual
+
+/// The official Override manual and Q&A. The links are VEX's own pages, so
+/// they always show the current version.
+class _Manual extends StatefulWidget {
+  const _Manual();
+
+  @override
+  State<_Manual> createState() => _ManualState();
+}
+
+class _ManualState extends State<_Manual> {
+  static const String _manual = 'https://manuals.vex.com/';
+  static const String _qa = 'https://events.vex.com/V5RC/2026-2027/QA';
+  static const String _allManuals = 'https://www.vexrobotics.com/26-27-manuals';
+
+  /// The copy saved on the phone, so the manual opens with no connection.
+  SavedManual? _saved;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SolarManualStore.saved().then((saved) {
+      if (!mounted) return;
+      setState(() {
+        _saved = saved;
+      });
+      // Keep a copy for offline without being asked, and refresh it once
+      // it's a week old (VEX updates the manual through the season).
+      final stale =
+          saved == null ||
+          DateTime.now().difference(saved.savedAt) > const Duration(days: 7);
+      if (stale) _save(quiet: true);
+    });
+  }
+
+  Future<void> _save({bool quiet = false}) async {
+    if (_saving || !SolarManualStore.supported) return;
+    setState(() => _saving = true);
+    final saved = await SolarManualStore.save();
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      if (saved != null) _saved = saved;
+    });
+    if (saved == null && !quiet) {
+      solarToast(context, 'Couldn’t save the manual. Check your connection.');
+    }
+  }
+
+  /// Online (current, with VEX's search) when there's a connection; the
+  /// saved copy when there isn't.
+  void _read() {
+    // VEX's manual hub always lists the current version; jump straight to
+    // the V5 Override game manual on it.
+    openSolarWebPage(
+      context,
+      url: _manual,
+      title: 'Override game manual',
+      followLink: r'/v5/override/v[0-9.]+/game/?$',
+      until: '/v5/override/',
+      fallback: 'https://manuals.vex.com/v5/override/v2.1/game/',
+      offlineFile: _saved?.path,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    Widget row(
+      IconData icon,
+      String title,
+      String subtitle,
+      VoidCallback onTap,
+    ) {
+      return SolarPressable(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: ink.line)),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(icon, color: ink.sub, size: 20),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: ink.ink,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(color: ink.muted, fontSize: 13),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: ink.muted, size: 18),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 128),
+      children: <Widget>[
+        Text('Game manual', style: solarTitleStyle(ink, size: 28)),
+        const SizedBox(height: 18),
+        SolarPressable(
+          key: const ValueKey<String>('read-manual'),
+          onTap: _read,
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: ink.soft,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: ink.on,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.menu_book_rounded,
+                    color: ink.onInk,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Read manual',
+                        style: TextStyle(
+                          color: ink.ink,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: ink.muted, size: 20),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        row(
+          Icons.forum_outlined,
+          'Official Q&A',
+          '',
+          () => openSolarWebPage(context, url: _qa, title: 'Official Q&A'),
+        ),
+        row(
+          Icons.folder_open_outlined,
+          'All 2026–27 manuals',
+          '',
+          () => openSolarWebPage(
+            context,
+            url: _allManuals,
+            title: '2026–27 manuals',
+          ),
+        ),
+      ],
     );
   }
 }
@@ -272,19 +469,34 @@ class _PillButton extends StatelessWidget {
 // Score calculator
 
 class _Goal {
-  _Goal(this.name, this.x, this.y);
+  _Goal(this.name, this.x, this.y, this.quadrant);
 
   final String name;
 
   /// Centre on the field image, as a fraction of its width and height.
   final double x;
   final double y;
+
+  /// The region of the field it's in, between the white diagonal lines
+  /// (0 top, 1 right, 2 bottom, 3 left), or -1 for the midfield goal.
+  final int quadrant;
   int red = 0;
   int blue = 0;
   int yellow = 0;
-  String yellowOwner = 'red';
+
+  /// Owner of the midfield goal's yellow pins ("red", "blue" or "none");
+  /// the corner goals follow their quadrant's owner.
+  String yellowOwner = 'none';
 
   int get pins => red + blue + yellow;
+}
+
+/// Which way a goal's count sits from the goal, so it doesn't cover it:
+/// away from the middle of the field (and below the midfield goal).
+Offset _labelDirection(_Goal goal) {
+  final d = Offset(goal.x - .5, goal.y - .5);
+  if (d.distance < .01) return const Offset(0, 1);
+  return d / d.distance;
 }
 
 /// Point values as the vexvision replay scores Override: an alliance pin is
@@ -309,17 +521,44 @@ class _ScoreCalculatorState extends State<_ScoreCalculator> {
   String _bonus = 'none';
   final Map<String, int> _parked = <String, int>{'red': 0, 'blue': 0};
 
+  /// Owner of each region between the white lines (top, right, bottom,
+  /// left): "red", "blue" or "none". Both goals in a region share it.
+  List<String> _owners = List<String>.filled(4, 'none');
+
   static List<_Goal> _newGoals() => <_Goal>[
-    _Goal('Far left goal', .337, .174),
-    _Goal('Far right blue goal', .663, .174),
-    _Goal('Left goal', .174, .337),
-    _Goal('Right blue goal', .825, .337),
-    _Goal('Midfield goal', .5, .5),
-    _Goal('Left red goal', .174, .663),
-    _Goal('Right goal', .825, .663),
-    _Goal('Near left red goal', .337, .825),
-    _Goal('Near right goal', .663, .825),
+    _Goal('Far left goal', .337, .174, 0),
+    _Goal('Far right goal', .663, .174, 0),
+    _Goal('Upper left goal', .174, .337, 3),
+    _Goal('Upper right goal', .825, .337, 1),
+    _Goal('Midfield goal', .5, .5, -1),
+    _Goal('Lower left goal', .174, .663, 3),
+    _Goal('Lower right goal', .825, .663, 1),
+    _Goal('Near left goal', .337, .825, 2),
+    _Goal('Near right goal', .663, .825, 2),
   ];
+
+  String _ownerOf(_Goal goal) =>
+      goal.quadrant < 0 ? goal.yellowOwner : _owners[goal.quadrant];
+
+  static String _nextOwner(String owner) => switch (owner) {
+    'none' => 'red',
+    'red' => 'blue',
+    _ => 'none',
+  };
+
+  /// Tap a region: red, then blue, then nobody.
+  void _cycleQuadrant(int quadrant) {
+    HapticFeedback.selectionClick();
+    setState(() => _owners[quadrant] = _nextOwner(_owners[quadrant]));
+  }
+
+  void _setOwner(_Goal goal, String owner) => setState(() {
+    if (goal.quadrant < 0) {
+      goal.yellowOwner = owner;
+    } else {
+      _owners[goal.quadrant] = owner;
+    }
+  });
 
   (int, int) get _totals {
     var red = 0;
@@ -327,10 +566,11 @@ class _ScoreCalculatorState extends State<_ScoreCalculator> {
     for (final goal in _goals) {
       red += goal.red * _pinPoints;
       blue += goal.blue * _pinPoints;
-      if (goal.yellowOwner == 'red') {
-        red += goal.yellow * _yellowPoints;
-      } else {
-        blue += goal.yellow * _yellowPoints;
+      switch (_ownerOf(goal)) {
+        case 'red':
+          red += goal.yellow * _yellowPoints;
+        case 'blue':
+          blue += goal.yellow * _yellowPoints;
       }
     }
     red += _parked['red']! * _parkPoints + (_bonus == 'red' ? _autonBonus : 0);
@@ -378,6 +618,7 @@ class _ScoreCalculatorState extends State<_ScoreCalculator> {
               outlined: true,
               onTap: () => setState(() {
                 _goals = _newGoals();
+                _owners = List<String>.filled(4, 'none');
                 _bonus = 'none';
                 _parked['red'] = 0;
                 _parked['blue'] = 0;
@@ -391,28 +632,94 @@ class _ScoreCalculatorState extends State<_ScoreCalculator> {
           child: LayoutBuilder(
             builder: (context, box) {
               final size = box.maxWidth;
+              const ring = 40.0;
+              const chipGap = 34.0;
               return Stack(
+                clipBehavior: Clip.none,
                 children: <Widget>[
                   Positioned.fill(
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(16),
-                      child: Image.asset(
-                        _fieldAsset,
-                        fit: BoxFit.cover,
-                        semanticLabel: 'Override field from above',
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: <Widget>[
+                          Image.asset(
+                            _fieldAsset,
+                            fit: BoxFit.cover,
+                            semanticLabel: 'Override field from above',
+                          ),
+                          // Owned regions tinted in their alliance's colour.
+                          CustomPaint(
+                            painter: _QuadrantPainter(
+                              owners: List<String>.of(_owners),
+                              red: ink.red,
+                              blue: ink.blue,
+                            ),
+                          ),
+                          // Tapping a region cycles who owns it; the middle
+                          // diamond picks the midfield goal.
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapUp: (details) {
+                              final p = details.localPosition / size;
+                              final dx = p.dx - .5, dy = p.dy - .5;
+                              if (dx.abs() + dy.abs() < .164) {
+                                HapticFeedback.selectionClick();
+                                setState(() => _selected = 4);
+                                return;
+                              }
+                              // The white lines run corner to corner, so
+                              // the region is whichever side is farther out.
+                              _cycleQuadrant(
+                                dy.abs() >= dx.abs()
+                                    ? (dy < 0 ? 0 : 2)
+                                    : (dx > 0 ? 1 : 3),
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  for (var i = 0; i < _goals.length; i++)
+                  // A ring on each goal (see-through, so the goal stays
+                  // visible) and its count set off to one side.
+                  for (var i = 0; i < _goals.length; i++) ...<Widget>[
                     Positioned(
-                      left: _goals[i].x * size - 22,
-                      top: _goals[i].y * size - 22,
-                      child: _GoalMarker(
-                        goal: _goals[i],
+                      left: _goals[i].x * size - ring / 2,
+                      top: _goals[i].y * size - ring / 2,
+                      child: _GoalRing(
                         selected: i == _selected,
-                        onTap: () => setState(() => _selected = i),
+                        size: ring,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _selected = i);
+                        },
                       ),
                     ),
+                    Positioned(
+                      left:
+                          _goals[i].x * size +
+                          _labelDirection(_goals[i]).dx * chipGap -
+                          30,
+                      top:
+                          _goals[i].y * size +
+                          _labelDirection(_goals[i]).dy * chipGap -
+                          13,
+                      width: 60,
+                      height: 26,
+                      child: Center(
+                        child: _GoalMarker(
+                          goal: _goals[i],
+                          owner: _ownerOf(_goals[i]),
+                          selected: i == _selected,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _selected = i);
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               );
             },
@@ -432,7 +739,7 @@ class _ScoreCalculatorState extends State<_ScoreCalculator> {
               ),
             ),
             Text(
-              'Tap a goal on the field',
+              'Tap a goal · tap a region to own it',
               style: TextStyle(color: ink.muted, fontSize: 12),
             ),
           ],
@@ -470,10 +777,14 @@ class _ScoreCalculatorState extends State<_ScoreCalculator> {
         ),
         const SizedBox(height: 12),
         _OptionRow(
-          label: 'Yellow owner',
-          options: const <String>['Red', 'Blue'],
-          selected: goal.yellowOwner == 'red' ? 'Red' : 'Blue',
-          onSelected: (v) => setState(() => goal.yellowOwner = v.toLowerCase()),
+          label: goal.quadrant < 0 ? 'Yellow owner' : 'Region owner',
+          options: const <String>['Red', 'Blue', 'None'],
+          selected: switch (_ownerOf(goal)) {
+            'red' => 'Red',
+            'blue' => 'Blue',
+            _ => 'None',
+          },
+          onSelected: (v) => _setOwner(goal, v.toLowerCase()),
         ),
         _OptionRow(
           label: 'Auton bonus',
@@ -499,54 +810,177 @@ class _ScoreCalculatorState extends State<_ScoreCalculator> {
   }
 }
 
-class _GoalMarker extends StatelessWidget {
-  const _GoalMarker({
-    required this.goal,
+/// The tap target over a goal: an outline only, so the goal (and anything
+/// on it) stays visible.
+class _GoalRing extends StatelessWidget {
+  const _GoalRing({
     required this.selected,
+    required this.size,
     required this.onTap,
   });
 
-  final _Goal goal;
   final bool selected;
+  final double size;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '${goal.name}, ${goal.pins} pins',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Center(
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 26),
-              height: 26,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected ? Colors.white : const Color(0xC7111827),
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: Colors.white, width: 2),
-              ),
-              child: Text(
-                '${goal.pins}',
-                style: TextStyle(
-                  color: selected ? const Color(0xFF111827) : Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: selected ? Colors.white : Colors.transparent,
+            width: 2,
           ),
         ),
       ),
     );
   }
+}
+
+/// A goal's pins beside it: red, blue and yellow counts in their colours,
+/// on the owner's colour when the goal is owned.
+class _GoalMarker extends StatelessWidget {
+  const _GoalMarker({
+    required this.goal,
+    required this.owner,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _Goal goal;
+  final String owner;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final background = switch (owner) {
+      'red' => ink.red,
+      'blue' => ink.blue,
+      _ => const Color(0xD9111827),
+    };
+    final owned = owner == 'red' || owner == 'blue';
+    final parts = <(int, Color)>[
+      if (goal.red > 0)
+        (goal.red, owned ? Colors.white : const Color(0xFFFF8A8A)),
+      if (goal.blue > 0)
+        (goal.blue, owned ? Colors.white : const Color(0xFF8AB8FF)),
+      if (goal.yellow > 0) (goal.yellow, const Color(0xFFFFD84A)),
+    ];
+    return Semantics(
+      button: true,
+      selected: selected,
+      label:
+          '${goal.name}, ${goal.red} red, ${goal.blue} blue, '
+          '${goal.yellow} yellow${owned ? ', owned by $owner' : ''}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          constraints: const BoxConstraints(minWidth: 26),
+          height: 24,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? Colors.white : Colors.white54,
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: parts.isEmpty
+              ? const Text(
+                  '0',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              : Text.rich(
+                  TextSpan(
+                    children: <InlineSpan>[
+                      for (var i = 0; i < parts.length; i++) ...<InlineSpan>[
+                        if (i > 0)
+                          const TextSpan(
+                            text: ' ',
+                            style: TextStyle(color: Colors.white54),
+                          ),
+                        TextSpan(
+                          text: '${parts[i].$1}',
+                          style: TextStyle(color: parts[i].$2),
+                        ),
+                      ],
+                    ],
+                  ),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tints each owned region (the triangles between the white diagonal
+/// lines), leaving the middle diamond clear.
+class _QuadrantPainter extends CustomPainter {
+  _QuadrantPainter({
+    required this.owners,
+    required this.red,
+    required this.blue,
+  });
+
+  final List<String> owners;
+  final Color red;
+  final Color blue;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final diamond = Path()
+      ..moveTo(w * .5, h * .336)
+      ..lineTo(w * .664, h * .5)
+      ..lineTo(w * .5, h * .664)
+      ..lineTo(w * .336, h * .5)
+      ..close();
+    for (var q = 0; q < 4; q++) {
+      final color = switch (owners[q]) {
+        'red' => red,
+        'blue' => blue,
+        _ => null,
+      };
+      if (color == null) continue;
+      final corners = <Offset>[
+        Offset.zero,
+        Offset(w, 0),
+        Offset(w, h),
+        Offset(0, h),
+      ];
+      final triangle = Path()
+        ..moveTo(corners[q].dx, corners[q].dy)
+        ..lineTo(corners[(q + 1) % 4].dx, corners[(q + 1) % 4].dy)
+        ..lineTo(w / 2, h / 2)
+        ..close();
+      final area = Path.combine(PathOperation.difference, triangle, diamond);
+      canvas.drawPath(area, Paint()..color = color.withValues(alpha: .32));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_QuadrantPainter old) =>
+      !listEquals(old.owners, owners) || old.red != red || old.blue != blue;
 }
 
 class _Stepper extends StatelessWidget {

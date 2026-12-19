@@ -1132,25 +1132,40 @@ class _RankingRow extends StatelessWidget {
       ],
     );
 
+    // The whole row opens the team.
+    void open() => openSolarTeamProfileForReference(
+      context,
+      teamNumber: entry.teamNumber,
+      teamId: entry.teamId,
+      teamName: entry.teamName,
+      organization: entry.organization,
+    );
     if (highlighted) {
-      return Container(
-        margin: const EdgeInsets.symmetric(vertical: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: ink.card,
-          borderRadius: BorderRadius.circular(22),
+      return SolarPressable(
+        onTap: open,
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: ink.card,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: row,
         ),
-        child: row,
       );
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        border: showDivider
-            ? Border(bottom: BorderSide(color: ink.line))
-            : null,
+    return SolarPressable(
+      onTap: open,
+      scale: 0.99,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          border: showDivider
+              ? Border(bottom: BorderSide(color: ink.line))
+              : null,
+        ),
+        child: row,
       ),
-      child: row,
     );
   }
 }

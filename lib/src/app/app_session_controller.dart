@@ -22,7 +22,10 @@ import '../ui/services/in_memory_account_repository.dart';
 import '../ui/services/local_account_repository.dart';
 import '../ui/services/solar_auth_service.dart';
 import '../ui/services/solar_disk_cache_store.dart';
+import '../ui/services/skyloft_event_info.dart';
 import '../ui/services/skyloft_forecasts.dart';
+import '../ui/services/solar_running_late.dart';
+import '../ui/services/solar_scouting.dart';
 import '../ui/services/solar_scrimmage_service.dart';
 import '../ui/services/solarize_history_service.dart';
 import '../ui/services/team_directory_service.dart';
@@ -97,6 +100,32 @@ class AppSessionController extends ChangeNotifier {
   AppCompetitionPreference _competitionPreference =
       AppCompetitionPreference.vexV5;
   AppFollowMode _followMode = AppFollowMode.single;
+  bool _adjustForDelays = false;
+
+  /// Whether upcoming match times move back when an event runs late.
+  bool get adjustForDelays => _adjustForDelays;
+
+  bool _countMatchesUntilNext = false;
+
+  /// The next-match card counts matches until yours instead of minutes.
+  bool get countMatchesUntilNext => _countMatchesUntilNext;
+
+  bool _offlineMode = false;
+  bool _liveActivities = true;
+  bool get liveActivities => _liveActivities;
+  String? _gradeLevel;
+
+  /// High School or Middle School: what the user picked, else the team's
+  /// grade on RobotEvents.
+  String get gradeLevel => defaultWorldSkillsGradeLevel;
+
+  /// Your events are saved on the phone and kept fresh while online.
+  bool get offlineMode => _offlineMode;
+  Timer? _offlineTimer;
+  DateTime? _offlineSavedAt;
+
+  /// When your events were last saved for offline use.
+  DateTime? get offlineSavedAt => _offlineSavedAt;
   AppChromeAccentPreference _chromeAccentPreference =
       AppChromeAccentPreference.midnight;
   int? _customChromeAccentValue;
@@ -274,6 +303,13 @@ class AppSessionController extends ChangeNotifier {
 
   bool get isPreloadingSearchEvents => _isPreloadingSearchEvents;
 
+  /// Whether the whole season's event list has arrived (not just the team's
+  /// own events, which are added to the list as soon as they're known).
+  bool get hasSeasonEvents => _seasonEventsLoaded;
+  bool get seasonEventsFailed => _seasonEventsFailed;
+  bool _seasonEventsLoaded = false;
+  bool _seasonEventsFailed = false;
+
   bool get isPreloadingSearchTeams => _isPreloadingSearchTeams;
 
   List<EventSummary> get preloadedSearchEvents => _preloadedSearchEvents;
@@ -284,8 +320,16 @@ class AppSessionController extends ChangeNotifier {
       _preloadedWorldSkillsRankings;
 
   String get defaultWorldSkillsGradeLevel {
-    final grade = _currentAccount?.team.grade ?? 'High School';
+    final grade = _gradeLevel ?? _currentAccount?.team.grade ?? 'High School';
     return _worldSkillsGradeLevel(grade);
+  }
+
+  Future<void> setGradeLevel(String value) async {
+    final grade = _worldSkillsGradeLevel(value);
+    if (_gradeLevel == grade) return;
+    _gradeLevel = grade;
+    await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
+    notifyListeners();
   }
 
   bool get isSignedIn => _currentAccount != null;
@@ -363,7 +407,9 @@ class AppSessionController extends ChangeNotifier {
     _hasCompletedOnboarding = settings.hasCompletedOnboarding;
     _preferredSeasonId = settings.preferredSeasonId;
     _themeModePreference = settings.themeModePreference;
-    _competitionPreference = settings.competitionPreference;
+    // The app covers VEX V5 only; anyone who picked another program before
+    // goes back to V5.
+    _competitionPreference = AppCompetitionPreference.vexV5;
     _followMode = settings.followMode;
     _chromeAccentPreference = settings.chromeAccentPreference;
     _customChromeAccentValue = settings.customChromeAccentValue;
@@ -373,6 +419,12 @@ class AppSessionController extends ChangeNotifier {
     _favoriteTeamNumbers = settings.favoriteTeamNumbers;
     _bookmarkedEventIds = settings.bookmarkedEventIds;
     _developerScrimmageEnabled = settings.developerScrimmageEnabled;
+    _adjustForDelays = settings.adjustForDelays;
+    SolarRunningLate.instance.enabled = _adjustForDelays;
+    _countMatchesUntilNext = settings.countMatchesUntilNext;
+    _offlineMode = settings.offlineMode;
+    _liveActivities = settings.liveActivities;
+    _gradeLevel = settings.gradeLevel;
     _developerScrimmageStartAtMillis = settings.developerScrimmageStartAtMillis;
     _teamRatings = settings.teamRatings;
 
@@ -409,7 +461,7 @@ class AppSessionController extends ChangeNotifier {
         allowExpired: true,
       );
       if (cached != null && cached.isNotEmpty) {
-        _teamStats = cached.first;
+        _teamStats = _withLocalScrimmage(cached.first);
         _primeSearchEvents(cached.first.allEvents);
       }
       _runInBackground(refreshInBackground());
@@ -419,8 +471,25 @@ class AppSessionController extends ChangeNotifier {
   Future<void> completeOnboarding({
     AppThemeModePreference? themeModePreference,
     AppCompetitionPreference? competitionPreference,
+    bool? adjustForDelays,
+    bool? countMatchesUntilNext,
+    bool? offlineMode,
+    String? gradeLevel,
   }) async {
     _hasCompletedOnboarding = true;
+    if (gradeLevel != null) {
+      _gradeLevel = _worldSkillsGradeLevel(gradeLevel);
+    }
+    if (countMatchesUntilNext != null) {
+      _countMatchesUntilNext = countMatchesUntilNext;
+    }
+    if (offlineMode != null) {
+      _offlineMode = offlineMode;
+    }
+    if (adjustForDelays != null) {
+      _adjustForDelays = adjustForDelays;
+      SolarRunningLate.instance.enabled = adjustForDelays;
+    }
     if (themeModePreference != null) {
       _themeModePreference = themeModePreference;
     }
@@ -508,6 +577,167 @@ class AppSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setAdjustForDelays(bool value) async {
+    if (_adjustForDelays == value) return;
+    _adjustForDelays = value;
+    SolarRunningLate.instance.enabled = value;
+    _notificationCenterSnapshotFuture = null;
+    await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
+    notifyListeners();
+    // Alerts and widgets follow the new times.
+    _runInBackground(syncIosCompanion());
+  }
+
+  Future<void> setCountMatchesUntilNext(bool value) async {
+    if (_countMatchesUntilNext == value) return;
+    _countMatchesUntilNext = value;
+    await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
+    notifyListeners();
+  }
+
+  Future<void> setLiveActivities(bool value) async {
+    if (_liveActivities == value) return;
+    _liveActivities = value;
+    await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
+    notifyListeners();
+    _runInBackground(syncIosCompanion());
+  }
+
+  /// Whether iOS allows Live Activities and notifications for the app.
+  Future<SolarCompanionStatus> companionStatus() =>
+      _iosCompanionService.status();
+
+  Future<void> openSystemSettings() => _iosCompanionService.openSettings();
+
+  /// Puts a sample Live Activity on the lock screen for a minute.
+  Future<bool> previewLiveActivity() =>
+      _iosCompanionService.previewLiveActivity();
+
+  Future<void> setOfflineMode(bool value) async {
+    if (_offlineMode == value) return;
+    _offlineMode = value;
+    await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
+    notifyListeners();
+    _scheduleOfflineSaving();
+  }
+
+  /// Events worth having on the phone: the ones you're registered for that
+  /// haven't finished (including any running now).
+  List<EventSummary> get _eventsToKeep {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return <EventSummary>[
+      for (final event in _teamStats?.allEvents ?? const <EventSummary>[])
+        if (((event.end ?? event.start)?.toLocal() ?? DateTime(2100)).isAfter(
+          today.subtract(const Duration(days: 1)),
+        ))
+          event,
+    ].take(4).toList(growable: false);
+  }
+
+  /// Saves everything about your events (matches, standings, skills, awards,
+  /// teams, the organizer's info) so the app works without a connection.
+  /// Each piece goes into the disk cache, which the app falls back to when a
+  /// load fails; saving again while online brings results up to date.
+  Future<void> saveEventsForOffline() async {
+    if (!_offlineMode || _disposed) return;
+    final events = _eventsToKeep;
+    if (events.isEmpty) return;
+    var saved = false;
+    for (final event in events) {
+      final divisions = event.divisions.isEmpty
+          ? const <DivisionSummary>[]
+          : event.divisions;
+      final loads = <Future<Object?>>[
+        fetchEventTeams(event.id),
+        fetchEventSkills(event.id),
+        fetchEventAwards(event.id),
+        SkyloftEvents.instance.info(event.sku),
+        for (final division in divisions) ...<Future<Object?>>[
+          fetchDivisionMatches(eventId: event.id, divisionId: division.id),
+          fetchDivisionRankings(eventId: event.id, divisionId: division.id),
+          SkyloftEvents.instance.matchVideos(event.sku, division.id),
+        ],
+      ];
+      for (final load in loads) {
+        try {
+          await load;
+          saved = true;
+        } catch (_) {
+          // Offline or a hiccup: the saved copy stays, and the next pass
+          // tries again.
+        }
+      }
+    }
+    if (saved && !_disposed) {
+      _offlineSavedAt = DateTime.now();
+      notifyListeners();
+    }
+  }
+
+  /// While offline mode is on, save now and every few minutes, so results
+  /// catch up as soon as the phone is back online.
+  void _scheduleOfflineSaving() {
+    _offlineTimer?.cancel();
+    _offlineTimer = null;
+    if (!_offlineMode || _disposed) return;
+    _runInBackground(saveEventsForOffline());
+    _offlineTimer = Timer.periodic(
+      const Duration(minutes: 3),
+      (_) => _runInBackground(saveEventsForOffline()),
+    );
+  }
+
+  /// A team's matches still to play this season, soonest first (for the
+  /// next-match card when swiping through favorites).
+  Future<List<MatchSummary>> upcomingMatchesForTeam(TeamSummary team) async {
+    final season =
+        _preferredSeasonId ?? await resolveDefaultWorldSkillsSeasonId();
+    final matches = await fetchTeamMatchesForReference(
+      TeamReference(id: team.id, number: team.number, name: team.teamName),
+      season: season,
+    );
+    final cutoff = DateTime.now().subtract(const Duration(hours: 2));
+    final upcoming =
+        matches
+            .where(
+              (m) =>
+                  m.started == null &&
+                  m.scheduled != null &&
+                  m.scheduled!.isAfter(cutoff) &&
+                  !m.alliances.any((a) => a.score > 0),
+            )
+            .toList()
+          ..sort((a, b) => a.scheduled!.compareTo(b.scheduled!));
+    SolarRunningLate.instance.learn(matches);
+    return upcoming;
+  }
+
+  /// How many matches in the division are still to be played before [match]
+  /// (null when the division's schedule isn't available).
+  Future<int?> matchesUntil(MatchSummary match) async {
+    if (match.scheduled == null) return null;
+    try {
+      final division = await fetchDivisionMatches(
+        eventId: match.event.id,
+        divisionId: match.division.id,
+      );
+      if (division.isEmpty) return null;
+      return division
+          .where(
+            (m) =>
+                m.id != match.id &&
+                m.started == null &&
+                !m.alliances.any((a) => a.score > 0) &&
+                m.scheduled != null &&
+                m.scheduled!.isBefore(match.scheduled!),
+          )
+          .length;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> setFollowMode(AppFollowMode value) async {
     if (_followMode == value) {
       return;
@@ -542,6 +772,9 @@ class AppSessionController extends ChangeNotifier {
     _developerScrimmageStartAtMillis ??=
         _defaultDeveloperScrimmageStartAt().millisecondsSinceEpoch;
     _clearTeamDerivedCaches();
+    _notificationCenterSnapshotFuture = null;
+    final stats = _teamStats;
+    if (stats != null) _teamStats = _withLocalScrimmage(stats);
     await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
     notifyListeners();
   }
@@ -695,11 +928,17 @@ class AppSessionController extends ChangeNotifier {
   Future<void> signOut() async {
     await _authService.signOut();
     await _clearSignedInState();
+    await SolarScouting.instance.clearAll();
   }
 
   Future<void> refreshTeamStats() {
     return _teamRefreshFuture ??= _refreshTeamStats().whenComplete(() {
       _teamRefreshFuture = null;
+      // Whatever the refresh found (or failed to), the next match and the
+      // home screen are worked out again from it, not from before it.
+      _quickviewSnapshotFuture = null;
+      _notificationCenterSnapshotFuture = null;
+      if (!_disposed) notifyListeners();
     });
   }
 
@@ -809,6 +1048,9 @@ class AppSessionController extends ChangeNotifier {
       _runInBackground(fetchQuickviewSnapshot());
       _runInBackground(fetchNotificationCenterSnapshot());
       _runInBackground(syncIosCompanion());
+      // Your events are known now: save them for offline use (and keep
+      // saving) when that's on.
+      if (_offlineMode && _offlineTimer == null) _scheduleOfflineSaving();
     } catch (error) {
       if (!_disposed &&
           _currentAccount != null &&
@@ -879,6 +1121,8 @@ class AppSessionController extends ChangeNotifier {
       if (sortedEvents.isNotEmpty) {
         _preloadedSearchSeasonId = seasonId;
         _preloadedSearchEvents = sortedEvents;
+        _seasonEventsLoaded = true;
+        _seasonEventsFailed = false;
       }
       _primeSearchEvents(
         _teamStats?.allEvents ??
@@ -886,7 +1130,9 @@ class AppSessionController extends ChangeNotifier {
             const <EventSummary>[],
       );
     } catch (_) {
-      // Keep the locally primed events if the broader preload fails.
+      // Keep the locally primed events if the broader preload fails, but
+      // say so: lists that should cover every event can then offer a retry.
+      if (!_seasonEventsLoaded) _seasonEventsFailed = true;
     } finally {
       _isPreloadingSearchEvents = false;
       notifyListeners();
@@ -1724,9 +1970,7 @@ class AppSessionController extends ChangeNotifier {
             fromJson: fromJson,
           );
           final refreshKey = '$namespace|$cacheKey';
-          if (fresh == null &&
-              !awaitFresh &&
-              _cacheRefreshes.add(refreshKey)) {
+          if (fresh == null && !awaitFresh && _cacheRefreshes.add(refreshKey)) {
             _runInBackground(() async {
               try {
                 await _loadCachedList<T>(
@@ -2382,7 +2626,20 @@ class AppSessionController extends ChangeNotifier {
       'division_matches',
       resolveKnownEvent(eventId),
     );
-    return _divisionMatchesCache.putIfAbsent(cacheKey, () async {
+    return _divisionMatchesCache
+        .putIfAbsent(cacheKey, () => _loadDivisionMatches(eventId, divisionId))
+        .then((matches) {
+          SolarRunningLate.instance.learn(matches);
+          return matches;
+        });
+  }
+
+  Future<List<MatchSummary>> _loadDivisionMatches(
+    int eventId,
+    int divisionId,
+  ) async {
+    {
+      final cacheKey = '$eventId:$divisionId';
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
         return const <MatchSummary>[];
@@ -2420,7 +2677,7 @@ class AppSessionController extends ChangeNotifier {
         _divisionMatchesCache.remove(cacheKey);
       }
       return matches;
-    });
+    }
   }
 
   Future<List<SkillAttempt>> fetchEventSkills(int eventId) {
@@ -2547,6 +2804,43 @@ class AppSessionController extends ChangeNotifier {
     });
   }
 
+  final Map<String, Future<Map<int, List<String>>>> _teamAwardsByEventCache =
+      <String, Future<Map<int, List<String>>>>{};
+
+  /// The awards a team won at each of the given events ("Tournament
+  /// Champions", "Excellence Award"…), keyed by event id. Events with no
+  /// awards for the team are left out.
+  Future<Map<int, List<String>>> fetchTeamAwardsByEvent(
+    String teamNumber,
+    Iterable<int> eventIds,
+  ) {
+    final number = teamNumber.trim().toUpperCase();
+    final ids = eventIds.toSet().toList()..sort();
+    final key = '$number:${ids.join(',')}';
+    return _teamAwardsByEventCache.putIfAbsent(key, () async {
+      final out = <int, List<String>>{};
+      var complete = true;
+      await Future.wait(
+        ids.map((id) async {
+          try {
+            final awards = await fetchEventAwards(id);
+            if (awards.isEmpty) complete = false;
+            final won = <String>[
+              for (final award in awards)
+                if (_awardMentionsTeamNumber(award, number)) award.title,
+            ];
+            if (won.isNotEmpty) out[id] = won;
+          } catch (_) {
+            complete = false;
+          }
+        }),
+      );
+      // Awards for a recent event may not be posted yet; ask again next time.
+      if (!complete) _teamAwardsByEventCache.remove(key);
+      return out;
+    });
+  }
+
   bool _awardMentionsTeamNumber(AwardSummary award, String teamNumber) {
     final normalized = teamNumber.trim().toUpperCase();
     if (normalized.isEmpty) {
@@ -2600,45 +2894,50 @@ class AppSessionController extends ChangeNotifier {
       'team_event_schedule',
       resolveKnownEvent(eventId),
     );
-    return _teamScheduleCache.putIfAbsent(cacheKey, () async {
-      final api = _api;
-      if (api == null || !api.config.hasRobotEventsApiKey) {
-        return const <MatchSummary>[];
-      }
+    return _teamScheduleCache
+        .putIfAbsent(cacheKey, () async {
+          final api = _api;
+          if (api == null || !api.config.hasRobotEventsApiKey) {
+            return const <MatchSummary>[];
+          }
 
-      final event = resolveKnownEvent(eventId);
-      final matches = await _loadCachedList<MatchSummary>(
-        namespace: 'team_event_schedule_v2',
-        cacheKey: cacheKey,
-        ttl: _eventCacheTtl(event),
-        awaitFresh: _resultsMayChange(event),
-        cacheEmptyResults: _isPastEvent(event),
-        fromJson: MatchSummary.fromJson,
-        toJson: (item) => item.toJson(),
-        loader: () async {
-          final fetched = await api.robotEvents.fetchTeamMatches(
-            account.team.id,
-            eventId: eventId,
+          final event = resolveKnownEvent(eventId);
+          final matches = await _loadCachedList<MatchSummary>(
+            namespace: 'team_event_schedule_v2',
+            cacheKey: cacheKey,
+            ttl: _eventCacheTtl(event),
+            awaitFresh: _resultsMayChange(event),
+            cacheEmptyResults: _isPastEvent(event),
+            fromJson: MatchSummary.fromJson,
+            toJson: (item) => item.toJson(),
+            loader: () async {
+              final fetched = await api.robotEvents.fetchTeamMatches(
+                account.team.id,
+                eventId: eventId,
+              );
+              fetched.sort((a, b) {
+                final aDate =
+                    a.started ??
+                    a.scheduled ??
+                    DateTime.fromMillisecondsSinceEpoch(0);
+                final bDate =
+                    b.started ??
+                    b.scheduled ??
+                    DateTime.fromMillisecondsSinceEpoch(0);
+                return aDate.compareTo(bDate);
+              });
+              return fetched;
+            },
           );
-          fetched.sort((a, b) {
-            final aDate =
-                a.started ??
-                a.scheduled ??
-                DateTime.fromMillisecondsSinceEpoch(0);
-            final bDate =
-                b.started ??
-                b.scheduled ??
-                DateTime.fromMillisecondsSinceEpoch(0);
-            return aDate.compareTo(bDate);
-          });
-          return fetched;
-        },
-      );
-      if (matches.isEmpty && !_isPastEvent(event)) {
-        _teamScheduleCache.remove(cacheKey);
-      }
-      return matches;
-    });
+          if (matches.isEmpty && !_isPastEvent(event)) {
+            _teamScheduleCache.remove(cacheKey);
+          }
+          return matches;
+        })
+        .then((matches) {
+          SolarRunningLate.instance.learn(matches);
+          return matches;
+        });
   }
 
   Future<List<MatchSummary>> fetchTeamMatchesForReference(
@@ -2739,7 +3038,39 @@ class AppSessionController extends ChangeNotifier {
       teamNumber: account.team.number,
       snapshot: snapshot,
       teamStats: _teamStats,
+      liveActivities: _liveActivities,
+      nudges: await _twoMatchesAway(snapshot),
     );
+  }
+
+  /// For each of your upcoming matches, when the match two before it in the
+  /// division is scheduled: the moment to head to the field.
+  Future<Map<int, DateTime>> _twoMatchesAway(
+    SolarNotificationCenterSnapshot snapshot,
+  ) async {
+    final next = snapshot.upcomingMatch;
+    if (next == null || snapshot.upcomingSchedule.isEmpty) {
+      return const <int, DateTime>{};
+    }
+    List<MatchSummary> division;
+    try {
+      division = await fetchDivisionMatches(
+        eventId: next.event.id,
+        divisionId: next.division.id,
+      );
+    } catch (_) {
+      return const <int, DateTime>{};
+    }
+    final order = division.where((m) => m.scheduled != null).toList()
+      ..sort((a, b) => a.scheduled!.compareTo(b.scheduled!));
+    final index = <int, int>{
+      for (var i = 0; i < order.length; i++) order[i].id: i,
+    };
+    return <int, DateTime>{
+      for (final mine in snapshot.upcomingSchedule)
+        if ((index[mine.id] ?? 0) >= 2)
+          mine.id: order[index[mine.id]! - 2].scheduled!,
+    };
   }
 
   Future<void> clearIosCompanion() {
@@ -2926,7 +3257,9 @@ class AppSessionController extends ChangeNotifier {
             for (final match
                 in quickview?.futureMatches ?? const <MatchSummary>[])
               if (match.id != upcomingMatch.id) match,
-          ].take(3).toList(growable: false);
+            // Every match left at the event: the widgets show the first few,
+            // and each gets its own 10 and 5 minute alerts.
+          ].take(24).toList(growable: false);
 
     return SolarNotificationCenterSnapshot(
       upcomingEvent: upcomingEvent,
@@ -3003,7 +3336,7 @@ class AppSessionController extends ChangeNotifier {
 
   TeamStatsSnapshot _withLocalScrimmage(TeamStatsSnapshot snapshot) {
     if (!_developerScrimmageEnabled) {
-      return snapshot;
+      return _withoutLocalScrimmage(snapshot);
     }
 
     final scrimmage = _scrimmagePackageForTeam(snapshot.team);
@@ -3031,7 +3364,33 @@ class AppSessionController extends ChangeNotifier {
     );
   }
 
+  /// The snapshot with the practice event taken out (it can linger in a
+  /// saved snapshot after the developer switch is turned off).
+  TeamStatsSnapshot _withoutLocalScrimmage(TeamStatsSnapshot snapshot) {
+    const id = SolarScrimmageService.eventId;
+    final hasIt =
+        snapshot.allEvents.any((e) => e.id == id) ||
+        snapshot.upcomingEvents.any((e) => e.id == id) ||
+        snapshot.rankings.any((r) => r.event.id == id) ||
+        snapshot.matchHistory.any((m) => m.event.id == id);
+    if (!hasIt) return snapshot;
+    return TeamStatsSnapshot(
+      team: snapshot.team,
+      allEvents: snapshot.allEvents.where((e) => e.id != id).toList(),
+      upcomingEvents: snapshot.upcomingEvents.where((e) => e.id != id).toList(),
+      rankings: snapshot.rankings.where((r) => r.event.id != id).toList(),
+      matchHistory: snapshot.matchHistory
+          .where((m) => m.event.id != id)
+          .toList(),
+      openSkillEntry: snapshot.openSkillEntry,
+      worldSkillsEntry: snapshot.worldSkillsEntry,
+      lastUpdated: snapshot.lastUpdated,
+      errorMessage: snapshot.errorMessage,
+    );
+  }
+
   SolarScrimmagePackage? _scrimmagePackageForCurrentTeam() {
+    if (!_developerScrimmageEnabled) return null;
     final team = _currentAccount?.team ?? _teamStats?.team;
     if (team == null) {
       return null;
@@ -3785,6 +4144,11 @@ class AppSessionController extends ChangeNotifier {
         favoriteTeamNumbers: _favoriteTeamNumbers,
         bookmarkedEventIds: _bookmarkedEventIds,
         developerScrimmageEnabled: _developerScrimmageEnabled,
+        adjustForDelays: _adjustForDelays,
+        countMatchesUntilNext: _countMatchesUntilNext,
+        offlineMode: _offlineMode,
+        liveActivities: _liveActivities,
+        gradeLevel: _gradeLevel,
         developerScrimmageStartAtMillis: _developerScrimmageStartAtMillis,
         teamRatings: _teamRatings,
       ),
@@ -3935,6 +4299,7 @@ class AppSessionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _offlineTimer?.cancel();
     _runInBackground(_authStateSubscription?.cancel() ?? Future<void>.value());
     _runInBackground(_authService.dispose());
     _runInBackground(_repository.close());

@@ -1,13 +1,21 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
+import '../services/skyloft_event_info.dart';
 import '../services/skyloft_forecasts.dart';
+import '../services/solar_running_late.dart';
 import '../services/skyloft_ratings.dart';
 import '../theme/solar_ink.dart';
+import '../services/solar_scouting.dart';
+import '../widgets/scout_notes_view.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_match_card.dart';
 import '../widgets/solar_match_row.dart';
 import '../widgets/solar_team_link.dart';
+import '../widgets/solar_video.dart';
 import 'event_team_screen.dart';
 
 class MatchDetailsScreenArgs {
@@ -37,7 +45,11 @@ class MatchDetailsScreen extends StatelessWidget {
     final event =
         args.event ?? controller.resolveKnownEvent(args.match.event.id);
     final match = args.match;
-    final when = match.scheduled ?? match.started;
+    final expected = SolarRunningLate.instance.expectedStart(match);
+    final when = expected ?? match.scheduled ?? match.started;
+    final lateBy = expected == null
+        ? null
+        : expected.difference(match.scheduled!).inMinutes;
     final subtitle = <String>[
       event?.name ?? match.event.name,
       if (match.division.name.trim().isNotEmpty) match.division.name,
@@ -51,14 +63,39 @@ class MatchDetailsScreen extends StatelessWidget {
         event: event,
         args: args,
         header: <Widget>[
-          SolarBackHeader(caption: subtitle),
+          SolarBackHeader(
+            caption: subtitle,
+            actions: <Widget>[
+              SolarRoundButton(
+                key: const ValueKey<String>('match-share'),
+                icon: Icons.ios_share_rounded,
+                tooltip: 'Share match card',
+                onTap: () => openSolarMatchCard(
+                  context,
+                  match: match,
+                  event: event,
+                  highlightTeamNumber: args.highlightTeamNumber,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 18),
           Text(solarMatchScreenLabel(match), style: solarTitleStyle(ink)),
           const SizedBox(height: 8),
           _WhereAndWhen(
-            time: when == null ? 'Time pending' : _timeLabel(when.toLocal()),
+            time: when == null
+                ? 'Time pending'
+                : '${expected == null ? '' : '≈ '}${_timeLabel(when.toLocal())}',
             field: match.field.trim().isEmpty ? null : match.field.trim(),
           ),
+          if (lateBy != null) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              'Event running $lateBy min late · scheduled '
+              '${_timeLabel(match.scheduled!.toLocal())}',
+              style: TextStyle(color: ink.muted, fontSize: 12.5),
+            ),
+          ],
           const SizedBox(height: 8),
         ],
       ),
@@ -123,12 +160,136 @@ class _MatchBodyState extends State<_MatchBody> {
                       padding: EdgeInsets.only(top: 8),
                     ),
             ),
+            _MatchVideo(match: widget.match, event: widget.event),
             _MatchTeamsSection(
               match: widget.match,
               event: widget.event,
               highlightTeamNumber: widget.args.highlightTeamNumber,
             ),
           ],
+        );
+      },
+    );
+  }
+}
+
+/// "Watch this match" when skyloft.tech has found the moment it was played in
+/// the event's YouTube stream; "Watch live" while the event is on. Nothing at
+/// all otherwise, so the page stays quiet.
+class _MatchVideo extends StatefulWidget {
+  const _MatchVideo({required this.match, required this.event});
+
+  final MatchSummary match;
+  final EventSummary? event;
+
+  @override
+  State<_MatchVideo> createState() => _MatchVideoState();
+}
+
+class _MatchVideoState extends State<_MatchVideo> {
+  late final Future<(String, bool)?> _video = _find();
+  late final bool _live = widget.event != null && _eventIsOn(widget.event!);
+
+  Future<(String, bool)?> _find() async {
+    final sku = (widget.event?.sku ?? widget.match.event.sku).trim();
+    if (sku.isEmpty) return null;
+    final division = widget.match.division.id;
+    if (division > 0) {
+      final replays = await SkyloftEvents.instance.matchVideos(sku, division);
+      final replay = replays[widget.match.id];
+      if (replay != null) return (replay, false);
+    }
+    // No moment for this match: the stream for the day it's played on
+    // (organizers often run one per day), so "Watch the stream" still works.
+    final info = await SkyloftEvents.instance.info(sku);
+    final stream = info.streamFor(
+      eventStart: widget.event?.start,
+      at: widget.match.started ?? widget.match.scheduled,
+    );
+    if (stream != null) return (stream.url, true);
+    final link = widget.event?.livestreamLink.trim() ?? '';
+    return link.startsWith('http') ? (link, true) : null;
+  }
+
+  static bool _eventIsOn(EventSummary event) {
+    final now = DateTime.now();
+    final start = event.start?.toLocal();
+    final end = (event.end ?? event.start)?.toLocal();
+    if (start == null || end == null) return false;
+    return !now.isBefore(DateTime(start.year, start.month, start.day)) &&
+        now.isBefore(DateTime(end.year, end.month, end.day + 1));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return FutureBuilder<(String, bool)?>(
+      future: _video,
+      builder: (context, snapshot) {
+        final video = snapshot.data;
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: video == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: SolarCard(
+                    onTap: () => openSolarVideo(
+                      context,
+                      url: video.$1,
+                      title: video.$2
+                          ? (_live ? 'Live stream' : 'Event stream')
+                          : solarMatchScreenLabel(widget.match),
+                      subtitle: widget.event?.name ?? widget.match.event.name,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: ink.on,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: ink.onInk,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            video.$2
+                                ? 'Watch the live stream'
+                                : 'Watch this match',
+                            style: TextStyle(
+                              color: ink.ink,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          youTubeId(video.$1) != null ? 'YouTube' : 'Channel',
+                          style: TextStyle(color: ink.muted, fontSize: 12.5),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: ink.muted,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
         );
       },
     );
@@ -327,6 +488,9 @@ class _MatchTeamsSection extends StatefulWidget {
 class _MatchTeamsSectionState extends State<_MatchTeamsSection> {
   bool _advanced = false;
   Future<List<RankingRecord>>? _rankings;
+
+  /// The division's matches, for each opponent's recent results.
+  Future<List<MatchSummary>>? _divisionMatches;
   Map<String, SkyloftRating> _ratings = const <String, SkyloftRating>{};
   bool _ratingsLoaded = false;
 
@@ -345,14 +509,23 @@ class _MatchTeamsSectionState extends State<_MatchTeamsSection> {
           });
     }
     final division = widget.match.division.id;
-    if (_rankings == null && division > 0) {
+    if (_rankings == null && division != 0) {
       _rankings = SolarAppScope.of(context)
           .fetchDivisionRankings(
             eventId: widget.match.event.id,
             divisionId: division,
           )
           .catchError((Object _) => <RankingRecord>[]);
+      _divisionMatches = SolarAppScope.of(context)
+          .fetchDivisionMatches(
+            eventId: widget.match.event.id,
+            divisionId: division,
+          )
+          .catchError((Object _) => <MatchSummary>[]);
     }
+    SolarScouting.instance.load().then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -368,6 +541,16 @@ class _MatchTeamsSectionState extends State<_MatchTeamsSection> {
         };
 
         final children = <Widget>[
+          if (mine != null && !_isPlayed(widget.match))
+            FutureBuilder<List<MatchSummary>>(
+              future: _divisionMatches,
+              builder: (context, matches) => _Preview(
+                match: widget.match,
+                mine: mine,
+                ratings: _ratings,
+                divisionMatches: matches.data ?? const <MatchSummary>[],
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.only(top: 18),
             child: Row(
@@ -454,6 +637,204 @@ class _MatchTeamsSectionState extends State<_MatchTeamsSection> {
   }
 }
 
+bool _isPlayed(MatchSummary match) =>
+    match.started != null ||
+    (match.alliances.length > 1 && match.alliances.any((a) => a.score > 0));
+
+/// Going into a match you're in: each side's combined OPR, and for each
+/// opponent their last few results here and your note on them.
+class _Preview extends StatelessWidget {
+  const _Preview({
+    required this.match,
+    required this.mine,
+    required this.ratings,
+    required this.divisionMatches,
+  });
+
+  final MatchSummary match;
+  final String mine;
+  final Map<String, SkyloftRating> ratings;
+  final List<MatchSummary> divisionMatches;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    MatchAlliance? ours;
+    MatchAlliance? theirs;
+    for (final a in match.alliances) {
+      if (a.teams.any((t) => t.number.trim().toUpperCase() == mine)) {
+        ours = a;
+      } else {
+        theirs = a;
+      }
+    }
+    if (ours == null || theirs == null) return const SizedBox.shrink();
+
+    double? sumOpr(MatchAlliance a) {
+      var total = 0.0;
+      for (final t in a.teams) {
+        final opr = ratings[t.number.trim().toUpperCase()]?.opr;
+        if (opr == null) return null;
+        total += opr;
+      }
+      return total;
+    }
+
+    final usOpr = sumOpr(ours), themOpr = sumOpr(theirs);
+    return Container(
+      margin: const EdgeInsets.only(top: 18),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      decoration: BoxDecoration(
+        color: ink.soft,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: ink.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text('Going in', style: TextStyle(color: ink.muted, fontSize: 13)),
+          if (usOpr != null && themOpr != null) ...<Widget>[
+            const SizedBox(height: 6),
+            Text.rich(
+              TextSpan(
+                children: <InlineSpan>[
+                  TextSpan(
+                    text: usOpr.toStringAsFixed(0),
+                    style: TextStyle(color: ink.allianceColor(ours.color)),
+                  ),
+                  TextSpan(
+                    text: '  vs  ',
+                    style: TextStyle(color: ink.muted, fontSize: 15),
+                  ),
+                  TextSpan(
+                    text: themOpr.toStringAsFixed(0),
+                    style: TextStyle(color: ink.allianceColor(theirs.color)),
+                  ),
+                ],
+              ),
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w500,
+                letterSpacing: -0.5,
+              ),
+            ),
+            Text(
+              'Combined OPR, yours first',
+              style: TextStyle(color: ink.muted, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 6),
+          for (final t in theirs.teams)
+            _OpponentLine(
+              team: t.number.trim().toUpperCase(),
+              eventId: match.event.id,
+              form: _form(t.number.trim().toUpperCase()),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The team's last three results at the event, oldest first: W, L or T.
+  List<String> _form(String team) {
+    final played =
+        divisionMatches
+            .where(
+              (m) =>
+                  m.id != match.id &&
+                  _isPlayed(m) &&
+                  m.alliances.any(
+                    (a) => a.teams.any(
+                      (t) => t.number.trim().toUpperCase() == team,
+                    ),
+                  ),
+            )
+            .toList()
+          ..sort(
+            (a, b) => (a.started ?? a.scheduled ?? DateTime(0)).compareTo(
+              b.started ?? b.scheduled ?? DateTime(0),
+            ),
+          );
+    return <String>[
+      for (final m in played.skip(math.max(0, played.length - 3)))
+        () {
+          final mineA = m.alliances.firstWhere(
+            (a) => a.teams.any((t) => t.number.trim().toUpperCase() == team),
+          );
+          final other = m.alliances.firstWhere((a) => a != mineA);
+          return mineA.score > other.score
+              ? 'W'
+              : mineA.score < other.score
+              ? 'L'
+              : 'T';
+        }(),
+    ];
+  }
+}
+
+class _OpponentLine extends StatelessWidget {
+  const _OpponentLine({
+    required this.team,
+    required this.eventId,
+    required this.form,
+  });
+
+  final String team;
+  final int eventId;
+  final List<String> form;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final note = scoutNoteSummary(SolarScouting.instance.note(team, eventId));
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: ink.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  team,
+                  style: TextStyle(
+                    color: ink.ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                form.isEmpty ? 'No results here yet' : 'Last ${form.join(' ')}',
+                style: TextStyle(
+                  color: ink.muted,
+                  fontSize: 13,
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (note.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                note,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: ink.sub, fontSize: 13, height: 1.35),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _TeamStatsRow extends StatelessWidget {
   const _TeamStatsRow({
     required this.team,
@@ -495,7 +876,7 @@ class _TeamStatsRow extends StatelessWidget {
       ],
     ];
     return InkWell(
-      onTap: onTap,
+      onTap: solarHaptic(onTap),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(

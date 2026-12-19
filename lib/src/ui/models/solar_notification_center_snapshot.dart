@@ -20,7 +20,7 @@ class SolarNotificationCenterSnapshot {
   /// estimate the app shows when the site has none).
   final SkyloftForecast? upcomingForecast;
 
-  /// The team's next few matches at [upcomingEvent], soonest first.
+  /// The team's remaining matches at [upcomingEvent], soonest first.
   final List<MatchSummary> upcomingSchedule;
   final String? focusRankingSummary;
 
