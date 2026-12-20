@@ -1,6 +1,7 @@
 """Tests for auto.py's decisions. Run: python -m pytest tools/stream_marks -q"""
 
 from auto import (
+    day_distance,
     backfill_order,
     DAY,
     HOUR,
@@ -106,3 +107,11 @@ def test_past_events_are_backfilled_signature_first_then_newest():
     assert [e["sku"] for e in backfill_order(events, now, {})] == ["SIG", "LINK", "NEW", "OLD"]
     # Searched a day ago: skipped for a week.
     assert [e["sku"] for e in backfill_order(events, now, {"SIG": now - DAY})] == ["LINK", "NEW", "OLD"]
+
+
+def test_a_live_stream_goes_to_the_event_of_its_day():
+    saturday = {"start": "2026-12-19T05:00:00.000Z", "end": "2026-12-19T05:00:00.000Z"}
+    sunday = {"start": "2026-12-20T05:00:00.000Z", "end": "2026-12-20T05:00:00.000Z"}
+    stream = parse_time("2026-12-20T16:46:00Z")  # Sunday morning in Los Angeles
+    assert day_distance(sunday, stream) == 0
+    assert day_distance(saturday, stream) > 10 * HOUR

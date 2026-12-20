@@ -221,16 +221,31 @@ def read_ocr_cache(video_id: str) -> list[tuple[float, list[str]]]:
     path = ocr_cache(video_id)
     if not path.exists():
         return []
-    rows = []
+    rows = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         try:
             row = json.loads(line)
         except json.JSONDecodeError:
             continue  # a line cut short by a stop
-        rows.append((row["t"], row["texts"]))
-    return rows
+        rows[row["t"]] = row["texts"]  # a follower that restarted may have read a segment twice
+    return sorted(rows.items())
 
 
+def cached_segments(video_id: str) -> set[int]:
+    """Live segments already read (by an earlier follower of this stream)."""
+    path = ocr_cache(video_id)
+    if not path.exists():
+        return set()
+    out = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            out.add(int(json.loads(line)["sq"]))
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
+LIVE_FETCH = 8  # live segments fetched at once while catching up
 GPU_SLOTS = 8  # finished videos read at once; more download while they wait
 GPU_ROOM_MB = 1000  # free GPU memory a reader needs (two OCR sessions take ~0.8 GB)
 
@@ -363,13 +378,53 @@ def cmd_live(args) -> None:
     last_schedule = time.time()
     CACHE.mkdir(parents=True, exist_ok=True)
     cache = ocr_cache(video_id + ".live")
-    seen: set[int] = set()
+    seen: set[int] = cached_segments(video_id + ".live")
     last_sample = -1e9
+    if seen:
+        log(f"  {len(seen)} segments already read; carrying on from there")
+        last_sample = max(seen) * 5.0
     last_marks: dict = {}
     last_refresh = time.time()
     last_publish = 0.0
     pending = None  # results not yet published
+    last_update = 0.0
     misses = 0
+
+    def update() -> None:
+        """Marks matches from everything read so far; publishes within ~20 s."""
+        nonlocal last_marks, pending, last_publish, last_update
+        last_update = time.time()
+        rows = read_ocr_cache(video_id + ".live")
+        samples = [core.read_sample(t, texts) for t, texts in rows]
+        marks = core.mark_matches(samples, schedule, broadcast_start=start)
+        new = {k: v for k, v in marks.items() if last_marks.get(k) != v}
+        if new:
+            by_id = {m.id: m for m in schedule}
+            for match_id, mark in sorted(new.items(), key=lambda kv: kv[1].t):
+                tag = "verified" if mark.verified else "estimate"
+                log(f"  {by_id[match_id].key} at {mark.t // 3600}:{mark.t // 60 % 60:02}:{mark.t % 60:02} ({tag})")
+            meta["indexedUntil"] = round(rows[-1][0]) if rows else 0
+            pending = record(args.sku, event, video_id, meta, marks)
+            last_marks = dict(marks)
+        # Any marks that arrive while waiting go with the next publish.
+        if args.publish and pending is not None and time.time() - last_publish > 20:
+            try:
+                publish(pending)
+                last_publish = time.time()
+                pending = None
+            except Exception as error:  # noqa: BLE001
+                log(f"  publish failed: {error}")
+
+    def grab(url: str):
+        try:
+            return playlist.frame(url)
+        except Exception as error:  # noqa: BLE001
+            log(f"  segment: {error}")
+            return None
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    fetch_pool = ThreadPoolExecutor(LIVE_FETCH)
     with cache.open("a", encoding="utf-8") as handle:
         while True:
             try:
@@ -403,6 +458,7 @@ def cmd_live(args) -> None:
                 except Exception as error:  # noqa: BLE001
                     log(f"  schedule refresh failed: {error}")
                 last_schedule = time.time()
+            todo = []
             for sq, url in segments:
                 if sq in seen:
                     continue
@@ -410,41 +466,23 @@ def cmd_live(args) -> None:
                 at = sq * playlist.duration
                 if at - last_sample < SAMPLE_SECONDS - 0.5:
                     continue
-                try:
-                    grabbed = playlist.frame(url)
-                except Exception as error:  # noqa: BLE001
-                    log(f"  segment {sq}: {error}")
-                    continue
-                if grabbed is None:
-                    continue
-                offset, rgb = grabbed
-                t = at + offset
-                last_sample = t
-                texts = reader.texts(rgb)
-                handle.write(json.dumps({"t": round(t, 3), "sq": sq, "texts": texts}) + "\n")
-                handle.flush()
-            rows = read_ocr_cache(video_id + ".live")
-            samples = [core.read_sample(t, texts) for t, texts in rows]
-            marks = core.mark_matches(samples, schedule, broadcast_start=start)
-            new = {k: v for k, v in marks.items() if last_marks.get(k) != v}
-            if new:
-                by_id = {m.id: m for m in schedule}
-                for match_id, mark in sorted(new.items(), key=lambda kv: kv[1].t):
-                    tag = "verified" if mark.verified else "estimate"
-                    log(f"  {by_id[match_id].key} at {mark.t // 3600}:{mark.t // 60 % 60:02}:{mark.t % 60:02} ({tag})")
-                meta["indexedUntil"] = round(last_sample)
-                result = record(args.sku, event, video_id, meta, marks)
-                last_marks = dict(marks)
-                pending = result
-            # New marks go out within ~20 s; any that arrive while waiting
-            # go with the next publish rather than waiting for another match.
-            if args.publish and pending is not None and time.time() - last_publish > 20:
-                try:
-                    publish(pending)
-                    last_publish = time.time()
-                    pending = None
-                except Exception as error:  # noqa: BLE001
-                    log(f"  publish failed: {error}")
+                todo.append((sq, url))
+                last_sample = at
+            # Catching up (joining mid-event, or after a restart): fetch
+            # segments in parallel, read them in order, and mark as we go.
+            for chunk in range(0, len(todo), LIVE_FETCH):
+                part = todo[chunk:chunk + LIVE_FETCH]
+                for (sq, _), grabbed in zip(part, fetch_pool.map(grab, [url for _, url in part])):
+                    if grabbed is None:
+                        continue
+                    offset, rgb = grabbed
+                    t = sq * playlist.duration + offset
+                    texts = reader.texts(rgb)
+                    handle.write(json.dumps({"t": round(t, 3), "sq": sq, "texts": texts}) + "\n")
+                    handle.flush()
+                if time.time() - last_update > 30 and chunk + LIVE_FETCH < len(todo):
+                    update()
+            update()
             time.sleep(max(2.0, playlist.duration))
 
     # The finished video is the record: index all of it, which also checks
