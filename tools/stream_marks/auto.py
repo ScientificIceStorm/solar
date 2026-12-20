@@ -33,6 +33,7 @@ HERE = Path(__file__).parent
 OUT = HERE / "out"
 LOGS = OUT / "logs"
 STATE = OUT / "auto-state.json"
+CACHE_DIR = Path(os.environ.get("STREAM_MARKS_CACHE", HERE / "cache"))
 SITE = os.environ.get("STREAM_MARKS_SITE", "https://skyloft.tech")
 UA = "SolarScout stream marks/1.0"
 
@@ -449,9 +450,11 @@ class Watcher:
         # end (their video's lock is free); the rest are queued again.
         self.adopted: dict[str, bool] = {}  # state key -> was live
         for key, row in self.state["videos"].items():
-            if row.get("status") in ("indexing", "live"):
+            if row.get("status") in ("indexing", "live", "queued"):
                 if video_busy(row["video"]):
-                    self.adopted[key] = row["status"] == "live"
+                    was_live = row["status"] == "live" or (CACHE_DIR / f"{row['video']}.live.ocr.jsonl").exists()
+                    self.adopted[key] = was_live
+                    row["status"] = "live" if was_live else "indexing"
                 else:
                     row["status"] = "queued"
 
@@ -539,7 +542,8 @@ class Watcher:
             return False  # a live stream is today's event's, not one that has ended
         if status in ("is_live", "is_upcoming") or worth_indexing(info, window):
             log(f"{sku}: found {video_id} ({source}, {status}): {info.get('title')!r}")
-            self.state["videos"][key] = {"sku": sku, "video": video_id, "source": source, "status": "queued"}
+            self.state["videos"][key] = {"sku": sku, "video": video_id, "source": source, "status": "queued",
+                                         "title": info.get("title") or ""}
             return True
         return False
 
@@ -819,9 +823,11 @@ class Watcher:
         token = os.environ.get("STREAM_MARKS_TOKEN")
         if not token:
             return
+        titles = {row["video"]: row.get("title") for row in self.state["videos"].values() if row.get("title")}
+
         def title(video_id: str) -> str:
             cached = self.infos.get(video_id)
-            return (cached[1].get("title") if cached else None) or ""
+            return (cached[1].get("title") if cached else None) or titles.get(video_id) or ""
         working = []
         for key in self.vods:
             row = self.state["videos"][key]
