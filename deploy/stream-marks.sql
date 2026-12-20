@@ -1,0 +1,14 @@
+CREATE TABLE IF NOT EXISTS stream_marks (
+  sku TEXT PRIMARY KEY,
+  body TEXT NOT NULL,
+  matches INTEGER NOT NULL,
+  videos INTEGER NOT NULL,
+  live INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stream_status (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  body TEXT NOT NULL,
+  at INTEGER NOT NULL
+);

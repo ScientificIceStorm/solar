@@ -327,6 +327,7 @@ def cmd_live(args) -> None:
     last_marks: dict = {}
     last_refresh = time.time()
     last_publish = 0.0
+    pending = None  # results not yet published
     misses = 0
     with cache.open("a", encoding="utf-8") as handle:
         while True:
@@ -393,12 +394,16 @@ def cmd_live(args) -> None:
                 meta["indexedUntil"] = round(last_sample)
                 result = record(args.sku, event, video_id, meta, marks)
                 last_marks = dict(marks)
-                if args.publish and time.time() - last_publish > 60:
-                    try:
-                        publish(result)
-                        last_publish = time.time()
-                    except Exception as error:  # noqa: BLE001
-                        log(f"  publish failed: {error}")
+                pending = result
+            # New marks go out within ~20 s; any that arrive while waiting
+            # go with the next publish rather than waiting for another match.
+            if args.publish and pending is not None and time.time() - last_publish > 20:
+                try:
+                    publish(pending)
+                    last_publish = time.time()
+                    pending = None
+                except Exception as error:  # noqa: BLE001
+                    log(f"  publish failed: {error}")
             time.sleep(max(2.0, playlist.duration))
 
     # The finished video is the record: index all of it, which also checks

@@ -430,54 +430,125 @@ function cleanStreamMarks(body) {
 }
 
 const STREAM_MARKS_INDEX = 'stream-marks-index';
+const STREAM_STATUS_BODY = 32_768;
+const STATUS_STATES = new Set(['indexing', 'live', 'checking', 'queued', 'waiting']);
 
-// Keeps the list of events with verified match jumps:
-// {events: {SKU: {matches, videos, live, title, updated}}}.
-async function indexStreamMarks(env, marks) {
+// What the event lists need about one event's marks.
+function streamMarksSummary(marks) {
+  const verified = Object.values(marks.matches).filter((mark) => mark.verified);
+  const used = [...new Set(verified.map((mark) => mark.video))];
+  return {
+    matches: verified.length, videos: used.length,
+    live: used.some((id) => marks.videos[id]?.live === true),
+    title: marks.videos[used[0]]?.title || '', updated: marks.generated || '',
+  };
+}
+
+// Marks live in D1 (STREAM_DB) where bound: live streams publish every minute,
+// beyond KV's free daily writes. KV (MATCHES) is the older store, still read.
+async function saveStreamMarks(env, marks) {
+  const summary = streamMarksSummary(marks);
+  if (env.STREAM_DB) {
+    await env.STREAM_DB.prepare(
+      'INSERT INTO stream_marks (sku, body, matches, videos, live, title, updated) ' +
+      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(sku) DO UPDATE SET body = excluded.body, ' +
+      'matches = excluded.matches, videos = excluded.videos, live = excluded.live, ' +
+      'title = excluded.title, updated = excluded.updated',
+    ).bind(marks.sku, JSON.stringify(marks), summary.matches, summary.videos, summary.live ? 1 : 0,
+      summary.title, summary.updated).run();
+    return;
+  }
+  await env.MATCHES.put('stream-marks:' + marks.sku, JSON.stringify(marks));
   let index;
   try { index = JSON.parse(await env.MATCHES.get(STREAM_MARKS_INDEX) || '{}'); } catch { index = {}; }
   const events = index && typeof index.events === 'object' && index.events ? index.events : {};
-  const verified = Object.values(marks.matches).filter((mark) => mark.verified);
-  const used = [...new Set(verified.map((mark) => mark.video))];
-  const live = used.some((id) => marks.videos[id]?.live === true);
-  if (verified.length) {
-    events[marks.sku] = {
-      matches: verified.length, videos: used.length, live,
-      title: marks.videos[used[0]]?.title || '', updated: marks.generated || '',
-    };
-  } else delete events[marks.sku];
+  if (summary.matches) events[marks.sku] = summary;
+  else delete events[marks.sku];
   await env.MATCHES.put(STREAM_MARKS_INDEX, JSON.stringify({events}));
 }
 
+async function loadStreamMarks(env, sku) {
+  if (env.STREAM_DB) {
+    const row = await env.STREAM_DB.prepare('SELECT body FROM stream_marks WHERE sku = ?1').bind(sku).first();
+    if (row) return row.body;
+  }
+  return env.MATCHES ? env.MATCHES.get('stream-marks:' + sku) : null;
+}
+
+// {events: {SKU: {matches, videos, live, title, updated}}, status: {..., at} | null}
+async function streamMarksIndex(env) {
+  const events = {};
+  let status = null;
+  if (env.STREAM_DB) {
+    const {results} = await env.STREAM_DB.prepare(
+      'SELECT sku, matches, videos, live, title, updated FROM stream_marks WHERE matches > 0',
+    ).all();
+    for (const row of results) {
+      events[row.sku] = {matches: row.matches, videos: row.videos, live: row.live === 1,
+        title: row.title, updated: row.updated};
+    }
+    const saved = await env.STREAM_DB.prepare('SELECT body, at FROM stream_status WHERE id = 1').first();
+    if (saved) {
+      try { status = {...JSON.parse(saved.body), at: saved.at}; } catch {}
+    }
+  } else if (env.MATCHES) {
+    try { Object.assign(events, JSON.parse(await env.MATCHES.get(STREAM_MARKS_INDEX) || '{}').events || {}); } catch {}
+  }
+  return {events, status};
+}
+
+// The indexer's own report: what it is reading, following and checking now.
+function cleanStreamStatus(body) {
+  if (!body || typeof body !== 'object' || !Array.isArray(body.working)) return null;
+  const working = [];
+  for (const item of body.working.slice(0, 60)) {
+    if (!item || typeof item !== 'object' || !STATUS_STATES.has(item.state)) return null;
+    if (item.sku != null && !SKU_PATTERN.test(item.sku)) return null;
+    if (item.video != null && !VIDEO_ID.test(item.video)) return null;
+    working.push({state: item.state, sku: item.sku || null, video: item.video || null,
+      title: text(item.title, 200), detail: text(item.detail, 120)});
+  }
+  const count = (value) => Number.isInteger(value) && value >= 0 ? value : 0;
+  return {working, events: count(body.events), checked: count(body.checked),
+    lastSearch: text(body.lastSearch, 40)};
+}
+
 async function streamMarks(request, env, url) {
-  if (!env.MATCHES) return error('Stream marks are not set up yet.', 503);
+  if (!env.STREAM_DB && !env.MATCHES) return error('Stream marks are not set up yet.', 503);
+  const status = url.pathname === '/api/stream-marks/status';
   if (request.method === 'POST') {
     if (!sameToken((request.headers.get('Authorization') || '').replace(/^Bearer /, ''), env.STREAM_MARKS_TOKEN)) {
       return error('Not allowed.', 401);
     }
     const raw = await request.text();
-    if (raw.length > STREAM_MARKS_BODY) return error('Too large.', 413);
+    if (raw.length > (status ? STREAM_STATUS_BODY : STREAM_MARKS_BODY)) return error('Too large.', 413);
     let body;
     try { body = JSON.parse(raw); } catch { return error('Invalid marks.', 400); }
+    if (status) {
+      if (!env.STREAM_DB) return error('Status needs the database.', 503);
+      const report = cleanStreamStatus(body);
+      if (!report) return error('Invalid status.', 400);
+      await env.STREAM_DB.prepare(
+        'INSERT INTO stream_status (id, body, at) VALUES (1, ?1, ?2) ' +
+        'ON CONFLICT(id) DO UPDATE SET body = excluded.body, at = excluded.at',
+      ).bind(JSON.stringify(report), Date.now()).run();
+      return Response.json({ok: true}, {headers: {'Cache-Control': 'no-store'}});
+    }
     const marks = cleanStreamMarks(body);
     if (!marks) return error('Invalid marks.', 400);
-    await env.MATCHES.put('stream-marks:' + marks.sku, JSON.stringify(marks));
-    await indexStreamMarks(env, marks);
+    await saveStreamMarks(env, marks);
     return Response.json({ok: true, matches: Object.keys(marks.matches).length},
       {headers: {'Cache-Control': 'no-store'}});
   }
   if (request.method !== 'GET') return error('Method not allowed.', 405);
-  if (!url.searchParams.has('sku')) {
-    // Which events have match jumps, for the app's event lists.
-    const index = await env.MATCHES.get(STREAM_MARKS_INDEX);
-    return new Response(index || JSON.stringify({events: {}}), {headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'public, max-age=300',
-    }});
+  if (status || !url.searchParams.has('sku')) {
+    // Which events have match jumps (the app's event lists), and what the
+    // indexer is working on (skyloft.tech/streams).
+    return Response.json(await streamMarksIndex(env), {headers: {'Cache-Control': 'public, max-age=15'}});
   }
   const sku = url.searchParams.get('sku') || '';
   if (!SKU_PATTERN.test(sku)) return error('Invalid event.', 400);
-  const stored = await env.MATCHES.get('stream-marks:' + sku);
+  const stored = await loadStreamMarks(env, sku);
   return new Response(stored || JSON.stringify({sku, videos: {}, matches: {}}), {headers: {
     'Content-Type': 'application/json; charset=utf-8',
     // Live events gain marks every minute or two.
@@ -507,7 +578,9 @@ async function route(request, env, ctx) {
   }
 
   if (url.pathname === '/api/newsletter') return newsletter(request, env);
-  if (url.pathname === '/api/stream-marks') return streamMarks(request, env, url);
+  if (url.pathname === '/api/stream-marks' || url.pathname === '/api/stream-marks/status') {
+    return streamMarks(request, env, url);
+  }
   if (url.pathname === '/api/youtube-relay') return youtubeRelay(request, env, url);
   if (url.pathname === '/api/scoutvision/contribute') return contribute(request, env, ctx);
   if (url.pathname === '/api/scoutvision/matches' || url.pathname.startsWith('/api/scoutvision/matches/')) {
