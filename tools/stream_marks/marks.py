@@ -17,9 +17,11 @@ STREAM_MARKS_TOKEN environment variable.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -92,35 +94,12 @@ def load_event(sku: str) -> tuple[dict, list[core.ScheduledMatch]]:
     return {"id": event["id"], "sku": sku, "name": event["name"], "divisions": divisions}, schedule
 
 
-_VIDEO_ID = re.compile(
-    r"(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:.*&)?v=|live/|embed/|shorts/)|youtu\.be/)([A-Za-z0-9_-]{11})"
-)
-
-
 def webcast_videos(sku: str) -> list[str]:
     """YouTube video ids the event lists as its webcasts."""
-    urls: list[str] = []
-    try:
-        request = urllib.request.Request(
-            f"{SITE}/api/event-information?sku={urllib.parse.quote(sku)}", headers={"User-Agent": UA}
-        )
-        with urllib.request.urlopen(request, timeout=30) as response:
-            urls += json.load(response).get("webcasts", [])
-    except Exception:  # noqa: BLE001
-        pass
-    if not urls:
-        request = urllib.request.Request(f"https://www.vrchq.app/event/{sku}", headers={"User-Agent": "curl/8.0"})
-        try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                urls += re.findall(r"https?://[^\"'<> ]+", response.read().decode("utf-8", "replace"))
-        except Exception:  # noqa: BLE001
-            pass
-    ids: list[str] = []
-    for url in urls:
-        found = _VIDEO_ID.search(url)
-        if found and found[1] not in ids:
-            ids.append(found[1])
-    return ids
+    import auto
+
+    videos, _ = auto.classify_links(auto.posted_links({"sku": sku}))
+    return videos
 
 
 # --- Results file ------------------------------------------------------------
@@ -144,6 +123,64 @@ def save_result(result: dict) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(result, indent=1, sort_keys=True), encoding="utf-8")
     tmp.replace(path)
+
+
+@contextlib.contextmanager
+def locked(sku: str):
+    """One process at a time changes an event's results (several streams of
+    one event are followed by separate processes)."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    lock = OUT / f"{sku}.lock"
+    deadline = time.time() + 300
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > 120:
+                    lock.unlink()  # left by a process that was killed
+                    continue
+            except FileNotFoundError:
+                continue
+            if time.time() > deadline:
+                raise TimeoutError(f"{lock} is held")
+            time.sleep(0.2)
+    try:
+        yield
+    finally:
+        os.close(fd)
+        lock.unlink(missing_ok=True)
+
+
+BUSY = 3  # exit code: another process is already working on this video
+
+
+def claim_video(video_id: str):
+    """A lock on one video for the life of this process, or exit if another
+    process holds it (a watcher restarted while its jobs ran on)."""
+    import auto
+
+    CACHE.mkdir(parents=True, exist_ok=True)
+    handle = auto.file_lock(CACHE / f"{video_id}.busy")
+    if handle is None:
+        log(f"{video_id} is already being worked on.")
+        raise SystemExit(BUSY)
+    _claims.append(handle)
+
+
+_claims: list = []
+
+
+def record(sku: str, event: dict, video_id: str, meta: dict, marks: dict | None) -> dict:
+    """Saves one video's details and marks into the event's results."""
+    with locked(sku):
+        result = load_result(sku)
+        result["videos"][video_id] = {**result["videos"].get(video_id, {}), **meta}
+        if marks is not None:
+            merge_marks(result, event, video_id, marks)
+        save_result(result)
+        return result
 
 
 def merge_marks(result: dict, event: dict, video_id: str, marks: dict[int, core.Mark]) -> None:
@@ -194,23 +231,19 @@ def read_ocr_cache(video_id: str) -> list[tuple[float, list[str]]]:
     return rows
 
 
-def index_video(video_id: str, event: dict, schedule, result: dict, keep_video: bool) -> None:
+def index_video(video_id: str, event: dict, schedule, keep_video: bool) -> dict | None:
+    """Reads a finished video and saves its marks. Returns the event's results."""
     import video
 
     info = video.video_info(video_id)
     live = info.get("live_status")
     if live in ("is_live", "is_upcoming"):
         log(f"{video_id} is {live.replace('_', ' ')}: use the live command.")
-        return
+        return None
     start = info.get("release_timestamp") or info.get("timestamp")
     duration = float(info.get("duration") or 0)
     log(f"{video_id}: {info.get('title')!r}, {duration / 3600:.1f} h")
-    result["videos"][video_id] = {
-        "title": info.get("title"),
-        "broadcastStart": start,
-        "duration": duration,
-        "live": False,
-    }
+    meta = {"title": info.get("title"), "broadcastStart": start, "duration": duration, "live": False}
 
     rows = read_ocr_cache(video_id)
     done_until = rows[-1][0] if rows else -1.0
@@ -235,7 +268,7 @@ def index_video(video_id: str, event: dict, schedule, result: dict, keep_video: 
 
     samples = [core.read_sample(t, texts) for t, texts in rows]
     marks = core.mark_matches(samples, schedule, broadcast_start=start, duration=duration)
-    merge_marks(result, event, video_id, marks)
+    return record(event["sku"], event, video_id, meta, marks)
 
 
 def cmd_vod(args) -> None:
@@ -243,10 +276,11 @@ def cmd_vod(args) -> None:
     videos = args.video or webcast_videos(args.sku)
     if not videos:
         raise SystemExit(f"{args.sku} lists no YouTube webcast. Pass --video <id>.")
-    result = load_result(args.sku)
     for video_id in videos:
-        index_video(video_id, event, schedule, result, args.keep_video)
-        save_result(result)
+        claim_video(video_id)
+    for video_id in videos:
+        index_video(video_id, event, schedule, args.keep_video)
+    result = load_result(args.sku)
     report(result, schedule)
     if args.publish:
         publish(result)
@@ -278,12 +312,14 @@ def cmd_live(args) -> None:
         log("Waiting for the stream to start…")
         time.sleep(120)
     video_id = info["id"]
+    claim_video(video_id)
     start = info.get("release_timestamp") or info.get("timestamp")
     log(f"Following {video_id}: {info.get('title')!r}")
     playlist = video.LivePlaylist(info)
     reader = video.Reader()
-    result = load_result(args.sku)
-    result["videos"][video_id] = {"title": info.get("title"), "broadcastStart": start, "live": True}
+    meta = {"title": info.get("title"), "broadcastStart": start, "live": True}
+    record(args.sku, event, video_id, meta, None)
+    last_schedule = time.time()
     CACHE.mkdir(parents=True, exist_ok=True)
     cache = ocr_cache(video_id + ".live")
     seen: set[int] = set()
@@ -318,6 +354,13 @@ def cmd_live(args) -> None:
                         pass
                 time.sleep(15)
                 continue
+            if time.time() - last_schedule > 600:
+                # Playoff matches are added to the schedule during the event.
+                try:
+                    event, schedule = load_event(args.sku)
+                except Exception as error:  # noqa: BLE001
+                    log(f"  schedule refresh failed: {error}")
+                last_schedule = time.time()
             for sq, url in segments:
                 if sq in seen:
                     continue
@@ -347,9 +390,8 @@ def cmd_live(args) -> None:
                 for match_id, mark in sorted(new.items(), key=lambda kv: kv[1].t):
                     tag = "verified" if mark.verified else "estimate"
                     log(f"  {by_id[match_id].key} at {mark.t // 3600}:{mark.t // 60 % 60:02}:{mark.t % 60:02} ({tag})")
-                merge_marks(result, event, video_id, marks)
-                result["videos"][video_id]["indexedUntil"] = round(last_sample)
-                save_result(result)
+                meta["indexedUntil"] = round(last_sample)
+                result = record(args.sku, event, video_id, meta, marks)
                 last_marks = dict(marks)
                 if args.publish and time.time() - last_publish > 60:
                     try:
@@ -367,8 +409,11 @@ def cmd_live(args) -> None:
         except Exception:  # noqa: BLE001
             info = {}
         if info.get("live_status") == "was_live" and info.get("duration"):
-            index_video(video_id, event, schedule, result, keep_video=False)
-            save_result(result)
+            try:
+                event, schedule = load_event(args.sku)
+            except Exception:  # noqa: BLE001
+                pass
+            result = index_video(video_id, event, schedule, keep_video=False) or load_result(args.sku)
             report(result, schedule)
             if args.publish:
                 publish(result)
@@ -412,6 +457,83 @@ def cmd_publish(args) -> None:
     publish(result)
 
 
+# --- Running by itself --------------------------------------------------------
+
+TASK = "SolarScout stream marks"
+
+
+def cmd_auto(args) -> None:
+    import auto
+
+    auto.run()
+
+
+def cmd_start(args) -> None:
+    """Starts the watcher in the background, with no window."""
+    import auto
+
+    lock = auto.single_instance()
+    if lock is None:
+        print("The watcher is already running.")
+        return
+    lock.close()
+    OUT.mkdir(parents=True, exist_ok=True)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    flags |= getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+    subprocess.Popen(
+        [auto._python(), str(HERE / "marks.py"), "auto"],
+        stdout=open(OUT / "auto.console.log", "a", encoding="utf-8"),  # noqa: SIM115
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,
+        cwd=str(ROOT),
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        creationflags=flags,
+        close_fds=True,
+    )
+    print(f"Started. Log: {OUT / 'auto.log'}")
+
+
+def cmd_install(args) -> None:
+    """Has Windows keep the watcher running while you are signed in.
+
+    A sign-in task needs administrator rights, so Task Scheduler runs
+    ``start`` every 15 minutes instead: it starts the watcher when it is not
+    running (after sign-in, or if it stopped) and does nothing otherwise.
+    """
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    exe = pythonw if pythonw.exists() else Path(sys.executable)
+    command = f'"{exe}" "{HERE / "marks.py"}" start'
+    subprocess.run(
+        ["schtasks", "/Create", "/F", "/TN", TASK, "/SC", "MINUTE", "/MO", "15", "/RL", "LIMITED", "/TR", command],
+        check=True,
+    )
+    print(f"Windows keeps the watcher running while you are signed in ({TASK!r} in Task Scheduler).")
+    cmd_start(args)
+
+
+def cmd_uninstall(args) -> None:
+    subprocess.run(["schtasks", "/Delete", "/F", "/TN", TASK], check=False)
+    print("Windows no longer starts it. A watcher running now keeps running until you sign out.")
+
+
+def cmd_status(args) -> None:
+    import auto
+
+    lock = auto.single_instance()
+    print("Watcher: " + ("not running" if lock else "running"))
+    if lock:
+        lock.close()
+    state = auto.load_state()
+    rows = sorted(state["videos"].values(), key=lambda r: (r.get("status") != "live", r["sku"]))
+    for row in rows[:40]:
+        print(f"  {row.get('status', '?'):9} {row['sku']:18} {row['video']}  {row.get('matches', '')}")
+    log_path = OUT / "auto.log"
+    if log_path.exists():
+        print("Last log lines:")
+        for line in log_path.read_text(encoding="utf-8").splitlines()[-8:]:
+            print("  " + line)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -429,6 +551,14 @@ def main() -> None:
     pub = commands.add_parser("publish", help="publish saved results")
     pub.add_argument("sku")
     pub.set_defaults(run=cmd_publish)
+    for name, run, text in (
+        ("auto", cmd_auto, "find and index event streams by itself (runs until stopped)"),
+        ("start", cmd_start, "start the watcher in the background"),
+        ("install", cmd_install, "keep the watcher running whenever you are signed in to Windows"),
+        ("uninstall", cmd_uninstall, "stop Windows starting it"),
+        ("status", cmd_status, "what the watcher is doing"),
+    ):
+        commands.add_parser(name, help=text).set_defaults(run=run)
     args = parser.parse_args()
     args.run(args)
 

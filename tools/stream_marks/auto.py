@@ -1,0 +1,539 @@
+"""Runs the stream indexer by itself during VEX events.
+
+Every minute it looks at the season's events that are on now (or ended in
+the last three days), finds their YouTube streams and
+
+* follows each live stream (``marks.py live``), which also indexes the
+  finished video when the stream ends, and
+* indexes finished streams (``marks.py vod``), one at a time,
+
+publishing to skyloft.tech as it goes. Streams are found from the links the
+event posts, the channels those links point to, and a YouTube search for the
+event's name. A video from search that turns out to be another event's gets
+no marks: a match is only marked when the stream shows its teams.
+
+Started by ``marks.py start`` (Windows runs that at sign-in once
+``marks.py install`` has set it up). Its log is out/auto.log.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).parent
+OUT = HERE / "out"
+LOGS = OUT / "logs"
+STATE = OUT / "auto-state.json"
+SITE = os.environ.get("STREAM_MARKS_SITE", "https://skyloft.tech")
+UA = "SolarScout stream marks/1.0"
+
+HOUR = 3600.0
+DAY = 24 * HOUR
+MAX_LIVE = 10  # streams followed at once
+ACTIVE_SEARCH_EVERY = 20 * 60
+RECENT_SEARCH_EVERY = 12 * HOUR
+LEAGUE_SEARCH_EVERY = 6 * HOUR
+LEAGUE_DAYS = 4  # longer events are leagues: a meet every week or so
+BACKFILL_DAYS = 3
+MIN_DURATION = 40 * 60  # shorter videos are not a day of matches
+
+
+# --- Pure helpers (tested in test_auto.py) -----------------------------------
+
+
+def parse_time(text: str | None) -> float | None:
+    if not text:
+        return None
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def event_window(event: dict) -> tuple[float, float] | None:
+    """When an event can be streaming: its first day's start (in any time
+    zone) to the end of its last day (in any time zone)."""
+    start, end = parse_time(event.get("start")), parse_time(event.get("end"))
+    if start is None:
+        return None
+    end = end if end is not None and end >= start else start
+    return start - 14 * HOUR, end + 38 * HOUR
+
+
+def phase(event: dict, now: float) -> str | None:
+    """"active" while it can be live, "recent" for a few days after, "league"
+    during a league's months of meets, else None."""
+    window = event_window(event)
+    if window is None:
+        return None
+    begin, end = window
+    if end - begin > (LEAGUE_DAYS + 2) * DAY:
+        return "league" if begin <= now <= end + BACKFILL_DAYS * DAY else None
+    if begin <= now <= end:
+        return "active"
+    if end < now <= end + BACKFILL_DAYS * DAY:
+        return "recent"
+    return None
+
+
+_STOP = set(
+    """vex v5 v5rc vrc robotics robotic competition override push back the of at and in a an for
+    event tournament blended ms hs middle high school schools build day in person inperson with
+    standard judging remote engineering notebooks notebook interviews interview signature
+    qualifier qualifying presented by only teams team division divisions 2025 2026 2027 vexu
+    league ranking scrimmage""".split()
+)
+
+
+def words(text: str) -> list[str]:
+    """The distinctive words of an event or video title, in order."""
+    text = text.lower().replace("™", " ").replace("®", " ")
+    out = []
+    for word in re.findall(r"[a-z0-9]+", text):
+        if word not in _STOP and len(word) > 1 and word not in out:
+            out.append(word)
+    return out
+
+
+def event_words(name: str) -> list[str]:
+    # "Name: Override @ Venue (Region)": the part before @ names the event.
+    return words(name.split("@")[0])[:7]
+
+
+def title_matches(title: str, key: list[str]) -> bool:
+    """Whether a video title names the event (most of its distinctive words)."""
+    if not key:
+        return False
+    found = len(set(words(title)) & set(key))
+    return found >= max(1, -(-len(key) * 6 // 10))  # at least 60%, rounded up
+
+
+_VIDEO = re.compile(
+    r"(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:.*&)?v=|live/|embed/|shorts/|v/)|youtu\.be/)([A-Za-z0-9_-]{11})"
+)
+_CHANNEL = re.compile(
+    r"^https?://(?:www\.|m\.)?youtube\.com/((?:@[\w.\-%]+)|(?:channel/UC[\w-]{22})|(?:c/[\w.\-%]+)|(?:user/[\w.\-%]+)|(?:[\w\-]{3,}))(?:/(?:streams|live|videos|featured|about))?/?(?:[?#].*)?$"
+)
+_NOT_CHANNELS = {"watch", "results", "playlist", "embed", "shorts", "live", "feed", "redirect", "hashtag"}
+
+
+def classify_links(urls: list[str]) -> tuple[list[str], list[str]]:
+    """YouTube video ids and channel addresses among [urls]."""
+    videos: list[str] = []
+    channels: list[str] = []
+    for url in urls:
+        url = url.strip().rstrip(".,)")
+        found = _VIDEO.search(url)
+        if found:
+            if found[1] not in videos:
+                videos.append(found[1])
+            continue
+        channel = _CHANNEL.match(url)
+        if channel and channel[1].split("/")[0].lower() not in _NOT_CHANNELS:
+            address = "https://www.youtube.com/" + channel[1]
+            if address not in channels:
+                channels.append(address)
+    return videos, channels
+
+
+def search_window(event: dict, now: float) -> tuple[float, float] | None:
+    """When the streams worth indexing were made: the event's days, or for a
+    league the last few days (one meet)."""
+    kind = phase(event, now)
+    if kind == "league":
+        return now - BACKFILL_DAYS * DAY, now
+    return event_window(event) if kind else None
+
+
+def worth_indexing(info: dict, window: tuple[float, float]) -> bool:
+    """A finished stream from the event's days that is long enough to hold matches."""
+    if info.get("live_status") in ("is_live", "is_upcoming"):
+        return False
+    when = info.get("release_timestamp") or info.get("timestamp")
+    if when is None or not window[0] - DAY <= when <= window[1] + DAY:
+        return False
+    return (info.get("duration") or 0) >= MIN_DURATION
+
+
+# --- Logging and state ---------------------------------------------------------
+
+
+def log(*parts) -> None:
+    line = f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} " + " ".join(str(p) for p in parts)
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / "auto.log"
+    if path.exists() and path.stat().st_size > 5_000_000:
+        path.replace(OUT / "auto.old.log")
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(line + "\n")
+    try:
+        print(line, flush=True)
+    except Exception:  # noqa: BLE001  (no console)
+        pass
+
+
+def load_state() -> dict:
+    try:
+        state = json.loads(STATE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        state = {}
+    state.setdefault("videos", {})
+    state.setdefault("events", {})
+    return state
+
+
+def save_state(state: dict) -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
+    tmp.replace(STATE)
+
+
+# --- Finding events and streams ------------------------------------------------
+
+
+def _get_json(url: str, timeout: float = 30):
+    request = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def season_events() -> list[dict]:
+    seasons = _get_json(f"{SITE}/api/seasons")["seasons"]
+    season = max(s["id"] for s in seasons)
+    return _get_json(f"{SITE}/api/events?seasonId={season}")
+
+
+def posted_links(event: dict) -> list[str]:
+    """Stream links the event posted, from every place that lists them."""
+    import marks
+
+    urls: list[str] = []
+    if event.get("livestreamLink"):
+        urls.append(event["livestreamLink"])
+    try:
+        found = marks._robotevents("/events", {"sku[]": event["sku"]})["data"]
+        if found and found[0].get("livestream_link"):
+            urls.append(found[0]["livestream_link"])
+    except Exception:  # noqa: BLE001
+        pass
+    for url in (
+        f"{SITE}/api/event?sku={urllib.parse.quote(event['sku'])}&information=1",
+        f"https://www.vrchq.app/event/{urllib.parse.quote(event['sku'])}",
+    ):
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "curl/8.0"})
+            with urllib.request.urlopen(request, timeout=30) as response:
+                text = response.read().decode("utf-8", "replace")
+        except Exception:  # noqa: BLE001
+            continue
+        if text.lstrip().startswith("{"):
+            try:
+                urls += json.loads(text).get("webcasts") or []
+            except json.JSONDecodeError:
+                pass
+        else:
+            urls += re.findall(r"https?://(?:www\.|m\.)?(?:youtube\.com|youtu\.be)/[^\"'<>\s]+", text)
+    return urls
+
+
+def _flat(url: str, limit: int) -> list[dict]:
+    import yt_dlp
+
+    import video
+
+    options = {**video.YTDLP_BASE, "extract_flat": True, "playlistend": limit}
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception:  # noqa: BLE001
+        return []
+    return [e for e in (info or {}).get("entries") or [] if e and len(e.get("id") or "") == 11]
+
+
+def discover(event: dict, active: bool) -> dict[str, str]:
+    """Candidate video ids for an event and where each was found."""
+    found: dict[str, str] = {}
+    videos, channels = classify_links(posted_links(event))
+    for video_id in videos:
+        found.setdefault(video_id, "posted")
+    for channel in channels[:3]:
+        for entry in _flat(channel + "/streams", 12):
+            found.setdefault(entry["id"], "channel")
+        if active:
+            for entry in _flat(channel + "/live", 1):
+                found.setdefault(entry["id"], "channel")
+    key = event_words(event["name"])
+    if key:
+        query = urllib.parse.quote_plus(" ".join(key) + " vex")
+        searches = [f"ytsearch10:{' '.join(key)} vex"]
+        if active:
+            # YouTube's "Live" filter.
+            searches.append(f"https://www.youtube.com/results?search_query={query}&sp=EgJAAQ%253D%253D")
+        for search in searches:
+            for entry in _flat(search, 10):
+                if title_matches(entry.get("title") or "", key):
+                    found.setdefault(entry["id"], "search")
+    return found
+
+
+# --- Workers -------------------------------------------------------------------
+
+
+def _python() -> str:
+    exe = Path(sys.executable)
+    console = exe.with_name("python.exe")
+    return str(console if exe.name.lower() == "pythonw.exe" and console.exists() else exe)
+
+
+def spawn(args: list[str], name: str) -> subprocess.Popen:
+    LOGS.mkdir(parents=True, exist_ok=True)
+    handle = open(LOGS / f"{name}.log", "a", encoding="utf-8")  # noqa: SIM115
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+    return subprocess.Popen(
+        [_python(), str(HERE / "marks.py"), *args, "--publish"],
+        stdout=handle,
+        stderr=subprocess.STDOUT,
+        cwd=str(HERE.parent.parent),
+        env=env,
+        creationflags=flags,
+    )
+
+
+def marks_in(sku: str, video_id: str) -> int:
+    try:
+        result = json.loads((OUT / f"{sku}.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return 0
+    return sum(1 for row in result.get("matches", {}).values() if row.get("video") == video_id and row.get("verified"))
+
+
+def keep_awake(on: bool) -> None:
+    """Stops Windows sleeping while a live stream is being followed."""
+    if os.name != "nt":
+        return
+    import ctypes
+
+    es_continuous, es_system_required = 0x80000000, 0x00000001
+    flags = es_continuous | (es_system_required if on else 0)
+    ctypes.windll.kernel32.SetThreadExecutionState(flags)
+
+
+# --- The loop ------------------------------------------------------------------
+
+
+class Watcher:
+    """State is kept per (event, video): one stream can show two events (a
+    middle and a high school event in one hall), and a video that is not
+    one event's can still be the other's."""
+
+    def __init__(self) -> None:
+        self.state = load_state()
+        self.live: dict[str, subprocess.Popen] = {}  # state key -> process
+        self.vod: tuple[subprocess.Popen, str] | None = None
+        self.events: list[dict] = []
+        self.events_at = 0.0
+        self.infos: dict[str, tuple[float, dict]] = {}
+        # Jobs a stopped watcher left running are queued again.
+        for row in self.state["videos"].values():
+            if row.get("status") in ("indexing", "live"):
+                row["status"] = "queued"
+
+    @staticmethod
+    def key(sku: str, video_id: str) -> str:
+        return f"{sku} {video_id}"
+
+    def info(self, video_id: str, fresh: float) -> dict | None:
+        import video
+
+        cached = self.infos.get(video_id)
+        if cached and time.time() - cached[0] < fresh:
+            return cached[1]
+        try:
+            info = video.video_info(video_id)
+        except Exception as error:  # noqa: BLE001
+            text = str(error).lower()
+            # Private, removed or members-only videos stay unusable.
+            if not any(word in text for word in ("unavailable", "private", "members", "removed")):
+                return None
+            info = {"unavailable": True}
+        slim = {k: info.get(k) for k in ("live_status", "release_timestamp", "timestamp", "duration", "title", "unavailable")}
+        self.infos[video_id] = (time.time(), slim)
+        return slim
+
+    def refresh_events(self) -> None:
+        if time.time() - self.events_at < HOUR and self.events:
+            return
+        try:
+            self.events = season_events()
+            self.events_at = time.time()
+        except Exception as error:  # noqa: BLE001
+            log(f"Event list unavailable: {error}")
+
+    def search(self) -> None:
+        now = time.time()
+        for event in self.events:
+            kind = phase(event, now)
+            if kind is None or not event.get("sku"):
+                continue
+            sku = event["sku"]
+            seen = self.state["events"].setdefault(sku, {})
+            every = {"active": ACTIVE_SEARCH_EVERY, "league": LEAGUE_SEARCH_EVERY}.get(kind, RECENT_SEARCH_EVERY)
+            if now - seen.get("searched", 0) < every:
+                continue
+            seen["searched"] = now
+            try:
+                found = discover(event, kind != "recent")
+            except Exception as error:  # noqa: BLE001
+                log(f"{sku}: search failed: {error}")
+                continue
+            finally:
+                self.run_workers()  # a sweep takes a while: keep jobs moving
+            window = search_window(event, now)
+            for video_id, source in found.items():
+                key = self.key(sku, video_id)
+                row = self.state["videos"].get(key)
+                if row and row.get("status") != "waiting":
+                    continue
+                info = self.info(video_id, 15 * 60)
+                if info is None or info.get("unavailable"):
+                    continue
+                status = info.get("live_status")
+                if status in ("is_live", "is_upcoming") or worth_indexing(info, window):
+                    log(f"{sku}: found {video_id} ({source}, {status}): {info.get('title')!r}")
+                    self.state["videos"][key] = {"sku": sku, "video": video_id, "source": source, "status": "queued"}
+            save_state(self.state)
+
+    def finish(self, key: str, process: subprocess.Popen, was_live: bool) -> None:
+        row = self.state["videos"][key]
+        count = marks_in(row["sku"], row["video"])
+        info = self.info(row["video"], 0) or {}
+        if was_live and info.get("live_status") == "is_live":
+            # The follower stopped while the stream goes on: start it again.
+            row["tries"] = row.get("tries", 0) + 1
+            row["status"] = "failed" if row["tries"] >= 5 else "queued"
+        elif process.returncode == 3:
+            row["status"] = "queued"  # an earlier watcher's job still runs; ask again later
+        elif count:
+            row["status"] = "done"
+        elif process.returncode == 0:
+            row["status"] = "rejected"  # another event's video, or no overlay to read
+        else:
+            row["tries"] = row.get("tries", 0) + 1
+            row["status"] = "failed" if row["tries"] >= 3 else "queued"
+        row["matches"] = count
+        verb = "stopped following" if was_live else "indexed"
+        log(f"{row['sku']}: {verb} {row['video']}: {count} matches verified ({row['status']})")
+
+    def run_workers(self) -> None:
+        now = time.time()
+        for key, process in list(self.live.items()):
+            if process.poll() is not None:
+                del self.live[key]
+                self.finish(key, process, was_live=True)
+        if self.vod and self.vod[0].poll() is not None:
+            process, key = self.vod
+            self.vod = None
+            self.finish(key, process, was_live=False)
+
+        busy = {self.state["videos"][k]["video"] for k in self.live}
+        if self.vod:
+            busy.add(self.state["videos"][self.vod[1]]["video"])
+        for key, row in sorted(self.state["videos"].items()):
+            if row.get("status") != "queued" or row["video"] in busy:
+                continue
+            info = self.info(row["video"], 5 * 60)
+            if info is None:
+                continue
+            status = info.get("live_status")
+            soon = (info.get("release_timestamp") or 0) - now < HOUR
+            name = f"{row['sku']}-{row['video']}"
+            if status == "is_live" or (status == "is_upcoming" and soon):
+                if len(self.live) >= MAX_LIVE:
+                    continue
+                log(f"{row['sku']}: following {row['video']}: {info.get('title')!r}")
+                self.live[key] = spawn(["live", row["sku"], "--video", row["video"]], name)
+                row["status"] = "live"
+                busy.add(row["video"])
+            elif status not in ("is_live", "is_upcoming") and self.vod is None:
+                log(f"{row['sku']}: indexing {row['video']}: {info.get('title')!r}")
+                self.vod = (spawn(["vod", row["sku"], "--video", row["video"]], name), key)
+                row["status"] = "indexing"
+                busy.add(row["video"])
+        keep_awake(bool(self.live))
+        save_state(self.state)
+
+    def loop(self) -> None:
+        log("Stream marks watcher started.")
+        if not os.environ.get("STREAM_MARKS_TOKEN"):
+            log("STREAM_MARKS_TOKEN is not set: marks are saved but not published.")
+        while True:
+            try:
+                self.refresh_events()
+                self.search()
+                self.run_workers()
+            except Exception as error:  # noqa: BLE001
+                log(f"Watcher error: {error!r}")
+            time.sleep(60)
+
+
+def user_environment(name: str) -> str | None:
+    """A variable saved for the user (setx), which a process started before
+    it was saved does not have."""
+    if os.name != "nt":
+        return None
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            return winreg.QueryValueEx(key, name)[0]
+    except OSError:
+        return None
+
+
+def single_instance():
+    """A lock held for the life of the watcher; None when one is running."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    return file_lock(OUT / "auto.lock")
+
+
+def file_lock(path: Path):
+    """An open file locked by this process (released when it exits), or
+    None when another process holds it."""
+    handle = open(path, "a+")  # noqa: SIM115
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
+def run() -> None:
+    lock = single_instance()
+    if lock is None:
+        print("The watcher is already running.")
+        return
+    if not os.environ.get("STREAM_MARKS_TOKEN"):
+        token = user_environment("STREAM_MARKS_TOKEN")
+        if token:
+            os.environ["STREAM_MARKS_TOKEN"] = token
+    Watcher().loop()
