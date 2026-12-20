@@ -798,6 +798,19 @@ function markAnalyses(root) {
   }
 }
 
+// Match start times read off the stream overlay (tools/stream_marks) replace the replay links
+// timed from RobotEvents start times, which can be minutes off.
+async function withStreamMarks(replays, sku) {
+  const [links, marks] = await Promise.all([replays,
+    api('stream-marks', {sku}, {quick: true}).catch(() => null)]);
+  const result = {...links};
+  for (const [id, mark] of Object.entries(marks?.matches || {})) {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(mark.video) || !Number.isInteger(mark.t)) continue;
+    result[id] = 'https://www.youtube-nocookie.com/embed/' + mark.video + '?start=' + mark.t + '&autoplay=1';
+  }
+  return result;
+}
+
 function replayButton(match) {
   if (!match.replay) {
     return match.webcast ? '<span class="webcast-fallback" title="Full event webcast">' +
@@ -983,7 +996,9 @@ async function loadDetail(kind, code) {
           for (const kind of ['history', 'streams']) {
             if (extrasRequested.has(kind)) continue;
             extrasRequested.add(kind);
-            api('event', {...query, [kind]: 1}).then((payload) => {
+            const request = kind === 'streams' ? withStreamMarks(api('event', {...query, [kind]: 1}), query.sku) :
+              api('event', {...query, [kind]: 1});
+            request.then((payload) => {
               if (id === detailId) update(kind, payload);
             }).catch(() => extrasRequested.delete(kind));
           }

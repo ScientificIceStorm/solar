@@ -392,6 +392,70 @@ async function newsletter(request, env) {
   return Response.json({ok: true}, {headers: {'Cache-Control': 'no-store'}});
 }
 
+// ---------------------------------------------------------------------------------------
+// Where each match starts in its event's YouTube livestreams. The owner's PC reads the stream
+// overlay with OCR (tools/stream_marks) and publishes, per match, the video and the second its
+// autonomous period begins; nothing else, never video. One KV key per event:
+//   stream-marks:<SKU>   {sku, eventId, generated, videos: {id: {...}}, matches: {matchId: {...}}}
+// A mark is "verified" only when the overlay showed that match's name, its running clock and its
+// teams; other marks are estimates from verified neighbours and say so.
+// ---------------------------------------------------------------------------------------
+const STREAM_MARKS_BODY = 1_000_000;
+const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+const MARK_HOW = new Set(['auto', 'driver', 'estimate']);
+
+function cleanStreamMarks(body) {
+  if (!body || typeof body !== 'object' || !SKU_PATTERN.test(body.sku || '')) return null;
+  const videos = {};
+  for (const [id, info] of Object.entries(body.videos || {})) {
+    if (!VIDEO_ID.test(id) || !info || typeof info !== 'object') return null;
+    videos[id] = {
+      title: text(info.title, 200),
+      broadcastStart: Number.isFinite(info.broadcastStart) ? info.broadcastStart : null,
+      duration: Number.isFinite(info.duration) ? info.duration : null,
+      live: info.live === true,
+    };
+  }
+  const matches = {};
+  for (const [id, mark] of Object.entries(body.matches || {})) {
+    if (!/^\d{1,12}$/.test(id) || !mark || typeof mark !== 'object') return null;
+    if (!(mark.video in videos) || !Number.isInteger(mark.t) || mark.t < 0 || mark.t > 172800 ||
+        typeof mark.verified !== 'boolean' || !MARK_HOW.has(mark.how)) return null;
+    matches[id] = {video: mark.video, t: mark.t, verified: mark.verified, how: mark.how};
+    if (Number.isInteger(mark.division)) matches[id].division = mark.division;
+    if (mark.partial === true) matches[id].partial = true;
+  }
+  const eventId = Number.isInteger(body.eventId) ? body.eventId : null;
+  return {sku: body.sku, eventId, generated: text(body.generated, 40), videos, matches};
+}
+
+async function streamMarks(request, env, url) {
+  if (!env.MATCHES) return error('Stream marks are not set up yet.', 503);
+  if (request.method === 'POST') {
+    if (!sameToken((request.headers.get('Authorization') || '').replace(/^Bearer /, ''), env.STREAM_MARKS_TOKEN)) {
+      return error('Not allowed.', 401);
+    }
+    const raw = await request.text();
+    if (raw.length > STREAM_MARKS_BODY) return error('Too large.', 413);
+    let body;
+    try { body = JSON.parse(raw); } catch { return error('Invalid marks.', 400); }
+    const marks = cleanStreamMarks(body);
+    if (!marks) return error('Invalid marks.', 400);
+    await env.MATCHES.put('stream-marks:' + marks.sku, JSON.stringify(marks));
+    return Response.json({ok: true, matches: Object.keys(marks.matches).length},
+      {headers: {'Cache-Control': 'no-store'}});
+  }
+  if (request.method !== 'GET') return error('Method not allowed.', 405);
+  const sku = url.searchParams.get('sku') || '';
+  if (!SKU_PATTERN.test(sku)) return error('Invalid event.', 400);
+  const stored = await env.MATCHES.get('stream-marks:' + sku);
+  return new Response(stored || JSON.stringify({sku, videos: {}, matches: {}}), {headers: {
+    'Content-Type': 'application/json; charset=utf-8',
+    // Live events gain marks every minute or two.
+    'Cache-Control': 'public, max-age=30',
+  }});
+}
+
 // An unexpected failure (a storage binding, say) still answers with JSON the pages understand.
 export default {
   async fetch(request, env, ctx) {
@@ -414,6 +478,7 @@ async function route(request, env, ctx) {
   }
 
   if (url.pathname === '/api/newsletter') return newsletter(request, env);
+  if (url.pathname === '/api/stream-marks') return streamMarks(request, env, url);
   if (url.pathname === '/api/youtube-relay') return youtubeRelay(request, env, url);
   if (url.pathname === '/api/scoutvision/contribute') return contribute(request, env, ctx);
   if (url.pathname === '/api/scoutvision/matches' || url.pathname.startsWith('/api/scoutvision/matches/')) {
