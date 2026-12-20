@@ -28,13 +28,18 @@ import core
 LIVE, TODAY, WEEK = "EgJAAQ%253D%253D", "EgIIAg%253D%253D", "EgIIAw%253D%253D"
 SEARCHES = [
     ("vex robotics", LIVE), ("vex v5", LIVE), ("vex override", LIVE), ("robotics competition", LIVE),
+    ("robotics tournament", LIVE), ("vex", LIVE), ("robotics livestream", LIVE),
     ("vex robotics", TODAY), ("vex v5 tournament", TODAY), ("vex override", TODAY),
+    ("robotics competition livestream", TODAY), ("vex tournament live", TODAY), ("vex signature event", TODAY),
     ("vex robotics competition", WEEK), ("vex v5 tournament", WEEK), ("vex override tournament", WEEK),
+    ("robotics competition livestream", WEEK), ("vex qualifier", WEEK), ("vex signature event", WEEK),
+    ("vex robotics championship", WEEK), ("vex v5rc", WEEK),
 ]
+MIN_MINUTES = 25  # shorter videos are clips, not event streams
 _LIKELY = re.compile(r"vex|robot|override|vrc|v5rc", re.I)
 
 MIN_TEAMS = 4  # distinct teams of one event before a stream counts as its
-VOD_FRAMES = 10  # frames read from a finished video
+VOD_FRAMES = 6  # frames read from a finished video
 LIVE_SEGMENTS = 5  # newest segments read from a live stream
 
 
@@ -50,11 +55,14 @@ def search_streams(flat) -> dict[str, dict]:
         url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}&sp={sp}"
         return sp, flat(url, 40)
 
-    with ThreadPoolExecutor(5) as pool:
+    with ThreadPoolExecutor(8) as pool:
         for sp, entries in pool.map(one, SEARCHES):
             for entry in entries:
                 title = entry.get("title") or ""
                 if not _LIKELY.search(title + " " + (entry.get("channel") or "")):
+                    continue
+                minutes = (entry.get("duration") or 0) / 60
+                if sp != LIVE and entry.get("live_status") != "is_live" and minutes and minutes < MIN_MINUTES:
                     continue
                 row = found.setdefault(entry["id"], {"title": title, "live": False})
                 row["live"] = row["live"] or sp == LIVE or entry.get("live_status") == "is_live"
@@ -201,7 +209,7 @@ class Scout:
 
         from concurrent.futures import as_completed
 
-        with ThreadPoolExecutor(4) as pool:
+        with ThreadPoolExecutor(6) as pool:
             for job in as_completed([pool.submit(one, video_id) for video_id in video_ids]):
                 yield job.result()
 

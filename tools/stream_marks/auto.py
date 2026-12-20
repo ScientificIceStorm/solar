@@ -39,10 +39,10 @@ UA = "SolarScout stream marks/1.0"
 HOUR = 3600.0
 DAY = 24 * HOUR
 MAX_LIVE = 10  # streams followed at once
-MAX_VOD = 4  # finished streams indexed at once (downloads overlap; the GPU has room)
+MAX_VOD = 12  # finished streams indexed at once (they download together, then take GPU turns)
 SEARCH_THREADS = 6  # events searched at once (searches wait on YouTube, not this PC)
-SCOUT_EVERY = 10 * 60  # broad stream search while events run (hourly otherwise)
-SCOUT_PROBES = 16  # streams read per scout round
+SCOUT_EVERY = 5 * 60  # broad stream search while events run (hourly otherwise)
+SCOUT_PROBES = 48  # streams read per scout round
 STATUS_EVERY = 60  # seconds between status reports when nothing changes
 ACTIVE_SEARCH_EVERY = 20 * 60
 RECENT_SEARCH_EVERY = 12 * HOUR
@@ -304,9 +304,11 @@ def progress(sku: str, video_id: str) -> str:
     except OSError:
         return ""
     found = re.findall(r"(\d+\.\d+) h of (\d+\.\d+) h", tail)
-    if found:
+    if found and tail.rfind(" h of ") > tail.rfind("Waiting for GPU"):
         done, total = map(float, found[-1])
         return f"reading, {min(99, round(100 * done / max(total, 0.01)))}%"
+    if "Waiting for GPU" in tail:
+        return "downloaded, waiting for the GPU"
     return "downloading"
 
 
@@ -366,6 +368,9 @@ class Watcher:
         self.events_at = 0.0
         self.infos: dict[str, tuple[float, dict]] = {}
         self.scout = None
+        self.scout_thread = None
+        self.scouted = __import__("queue").Queue()  # results from the scout thread
+        self.scout_added = 0
         self.scouted_at = 0.0
         self.checking: dict[str, str] = {}  # video id -> title, being read by the scout
         self.status_sent: tuple[float, str] = (0.0, "")
@@ -456,49 +461,86 @@ class Watcher:
         return False
 
     def scout_round(self) -> None:
-        """Broad search for streams whose titles never name their event."""
-        import marks
-        import scout
-        import video
+        """Starts a broad search for streams whose titles never name their
+        event. It runs on its own thread: reading dozens of streams takes
+        minutes, and jobs and status reports must not wait for it."""
+        import threading
 
+        self.take_scouted()
+        if self.scout_thread is not None and self.scout_thread.is_alive():
+            return
         now = time.time()
         events = [e for e in self.events if e.get("sku") and e.get("id") and phase(e, now)]
         active = any(phase(e, now) == "active" for e in events)
         if not events or now - self.scouted_at < (SCOUT_EVERY if active else HOUR):
             return
         self.scouted_at = now
-        if self.scout is None:
-            self.scout = scout.Scout(marks._robotevents, video.Reader)
         known = {row["video"] for row in self.state["videos"].values()}
-        probed = self.state["probed"]
-        streams = scout.search_streams(_flat)
-        fresh = [
-            (vid, row) for vid, row in streams.items()
-            if vid not in known and not (
-                vid in probed and (not row["live"] or now - probed[vid]["at"] < 20 * 60))
-        ]
-        fresh.sort(key=lambda item: not item[1]["live"])  # live streams first
-        fresh = fresh[:SCOUT_PROBES]
-        if not fresh:
-            return
-        titles = {vid: row["title"] for vid, row in fresh}
-        by_sku = {e["sku"]: e for e in events}
-        added = 0
-        for vid, found, readable in self.scout.probe_many(
-            [vid for vid, _ in fresh], events, on_start=lambda v: self.checking.update({v: titles[v]}),
-        ):
-            self.checking.pop(vid, None)
-            probed[vid] = {"at": time.time(), "found": found, "readable": readable}
-            for sku in scout.best_events(found):
-                added += self.consider(by_sku[sku], vid, f"scout {found[sku]} teams")
-            self.report()
-        self.state.setdefault("scouted", 0)
-        self.state["scouted"] += len(fresh)
-        log(f"Scout: read {len(fresh)} streams from {len(streams)} search results, queued {added}.")
-        for problem in self.scout.errors[-3:]:
-            log(f"  scout could not read {problem}")
-        self.scout.errors.clear()
-        save_state(self.state)
+        probed = dict(self.state["probed"])
+        self.scout_thread = threading.Thread(
+            target=self._scout, args=(events, known, probed), daemon=True, name="scout")
+        self.scout_thread.start()
+
+    def _scout(self, events: list[dict], known: set[str], probed: dict) -> None:
+        import marks
+        import scout
+        import video
+
+        try:
+            if self.scout is None:
+                self.scout = scout.Scout(marks._robotevents, video.Reader)
+            now = time.time()
+            streams = scout.search_streams(_flat)
+            fresh = [
+                (vid, row) for vid, row in streams.items()
+                if vid not in known and not (
+                    vid in probed and (not row["live"] or now - probed[vid]["at"] < 20 * 60))
+            ]
+            fresh.sort(key=lambda item: not item[1]["live"])  # live streams first
+            fresh = fresh[:SCOUT_PROBES]
+            titles = {vid: row["title"] for vid, row in fresh}
+            for vid, found, readable in self.scout.probe_many(
+                [vid for vid, _ in fresh], events, on_start=lambda v: self.checking.update({v: titles[v]}),
+            ):
+                self.checking.pop(vid, None)
+                self.scouted.put(("probe", vid, found, readable))
+            self.scouted.put(("done", len(fresh), len(streams), list(self.scout.errors[-3:])))
+            self.scout.errors.clear()
+        except Exception as error:  # noqa: BLE001
+            self.scouted.put(("done", 0, 0, [repr(error)]))
+        finally:
+            self.checking.clear()
+
+    def take_scouted(self) -> None:
+        """Queues the streams the scout matched to events (on this thread,
+        which owns the state)."""
+        import queue
+
+        import scout
+
+        by_sku = {e["sku"]: e for e in self.events if e.get("sku")}
+        changed = False
+        while True:
+            try:
+                item = self.scouted.get_nowait()
+            except queue.Empty:
+                break
+            changed = True
+            if item[0] == "probe":
+                _, vid, found, readable = item
+                self.state["probed"][vid] = {"at": time.time(), "found": found, "readable": readable}
+                self.state["scouted"] = self.state.get("scouted", 0) + 1
+                for sku in scout.best_events(found):
+                    if sku in by_sku:
+                        self.scout_added += self.consider(by_sku[sku], vid, f"scout {found[sku]} teams")
+            else:
+                _, read, results, problems = item
+                log(f"Scout: read {read} streams from {results} search results, queued {self.scout_added}.")
+                for problem in problems:
+                    log(f"  scout could not read {problem}")
+                self.scout_added = 0
+        if changed:
+            save_state(self.state)
 
     def finish(self, key: str, process: subprocess.Popen, was_live: bool) -> None:
         row = self.state["videos"][key]
@@ -621,6 +663,7 @@ class Watcher:
             for _ in range(4):  # check on jobs (and report) every 15 s
                 time.sleep(15)
                 try:
+                    self.take_scouted()
                     self.run_workers()
                 except Exception as error:  # noqa: BLE001
                     log(f"Watcher error: {error!r}")

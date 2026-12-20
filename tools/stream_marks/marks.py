@@ -231,6 +231,46 @@ def read_ocr_cache(video_id: str) -> list[tuple[float, list[str]]]:
     return rows
 
 
+GPU_SLOTS = 8  # finished videos read at once; more download while they wait
+GPU_ROOM_MB = 1000  # free GPU memory a reader needs (two OCR sessions take ~0.8 GB)
+
+
+def _gpu_free_mb() -> int | None:
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=20,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout
+        return int(out.split()[0])
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def gpu_slot():
+    """Waits for a turn on the GPU: one of ``GPU_SLOTS`` locks, taken only
+    while the card has room (a game can hold most of it). The first slot is
+    always taken when free, so one video is read whatever else runs."""
+    from auto import file_lock
+
+    folder = OUT / "gpu"
+    folder.mkdir(parents=True, exist_ok=True)
+    said = False
+    while True:
+        for i in range(GPU_SLOTS):
+            if i:
+                room = _gpu_free_mb()
+                if room is not None and room < GPU_ROOM_MB:
+                    break
+            lock = file_lock(folder / f"slot-{i}.lock")
+            if lock is not None:
+                return lock
+        if not said:
+            log("Waiting for GPU room…")
+            said = True
+        time.sleep(15)
+
+
 def index_video(video_id: str, event: dict, schedule, keep_video: bool) -> dict | None:
     """Reads a finished video and saves its marks. Returns the event's results."""
     import video
@@ -249,6 +289,7 @@ def index_video(video_id: str, event: dict, schedule, keep_video: bool) -> dict 
     done_until = rows[-1][0] if rows else -1.0
     if done_until < duration - 2 * SAMPLE_SECONDS:
         path = video.download(video_id, CACHE / "video")
+        slot = gpu_slot()  # held until this process exits
         reader = video.Reader()
         CACHE.mkdir(parents=True, exist_ok=True)
         began = time.time()
