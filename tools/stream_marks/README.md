@@ -46,8 +46,9 @@ it runs whenever you are signed in. It:
   skyloft.tech, vrchq.app), the channels those links point to, and a YouTube
   search for the event's name. A wrong video from search costs a download but
   gets no marks, because a match is only marked when its teams are on screen;
-- follows up to 10 live streams at once, indexes finished ones one at a time,
-  and publishes to skyloft.tech;
+- follows up to 10 live streams at once, indexes up to 3 finished ones at
+  once (YouTube limits each download, so parallel jobs are faster overall),
+  and publishes to skyloft.tech as each finishes;
 - keeps Windows from sleeping while it follows a live stream.
 
 `marks.py status` shows what it is doing; its log is `out/auto.log` (one log

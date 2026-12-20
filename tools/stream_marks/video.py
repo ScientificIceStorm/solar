@@ -142,23 +142,42 @@ def keyframes(path: Path, every: float, start: float = 0.0) -> Iterator[tuple[fl
             yield t, frame.to_ndarray(format="rgb24")
 
 
+OCR_WORKERS = 2  # OCR is bound by Python around each GPU call: two in parallel read ~1.5x as fast
+
+
 def ocr_video(
     path: Path,
     every: float,
     reader: Reader,
     start: float = 0.0,
     on_frame: Callable[[float, list[str]], None] | None = None,
+    workers: int = OCR_WORKERS,
 ) -> list[tuple[float, list[str]]]:
     """OCR text of a keyframe every [every] seconds from [start] on.
 
-    Decoding runs ahead of OCR on a second thread.
+    Decoding runs ahead on this thread while [workers] OCR readers (each with
+    its own model session) read frames in parallel; results come back in order.
     """
+    import queue
+
+    free: queue.Queue[Reader] = queue.Queue()
+    free.put(reader)
+    for _ in range(workers - 1):
+        free.put(Reader())
+
+    def read(rgb: np.ndarray) -> list[str]:
+        own = free.get()
+        try:
+            return own.texts(rgb)
+        finally:
+            free.put(own)
+
     out = []
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         pending = []
         for t, rgb in keyframes(path, every, start):
-            pending.append((t, pool.submit(reader.texts, rgb)))
-            while len(pending) > 4:
+            pending.append((t, pool.submit(read, rgb)))
+            while len(pending) > 4 * workers:
                 ft, fut = pending.pop(0)
                 texts = fut.result()
                 out.append((ft, texts))

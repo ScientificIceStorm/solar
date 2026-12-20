@@ -39,6 +39,7 @@ UA = "SolarScout stream marks/1.0"
 HOUR = 3600.0
 DAY = 24 * HOUR
 MAX_LIVE = 10  # streams followed at once
+MAX_VOD = 3  # finished streams indexed at once (downloads overlap; the GPU has room)
 ACTIVE_SEARCH_EVERY = 20 * 60
 RECENT_SEARCH_EVERY = 12 * HOUR
 LEAGUE_SEARCH_EVERY = 6 * HOUR
@@ -340,7 +341,7 @@ class Watcher:
     def __init__(self) -> None:
         self.state = load_state()
         self.live: dict[str, subprocess.Popen] = {}  # state key -> process
-        self.vod: tuple[subprocess.Popen, str] | None = None
+        self.vods: dict[str, subprocess.Popen] = {}  # state key -> process
         self.events: list[dict] = []
         self.events_at = 0.0
         self.infos: dict[str, tuple[float, dict]] = {}
@@ -441,14 +442,12 @@ class Watcher:
             if process.poll() is not None:
                 del self.live[key]
                 self.finish(key, process, was_live=True)
-        if self.vod and self.vod[0].poll() is not None:
-            process, key = self.vod
-            self.vod = None
-            self.finish(key, process, was_live=False)
+        for key, process in list(self.vods.items()):
+            if process.poll() is not None:
+                del self.vods[key]
+                self.finish(key, process, was_live=False)
 
-        busy = {self.state["videos"][k]["video"] for k in self.live}
-        if self.vod:
-            busy.add(self.state["videos"][self.vod[1]]["video"])
+        busy = {self.state["videos"][k]["video"] for k in (*self.live, *self.vods)}
         for key, row in sorted(self.state["videos"].items()):
             if row.get("status") != "queued" or row["video"] in busy:
                 continue
@@ -465,9 +464,9 @@ class Watcher:
                 self.live[key] = spawn(["live", row["sku"], "--video", row["video"]], name)
                 row["status"] = "live"
                 busy.add(row["video"])
-            elif status not in ("is_live", "is_upcoming") and self.vod is None:
+            elif status not in ("is_live", "is_upcoming") and len(self.vods) < MAX_VOD:
                 log(f"{row['sku']}: indexing {row['video']}: {info.get('title')!r}")
-                self.vod = (spawn(["vod", row["sku"], "--video", row["video"]], name), key)
+                self.vods[key] = spawn(["vod", row["sku"], "--video", row["video"]], name)
                 row["status"] = "indexing"
                 busy.add(row["video"])
         keep_awake(bool(self.live))
