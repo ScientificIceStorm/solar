@@ -1,0 +1,235 @@
+"""Frames from YouTube streams (finished or live) and OCR of their overlay."""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Callable, Iterator
+
+import av
+import numpy as np
+import yt_dlp
+
+YTDLP_BASE = {
+    "quiet": True,
+    "no_warnings": True,
+    "skip_download": True,
+    # YouTube's player script needs a JavaScript runtime to give full formats.
+    "js_runtimes": {"node": {}},
+}
+# 480p is enough for the overlay's text and a tenth of 1080p's download. HLS
+# first: YouTube cuts long single-file (https) downloads off with 403s.
+FORMATS = [
+    "bv*[height<=480][vcodec^=avc1][protocol^=m3u8]",
+    "bv*[height<=480][vcodec^=avc1][protocol=https]",
+    "bv*[height<=480]",
+]
+FORMAT = "/".join(FORMATS)
+OCR_WIDTH = 854
+
+
+def video_info(video_id: str) -> dict:
+    with yt_dlp.YoutubeDL({**YTDLP_BASE, "format": FORMAT}) as ydl:
+        return ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+
+
+# --- OCR -------------------------------------------------------------------
+
+
+class Reader:
+    """RapidOCR on the GPU when there is one."""
+
+    def __init__(self) -> None:
+        from rapidocr_onnxruntime import RapidOCR
+
+        try:
+            import onnxruntime
+
+            onnxruntime.set_default_logger_severity(3)
+            # Loads CUDA from the nvidia-* pip packages that
+            # onnxruntime-gpu[cuda,cudnn] installs.
+            if hasattr(onnxruntime, "preload_dlls"):
+                onnxruntime.preload_dlls()
+            cuda = "CUDAExecutionProvider" in onnxruntime.get_available_providers()
+        except Exception:  # noqa: BLE001
+            cuda = False
+        self._ocr = RapidOCR(det_use_cuda=cuda, rec_use_cuda=cuda, cls_use_cuda=cuda, use_cls=False)
+
+    def texts(self, rgb: np.ndarray) -> list[str]:
+        h, w = rgb.shape[:2]
+        if w != OCR_WIDTH:
+            from PIL import Image
+
+            rgb = np.asarray(Image.fromarray(rgb).resize((OCR_WIDTH, round(h * OCR_WIDTH / w))))
+        result, _ = self._ocr(rgb)
+        return [row[1] for row in result or []]
+
+
+# --- Finished videos -------------------------------------------------------
+
+
+def download(video_id: str, folder: Path) -> Path:
+    """The video at 480p, no audio, in [folder] (kept for a rerun)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    existing = [p for p in folder.glob(f"{video_id}.*") if p.suffix in (".mp4", ".webm", ".mkv")]
+    if existing:
+        return existing[0]
+    try:
+        import imageio_ffmpeg
+
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:  # noqa: BLE001
+        ffmpeg = None
+    error: Exception | None = None
+    for fmt in FORMATS:
+        options = {
+            **YTDLP_BASE,
+            "skip_download": False,
+            "format": fmt,
+            "outtmpl": str(folder / f"{video_id}.%(ext)s"),
+            "concurrent_fragment_downloads": 8,
+            "retries": 10,
+            "fragment_retries": 10,
+            "noprogress": True,
+            **({"ffmpeg_location": ffmpeg} if ffmpeg else {}),
+        }
+        try:
+            with yt_dlp.YoutubeDL(options) as ydl:
+                ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
+            return next(p for p in folder.glob(f"{video_id}.*") if p.suffix in (".mp4", ".webm", ".mkv"))
+        except (yt_dlp.utils.DownloadError, StopIteration) as failed:
+            error = failed
+            for part in folder.glob(f"{video_id}.*"):
+                part.unlink(missing_ok=True)
+    raise RuntimeError(f"Could not download {video_id}: {error}")
+
+
+def keyframes(path: Path, every: float, start: float = 0.0) -> Iterator[tuple[float, np.ndarray]]:
+    """A keyframe at least [every] seconds after the last one, with its time."""
+    with av.open(str(path)) as container:
+        stream = container.streams.video[0]
+        stream.codec_context.skip_frame = "NONKEY"
+        if start > 0:
+            container.seek(int(start / stream.time_base), stream=stream, backward=True)
+        last = -1e9
+        for frame in container.decode(stream):
+            if frame.time is None:
+                continue
+            t = float(frame.time)
+            if t < start or t - last < every:
+                continue
+            last = t
+            yield t, frame.to_ndarray(format="rgb24")
+
+
+def ocr_video(
+    path: Path,
+    every: float,
+    reader: Reader,
+    start: float = 0.0,
+    on_frame: Callable[[float, list[str]], None] | None = None,
+) -> list[tuple[float, list[str]]]:
+    """OCR text of a keyframe every [every] seconds from [start] on.
+
+    Decoding runs ahead of OCR on a second thread.
+    """
+    out = []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = []
+        for t, rgb in keyframes(path, every, start):
+            pending.append((t, pool.submit(reader.texts, rgb)))
+            while len(pending) > 4:
+                ft, fut = pending.pop(0)
+                texts = fut.result()
+                out.append((ft, texts))
+                if on_frame:
+                    on_frame(ft, texts)
+        for ft, fut in pending:
+            texts = fut.result()
+            out.append((ft, texts))
+            if on_frame:
+                on_frame(ft, texts)
+    return out
+
+
+# --- Live streams ----------------------------------------------------------
+
+_SQ = re.compile(r"/sq/(\d+)/")
+
+
+class LivePlaylist:
+    """A live stream's HLS playlist, read as it grows.
+
+    YouTube numbers a live broadcast's segments from its start (the ``sq``
+    in each segment URL) and every segment lasts the target duration, so
+    segment N begins N x duration seconds into the broadcast, which is where
+    it sits in the finished video too.
+    """
+
+    def __init__(self, info: dict) -> None:
+        self.video_id = info["id"]
+        self._info = info
+        self.url = self._hls_url(info)
+        self.duration = 5.0
+
+    @staticmethod
+    def _hls_url(info: dict) -> str:
+        formats = [
+            f for f in info.get("formats", [])
+            if f.get("protocol", "").startswith("m3u8") and f.get("vcodec") not in (None, "none")
+        ]
+        fitting = [f for f in formats if (f.get("height") or 0) <= 480] or formats
+        if not fitting:
+            raise RuntimeError("This live stream has no HLS video formats.")
+        best = max(fitting, key=lambda f: f.get("height") or 0)
+        return best["url"]
+
+    def refresh(self) -> None:
+        self._info = video_info(self.video_id)
+        self.url = self._hls_url(self._info)
+
+    def segments(self) -> list[tuple[int, str]]:
+        """(sequence number, URL) of the segments listed right now."""
+        with urllib.request.urlopen(self.url, timeout=20) as response:
+            text = response.read().decode("utf-8", "replace")
+        target = re.search(r"#EXT-X-TARGETDURATION:(\d+(?:\.\d+)?)", text)
+        if target:
+            self.duration = float(target[1])
+        media = re.search(r"#EXT-X-MEDIA-SEQUENCE:(\d+)", text)
+        sequence = int(media[1]) if media else 0
+        out = []
+        for line in text.splitlines():
+            if line and not line.startswith("#"):
+                found = _SQ.search(line)
+                out.append((int(found[1]) if found else sequence, line))
+                sequence += 1
+        return out
+
+    def frame(self, url: str) -> tuple[float, np.ndarray] | None:
+        """The first keyframe of one segment and its offset in the segment."""
+        with urllib.request.urlopen(url, timeout=20) as response:
+            data = response.read()
+        with tempfile.NamedTemporaryFile(suffix=".ts", delete=False) as handle:
+            handle.write(data)
+            name = handle.name
+        try:
+            with av.open(name) as container:
+                stream = container.streams.video[0]
+                first = None
+                for frame in container.decode(stream):
+                    if frame.time is None:
+                        continue
+                    if first is None:
+                        first = float(frame.time)
+                    if frame.key_frame:
+                        return float(frame.time) - first, frame.to_ndarray(format="rgb24")
+        finally:
+            os.unlink(name)
+        return None

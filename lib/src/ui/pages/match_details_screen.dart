@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../services/skyloft_forecasts.dart';
 import '../services/skyloft_ratings.dart';
+import '../services/skyloft_stream_marks.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_match_row.dart';
@@ -111,6 +113,7 @@ class _MatchBodyState extends State<_MatchBody> {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 128),
           children: <Widget>[
             ...widget.header,
+            _WatchMatch(match: widget.match),
             AnimatedSize(
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
@@ -278,6 +281,123 @@ class _ResultAndOdds extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// A way into the event's livestream at this match, when the stream indexer
+/// has found it (or the stream is live now). Nothing shows otherwise.
+class _WatchMatch extends StatefulWidget {
+  const _WatchMatch({required this.match});
+
+  final MatchSummary match;
+
+  @override
+  State<_WatchMatch> createState() => _WatchMatchState();
+}
+
+class _WatchMatchState extends State<_WatchMatch> {
+  late final Future<EventStreamMarks> _marks = widget.match.event.sku.isEmpty
+      ? Future<EventStreamMarks>.value(EventStreamMarks.none)
+      : SkyloftStreamMarks.instance.forEvent(widget.match.event.sku);
+
+  Future<void> _open(Uri url) async {
+    final opened = await launchUrl(url, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('YouTube could not open.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return FutureBuilder<EventStreamMarks>(
+      future: _marks,
+      builder: (context, snapshot) {
+        final marks = snapshot.data ?? EventStreamMarks.none;
+        final mark = marks.matches[widget.match.id];
+        String? title;
+        String? detail;
+        Uri? url;
+        if (mark != null) {
+          title = 'Watch this match';
+          url = mark.url;
+          detail = mark.partial
+              ? 'The stream picks it up partway through'
+              : mark.verified
+              ? 'Starts at ${mark.clock} in the stream'
+              : 'About ${mark.clock} in the stream (estimated)';
+        } else if (marks.liveVideoId != null && !widget.match.hasPostedResult) {
+          title = 'Watch the livestream';
+          detail = 'Live on YouTube now';
+          url = Uri.https('www.youtube.com', '/watch', {
+            'v': marks.liveVideoId!,
+          });
+        }
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: url == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 10),
+                  child: SolarCard(
+                    onTap: () => _open(url!),
+                    padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+                    radius: 18,
+                    child: Row(
+                      children: <Widget>[
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: ink.on,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: ink.onInk,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                title!,
+                                style: TextStyle(
+                                  color: ink.ink,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                detail!,
+                                style: TextStyle(
+                                  color: ink.muted,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.north_east_rounded,
+                          color: ink.muted,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+        );
+      },
     );
   }
 }
