@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// Where one match starts in its event's YouTube livestream.
@@ -107,6 +108,51 @@ class SkyloftStreamMarks {
 
   final Map<String, (DateTime, Future<EventStreamMarks>)> _events =
       <String, (DateTime, Future<EventStreamMarks>)>{};
+
+  // The list of events with match jumps changes when an event is indexed.
+  static const Duration _indexFresh = Duration(minutes: 10);
+
+  /// SKUs of events whose livestream has verified match jumps. Empty until
+  /// [loadEventsWithJumps] has answered.
+  final ValueNotifier<Set<String>> eventsWithJumps = ValueNotifier<Set<String>>(
+    const <String>{},
+  );
+  DateTime? _indexAsked;
+
+  /// Fetches the list behind [eventsWithJumps], at most every ten minutes.
+  void loadEventsWithJumps() {
+    final asked = _indexAsked;
+    if (asked != null && DateTime.now().difference(asked) < _indexFresh) {
+      return;
+    }
+    _indexAsked = DateTime.now();
+    unawaited(() async {
+      try {
+        final uri = Uri.https('skyloft.tech', '/api/stream-marks');
+        final response = await http
+            .get(uri, headers: const {'Accept': 'application/json'})
+            .timeout(const Duration(seconds: 15));
+        if (response.statusCode != 200) throw StateError('no list');
+        final skus = skusWithJumps(jsonDecode(response.body));
+        if (!setEquals(skus, eventsWithJumps.value)) {
+          eventsWithJumps.value = skus;
+        }
+      } on Object {
+        _indexAsked = null; // ask again next time
+      }
+    }());
+  }
+
+  /// The SKUs in `/api/stream-marks` (no `sku`): `{events: {SKU: {...}}}`.
+  static Set<String> skusWithJumps(Object? body) {
+    if (body is! Map) return const <String>{};
+    final events = body['events'];
+    if (events is! Map) return const <String>{};
+    return <String>{
+      for (final entry in events.entries)
+        if (entry.value is Map) '${entry.key}',
+    };
+  }
 
   Future<EventStreamMarks> forEvent(String sku) {
     final cached = _events[sku];

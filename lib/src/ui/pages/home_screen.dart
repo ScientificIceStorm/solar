@@ -1136,6 +1136,10 @@ class _EventRow extends StatelessWidget {
                 ),
               ),
             ),
+            SolarMatchJumpMark(
+              sku: event.sku,
+              padding: const EdgeInsetsDirectional.only(start: 10),
+            ),
           ],
         ),
       ),

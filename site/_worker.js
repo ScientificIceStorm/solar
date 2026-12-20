@@ -429,6 +429,20 @@ function cleanStreamMarks(body) {
   return {sku: body.sku, eventId, generated: text(body.generated, 40), videos, matches};
 }
 
+const STREAM_MARKS_INDEX = 'stream-marks-index';
+
+// Keeps the list of events with verified match jumps: {events: {SKU: {matches, live}}}.
+async function indexStreamMarks(env, marks) {
+  let index;
+  try { index = JSON.parse(await env.MATCHES.get(STREAM_MARKS_INDEX) || '{}'); } catch { index = {}; }
+  const events = index && typeof index.events === 'object' && index.events ? index.events : {};
+  const verified = Object.values(marks.matches).filter((mark) => mark.verified).length;
+  const live = Object.values(marks.videos).some((video) => video && video.live === true);
+  if (verified || live) events[marks.sku] = {matches: verified, live};
+  else delete events[marks.sku];
+  await env.MATCHES.put(STREAM_MARKS_INDEX, JSON.stringify({events}));
+}
+
 async function streamMarks(request, env, url) {
   if (!env.MATCHES) return error('Stream marks are not set up yet.', 503);
   if (request.method === 'POST') {
@@ -442,10 +456,19 @@ async function streamMarks(request, env, url) {
     const marks = cleanStreamMarks(body);
     if (!marks) return error('Invalid marks.', 400);
     await env.MATCHES.put('stream-marks:' + marks.sku, JSON.stringify(marks));
+    await indexStreamMarks(env, marks);
     return Response.json({ok: true, matches: Object.keys(marks.matches).length},
       {headers: {'Cache-Control': 'no-store'}});
   }
   if (request.method !== 'GET') return error('Method not allowed.', 405);
+  if (!url.searchParams.has('sku')) {
+    // Which events have match jumps, for the app's event lists.
+    const index = await env.MATCHES.get(STREAM_MARKS_INDEX);
+    return new Response(index || JSON.stringify({events: {}}), {headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+    }});
+  }
   const sku = url.searchParams.get('sku') || '';
   if (!SKU_PATTERN.test(sku)) return error('Invalid event.', 400);
   const stored = await env.MATCHES.get('stream-marks:' + sku);

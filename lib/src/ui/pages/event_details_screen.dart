@@ -200,6 +200,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               style: TextStyle(color: ink.muted, fontSize: 13, height: 1.4),
             ),
           ),
+          SolarMatchJumpMark(
+            sku: event.sku,
+            label: 'Match jumps',
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+          ),
           if (event.divisions.length > 1) ...<Widget>[
             const SizedBox(height: 14),
             SolarChipRow(

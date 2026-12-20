@@ -60,4 +60,18 @@ void main() {
     expect(EventStreamMarks.fromJson(<Object?>[]).matches, isEmpty);
     expect(EventStreamMarks.fromJson(<String, Object?>{}).liveVideoId, isNull);
   });
+
+  test('the list of events with match jumps', () {
+    expect(
+      SkyloftStreamMarks.skusWithJumps(<String, Object?>{
+        'events': <String, Object?>{
+          'RE-V5RC-26-4212': <String, Object?>{'matches': 75, 'live': false},
+          'junk': 3,
+        },
+      }),
+      <String>{'RE-V5RC-26-4212'},
+    );
+    expect(SkyloftStreamMarks.skusWithJumps('nope'), isEmpty);
+    expect(SkyloftStreamMarks.skusWithJumps(<String, Object?>{}), isEmpty);
+  });
 }
