@@ -89,26 +89,39 @@ def download(video_id: str, folder: Path) -> Path:
         ffmpeg = None
     error: Exception | None = None
     for fmt in FORMATS:
-        options = {
-            **YTDLP_BASE,
-            "skip_download": False,
-            "format": fmt,
-            "outtmpl": str(folder / f"{video_id}.%(ext)s"),
-            "concurrent_fragment_downloads": 8,
-            "retries": 10,
-            "fragment_retries": 10,
-            "noprogress": True,
-            **({"ffmpeg_location": ffmpeg} if ffmpeg else {}),
-        }
-        try:
-            with yt_dlp.YoutubeDL(options) as ydl:
-                ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
-            return next(p for p in folder.glob(f"{video_id}.*") if p.suffix in (".mp4", ".webm", ".mkv"))
-        except (yt_dlp.utils.DownloadError, StopIteration) as failed:
-            error = failed
-            for part in folder.glob(f"{video_id}.*"):
-                part.unlink(missing_ok=True)
+        # Eight parallel fragments is fast; on Windows a fragment file is
+        # sometimes gone when yt-dlp merges it, so the retry uses one.
+        for workers in (8, 1):
+            options = {
+                **YTDLP_BASE,
+                "skip_download": False,
+                "format": fmt,
+                "outtmpl": str(folder / f"{video_id}.%(ext)s"),
+                "concurrent_fragment_downloads": workers,
+                "retries": 10,
+                "fragment_retries": 10,
+                "noprogress": True,
+                **({"ffmpeg_location": ffmpeg} if ffmpeg else {}),
+            }
+            try:
+                with yt_dlp.YoutubeDL(options) as ydl:
+                    ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
+                done = [p for p in folder.glob(f"{video_id}.*") if p.suffix in (".mp4", ".webm", ".mkv")]
+                if done:
+                    return done[0]
+            except Exception as failed:  # noqa: BLE001
+                error = failed
+            _remove_parts(folder, video_id)
     raise RuntimeError(f"Could not download {video_id}: {error}")
+
+
+def _remove_parts(folder: Path, video_id: str) -> None:
+    time.sleep(2)  # let yt-dlp's threads let go of their files
+    for part in folder.glob(f"{video_id}.*"):
+        try:
+            part.unlink()
+        except OSError:
+            pass
 
 
 def keyframes(path: Path, every: float, start: float = 0.0) -> Iterator[tuple[float, np.ndarray]]:
