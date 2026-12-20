@@ -79,7 +79,7 @@ class Rosters:
     def teams(self, event: dict) -> set[str]:
         sku = event["sku"]
         cached = self._teams.get(sku)
-        if cached and time.time() - cached[0] < 1800:
+        if cached and time.time() - cached[0] < 6 * 3600:
             return cached[1]
         teams: set[str] = set()
         page = 1
@@ -183,11 +183,18 @@ class Scout:
                 self._reader = self._reader_factory()
             return self._reader.texts(rgb)
 
-    def probe(self, video_id: str, events: list[dict]) -> tuple[dict[str, int], bool]:
-        """(SKU -> teams seen, whether any frame could be read) for one video."""
+    def probe(self, video_id: str, events) -> tuple[dict[str, int], bool]:
+        """(SKU -> teams seen, whether any frame could be read) for one video.
+
+        [events] is a list, or a function of the video's info giving the
+        events it could show (an empty list skips reading it)."""
         import video
 
         info = video.video_info(video_id)
+        if callable(events):
+            events = events(info)
+            if not events:
+                return {}, True
         live = info.get("live_status") == "is_live"
         frames = _live_frames(info, LIVE_SEGMENTS) if live else _vod_frames(info, VOD_FRAMES)
         words: list[str] = []
@@ -195,7 +202,7 @@ class Scout:
             words += _words(self._texts(rgb))
         return self.rosters.match(words, events), bool(frames)
 
-    def probe_many(self, video_ids: list[str], events: list[dict], on_start=None):
+    def probe_many(self, video_ids: list[str], events, on_start=None):
         """Yields (video id, SKU -> teams, readable) as probes finish."""
         def one(video_id):
             if on_start:
@@ -212,6 +219,53 @@ class Scout:
         with ThreadPoolExecutor(6) as pool:
             for job in as_completed([pool.submit(one, video_id) for video_id in video_ids]):
                 yield job.result()
+
+
+# Searches across the whole season (YouTube's "this year" upload filter).
+YEAR = "EgIIBQ%253D%253D"
+SEASON_SEARCHES = [
+    "vex override", "vex v5 tournament", "vex robotics competition", "vex v5 livestream",
+    "vex robotics tournament livestream", "vex qualifier livestream", "vex override qualifier",
+    "vex override tournament day", "vex v5rc override", "vex signature event", "vex robotics live",
+    "robotics competition livestream", "vex override finals", "vex v5 competition high school",
+    "vex v5 competition middle school", "vex override state qualifier", "vex robotics regional",
+    "vex robotics league", "vex v5 scrimmage", "vex override livestream day 1", "vex override livestream day 2",
+]
+
+
+def season_streams(flat, channels: list[str]) -> tuple[dict[str, dict], set[str]]:
+    """Streams from this season that may be event streams: broad searches
+    plus the streams tab of every channel that has streamed an event.
+    Returns (video id -> {title, channel}, channels seen with VEX streams)."""
+    found: dict[str, dict] = {}
+    seen_channels: set[str] = set()
+
+    def search(query):
+        url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}&sp={YEAR}"
+        return flat(url, 60), True
+
+    def crawl(channel):
+        return flat(channel.rstrip("/") + "/streams", 80), False
+
+    with ThreadPoolExecutor(8) as pool:
+        jobs = [pool.submit(search, q) for q in SEASON_SEARCHES] + [pool.submit(crawl, c) for c in channels]
+        for job in jobs:
+            try:
+                entries, searched = job.result()
+            except Exception:  # noqa: BLE001
+                continue
+            for entry in entries:
+                title = entry.get("title") or ""
+                if searched and not _LIKELY.search(title + " " + (entry.get("channel") or "")):
+                    continue
+                minutes = (entry.get("duration") or 0) / 60
+                if minutes and minutes < MIN_MINUTES:
+                    continue
+                channel = entry.get("channel_url") or entry.get("uploader_url")
+                found.setdefault(entry["id"], {"title": title, "channel": channel})
+                if channel and _LIKELY.search(title):
+                    seen_channels.add(channel)
+    return found, seen_channels
 
 
 def best_events(found: dict[str, int]) -> list[str]:

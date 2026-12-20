@@ -43,6 +43,7 @@ MAX_VOD = 12  # finished streams indexed at once (they download together, then t
 SEARCH_THREADS = 6  # events searched at once (searches wait on YouTube, not this PC)
 SCOUT_EVERY = 5 * 60  # broad stream search while events run (hourly otherwise)
 SCOUT_PROBES = 48  # streams read per scout round
+SEASON_PROBES = 150  # past streams read per season round (while fewer than MAX_VOD jobs run)
 STATUS_EVERY = 60  # seconds between status reports when nothing changes
 ACTIVE_SEARCH_EVERY = 20 * 60
 RECENT_SEARCH_EVERY = 12 * HOUR
@@ -159,6 +160,17 @@ def search_window(event: dict, now: float) -> tuple[float, float] | None:
     if kind == "league":
         return now - BACKFILL_DAYS * DAY, now
     return event_window(event) if kind else None
+
+
+def day_distance(event: dict, when: float) -> float:
+    """Seconds from [when] to the event's days (0 during them). A stream
+    two events both claim belongs to the nearer one."""
+    start = parse_time(event.get("start"))
+    if start is None:
+        return float("inf")
+    end = parse_time(event.get("end")) or start
+    end = max(end, start) + DAY
+    return 0.0 if start <= when <= end else min(abs(when - start), abs(when - end))
 
 
 def backfill_order(events: list[dict], now: float, searched: dict[str, float]) -> list[dict]:
@@ -396,6 +408,10 @@ class Watcher:
         self.scouted = __import__("queue").Queue()  # results from the scout thread
         self.scout_added = 0
         self.scouted_at = 0.0
+        self.season_at = 0.0
+        self.season_mode = False
+        self.channels: set[str] = set(self.state.get("channels", []))
+        self.channel_of: dict[str, str] = self.state.setdefault("channelOf", {})
         self.checking: dict[str, str] = {}  # video id -> title, being read by the scout
         self.status_sent: tuple[float, str] = (0.0, "")
         self.last_search = 0.0
@@ -481,6 +497,8 @@ class Watcher:
         window = window or search_window(event, time.time())
         if window is None:
             return False
+        if status in ("is_live", "is_upcoming") and phase(event, time.time()) not in ("active", "league"):
+            return False  # a live stream is today's event's, not one that has ended
         if status in ("is_live", "is_upcoming") or worth_indexing(info, window):
             log(f"{sku}: found {video_id} ({source}, {status}): {info.get('title')!r}")
             self.state["videos"][key] = {"sku": sku, "video": video_id, "source": source, "status": "queued"}
@@ -492,8 +510,7 @@ class Watcher:
         has room: this week's events always come first."""
         from concurrent.futures import ThreadPoolExecutor, as_completed
 
-        waiting = sum(1 for row in self.state["videos"].values() if row.get("status") == "queued")
-        if waiting + len(self.vods) >= MAX_VOD:
+        if not self.idle():
             return
         now = time.time()
         searched = {sku: row.get("backfilled", 0) for sku, row in self.state["events"].items()}
@@ -532,14 +549,73 @@ class Watcher:
         now = time.time()
         events = [e for e in self.events if e.get("sku") and e.get("id") and phase(e, now)]
         active = any(phase(e, now) == "active" for e in events)
-        if not events or now - self.scouted_at < (SCOUT_EVERY if active else HOUR):
-            return
-        self.scouted_at = now
         known = {row["video"] for row in self.state["videos"].values()}
         probed = dict(self.state["probed"])
-        self.scout_thread = threading.Thread(
-            target=self._scout, args=(events, known, probed), daemon=True, name="scout")
+        if events and now - self.scouted_at >= (SCOUT_EVERY if active else HOUR):
+            self.scouted_at = now
+            target, args = self._scout, (events, known, probed)
+        elif self.idle() and now - self.season_at >= 10 * 60:
+            self.season_at = now
+            done = [row["video"] for row in self.state["videos"].values() if row.get("status") == "done"]
+            target, args = self._season, (known, probed, done)
+        else:
+            return
+        self.scout_thread = threading.Thread(target=target, args=args, daemon=True, name="scout")
         self.scout_thread.start()
+
+    def idle(self) -> bool:
+        """Whether fewer than MAX_VOD finished streams are waiting or indexing."""
+        waiting = sum(1 for row in self.state["videos"].values() if row.get("status") == "queued")
+        return waiting + len(self.vods) < MAX_VOD
+
+    def _season(self, known: set[str], probed: dict, done: list[str]) -> None:
+        """Finds past streams of the season: channels that have streamed an
+        event, and broad searches. A stream is read only when an event was
+        held the day it was streamed, and kept for the events whose teams
+        it shows."""
+        import marks
+        import scout
+        import video
+
+        try:
+            if self.scout is None:
+                self.scout = scout.Scout(marks._robotevents, video.Reader)
+            for video_id in done:
+                if video_id not in self.channel_of:
+                    try:
+                        info = video.video_info(video_id)
+                        self.scouted.put(("channel", video_id, info.get("channel_url") or ""))
+                    except Exception:  # noqa: BLE001
+                        pass
+            channels = sorted({*self.channels, *(c for c in self.channel_of.values() if c)})
+            streams, _ = scout.season_streams(_flat, channels)
+            fresh = [vid for vid in streams if vid not in known and vid not in probed][:SEASON_PROBES]
+            season = [
+                (e, w) for e in self.events
+                if e.get("sku") and e.get("id") and (w := event_window(e)) and w[1] - w[0] <= (LEAGUE_DAYS + 2) * DAY
+            ]
+
+            def events_for(info: dict) -> list[dict]:
+                when = info.get("release_timestamp") or info.get("timestamp")
+                if (info.get("live_status") in ("is_live", "is_upcoming") or not when
+                        or (info.get("duration") or 0) < MIN_DURATION):
+                    return []
+                return [e for e, (begin, end) in season if begin - DAY <= when <= end + DAY]
+
+            titles = {vid: streams[vid]["title"] for vid in fresh}
+            for vid, found, readable in self.scout.probe_many(
+                fresh, events_for, on_start=lambda v: self.checking.update({v: titles[v]}),
+            ):
+                self.checking.pop(vid, None)
+                self.scouted.put(("probe", vid, found, readable))
+                if found and streams[vid].get("channel"):
+                    self.scouted.put(("channel", vid, streams[vid]["channel"]))
+            self.scouted.put(("done", len(fresh), len(streams), list(self.scout.errors[-3:])))
+            self.scout.errors.clear()
+        except Exception as error:  # noqa: BLE001
+            self.scouted.put(("done", 0, 0, [repr(error)]))
+        finally:
+            self.checking.clear()
 
     def _scout(self, events: list[dict], known: set[str], probed: dict) -> None:
         import marks
@@ -586,13 +662,22 @@ class Watcher:
             except queue.Empty:
                 break
             changed = True
+            if item[0] == "channel":
+                _, vid, channel = item
+                self.channel_of[vid] = channel
+                if channel:
+                    self.channels.add(channel)
+                    self.state["channels"] = sorted(self.channels)
+                continue
             if item[0] == "probe":
                 _, vid, found, readable = item
                 self.state["probed"][vid] = {"at": time.time(), "found": found, "readable": readable}
                 self.state["scouted"] = self.state.get("scouted", 0) + 1
                 for sku in scout.best_events(found):
                     if sku in by_sku:
-                        self.scout_added += self.consider(by_sku[sku], vid, f"scout {found[sku]} teams")
+                        event = by_sku[sku]
+                        window = search_window(event, time.time()) or event_window(event)
+                        self.scout_added += self.consider(event, vid, f"scout {found[sku]} teams", window=window)
             else:
                 _, read, results, problems = item
                 log(f"Scout: read {read} streams from {results} search results, queued {self.scout_added}.")
@@ -645,6 +730,20 @@ class Watcher:
             soon = (info.get("release_timestamp") or 0) - now < HOUR
             name = f"{row['sku']}-{row['video']}"
             if status == "is_live" or (status == "is_upcoming" and soon):
+                by_sku = {e.get("sku"): e for e in self.events}
+                event = by_sku.get(row["sku"])
+                if event is not None and phase(event, now) not in ("active", "league"):
+                    row["status"] = "rejected"  # live now, so it is another (running) event's
+                    continue
+                when = info.get("release_timestamp") or now
+                rivals = [
+                    by_sku[r["sku"]] for k, r in self.state["videos"].items()
+                    if k != key and r["video"] == row["video"] and r.get("status") in ("queued", "live")
+                    and r["sku"] in by_sku
+                ]
+                if event is not None and any(day_distance(r, when) < day_distance(event, when) for r in rivals):
+                    row["status"] = "rejected"  # the stream is a nearer event's
+                    continue
                 if len(self.live) >= MAX_LIVE:
                     continue
                 log(f"{row['sku']}: following {row['video']}: {info.get('title')!r}")
