@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -35,9 +36,56 @@ FORMAT = "/".join(FORMATS)
 OCR_WIDTH = 854
 
 
+# --- YouTube's bot check ------------------------------------------------------
+# Too many requests and YouTube answers "Sign in to confirm you're not a bot"
+# for a while. Every process here then pauses new lookups (20 min, doubling
+# to 2 h while it goes on); downloads and live streams already open carry on.
+
+PAUSE_FILE = Path(__file__).parent / "out" / "youtube-pause.json"
+
+
+class YouTubePaused(RuntimeError):
+    pass
+
+
+def youtube_paused() -> float:
+    """Seconds left of a pause on YouTube lookups (0 when none)."""
+    try:
+        until = json.loads(PAUSE_FILE.read_text(encoding="utf-8"))["until"]
+    except (OSError, ValueError, KeyError):
+        return 0.0
+    return max(0.0, until - time.time())
+
+
+def note_youtube_error(error: Exception) -> bool:
+    """Starts (or lengthens) a pause if [error] is YouTube's bot check."""
+    text = str(error).lower()
+    if "not a bot" not in text and "confirm you" not in text and "429" not in text:
+        return False
+    if youtube_paused():
+        return True
+    try:
+        level = json.loads(PAUSE_FILE.read_text(encoding="utf-8")).get("level", 0)
+    except (OSError, ValueError):
+        level = 0
+    # A pause that ended over two hours ago starts again from 20 minutes.
+    if PAUSE_FILE.exists() and time.time() - PAUSE_FILE.stat().st_mtime > 4 * 3600:
+        level = 0
+    minutes = min(120, 20 * 2 ** level)
+    PAUSE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PAUSE_FILE.write_text(json.dumps({"until": time.time() + minutes * 60, "level": level + 1}), encoding="utf-8")
+    return True
+
+
 def video_info(video_id: str) -> dict:
-    with yt_dlp.YoutubeDL({**YTDLP_BASE, "format": FORMAT}) as ydl:
-        return ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+    if youtube_paused():
+        raise YouTubePaused("YouTube lookups are paused (bot check)")
+    try:
+        with yt_dlp.YoutubeDL({**YTDLP_BASE, "format": FORMAT}) as ydl:
+            return ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+    except Exception as error:
+        note_youtube_error(error)
+        raise
 
 
 # --- OCR -------------------------------------------------------------------

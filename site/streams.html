@@ -151,6 +151,8 @@
           parts.push(status.pastLeft ? 'past events searched ' + number(status.pastDone) + ' of ' +
             number(status.pastDone + status.pastLeft) : 'every past event searched');
         }
+        if (status.paused) parts.push('YouTube asked for a break: new streams start again in ' +
+          Math.max(1, Math.round(status.paused / 60)) + ' min');
         const searched = Date.parse(status.lastSearch || '');
         if (searched) parts.push('searched YouTube ' + ago(searched));
         $('jumpHealth').textContent = parts.join(' · ');

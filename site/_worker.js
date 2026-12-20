@@ -511,6 +511,7 @@ function cleanStreamStatus(body) {
   const count = (value) => Number.isInteger(value) && value >= 0 ? value : 0;
   return {working, events: count(body.events), checked: count(body.checked),
     pastDone: count(body.pastDone), pastLeft: count(body.pastLeft),
+    paused: count(body.paused),
     lastSearch: text(body.lastSearch, 40)};
 }
 
