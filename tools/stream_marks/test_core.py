@@ -244,3 +244,17 @@ def test_teams_read_with_letters_as_digits():
     schedule = [ScheduledMatch(1, Q(1), ("14711B", "73137B", "14737A", "14895C"))]
     s = read_sample(0, ["147118", "731378", "0:12", "EVEN FIELD"])
     assert _teams_by_time([s], schedule) == [(0, {"14711B", "73137B"})]
+
+
+def test_no_estimates_for_matches_off_camera():
+    samples, schedule = unnamed_day(own_teams)
+    schedule = [ScheduledMatch(m.id, m.key, m.teams, m.started, "Even") for m in schedule]
+    # An elimination match with no field listed, and one on the other field.
+    schedule.append(ScheduledMatch(7, MatchKey("SF", 1, 1), own_teams(6), None))
+    schedule.append(ScheduledMatch(8, Q(8), own_teams(7), BROADCAST + 1300, "Odd"))
+    # An elimination match (no field listed) that started when the clock
+    # showed nothing starting: played off camera.
+    schedule.append(ScheduledMatch(9, MatchKey("QF", 1, 1), own_teams(8), BROADCAST + 2440))
+    marks = mark_matches(samples, schedule, broadcast_start=BROADCAST)
+    assert 8 not in marks
+    assert 9 not in marks
