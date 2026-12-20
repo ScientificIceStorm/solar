@@ -50,6 +50,8 @@ LEAGUE_SEARCH_EVERY = 6 * HOUR
 LEAGUE_DAYS = 4  # longer events are leagues: a meet every week or so
 BACKFILL_DAYS = 3
 MIN_DURATION = 40 * 60  # shorter videos are not a day of matches
+BACKFILL_BATCH = 18  # past events searched per round while there is room
+BACKFILL_RETRY = 7 * DAY  # a past event's streams are searched again after a week
 
 
 # --- Pure helpers (tested in test_auto.py) -----------------------------------
@@ -157,6 +159,27 @@ def search_window(event: dict, now: float) -> tuple[float, float] | None:
     if kind == "league":
         return now - BACKFILL_DAYS * DAY, now
     return event_window(event) if kind else None
+
+
+def backfill_order(events: list[dict], now: float, searched: dict[str, float]) -> list[dict]:
+    """Past events of the season still to search for streams: Signature
+    events first, then events that posted a stream link, then newest first.
+    Leagues are left out (their meets are searched while they run)."""
+    out = []
+    for event in events:
+        window = event_window(event)
+        if not event.get("sku") or window is None or window[1] >= now or phase(event, now) is not None:
+            continue
+        if window[1] - window[0] > (LEAGUE_DAYS + 2) * DAY:
+            continue
+        if now - searched.get(event["sku"], 0) < BACKFILL_RETRY:
+            continue
+        out.append(event)
+    return sorted(out, key=lambda e: (
+        "signature" not in (e.get("name") or "").lower(),
+        not e.get("livestreamLink"),
+        -(parse_time(e.get("start")) or 0),
+    ))
 
 
 def worth_indexing(info: dict, window: tuple[float, float]) -> bool:
@@ -367,6 +390,7 @@ class Watcher:
         self.events: list[dict] = []
         self.events_at = 0.0
         self.infos: dict[str, tuple[float, dict]] = {}
+        self.backfill_left = 0
         self.scout = None
         self.scout_thread = None
         self.scouted = __import__("queue").Queue()  # results from the scout thread
@@ -443,7 +467,7 @@ class Watcher:
         self.last_search = time.time()
         save_state(self.state)
 
-    def consider(self, event: dict, video_id: str, source: str) -> bool:
+    def consider(self, event: dict, video_id: str, source: str, window=None) -> bool:
         """Queues [video_id] for [event] if it is a stream worth reading."""
         sku = event["sku"]
         key = self.key(sku, video_id)
@@ -454,11 +478,47 @@ class Watcher:
         if info is None or info.get("unavailable"):
             return False
         status = info.get("live_status")
-        if status in ("is_live", "is_upcoming") or worth_indexing(info, search_window(event, time.time())):
+        window = window or search_window(event, time.time())
+        if window is None:
+            return False
+        if status in ("is_live", "is_upcoming") or worth_indexing(info, window):
             log(f"{sku}: found {video_id} ({source}, {status}): {info.get('title')!r}")
             self.state["videos"][key] = {"sku": sku, "video": video_id, "source": source, "status": "queued"}
             return True
         return False
+
+    def backfill(self) -> None:
+        """Searches past events of the season for streams while the watcher
+        has room: this week's events always come first."""
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        waiting = sum(1 for row in self.state["videos"].values() if row.get("status") == "queued")
+        if waiting + len(self.vods) >= MAX_VOD:
+            return
+        now = time.time()
+        searched = {sku: row.get("backfilled", 0) for sku, row in self.state["events"].items()}
+        todo = backfill_order(self.events, now, searched)
+        self.backfill_left = len(todo)
+        if not todo:
+            return
+        batch = todo[:BACKFILL_BATCH]
+        added = 0
+        with ThreadPoolExecutor(SEARCH_THREADS) as pool:
+            jobs = {pool.submit(discover, event, False): event for event in batch}
+            for job in as_completed(jobs):
+                event = jobs[job]
+                self.state["events"].setdefault(event["sku"], {})["backfilled"] = time.time()
+                try:
+                    found = job.result()
+                except Exception as error:  # noqa: BLE001
+                    log(f"{event['sku']}: backfill search failed: {error}")
+                    continue
+                for video_id, source in found.items():
+                    added += self.consider(event, video_id, "past " + source, window=event_window(event))
+                self.run_workers()
+        self.backfill_left = len(todo) - len(batch)
+        log(f"Backfill: searched {len(batch)} past events, queued {added}; {self.backfill_left} left to search.")
+        save_state(self.state)
 
     def scout_round(self) -> None:
         """Starts a broad search for streams whose titles never name their
@@ -631,6 +691,8 @@ class Watcher:
             "working": working[:60],
             "events": sum(1 for e in self.events if phase(e, now)),
             "checked": self.state.get("scouted", 0),
+            "pastLeft": self.backfill_left,
+            "pastDone": sum(1 for row in self.state["events"].values() if row.get("backfilled")),
             "lastSearch": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last)) if last else "",
         }
         text = json.dumps(body, sort_keys=True)
@@ -658,6 +720,7 @@ class Watcher:
                 self.run_workers()
                 self.scout_round()
                 self.run_workers()
+                self.backfill()
             except Exception as error:  # noqa: BLE001
                 log(f"Watcher error: {error!r}")
             for _ in range(4):  # check on jobs (and report) every 15 s
