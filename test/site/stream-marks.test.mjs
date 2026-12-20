@@ -77,7 +77,8 @@ test('the list of events with match jumps follows what is published', async () =
   const index = async () => (await (await call(env, '/api/stream-marks')).json()).events;
   assert.deepEqual(await index(), {});
   await post(env, marks);
-  assert.deepEqual(await index(), {'RE-V5RC-26-4212': {matches: 1, live: false}});
+  assert.deepEqual(await index(), {'RE-V5RC-26-4212':
+    {matches: 1, videos: 1, live: false, title: 'Centennial', updated: '2026-12-19T00:00:00+00:00'}});
   // Only estimates: nothing to jump to with certainty, so not listed.
   await post(env, {...marks, matches: {152689260: marks.matches[152689260]}});
   assert.deepEqual(await index(), {});
