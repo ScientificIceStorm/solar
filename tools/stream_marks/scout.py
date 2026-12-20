@@ -129,9 +129,12 @@ def _vod_frames(info: dict, count: int) -> list:
             out = Path(folder) / f"{i}.jpg"
             for fmt in fitting[:2]:
                 result = subprocess.run(
-                    [ffmpeg, "-y", "-loglevel", "error", "-ss", f"{at:.0f}", "-i", fmt["url"],
+                    [ffmpeg, "-nostdin", "-y", "-loglevel", "error", "-ss", f"{at:.0f}", "-i", fmt["url"],
                      "-frames:v", "1", str(out)],
-                    capture_output=True, timeout=60,
+                    # The watcher runs without a console: ffmpeg must not
+                    # wait on one for keyboard input.
+                    stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
                 if result.returncode == 0 and out.exists():
                     frames.append(np.array(Image.open(out).convert("RGB")))
@@ -161,6 +164,7 @@ def _live_frames(info: dict, count: int) -> list:
 class Scout:
     def __init__(self, robotevents, reader_factory) -> None:
         self.rosters = Rosters(robotevents)
+        self.errors: list[str] = []  # why streams could not be read, newest last
         self._reader_factory = reader_factory
         self._reader = None
         self._lock = threading.Lock()
@@ -190,12 +194,16 @@ class Scout:
                 on_start(video_id)
             try:
                 found, readable = self.probe(video_id, events)
-            except Exception:  # noqa: BLE001
+            except Exception as error:  # noqa: BLE001
+                self.errors.append(f"{video_id}: {error!r}"[:300])
                 found, readable = {}, False
             return video_id, found, readable
 
+        from concurrent.futures import as_completed
+
         with ThreadPoolExecutor(4) as pool:
-            yield from pool.map(one, video_ids)
+            for job in as_completed([pool.submit(one, video_id) for video_id in video_ids]):
+                yield job.result()
 
 
 def best_events(found: dict[str, int]) -> list[str]:

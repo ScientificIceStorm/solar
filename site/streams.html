@@ -147,6 +147,8 @@
           'last report ' + ago(status.at)];
         if (status.events) parts.push('watching ' + number(status.events) + ' events');
         if (status.checked) parts.push(number(status.checked) + ' streams checked');
+        const searched = Date.parse(status.lastSearch || '');
+        if (searched) parts.push('searched YouTube ' + ago(searched));
         $('jumpHealth').textContent = parts.join(' · ');
         const order = {indexing: 0, live: 1, checking: 2, queued: 3, waiting: 4};
         const items = (status.working || []).slice().sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9));

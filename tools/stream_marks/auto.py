@@ -495,6 +495,9 @@ class Watcher:
         self.state.setdefault("scouted", 0)
         self.state["scouted"] += len(fresh)
         log(f"Scout: read {len(fresh)} streams from {len(streams)} search results, queued {added}.")
+        for problem in self.scout.errors[-3:]:
+            log(f"  scout could not read {problem}")
+        self.scout.errors.clear()
         save_state(self.state)
 
     def finish(self, key: str, process: subprocess.Popen, was_live: bool) -> None:
@@ -580,11 +583,13 @@ class Watcher:
                 working.append({"state": "queued", "sku": row["sku"], "video": row["video"],
                                 "title": title(row["video"]), "detail": ""})
         now = time.time()
+        last = max([self.last_search, self.scouted_at] +
+                   [e.get("searched", 0) for e in self.state["events"].values()])
         body = {
             "working": working[:60],
             "events": sum(1 for e in self.events if phase(e, now)),
             "checked": self.state.get("scouted", 0),
-            "lastSearch": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.last_search)) if self.last_search else "",
+            "lastSearch": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last)) if last else "",
         }
         text = json.dumps(body, sort_keys=True)
         sent_at, sent = self.status_sent
