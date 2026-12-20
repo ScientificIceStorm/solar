@@ -362,7 +362,7 @@ def mark_matches(
         _mark_by_start_time(samples, schedule, marks, broadcast_start, duration)
     _check_against_clock(marks, schedule, broadcast_start)
     if broadcast_start is not None:
-        _estimate_missing(marks, schedule, broadcast_start, duration)
+        _estimate_missing(marks, schedule, broadcast_start, duration, played_by_clock(samples, full=False))
     return marks
 
 
@@ -406,11 +406,12 @@ def _phase_starts(starts: list[float], tolerance: float = 3.0) -> list[float]:
     return out
 
 
-def played_by_clock(samples: list[Sample]) -> list[float]:
-    """When each match the clock shows in full began (autonomous start).
+def played_by_clock(samples: list[Sample], full: bool = True) -> list[float]:
+    """When each match the clock shows began (autonomous start).
 
-    Only matches with both an autonomous and a driver-control start count:
-    a skills run or a clock caught partway is not a match to line up.
+    With [full], only matches with both an autonomous and a driver-control
+    start count: a skills run or a clock caught partway is not a match to
+    line up. Without it, driver control alone counts too (8 s pause assumed).
     """
     timed = sorted((s for s in samples if s.timer is not None), key=lambda s: s.t)
     if not timed:
@@ -418,7 +419,11 @@ def played_by_clock(samples: list[Sample]) -> list[float]:
     reads = _clock_reads(Run(None, timed))  # type: ignore[arg-type]
     autos = _phase_starts([t for phase, t in reads if phase == "auto"])
     drivers = _phase_starts([t for phase, t in reads if phase == "driver"])
-    return [a for a in autos if any(0 <= d - a - AUTON_SECONDS <= 60 for d in drivers)]
+    if full:
+        return [a for a in autos if any(0 <= d - a - AUTON_SECONDS <= 60 for d in drivers)]
+    alone = [d - 8 - AUTON_SECONDS for d in drivers
+             if not any(0 <= d - a - AUTON_SECONDS <= 60 for a in autos)]
+    return sorted(autos + alone)
 
 
 def _teams_by_time(samples: list[Sample], schedule: list[ScheduledMatch]):
@@ -538,8 +543,14 @@ def _check_against_clock(marks, schedule, broadcast_start) -> None:
         del marks[match_id]
 
 
-def _estimate_missing(marks, schedule, broadcast_start, duration) -> None:
-    """Timestamps for unverified matches from the nearest verified delays."""
+def _estimate_missing(marks, schedule, broadcast_start, duration, clock_starts=()) -> None:
+    """Timestamps for unverified matches from the nearest verified delays.
+
+    [clock_starts] are the match starts the clock showed. When it showed
+    many, an estimate with none near it was played off camera (another
+    field) and is left out.
+    """
+    clock_starts = sorted(clock_starts)
     known = _offsets(marks, schedule, broadcast_start)
     if not known:
         return
@@ -549,8 +560,10 @@ def _estimate_missing(marks, schedule, broadcast_start, duration) -> None:
         at = match.started - broadcast_start
         # A stream shows one field (or the fields it showed verified matches
         # on): a match on another field is not in this video.
-        fields = {row[2] for row in known}
-        if match.field is not None and None not in fields and match.field not in fields:
+        # (A verified match with no field listed, such as an elimination
+        # match, says nothing about which fields the stream shows.)
+        fields = {row[2] for row in known if row[2] is not None}
+        if match.field is not None and fields and match.field not in fields:
             continue
         same = [row for row in known if row[2] == match.field] or known
         nearest = sorted(same, key=lambda row: abs(row[0] - at))[:3]
@@ -562,6 +575,10 @@ def _estimate_missing(marks, schedule, broadcast_start, duration) -> None:
         t = round(at + delay - LEAD_SECONDS)
         if t < 0 or (duration is not None and t > duration):
             continue
+        if len(clock_starts) >= 5:
+            i = bisect.bisect_left(clock_starts, t + LEAD_SECONDS - 90)
+            if i == len(clock_starts) or clock_starts[i] > t + LEAD_SECONDS + 90:
+                continue
         marks[match.id] = Mark(match.id, t, False, "estimate")
 
 
