@@ -191,3 +191,56 @@ def test_a_label_first_read_just_after_the_start_is_not_partial():
     mark = mark_matches(samples, [ScheduledMatch(1, Q(6), TEAMS)])[1]
     assert not mark.partial
     assert mark.t == 1000 - LEAD_SECONDS
+
+
+# --- Overlays that never name the match --------------------------------------
+
+BROADCAST = 1_800_000_000.0
+
+
+def unnamed_day(teams_for, delay=10, count=6):
+    """A stream whose overlay shows the clock and teams but no match names,
+    and the schedule Tournament Manager recorded for it."""
+    samples, schedule = [], []
+    for i in range(count):
+        auto_at = start_of(i)
+        samples += played(None, auto_at, teams=teams_for(i), label=False)
+        started = BROADCAST + auto_at - delay
+        schedule.append(ScheduledMatch(i + 1, Q(i + 1), own_teams(i), started))
+    return samples, schedule
+
+
+def start_of(i):
+    # Real starts wander. (A schedule exactly every 400 s could also be one
+    # match later at a 400 s longer delay, and is rightly left unmarked.)
+    return 1000 + 400 * i + (0, 37, 91, 13, 70, 140)[i]
+
+
+def own_teams(i):
+    return tuple(f"{100 + 4 * i + j}A" for j in range(4))
+
+
+def test_an_overlay_without_names_lines_up_clock_starts_with_start_times():
+    samples, schedule = unnamed_day(own_teams)
+    marks = mark_matches(samples, schedule, broadcast_start=BROADCAST)
+    assert sorted(marks) == [1, 2, 3, 4, 5, 6]
+    for i in range(6):
+        mark = marks[i + 1]
+        assert mark.verified and mark.how == "auto"
+        assert mark.t == start_of(i) - LEAD_SECONDS
+        assert mark.teams_seen == 4
+
+
+def test_start_times_alone_never_mark_another_events_video():
+    # Same clocks at the same moments, but none of this event's teams.
+    samples, schedule = unnamed_day(lambda i: ("999A", "998B", "997C", "996D"))
+    marks = mark_matches(samples, schedule, broadcast_start=BROADCAST)
+    assert not any(m.verified for m in marks.values())
+
+
+def test_teams_read_with_letters_as_digits():
+    from core import _teams_by_time
+
+    schedule = [ScheduledMatch(1, Q(1), ("14711B", "73137B", "14737A", "14895C"))]
+    s = read_sample(0, ["147118", "731378", "0:12", "EVEN FIELD"])
+    assert _teams_by_time([s], schedule) == [(0, {"14711B", "73137B"})]
