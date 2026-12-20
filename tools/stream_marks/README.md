@@ -30,7 +30,32 @@ GPU, install `onnxruntime` instead of `onnxruntime-gpu`: it works, about five
 times slower. The RobotEvents key comes from `assets/config/solar.local.json`
 (or `ROBOEVENTS_API_KEY`).
 
-## Use
+## Automatic (set up on this PC)
+
+```
+python tools/stream_marks/marks.py install
+```
+
+Task Scheduler runs `marks.py start` every 15 minutes, which starts the
+watcher (`marks.py auto`) in the background if it is not already running, so
+it runs whenever you are signed in. It:
+
+- finds the season's events that are on now, ended in the last 3 days, or
+  are leagues (searched every 6 hours for their latest meet);
+- finds their YouTube streams: links the event posted (RobotEvents,
+  skyloft.tech, vrchq.app), the channels those links point to, and a YouTube
+  search for the event's name. A wrong video from search costs a download but
+  gets no marks, because a match is only marked when its teams are on screen;
+- follows up to 10 live streams at once, indexes finished ones one at a time,
+  and publishes to skyloft.tech;
+- keeps Windows from sleeping while it follows a live stream.
+
+`marks.py status` shows what it is doing; its log is `out/auto.log` (one log
+per job in `out/logs/`). `marks.py uninstall` stops Windows starting it.
+Nothing runs while the PC is off or signed out; a free cloud server cannot
+do this instead, because YouTube refuses video to cloud servers.
+
+## By hand
 
 Finished streams (the webcasts the event lists, or `--video` ids):
 
