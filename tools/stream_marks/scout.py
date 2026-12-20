@@ -37,7 +37,24 @@ SEARCHES = [
     ("vex robotics championship", WEEK), ("vex v5rc", WEEK),
 ]
 MIN_MINUTES = 25  # shorter videos are clips, not event streams
-_LIKELY = re.compile(r"vex|robot|override|vrc|v5rc", re.I)
+_SURE = re.compile(r"\b(v5rc|vrc|vexu|vex\s*v5|vex\s*robotics|signature\s+event|robotics\s+(competition|tournament|challenge|qualifier))\b", re.I)
+_VEX = re.compile(r"\b(vex|v5|override)\b", re.I)
+_CONTEST = re.compile(
+    r"\b(tournament|competition|qualifier|qualifiers|signature|championships?|states|regionals?|league|scrimmage|"
+    r"finals|elims|eliminations|quals?|battle|invitational|classic|open|showdown|clash|day\s*\d|match(es)?)\b", re.I)
+_NOT = re.compile(
+    r"tier\s*list|reveal|tutorial|explained|#shorts|how\s+to|\bcad\b|odometry|\bpid\b|lego|ninjago|pac-?man|"
+    r"minecraft|roblox|fortnite|valorant|\bmix\b|techno|lofi|gameplay|marvel|cartoon|\bep\.?\s*\d|episode|"
+    r"unboxing|build\s+log|review", re.I)
+
+
+def looks_like_event(title: str) -> bool:
+    """Whether a video title reads like a VEX competition stream: a VEX word
+    with a competition word, or a phrase only competitions use. Games,
+    music and other videos that merely say "vex" are left alone."""
+    if not title or _NOT.search(title):
+        return False
+    return bool(_SURE.search(title) or (_VEX.search(title) and _CONTEST.search(title)))
 
 MIN_TEAMS = 4  # distinct teams of one event before a stream counts as its
 VOD_FRAMES = 6  # frames read from a finished video
@@ -60,7 +77,7 @@ def search_streams(flat) -> dict[str, dict]:
         for sp, entries in pool.map(one, SEARCHES):
             for entry in entries:
                 title = entry.get("title") or ""
-                if not _LIKELY.search(title + " " + (entry.get("channel") or "")):
+                if not looks_like_event(title):
                     continue
                 minutes = (entry.get("duration") or 0) / 60
                 if sp != LIVE and entry.get("live_status") != "is_live" and minutes and minutes < MIN_MINUTES:
@@ -280,14 +297,16 @@ def season_streams(flat, channels: list[str]) -> tuple[dict[str, dict], set[str]
                 continue
             for entry in entries:
                 title = entry.get("title") or ""
-                if searched and not _LIKELY.search(title + " " + (entry.get("channel") or "")):
+                # Channels that have streamed an event: every long stream
+                # counts (their titles are often just a date).
+                if searched and not looks_like_event(title):
                     continue
                 minutes = (entry.get("duration") or 0) / 60
                 if minutes and minutes < MIN_MINUTES:
                     continue
                 channel = entry.get("channel_url") or entry.get("uploader_url")
                 found.setdefault(entry["id"], {"title": title, "channel": channel})
-                if channel and _LIKELY.search(title):
+                if channel and looks_like_event(title):
                     seen_channels.add(channel)
     return found, seen_channels
 
