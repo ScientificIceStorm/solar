@@ -747,12 +747,12 @@ class Watcher:
                 if len(self.live) >= MAX_LIVE:
                     continue
                 log(f"{row['sku']}: following {row['video']}: {info.get('title')!r}")
-                self.live[key] = spawn(["live", row["sku"], "--video", row["video"]], name)
+                self.live[key] = spawn(["live", row["sku"], "--video=" + row["video"]], name)
                 row["status"] = "live"
                 busy.add(row["video"])
             elif status not in ("is_live", "is_upcoming") and len(self.vods) < MAX_VOD:
                 log(f"{row['sku']}: indexing {row['video']}: {info.get('title')!r}")
-                self.vods[key] = spawn(["vod", row["sku"], "--video", row["video"]], name)
+                self.vods[key] = spawn(["vod", row["sku"], "--video=" + row["video"]], name)
                 row["status"] = "indexing"
                 busy.add(row["video"])
         keep_awake(bool(self.live))

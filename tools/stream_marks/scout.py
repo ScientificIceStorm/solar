@@ -12,6 +12,7 @@ mark.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import tempfile
@@ -69,6 +70,19 @@ def search_streams(flat) -> dict[str, dict]:
     return found
 
 
+ROSTERS = Path(__file__).parent / "out" / "rosters"
+
+
+def _ended(event: dict) -> float | None:
+    from datetime import datetime
+
+    text = event.get("end") or event.get("start")
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except (AttributeError, ValueError):
+        return None
+
+
 class Rosters:
     """Teams registered at each event this week, by look-alike spelling."""
 
@@ -81,6 +95,13 @@ class Rosters:
         cached = self._teams.get(sku)
         if cached and time.time() - cached[0] < 6 * 3600:
             return cached[1]
+        # A past event's teams don't change: kept on disk, fetched once.
+        disk = ROSTERS / f"{sku}.json"
+        ended = (_ended(event) or time.time()) < time.time() - 2 * 86400
+        if ended and disk.exists():
+            teams = set(json.loads(disk.read_text(encoding="utf-8")))
+            self._teams[sku] = (time.time(), teams)
+            return teams
         teams: set[str] = set()
         page = 1
         try:
@@ -94,6 +115,9 @@ class Rosters:
             if cached:
                 return cached[1]
         self._teams[sku] = (time.time(), teams)
+        if ended and teams:
+            ROSTERS.mkdir(parents=True, exist_ok=True)
+            disk.write_text(json.dumps(sorted(teams)), encoding="utf-8")
         return teams
 
     def match(self, words: list[str], events: list[dict]) -> dict[str, int]:

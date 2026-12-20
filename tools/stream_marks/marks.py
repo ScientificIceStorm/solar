@@ -20,6 +20,7 @@ import argparse
 import contextlib
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -58,14 +59,19 @@ def _robotevents(path: str, params: dict | None = None) -> dict:
     request = urllib.request.Request(
         url, headers={"Authorization": "Bearer " + key, "Accept": "application/json", "User-Agent": UA}
     )
-    for attempt in range(4):
+    # Many jobs share one key: on 429 wait (as asked, else longer each time).
+    for attempt in range(10):
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
-            if error.code != 429 or attempt == 3:
+            if error.code not in (429, 502, 503) or attempt == 9:
                 raise
-            time.sleep(5 * (attempt + 1))
+            try:
+                wait = float(error.headers.get("Retry-After") or 0)
+            except ValueError:
+                wait = 0
+            time.sleep(min(120, max(wait, 5 * (attempt + 1))) + random.uniform(0, 3))
     raise RuntimeError("unreachable")
 
 
