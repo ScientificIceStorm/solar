@@ -1,53 +1,46 @@
 # Solar API on Oracle Cloud (Always Free)
 
-Replaces Railway. The Dart API (`bin/solar_rankings_site.dart`, root `Dockerfile`)
-runs in Docker on an Always Free Ampere VM. A Cloudflare tunnel connects it to
-`api.skyloft.tech`, so the VM needs no open web ports, and the Pages worker
-reaches it through `SOLAR_API_ORIGIN`.
+Replaces Railway. The Dart API (`bin/solar_rankings_site.dart`) runs as a
+systemd service on an Always Free Oracle VM, and a Cloudflare tunnel connects
+it to `https://api.skyloft.tech`. The VM opens no web ports. The Pages worker
+reaches it through the Pages secrets `SOLAR_API_ORIGIN`
+(`https://api.skyloft.tech`) and `SOLAR_ORIGIN_TOKEN`.
 
-## 1. Create the VM (Oracle console)
+## What is on the VM
 
-1. Sign up at <https://signup.cloud.oracle.com>. The home region can't be
-   changed later; pick one near you. Oracle verifies with a card and doesn't
-   charge it on the free tier.
-2. **Compute > Instances > Create instance**.
-   - Name: `solar`.
-   - Image: **Canonical Ubuntu 24.04**.
-   - Shape: **Ampere > VM.Standard.A1.Flex**, 4 OCPUs, 24 GB memory
-     (Always Free covers this). If it says out of capacity, try another
-     availability domain, 2 OCPUs / 12 GB, or again later.
-   - Networking: keep the defaults (new network, **public IPv4 address**).
-   - SSH keys: **Paste public keys**, the key from `~/.ssh/solar_oracle.pub`.
-   - **Show advanced options > Management > Paste cloud-init script**: the
-     contents of `cloud-init.yaml`.
-3. Create. When it says Running, copy its **Public IP address**.
-
-cloud-init installs Docker, git and cloudflared, clones this repository to
-`/opt/solar` and builds the image (about 10 minutes). It writes
-`/var/lib/solar-ready` when done.
-
-## 2. Secrets, server and tunnel (over SSH)
-
-```sh
-ssh -i ~/.ssh/solar_oracle ubuntu@<ip>
-```
-
-- `/etc/solar/solar.env` (mode 600): `ROBOEVENTS_API_KEY=…` and
-  `SOLAR_ORIGIN_TOKEN=…` (the same token as the Pages secret).
-- `sudo sh /opt/solar/deploy/oracle/install.sh` builds the latest `main` and
-  starts the container (restarts by itself; on `127.0.0.1:8787`).
-- Tunnel: `cloudflared tunnel login` (open the printed link, pick
-  skyloft.tech), `cloudflared tunnel create solar-api`,
-  `cloudflared tunnel route dns solar-api api.skyloft.tech`, a config pointing
-  `api.skyloft.tech` at `http://127.0.0.1:8787`, then
-  `sudo cloudflared service install`.
-- Pages: `SOLAR_API_ORIGIN=https://api.skyloft.tech` and the new
-  `SOLAR_ORIGIN_TOKEN`, then redeploy the site.
+- Host: `ubuntu@129.153.104.197` (VM.Standard.E2.1.Micro, Ubuntu 24.04), SSH
+  key `~/.ssh/solar_oracle` on the developer's PC. 4 GB swap in `/swapfile`.
+- `/opt/solar-bin/solar-site`: the API, compiled on the PC for Linux (the VM
+  has too little memory to build it).
+- `/opt/solar`: a shallow clone of `main`, for `site/` and `deploy/seed/`.
+- `/etc/solar/solar.env` (root, mode 600): `ROBOEVENTS_API_KEY`,
+  `SOLAR_ORIGIN_TOKEN`, `SOLAR_SITE_CACHE_DIR=/var/cache/solar`,
+  `SOLAR_SITE_SEED_DIR=/opt/solar/deploy/seed`, `SOLAR_BACKGROUND=1`. Write it
+  with Unix line endings: a stray carriage return breaks the key and token.
+- `solar-api.service`: runs the API as user `solar` on `127.0.0.1:8787`,
+  restarts on failure and at boot. Cache in `/var/cache/solar`.
+- `cloudflared.service`: tunnel `solar-api`, config in
+  `/etc/cloudflared/config.yml` (`api.skyloft.tech` → `http://127.0.0.1:8787`).
 
 ## Updating
 
-After pushing to `main`: `ssh … sudo sh /opt/solar/deploy/oracle/install.sh`.
-The cache in `/var/cache/solar` survives rebuilds.
+```sh
+sh deploy/oracle/update.sh
+```
 
-Oracle may reclaim an Always Free VM that stays nearly idle for a week; the
-API's background crawl keeps it busy.
+builds the API on this machine, copies it over, updates `/opt/solar` to `main`
+and restarts the service.
+
+## Checking
+
+```sh
+ssh -i ~/.ssh/solar_oracle ubuntu@129.153.104.197 'systemctl status solar-api cloudflared --no-pager; journalctl -u solar-api -n 50 --no-pager'
+```
+
+## Moving to a bigger VM
+
+The Ampere A1 shape (up to 4 OCPUs and 24 GB, also Always Free) is much
+faster when Oracle has capacity. Create it with Ubuntu 24.04 and the same SSH
+key, repeat the setup above (swap optional), build with `SOLAR_ARCH=arm64`,
+copy `/etc/solar/solar.env` and `/etc/cloudflared/` across, and point
+`SOLAR_HOST` at it. The tunnel follows the VM that runs it; no DNS change.
