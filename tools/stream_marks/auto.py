@@ -39,7 +39,11 @@ UA = "SolarScout stream marks/1.0"
 HOUR = 3600.0
 DAY = 24 * HOUR
 MAX_LIVE = 10  # streams followed at once
-MAX_VOD = 3  # finished streams indexed at once (downloads overlap; the GPU has room)
+MAX_VOD = 4  # finished streams indexed at once (downloads overlap; the GPU has room)
+SEARCH_THREADS = 6  # events searched at once (searches wait on YouTube, not this PC)
+SCOUT_EVERY = 10 * 60  # broad stream search while events run (hourly otherwise)
+SCOUT_PROBES = 16  # streams read per scout round
+STATUS_EVERY = 60  # seconds between status reports when nothing changes
 ACTIVE_SEARCH_EVERY = 20 * 60
 RECENT_SEARCH_EVERY = 12 * HOUR
 LEAGUE_SEARCH_EVERY = 6 * HOUR
@@ -290,6 +294,22 @@ def discover(event: dict, active: bool) -> dict[str, str]:
 # --- Workers -------------------------------------------------------------------
 
 
+def progress(sku: str, video_id: str) -> str:
+    """How far an indexing job is, from its log: "42%", or "downloading"."""
+    try:
+        with open(LOGS / f"{sku}-{video_id}.log", "rb") as handle:
+            handle.seek(0, 2)
+            handle.seek(max(0, handle.tell() - 4096))
+            tail = handle.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+    found = re.findall(r"(\d+\.\d+) h of (\d+\.\d+) h", tail)
+    if found:
+        done, total = map(float, found[-1])
+        return f"reading, {min(99, round(100 * done / max(total, 0.01)))}%"
+    return "downloading"
+
+
 def _python() -> str:
     exe = Path(sys.executable)
     console = exe.with_name("python.exe")
@@ -345,6 +365,12 @@ class Watcher:
         self.events: list[dict] = []
         self.events_at = 0.0
         self.infos: dict[str, tuple[float, dict]] = {}
+        self.scout = None
+        self.scouted_at = 0.0
+        self.checking: dict[str, str] = {}  # video id -> title, being read by the scout
+        self.status_sent: tuple[float, str] = (0.0, "")
+        self.last_search = 0.0
+        self.state.setdefault("probed", {})
         # Jobs a stopped watcher left running are queued again.
         for row in self.state["videos"].values():
             if row.get("status") in ("indexing", "live"):
@@ -382,38 +408,94 @@ class Watcher:
             log(f"Event list unavailable: {error}")
 
     def search(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
         now = time.time()
+        due = []
         for event in self.events:
             kind = phase(event, now)
             if kind is None or not event.get("sku"):
                 continue
-            sku = event["sku"]
-            seen = self.state["events"].setdefault(sku, {})
+            seen = self.state["events"].setdefault(event["sku"], {})
             every = {"active": ACTIVE_SEARCH_EVERY, "league": LEAGUE_SEARCH_EVERY}.get(kind, RECENT_SEARCH_EVERY)
-            if now - seen.get("searched", 0) < every:
-                continue
-            seen["searched"] = now
-            try:
-                found = discover(event, kind != "recent")
-            except Exception as error:  # noqa: BLE001
-                log(f"{sku}: search failed: {error}")
-                continue
-            finally:
-                self.run_workers()  # a sweep takes a while: keep jobs moving
-            window = search_window(event, now)
-            for video_id, source in found.items():
-                key = self.key(sku, video_id)
-                row = self.state["videos"].get(key)
-                if row and row.get("status") != "waiting":
+            if now - seen.get("searched", 0) >= every:
+                seen["searched"] = now
+                due.append((event, kind))
+        if not due:
+            return
+        with ThreadPoolExecutor(SEARCH_THREADS) as pool:
+            jobs = {pool.submit(discover, event, kind != "recent"): event for event, kind in due}
+            for job in as_completed(jobs):
+                event = jobs[job]
+                try:
+                    found = job.result()
+                except Exception as error:  # noqa: BLE001
+                    log(f"{event['sku']}: search failed: {error}")
                     continue
-                info = self.info(video_id, 15 * 60)
-                if info is None or info.get("unavailable"):
-                    continue
-                status = info.get("live_status")
-                if status in ("is_live", "is_upcoming") or worth_indexing(info, window):
-                    log(f"{sku}: found {video_id} ({source}, {status}): {info.get('title')!r}")
-                    self.state["videos"][key] = {"sku": sku, "video": video_id, "source": source, "status": "queued"}
-            save_state(self.state)
+                for video_id, source in found.items():
+                    self.consider(event, video_id, source)
+                self.run_workers()  # keep jobs moving while the sweep runs
+        self.last_search = time.time()
+        save_state(self.state)
+
+    def consider(self, event: dict, video_id: str, source: str) -> bool:
+        """Queues [video_id] for [event] if it is a stream worth reading."""
+        sku = event["sku"]
+        key = self.key(sku, video_id)
+        row = self.state["videos"].get(key)
+        if row and row.get("status") != "waiting":
+            return False
+        info = self.info(video_id, 15 * 60)
+        if info is None or info.get("unavailable"):
+            return False
+        status = info.get("live_status")
+        if status in ("is_live", "is_upcoming") or worth_indexing(info, search_window(event, time.time())):
+            log(f"{sku}: found {video_id} ({source}, {status}): {info.get('title')!r}")
+            self.state["videos"][key] = {"sku": sku, "video": video_id, "source": source, "status": "queued"}
+            return True
+        return False
+
+    def scout_round(self) -> None:
+        """Broad search for streams whose titles never name their event."""
+        import marks
+        import scout
+        import video
+
+        now = time.time()
+        events = [e for e in self.events if e.get("sku") and e.get("id") and phase(e, now)]
+        active = any(phase(e, now) == "active" for e in events)
+        if not events or now - self.scouted_at < (SCOUT_EVERY if active else HOUR):
+            return
+        self.scouted_at = now
+        if self.scout is None:
+            self.scout = scout.Scout(marks._robotevents, video.Reader)
+        known = {row["video"] for row in self.state["videos"].values()}
+        probed = self.state["probed"]
+        streams = scout.search_streams(_flat)
+        fresh = [
+            (vid, row) for vid, row in streams.items()
+            if vid not in known and not (
+                vid in probed and (not row["live"] or now - probed[vid]["at"] < 20 * 60))
+        ]
+        fresh.sort(key=lambda item: not item[1]["live"])  # live streams first
+        fresh = fresh[:SCOUT_PROBES]
+        if not fresh:
+            return
+        titles = {vid: row["title"] for vid, row in fresh}
+        by_sku = {e["sku"]: e for e in events}
+        added = 0
+        for vid, found, readable in self.scout.probe_many(
+            [vid for vid, _ in fresh], events, on_start=lambda v: self.checking.update({v: titles[v]}),
+        ):
+            self.checking.pop(vid, None)
+            probed[vid] = {"at": time.time(), "found": found, "readable": readable}
+            for sku in scout.best_events(found):
+                added += self.consider(by_sku[sku], vid, f"scout {found[sku]} teams")
+            self.report()
+        self.state.setdefault("scouted", 0)
+        self.state["scouted"] += len(fresh)
+        log(f"Scout: read {len(fresh)} streams from {len(streams)} search results, queued {added}.")
+        save_state(self.state)
 
     def finish(self, key: str, process: subprocess.Popen, was_live: bool) -> None:
         row = self.state["videos"][key]
@@ -471,6 +553,52 @@ class Watcher:
                 busy.add(row["video"])
         keep_awake(bool(self.live))
         save_state(self.state)
+        self.report()
+
+    def report(self, force: bool = False) -> None:
+        """Tells skyloft.tech what the watcher is doing (skyloft.tech/streams)."""
+        token = os.environ.get("STREAM_MARKS_TOKEN")
+        if not token:
+            return
+        def title(video_id: str) -> str:
+            cached = self.infos.get(video_id)
+            return (cached[1].get("title") if cached else None) or ""
+        working = []
+        for key in self.vods:
+            row = self.state["videos"][key]
+            working.append({"state": "indexing", "sku": row["sku"], "video": row["video"],
+                            "title": title(row["video"]), "detail": progress(row["sku"], row["video"])})
+        for key in self.live:
+            row = self.state["videos"][key]
+            working.append({"state": "live", "sku": row["sku"], "video": row["video"],
+                            "title": title(row["video"]), "detail": "following live"})
+        for video_id, name in list(self.checking.items()):
+            working.append({"state": "checking", "video": video_id, "title": name,
+                            "detail": "reading team numbers"})
+        for row in self.state["videos"].values():
+            if row.get("status") == "queued":
+                working.append({"state": "queued", "sku": row["sku"], "video": row["video"],
+                                "title": title(row["video"]), "detail": ""})
+        now = time.time()
+        body = {
+            "working": working[:60],
+            "events": sum(1 for e in self.events if phase(e, now)),
+            "checked": self.state.get("scouted", 0),
+            "lastSearch": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.last_search)) if self.last_search else "",
+        }
+        text = json.dumps(body, sort_keys=True)
+        sent_at, sent = self.status_sent
+        if not force and (now - sent_at < 15 or (text == sent and now - sent_at < STATUS_EVERY)):
+            return
+        try:
+            request = urllib.request.Request(
+                f"{SITE}/api/stream-marks/status", data=text.encode(), method="POST",
+                headers={"Authorization": "Bearer " + token, "Content-Type": "application/json", "User-Agent": UA},
+            )
+            urllib.request.urlopen(request, timeout=20).close()
+            self.status_sent = (now, text)
+        except Exception as error:  # noqa: BLE001
+            log(f"Status report failed: {error}")
 
     def loop(self) -> None:
         log("Stream marks watcher started.")
@@ -481,9 +609,16 @@ class Watcher:
                 self.refresh_events()
                 self.search()
                 self.run_workers()
+                self.scout_round()
+                self.run_workers()
             except Exception as error:  # noqa: BLE001
                 log(f"Watcher error: {error!r}")
-            time.sleep(60)
+            for _ in range(4):  # check on jobs (and report) every 15 s
+                time.sleep(15)
+                try:
+                    self.run_workers()
+                except Exception as error:  # noqa: BLE001
+                    log(f"Watcher error: {error!r}")
 
 
 def user_environment(name: str) -> str | None:

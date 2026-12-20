@@ -85,3 +85,71 @@ test('the list of events with match jumps follows what is published', async () =
   await post(env, {...marks, sku: 'RE-V5RC-26-0002'});
   assert.deepEqual(Object.keys(await index()), ['RE-V5RC-26-0002']);
 });
+
+// A stand-in for the D1 database with just the statements the worker runs.
+function d1() {
+  const marks = new Map();
+  let status = null;
+  const statement = (sql, args = []) => ({
+    bind: (...values) => statement(sql, values),
+    async run() {
+      if (sql.startsWith('INSERT INTO stream_marks')) {
+        const [sku, body, matches, videos, live, title, updated] = args;
+        marks.set(sku, {sku, body, matches, videos, live, title, updated});
+      } else if (sql.startsWith('INSERT INTO stream_status')) {
+        status = {body: args[0], at: args[1]};
+      } else throw new Error('unexpected ' + sql);
+      return {success: true};
+    },
+    async first() {
+      if (sql.startsWith('SELECT body FROM stream_marks')) return marks.get(args[0]) ?? null;
+      if (sql.startsWith('SELECT body, at FROM stream_status')) return status;
+      throw new Error('unexpected ' + sql);
+    },
+    async all() {
+      if (sql.startsWith('SELECT sku, matches')) return {results: [...marks.values()].filter((row) => row.matches > 0)};
+      throw new Error('unexpected ' + sql);
+    },
+  });
+  return {marks, prepare: (sql) => statement(sql)};
+}
+
+test('with the database, marks, the event list and the status are kept there', async () => {
+  const kvStore = kv();
+  const env = {STREAM_DB: d1(), MATCHES: kvStore, STREAM_MARKS_TOKEN: 'secret'};
+  assert.equal((await post(env, marks)).status, 200);
+  assert.equal(kvStore.store.size, 0);
+  const body = await (await call(env, '/api/stream-marks?sku=RE-V5RC-26-4212')).json();
+  assert.equal(body.matches['152689259'].t, 333);
+  const index = await (await call(env, '/api/stream-marks')).json();
+  assert.deepEqual(index.events['RE-V5RC-26-4212'],
+    {matches: 1, videos: 1, live: false, title: 'Centennial', updated: '2026-12-19T00:00:00+00:00'});
+  assert.equal(index.status, null);
+
+  const report = {working: [{state: 'indexing', sku: 'RE-V5RC-26-4212', video: 'aPlgfR1hr7M', title: 'Centennial', detail: '40%'}],
+    events: 91, checked: 12, lastSearch: '2026-12-19T22:00:00Z'};
+  const statusPost = (token) => call(env, '/api/stream-marks/status', {
+    method: 'POST', headers: {Authorization: 'Bearer ' + token}, body: JSON.stringify(report)});
+  assert.equal((await statusPost('wrong')).status, 401);
+  assert.equal((await statusPost('secret')).status, 200);
+  const status = (await (await call(env, '/api/stream-marks/status')).json()).status;
+  assert.equal(status.working[0].state, 'indexing');
+  assert.equal(status.events, 91);
+  assert.ok(status.at > 0);
+});
+
+test('a status with an unknown state is refused', async () => {
+  const env = {STREAM_DB: d1(), STREAM_MARKS_TOKEN: 'secret'};
+  const response = await call(env, '/api/stream-marks/status', {
+    method: 'POST', headers: {Authorization: 'Bearer secret'},
+    body: JSON.stringify({working: [{state: 'hacking'}]})});
+  assert.equal(response.status, 400);
+});
+
+test('marks published before the database are still served from KV', async () => {
+  const kvStore = kv();
+  await post({MATCHES: kvStore, STREAM_MARKS_TOKEN: 'secret'}, marks);
+  const env = {STREAM_DB: d1(), MATCHES: kvStore};
+  const body = await (await call(env, '/api/stream-marks?sku=RE-V5RC-26-4212')).json();
+  assert.equal(body.matches['152689259'].t, 333);
+});
