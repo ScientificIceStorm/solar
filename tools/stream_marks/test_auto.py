@@ -1,6 +1,7 @@
 """Tests for auto.py's decisions. Run: python -m pytest tools/stream_marks -q"""
 
 from auto import (
+    backfill_order,
     DAY,
     HOUR,
     classify_links,
@@ -85,3 +86,23 @@ def test_a_league_is_searched_for_its_latest_meet_only():
     begin, end = search_window(league, now)
     assert end == now and now - begin == 3 * DAY
     assert search_window(EVENT, START) == event_window(EVENT)
+
+
+def test_past_events_are_backfilled_signature_first_then_newest():
+    now = parse_time("2026-12-19T12:00:00Z")
+
+    def ev(sku, name, start, end=None, link=""):
+        return {"sku": sku, "name": name, "start": start, "end": end or start, "livestreamLink": link}
+
+    events = [
+        ev("OLD", "Fall Kickoff", "2026-09-05T05:00:00Z"),
+        ev("NEW", "Winter Open", "2026-12-05T05:00:00Z"),
+        ev("SIG", "Speedway Signature Event", "2026-10-10T05:00:00Z", "2026-10-11T05:00:00Z"),
+        ev("LINK", "Harvest Bash", "2026-10-01T05:00:00Z", link="https://youtube.com/@bots"),
+        ev("NOW", "This Week", "2026-12-19T05:00:00Z"),
+        ev("LEAGUE", "City League", "2026-09-01T05:00:00Z", "2026-12-01T05:00:00Z"),
+        ev("SOON", "Spring Open", "2027-02-01T05:00:00Z"),
+    ]
+    assert [e["sku"] for e in backfill_order(events, now, {})] == ["SIG", "LINK", "NEW", "OLD"]
+    # Searched a day ago: skipped for a week.
+    assert [e["sku"] for e in backfill_order(events, now, {"SIG": now - DAY})] == ["LINK", "NEW", "OLD"]
