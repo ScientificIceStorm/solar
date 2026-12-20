@@ -28,13 +28,9 @@ import core
 # this week. (The filter codes are YouTube's own "sp" values.)
 LIVE, TODAY, WEEK = "EgJAAQ%253D%253D", "EgIIAg%253D%253D", "EgIIAw%253D%253D"
 SEARCHES = [
-    ("vex robotics", LIVE), ("vex v5", LIVE), ("vex override", LIVE), ("robotics competition", LIVE),
-    ("robotics tournament", LIVE), ("vex", LIVE), ("robotics livestream", LIVE),
-    ("vex robotics", TODAY), ("vex v5 tournament", TODAY), ("vex override", TODAY),
-    ("robotics competition livestream", TODAY), ("vex tournament live", TODAY), ("vex signature event", TODAY),
-    ("vex robotics competition", WEEK), ("vex v5 tournament", WEEK), ("vex override tournament", WEEK),
-    ("robotics competition livestream", WEEK), ("vex qualifier", WEEK), ("vex signature event", WEEK),
-    ("vex robotics championship", WEEK), ("vex v5rc", WEEK),
+    ("vex robotics", LIVE), ("vex override", LIVE), ("robotics competition", LIVE),
+    ("vex v5 tournament", TODAY), ("vex override", TODAY), ("vex signature event", TODAY),
+    ("vex robotics competition", WEEK), ("vex override tournament", WEEK), ("vex qualifier", WEEK),
 ]
 MIN_MINUTES = 25  # shorter videos are clips, not event streams
 _SURE = re.compile(r"\b(v5rc|vrc|vexu|vex\s*v5|vex\s*robotics|signature\s+event|robotics\s+(competition|tournament|challenge|qualifier))\b", re.I)
@@ -73,7 +69,7 @@ def search_streams(flat) -> dict[str, dict]:
         url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}&sp={sp}"
         return sp, flat(url, 40)
 
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(3) as pool:
         for sp, entries in pool.map(one, SEARCHES):
             for entry in entries:
                 title = entry.get("title") or ""
@@ -246,18 +242,26 @@ class Scout:
     def probe_many(self, video_ids: list[str], events, on_start=None):
         """Yields (video id, SKU -> teams, readable) as probes finish."""
         def one(video_id):
+            import video
+
+            if video.youtube_paused():
+                return video_id, {}, None  # not read: try again after the pause
             if on_start:
                 on_start(video_id)
             try:
                 found, readable = self.probe(video_id, events)
             except Exception as error:  # noqa: BLE001
+                import video
+
+                if video.note_youtube_error(error) or isinstance(error, video.YouTubePaused):
+                    return video_id, {}, None
                 self.errors.append(f"{video_id}: {error!r}"[:300])
                 found, readable = {}, False
             return video_id, found, readable
 
         from concurrent.futures import as_completed
 
-        with ThreadPoolExecutor(6) as pool:
+        with ThreadPoolExecutor(3) as pool:
             for job in as_completed([pool.submit(one, video_id) for video_id in video_ids]):
                 yield job.result()
 
@@ -272,6 +276,8 @@ SEASON_SEARCHES = [
     "vex v5 competition middle school", "vex override state qualifier", "vex robotics regional",
     "vex robotics league", "vex v5 scrimmage", "vex override livestream day 1", "vex override livestream day 2",
 ]
+SEASON_SEARCHES_PER_ROUND = 5  # a few searches and channels per round, in turn
+SEASON_CHANNELS_PER_ROUND = 10
 
 
 def season_streams(flat, channels: list[str]) -> tuple[dict[str, dict], set[str]]:
@@ -288,8 +294,12 @@ def season_streams(flat, channels: list[str]) -> tuple[dict[str, dict], set[str]
     def crawl(channel):
         return flat(channel.rstrip("/") + "/streams", 80), False
 
-    with ThreadPoolExecutor(8) as pool:
-        jobs = [pool.submit(search, q) for q in SEASON_SEARCHES] + [pool.submit(crawl, c) for c in channels]
+    import random
+
+    queries = random.sample(SEASON_SEARCHES, min(SEASON_SEARCHES_PER_ROUND, len(SEASON_SEARCHES)))
+    channels = random.sample(channels, min(SEASON_CHANNELS_PER_ROUND, len(channels)))
+    with ThreadPoolExecutor(3) as pool:
+        jobs = [pool.submit(search, q) for q in queries] + [pool.submit(crawl, c) for c in channels]
         for job in jobs:
             try:
                 entries, searched = job.result()

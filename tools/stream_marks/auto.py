@@ -41,9 +41,9 @@ DAY = 24 * HOUR
 MAX_LIVE = 10  # streams followed at once
 MAX_VOD = 12  # finished streams indexed at once (they download together, then take GPU turns)
 SEARCH_THREADS = 6  # events searched at once (searches wait on YouTube, not this PC)
-SCOUT_EVERY = 5 * 60  # broad stream search while events run (hourly otherwise)
+SCOUT_EVERY = 10 * 60  # broad stream search while events run (hourly otherwise)
 SCOUT_PROBES = 48  # streams read per scout round
-SEASON_PROBES = 150  # past streams read per season round (while fewer than MAX_VOD jobs run)
+SEASON_PROBES = 40  # past streams read per season round (while fewer than MAX_VOD jobs run)
 STATUS_EVERY = 60  # seconds between status reports when nothing changes
 ACTIVE_SEARCH_EVERY = 20 * 60
 RECENT_SEARCH_EVERY = 12 * HOUR
@@ -291,11 +291,14 @@ def _flat(url: str, limit: int) -> list[dict]:
 
     import video
 
+    if video.youtube_paused():
+        return []
     options = {**video.YTDLP_BASE, "extract_flat": True, "playlistend": limit}
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=False)
-    except Exception:  # noqa: BLE001
+    except Exception as error:  # noqa: BLE001
+        video.note_youtube_error(error)
         return []
     return [e for e in (info or {}).get("entries") or [] if e and len(e.get("id") or "") == 11]
 
@@ -345,6 +348,32 @@ def progress(sku: str, video_id: str) -> str:
     if "Waiting for GPU" in tail:
         return "downloaded, waiting for the GPU"
     return "downloading"
+
+
+def video_busy(video_id: str) -> bool:
+    """Whether a job (of this watcher or an earlier one) holds the video."""
+    from marks import CACHE
+
+    path = CACHE / f"{video_id}.busy"
+    if not path.exists():
+        return False
+    lock = file_lock(path)
+    if lock is None:
+        return True
+    lock.close()
+    return False
+
+
+def blocked(sku: str, video_id: str) -> bool:
+    """Whether a job ended on YouTube's bot check (or its pause)."""
+    try:
+        with open(LOGS / f"{sku}-{video_id}.log", "rb") as handle:
+            handle.seek(0, 2)
+            handle.seek(max(0, handle.tell() - 3000))
+            tail = handle.read().decode("utf-8", "replace").lower()
+    except OSError:
+        return False
+    return "not a bot" in tail or "lookups are paused" in tail
 
 
 def _python() -> str:
@@ -416,10 +445,15 @@ class Watcher:
         self.status_sent: tuple[float, str] = (0.0, "")
         self.last_search = 0.0
         self.state.setdefault("probed", {})
-        # Jobs a stopped watcher left running are queued again.
-        for row in self.state["videos"].values():
+        # Jobs a stopped watcher left running carry on: watch them until they
+        # end (their video's lock is free); the rest are queued again.
+        self.adopted: dict[str, bool] = {}  # state key -> was live
+        for key, row in self.state["videos"].items():
             if row.get("status") in ("indexing", "live"):
-                row["status"] = "queued"
+                if video_busy(row["video"]):
+                    self.adopted[key] = row["status"] == "live"
+                else:
+                    row["status"] = "queued"
 
     @staticmethod
     def key(sku: str, video_id: str) -> str:
@@ -433,8 +467,12 @@ class Watcher:
             return cached[1]
         try:
             info = video.video_info(video_id)
+        except video.YouTubePaused:
+            return None
         except Exception as error:  # noqa: BLE001
             text = str(error).lower()
+            if "not a bot" in text or "confirm you" in text:
+                return None
             # Private, removed or members-only videos stay unusable.
             if not any(word in text for word in ("unavailable", "private", "members", "removed")):
                 return None
@@ -554,7 +592,7 @@ class Watcher:
         if events and now - self.scouted_at >= (SCOUT_EVERY if active else HOUR):
             self.scouted_at = now
             target, args = self._scout, (events, known, probed)
-        elif self.idle() and now - self.season_at >= 10 * 60:
+        elif self.idle() and now - self.season_at >= 20 * 60:
             self.season_at = now
             done = [row["video"] for row in self.state["videos"].values() if row.get("status") == "done"]
             target, args = self._season, (known, probed, done)
@@ -671,6 +709,8 @@ class Watcher:
                 continue
             if item[0] == "probe":
                 _, vid, found, readable = item
+                if readable is None:
+                    continue  # skipped for YouTube's bot check
                 self.state["probed"][vid] = {"at": time.time(), "found": found, "readable": readable}
                 self.state["scouted"] = self.state.get("scouted", 0) + 1
                 for sku in scout.best_events(found):
@@ -697,6 +737,8 @@ class Watcher:
             row["status"] = "failed" if row["tries"] >= 5 else "queued"
         elif process.returncode == 3:
             row["status"] = "queued"  # an earlier watcher's job still runs; ask again later
+        elif not count and blocked(row["sku"], row["video"]):
+            row["status"] = "queued"  # YouTube's bot check, not the video: try again later
         elif count:
             row["status"] = "done"
         elif process.returncode == 0:
@@ -709,7 +751,15 @@ class Watcher:
         log(f"{row['sku']}: {verb} {row['video']}: {count} matches verified ({row['status']})")
 
     def run_workers(self) -> None:
+        import video
+
         now = time.time()
+        for key, was_live in list(self.adopted.items()):
+            if not video_busy(self.state["videos"][key]["video"]):
+                del self.adopted[key]
+                row = self.state["videos"][key]
+                ended = type("Ended", (), {"returncode": 0 if marks_in(row["sku"], row["video"]) else 1})()
+                self.finish(key, ended, was_live)
         for key, process in list(self.live.items()):
             if process.poll() is not None:
                 del self.live[key]
@@ -719,7 +769,12 @@ class Watcher:
                 del self.vods[key]
                 self.finish(key, process, was_live=False)
 
-        busy = {self.state["videos"][k]["video"] for k in (*self.live, *self.vods)}
+        busy = {self.state["videos"][k]["video"] for k in (*self.live, *self.vods, *self.adopted)}
+        if video.youtube_paused():
+            keep_awake(bool(self.live))
+            save_state(self.state)
+            self.report()
+            return  # no new jobs until YouTube's bot check passes
         for key, row in sorted(self.state["videos"].items()):
             if row.get("status") != "queued" or row["video"] in busy:
                 continue
@@ -772,6 +827,11 @@ class Watcher:
             row = self.state["videos"][key]
             working.append({"state": "indexing", "sku": row["sku"], "video": row["video"],
                             "title": title(row["video"]), "detail": progress(row["sku"], row["video"])})
+        for key, was_live in self.adopted.items():
+            row = self.state["videos"][key]
+            working.append({"state": "live" if was_live else "indexing", "sku": row["sku"], "video": row["video"],
+                            "title": title(row["video"]),
+                            "detail": "following live" if was_live else progress(row["sku"], row["video"])})
         for key in self.live:
             row = self.state["videos"][key]
             working.append({"state": "live", "sku": row["sku"], "video": row["video"],
@@ -791,6 +851,7 @@ class Watcher:
             "events": sum(1 for e in self.events if phase(e, now)),
             "checked": self.state.get("scouted", 0),
             "pastLeft": self.backfill_left,
+            "paused": round(__import__("video").youtube_paused()),
             "pastDone": sum(1 for row in self.state["events"].values() if row.get("backfilled")),
             "lastSearch": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last)) if last else "",
         }
@@ -814,12 +875,16 @@ class Watcher:
             log("STREAM_MARKS_TOKEN is not set: marks are saved but not published.")
         while True:
             try:
+                import video
+
                 self.refresh_events()
-                self.search()
+                if not video.youtube_paused():
+                    self.search()
                 self.run_workers()
-                self.scout_round()
-                self.run_workers()
-                self.backfill()
+                if not video.youtube_paused():
+                    self.scout_round()
+                    self.run_workers()
+                    self.backfill()
             except Exception as error:  # noqa: BLE001
                 log(f"Watcher error: {error!r}")
             for _ in range(4):  # check on jobs (and report) every 15 s
