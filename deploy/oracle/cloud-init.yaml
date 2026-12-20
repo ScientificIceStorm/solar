@@ -1,0 +1,18 @@
+#cloud-config
+# Paste into Oracle Cloud: Create instance > Advanced options > Management >
+# "Paste cloud-init script". Prepares the Solar API host; secrets and the
+# Cloudflare tunnel are added afterwards over SSH (see README.md).
+package_update: true
+packages:
+  - docker.io
+  - git
+  - curl
+runcmd:
+  - systemctl enable --now docker
+  - git clone --depth 1 https://github.com/ScientificIceStorm/solar.git /opt/solar
+  - install -d -m 700 /etc/solar
+  - install -d -o 10001 -g 10001 /var/cache/solar
+  - curl -fsSL -o /tmp/cloudflared.deb "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$(dpkg --print-architecture).deb"
+  - dpkg -i /tmp/cloudflared.deb
+  - docker build -t solar-api /opt/solar
+  - touch /var/lib/solar-ready
