@@ -431,15 +431,21 @@ function cleanStreamMarks(body) {
 
 const STREAM_MARKS_INDEX = 'stream-marks-index';
 
-// Keeps the list of events with verified match jumps: {events: {SKU: {matches, live}}}.
+// Keeps the list of events with verified match jumps:
+// {events: {SKU: {matches, videos, live, title, updated}}}.
 async function indexStreamMarks(env, marks) {
   let index;
   try { index = JSON.parse(await env.MATCHES.get(STREAM_MARKS_INDEX) || '{}'); } catch { index = {}; }
   const events = index && typeof index.events === 'object' && index.events ? index.events : {};
-  const verified = Object.values(marks.matches).filter((mark) => mark.verified).length;
-  const live = Object.values(marks.videos).some((video) => video && video.live === true);
-  if (verified || live) events[marks.sku] = {matches: verified, live};
-  else delete events[marks.sku];
+  const verified = Object.values(marks.matches).filter((mark) => mark.verified);
+  const used = [...new Set(verified.map((mark) => mark.video))];
+  const live = used.some((id) => marks.videos[id]?.live === true);
+  if (verified.length) {
+    events[marks.sku] = {
+      matches: verified.length, videos: used.length, live,
+      title: marks.videos[used[0]]?.title || '', updated: marks.generated || '',
+    };
+  } else delete events[marks.sku];
   await env.MATCHES.put(STREAM_MARKS_INDEX, JSON.stringify({events}));
 }
 
