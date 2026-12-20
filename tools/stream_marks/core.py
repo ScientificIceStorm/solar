@@ -53,6 +53,7 @@ class Sample:
     timer: int | None = None  # seconds left on the match clock
     phase: str | None = None  # "auto" or "driver" when the overlay says so
     tokens: frozenset[str] = frozenset()  # team-number-like words
+    words: frozenset[str] = frozenset()  # every short word with a digit, as read
 
 
 @dataclass
@@ -168,6 +169,7 @@ def read_sample(t: float, texts: list[str]) -> Sample:
     timers: list[int] = []
     phase = None
     tokens: set[str] = set()
+    words: set[str] = set()
     for raw in texts:
         text = raw.strip()
         upper = re.sub(r"\s+", " ", text.upper())
@@ -180,6 +182,8 @@ def read_sample(t: float, texts: list[str]) -> Sample:
             timers.append(timer)
             continue
         squashed = upper.replace(" ", "")
+        if 3 <= len(squashed) <= 8 and squashed.isalnum() and any(c.isdigit() for c in squashed):
+            words.add(squashed)
         if "DRIVER" in squashed:
             phase = "driver"
         elif "AUTON" in squashed:
@@ -190,7 +194,9 @@ def read_sample(t: float, texts: list[str]) -> Sample:
     # nothing for certain.
     key = keys[0] if keys and all(k == keys[0] for k in keys) else None
     timer = timers[0] if len(set(timers)) == 1 else None
-    return Sample(t=t, key=key, timer=timer, phase=phase, tokens=frozenset(tokens))
+    return Sample(
+        t=t, key=key, timer=timer, phase=phase, tokens=frozenset(tokens), words=frozenset(words)
+    )
 
 
 def team_seen(team: str, tokens: frozenset[str]) -> bool:
@@ -352,6 +358,8 @@ def mark_matches(
             continue
         marks[match.id] = Mark(match.id, t, True, how, c.teams_seen, c.replays, partial=partial)
 
+    if broadcast_start is not None:
+        _mark_by_start_time(samples, schedule, marks, broadcast_start, duration)
     _check_against_clock(marks, schedule, broadcast_start)
     if broadcast_start is not None:
         _estimate_missing(marks, schedule, broadcast_start, duration)
@@ -366,6 +374,140 @@ def _offsets(marks, schedule, broadcast_start):
             at = match.started - broadcast_start
             rows.append((at, mark.t + LEAD_SECONDS - at, match.field))
     return sorted(rows, key=lambda row: row[0])
+
+
+# --- Overlays that never name the match ----------------------------------------
+#
+# Some overlays show the clock but never the match's name (a screen on the far
+# wall, a custom league overlay). Tournament Manager records the second each
+# match started, and the stream runs a steady delay behind it, so a match the
+# clock shows starting lines up with exactly one recorded start.
+
+START_TOLERANCE = 6.0  # seconds a clock start may differ from its neighbours' delay
+START_NEIGHBOURS = 7200.0  # seconds either side whose delays count as neighbours
+START_VOTES = 3  # other matches nearby that must share the delay
+
+# Letters OCR reads as digits, and the digit each becomes.
+_AS_DIGIT = str.maketrans({"O": "0", "D": "0", "Q": "0", "I": "1", "L": "1",
+                           "Z": "2", "S": "5", "B": "8", "G": "6"})
+
+
+def _phase_starts(starts: list[float], tolerance: float = 3.0) -> list[float]:
+    """Each phase start two or more clock reads agree on."""
+    out, group = [], []
+    for t in sorted(starts):
+        if group and t - group[0] > tolerance:
+            if len(group) >= 2:
+                out.append(statistics.median(group))
+            group = []
+        group.append(t)
+    if len(group) >= 2:
+        out.append(statistics.median(group))
+    return out
+
+
+def played_by_clock(samples: list[Sample]) -> list[float]:
+    """When each match the clock shows in full began (autonomous start).
+
+    Only matches with both an autonomous and a driver-control start count:
+    a skills run or a clock caught partway is not a match to line up.
+    """
+    timed = sorted((s for s in samples if s.timer is not None), key=lambda s: s.t)
+    if not timed:
+        return []
+    reads = _clock_reads(Run(None, timed))  # type: ignore[arg-type]
+    autos = _phase_starts([t for phase, t in reads if phase == "auto"])
+    drivers = _phase_starts([t for phase, t in reads if phase == "driver"])
+    return [a for a in autos if any(0 <= d - a - AUTON_SECONDS <= 60 for d in drivers)]
+
+
+def _teams_by_time(samples: list[Sample], schedule: list[ScheduledMatch]):
+    """(time, teams of this event read then), allowing letters read as digits."""
+    lookalike: dict[str, set[str]] = {}
+    for match in schedule:
+        for team in match.teams:
+            lookalike.setdefault(team.translate(_AS_DIGIT), set()).add(team)
+    out = []
+    for s in samples:
+        seen = {t for t in s.tokens if any(t in m.teams for m in schedule)}
+        for word in s.words:
+            found = lookalike.get(word.translate(_AS_DIGIT))
+            if found and len(found) == 1:
+                seen |= found
+        # A rankings or schedule screen lists many teams and vouches for none.
+        if seen and len(seen) <= 4:
+            out.append((s.t, seen))
+    return out
+
+
+def _mark_by_start_time(samples, schedule, marks, broadcast_start, duration) -> None:
+    """Marks for matches whose start the clock shows when Tournament Manager
+    says it started (after the stream's delay), for matches not already found."""
+    taken = [m.t + LEAD_SECONDS for m in marks.values()]
+    played = [a for a in played_by_clock(samples) if all(abs(a - x) > 30 for x in taken)]
+    timed = [(m.started - broadcast_start, m) for m in schedule
+             if m.started is not None and m.id not in marks]
+    if not played or not timed:
+        return
+    # Every delay each played match could have: one per recorded start.
+    delays = [sorted(a - at for at, _ in timed) for a in played]
+
+    def votes(i: int, d: float) -> int:
+        n = 0
+        for j, a in enumerate(played):
+            if j == i or abs(a - played[i]) > START_NEIGHBOURS:
+                continue
+            k = bisect.bisect_left(delays[j], d - START_TOLERANCE)
+            if k < len(delays[j]) and delays[j][k] <= d + START_TOLERANCE:
+                n += 1
+        return n
+
+    chosen: dict[int, tuple[float, ScheduledMatch, int]] = {}
+    for i, a in enumerate(played):
+        scored = sorted(((votes(i, a - at), a - at, m) for at, m in timed),
+                        key=lambda row: -row[0])
+        best_votes, best_delay, best = scored[0]
+        if best_votes < START_VOTES:
+            continue
+        # The delay must stand out: no other delay nearly as common, and no
+        # second recorded start within the tolerance of it.
+        rivals = [v for v, d, _ in scored[1:] if abs(d - best_delay) > START_TOLERANCE]
+        if rivals and rivals[0] * 2 > best_votes:
+            continue
+        if any(abs(d - best_delay) <= START_TOLERANCE for _, d, _ in scored[1:]):
+            continue
+        chosen[i] = (a, best, best_votes)
+
+    # One match per clock start and one clock start per match.
+    count: dict[int, int] = {}
+    for _, match, _ in chosen.values():
+        count[match.id] = count.get(match.id, 0) + 1
+    teams = _teams_by_time(samples, schedule)
+    found: dict[int, Mark] = {}
+    for a, match, _ in chosen.values():
+        if count[match.id] > 1:
+            continue
+        # Teams read while it played (or just before) must not name another match.
+        near = set().union(*(seen for t, seen in teams if a - 60 <= t <= a + 130))
+        own = sum(team in near for team in match.teams)
+        if own <= 1 and any(
+            sum(team in near for team in other.teams) >= 3
+            for other in schedule if other.id != match.id
+        ):
+            continue
+        t = max(0, round(a - LEAD_SECONDS))
+        if duration is not None and t > duration:
+            continue
+        wider = set().union(*(seen for t2, seen in teams if a - 240 <= t2 <= a + 130))
+        seen = sum(team in wider for team in match.teams)
+        found[match.id] = Mark(match.id, t, True, "auto", seen)
+
+    # Start times alone can line up by chance on a video of another event
+    # with many matches. They count only on a video already shown to be this
+    # event's: matches found by name, or most of these showing their own teams.
+    shown = sum(mark.teams_seen >= 2 for mark in found.values())
+    if any(m.verified for m in marks.values()) or (shown >= 2 and shown * 2 >= len(found)):
+        marks.update(found)
 
 
 def _check_against_clock(marks, schedule, broadcast_start) -> None:

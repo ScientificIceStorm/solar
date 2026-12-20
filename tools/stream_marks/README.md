@@ -14,6 +14,18 @@ the app says it is approximate. A match that was replayed points at the last
 time it was played. A verified mark whose stream delay disagrees by more than
 ten minutes with most of its neighbours is thrown out as a misread.
 
+Some overlays show the clock but never the match name (a screen on the far
+wall, a league's own overlay). There a match is also **verified** when the
+clock shows it starting, autonomous then driver control, at the second
+Tournament Manager recorded its start plus the stream's delay, and at least
+three other matches nearby share that delay to within 6 s with no other
+recorded start that close. Start times alone could line up by chance on
+another event's video, so they count only on a video already shown to be
+this event's: matches found by name, or most of these matches showing two or
+more of their own teams. Checked against 137 name-verified marks with the
+names hidden: all 137 found again within 3 s, none wrong; 36 pairings of a
+schedule with another event's video: no marks.
+
 It runs on your PC, because YouTube does not serve video to cloud servers.
 Only timestamps are published (to skyloft.tech, which the app reads); no
 video is stored or shared. Downloads are kept in `cache/` only with
