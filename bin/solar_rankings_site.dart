@@ -580,7 +580,10 @@ Future<void> main(List<String> arguments) async {
   final server = await HttpServer.bind(host, port);
   server.autoCompress = true;
   stdout.writeln('Solar rankings site running at http://$host:$port');
-  if (Platform.environment['RAILWAY_ENVIRONMENT'] != null) {
+  // On a hosted server (SOLAR_BACKGROUND=1, or Railway) the API keeps
+  // lists, ratings and live results warm by itself.
+  if (Platform.environment['SOLAR_BACKGROUND'] == '1' ||
+      Platform.environment['RAILWAY_ENVIRONMENT'] != null) {
     // Background work queues behind every visitor's request to VEX.
     Future<void> background(Future<void> Function() work) =>
         runZoned(work, zoneValues: {#solarBackground: true});
