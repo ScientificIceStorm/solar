@@ -71,3 +71,16 @@ test('malformed marks are refused', async () => {
   for (const body of bad) assert.equal((await post(env, body)).status, 400, JSON.stringify(body));
   assert.equal((await call(env, '/api/stream-marks?sku=x')).status, 400);
 });
+
+test('the list of events with match jumps follows what is published', async () => {
+  const env = {MATCHES: kv(), STREAM_MARKS_TOKEN: 'secret'};
+  const index = async () => (await (await call(env, '/api/stream-marks')).json()).events;
+  assert.deepEqual(await index(), {});
+  await post(env, marks);
+  assert.deepEqual(await index(), {'RE-V5RC-26-4212': {matches: 1, live: false}});
+  // Only estimates: nothing to jump to with certainty, so not listed.
+  await post(env, {...marks, matches: {152689260: marks.matches[152689260]}});
+  assert.deepEqual(await index(), {});
+  await post(env, {...marks, sku: 'RE-V5RC-26-0002'});
+  assert.deepEqual(Object.keys(await index()), ['RE-V5RC-26-0002']);
+});

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/solar_event_freshness.dart';
 import '../../models/robot_events_models.dart';
+import '../services/skyloft_stream_marks.dart';
 import '../theme/solar_ink.dart';
 import 'solar_match_row.dart';
 
@@ -924,15 +925,24 @@ class SolarEventCard extends StatelessWidget {
                     ),
                   ),
                   if (line.isNotEmpty)
-                    Text(
-                      line,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: highlighted ? ink.sub : ink.muted,
-                        fontSize: 12.5,
-                      ),
-                    ),
+                    Row(
+                      children: <Widget>[
+                        SolarMatchJumpMark(sku: event.sku),
+                        Expanded(
+                          child: Text(
+                            line,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: highlighted ? ink.sub : ink.muted,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    SolarMatchJumpMark(sku: event.sku),
                 ],
               ),
             ),
@@ -951,6 +961,58 @@ class SolarEventCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A small play mark, shown only for an event whose livestream has match
+/// jumps (tap a match to start the stream where it begins). With [label],
+/// the words follow the mark.
+class SolarMatchJumpMark extends StatelessWidget {
+  const SolarMatchJumpMark({
+    required this.sku,
+    this.label,
+    this.padding = const EdgeInsetsDirectional.only(end: 5),
+    super.key,
+  });
+
+  final String sku;
+  final String? label;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final marks = SkyloftStreamMarks.instance..loadEventsWithJumps();
+    return ValueListenableBuilder<Set<String>>(
+      valueListenable: marks.eventsWithJumps,
+      builder: (context, skus, _) {
+        if (!skus.contains(sku)) return const SizedBox.shrink();
+        final ink = SolarInk.of(context);
+        final icon = Icon(
+          CupertinoIcons.play_circle,
+          size: 13,
+          color: ink.muted,
+        );
+        return Semantics(
+          label: 'Livestream with match jumps',
+          child: Padding(
+            padding: padding,
+            child: label == null
+                ? icon
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      icon,
+                      const SizedBox(width: 3),
+                      Text(
+                        label!,
+                        style: TextStyle(color: ink.muted, fontSize: 13),
+                      ),
+                    ],
+                  ),
+          ),
+        );
+      },
     );
   }
 }
