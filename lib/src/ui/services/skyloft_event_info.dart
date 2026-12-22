@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
+
+import '../../core/solar_event_freshness.dart';
+import '../../services/solar_public_event_page.dart';
 
 /// One block of the organizer's event page ("Agenda", "Travel information").
 class SkyloftInfoSection {
@@ -45,10 +49,12 @@ class SkyloftEventInfo {
     this.sections = const <SkyloftInfoSection>[],
     this.webcasts = const <String>[],
     this.streams = const <SkyloftStream>[],
+    this.unavailable = false,
   });
 
   final List<SkyloftInfoSection> sections;
   final List<String> webcasts;
+  final bool unavailable;
 
   /// Every stream found: skyloft.tech's list plus any YouTube or Twitch link
   /// the organizer wrote into the event page, one per video, in order.
@@ -61,16 +67,18 @@ class SkyloftEventInfo {
     final playable = streams.where((s) => s.playable).toList();
     final pool = playable.isEmpty ? streams : playable;
     if (eventStart != null && at != null) {
-      final start = eventStart.toLocal(), when = at.toLocal();
-      final dayIndex = DateTime(
+      final start = solarEventDay(eventStart), when = at.toLocal();
+      final dayIndex = DateTime.utc(
         when.year,
         when.month,
         when.day,
-      ).difference(DateTime(start.year, start.month, start.day)).inDays;
+      ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
       if (dayIndex >= 0) {
-        for (final stream in pool) {
-          if (stream.day == dayIndex + 1) return stream;
-        }
+        final onDay = streams.where((stream) => stream.day == dayIndex + 1);
+        final exact =
+            onDay.where((stream) => stream.playable).firstOrNull ??
+            onDay.firstOrNull;
+        if (exact != null) return exact;
         if (pool.every((s) => s.day == null) && pool.length > 1) {
           return pool[dayIndex.clamp(0, pool.length - 1)];
         }
@@ -102,20 +110,83 @@ class SkyloftEvents {
   final Map<String, (DateTime, Future<Map<int, String>>)> _streams =
       <String, (DateTime, Future<Map<int, String>>)>{};
 
-  Future<SkyloftEventInfo> info(String sku) {
-    final key = sku.trim();
+  Future<SkyloftEventInfo> info(String sku, {bool force = false}) {
+    final key = sku.trim().toUpperCase();
+    if (!isSolarEventCode(key)) {
+      return Future.value(const SkyloftEventInfo(unavailable: true));
+    }
     final cached = _info[key];
-    if (cached != null && DateTime.now().difference(cached.$1) < _fresh) {
+    if (!force &&
+        cached != null &&
+        DateTime.now().difference(cached.$1) < _fresh) {
       return cached.$2;
     }
-    final future = _get(<String, String>{'sku': key, 'information': '1'})
-        .then(_parseInfo)
-        .catchError((Object _) {
-          _info.remove(key);
-          return const SkyloftEventInfo();
-        });
+    late final Future<SkyloftEventInfo> future;
+    future = _loadInfo(key).then((info) {
+      if (info.unavailable && identical(_info[key]?.$2, future)) {
+        _info.remove(key);
+      }
+      return info;
+    });
     _info[key] = (DateTime.now(), future);
     return future;
+  }
+
+  Future<SkyloftEventInfo> _loadInfo(String sku) async {
+    SkyloftEventInfo feed;
+    try {
+      feed = _parseInfo(
+        await _get({
+          'sku': sku,
+          'information': '1',
+        }, timeout: const Duration(seconds: 6)),
+      );
+    } on Exception {
+      feed = const SkyloftEventInfo(unavailable: true);
+    } on StateError {
+      feed = const SkyloftEventInfo(unavailable: true);
+    }
+    final hasAgenda = feed.agenda?.text.trim().isNotEmpty == true;
+    if (hasAgenda && feed.streams.any((stream) => stream.playable)) return feed;
+
+    final catalog = solarWebcastCatalog();
+    final official = await _officialInfo(sku);
+    final sections = {
+      for (final section in feed.sections) section.title: section,
+      for (final section in official.sections) section.title: section,
+    }.values.toList(growable: false);
+    final webcasts = <String>{
+      ...feed.webcasts,
+      ...(await catalog)[sku] ?? const <String>[],
+    };
+    var streams = _streamsFrom(webcasts.toList(), sections);
+    final channel = solarVerifiedWebcastChannel(sku);
+    if (streams.isEmpty && channel != null) {
+      webcasts.add(channel);
+      streams = _streamsFrom(webcasts.toList(), sections);
+    }
+    return SkyloftEventInfo(
+      sections: sections,
+      webcasts: webcasts.toList(growable: false),
+      streams: streams,
+      unavailable: sections.isEmpty && streams.isEmpty && official.unavailable,
+    );
+  }
+
+  Future<SkyloftEventInfo> _officialInfo(String sku) async {
+    final url = solarOfficialEventUrl(sku);
+    try {
+      final response = await http.get(url).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200 &&
+          response.bodyBytes.length < 2 * 1024 * 1024) {
+        return _parseInfo({
+          'sections': solarEventSections(html.parse(response.body), url),
+        });
+      }
+    } on Exception {
+      // Keep the primary feed's information if the official page is unreachable.
+    }
+    return const SkyloftEventInfo(unavailable: true);
   }
 
   /// Match id → YouTube embed URL starting at that match, for one division.
@@ -151,11 +222,14 @@ class SkyloftEvents {
     return future;
   }
 
-  Future<Object?> _get(Map<String, String> query) async {
+  Future<Object?> _get(
+    Map<String, String> query, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
     final uri = Uri.parse('$_base/api/event').replace(queryParameters: query);
     final response = await http
         .get(uri, headers: const <String, String>{'Accept': 'application/json'})
-        .timeout(const Duration(seconds: 20));
+        .timeout(timeout);
     if (response.statusCode != 200) {
       throw StateError('status ${response.statusCode}');
     }
@@ -208,9 +282,13 @@ class SkyloftEvents {
   ) {
     final found = <String, SkyloftStream>{};
     String keyOf(String url) => youTubeId(url) ?? url.trim();
-    void add(String url, {String label = ''}) {
-      final clean = url.trim();
-      if (!_isStream(clean)) return;
+    void add(String url, {String label = '', bool official = false}) {
+      final clean = url.trim().replaceFirst(RegExp(r'[.,;)]+$'), '');
+      final uri = Uri.tryParse(clean);
+      if (uri == null ||
+          !_isPublicWebUrl(uri) ||
+          (!official && !solarLooksLikeWebcast(uri)))
+        return;
       final key = keyOf(clean);
       final known = found[key];
       if (known != null && (known.label.isNotEmpty || label.isEmpty)) return;
@@ -227,6 +305,7 @@ class SkyloftEvents {
       ...sections.where((s) => !s.title.toLowerCase().contains('webcast')),
     ];
     for (final section in ordered) {
+      final webcastSection = solarHasWebcastLabel(section.title);
       String label = '';
       for (final raw in section.text.split('\n')) {
         final line = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -239,15 +318,22 @@ class SkyloftEvents {
           continue;
         }
         for (final url in urls) {
-          add(url.group(0)!, label: label);
+          add(
+            url.group(0)!,
+            label: label,
+            official: webcastSection || solarHasWebcastLabel(line),
+          );
         }
       }
       for (final link in section.links) {
-        add(link.url);
+        add(
+          link.url,
+          official: webcastSection || solarHasWebcastLabel(link.label),
+        );
       }
     }
     for (final url in webcasts) {
-      add(url);
+      add(url, official: true);
     }
     return found.values.toList(growable: false);
   }
@@ -263,10 +349,10 @@ int? _dayNumber(String label) {
   return match == null ? null : int.tryParse(match.group(1)!);
 }
 
-bool _isStream(String url) {
-  final host = (Uri.tryParse(url)?.host ?? '').toLowerCase();
-  return host.contains('youtu') || host.contains('twitch.tv');
-}
+bool _isPublicWebUrl(Uri uri) =>
+    (uri.scheme == 'http' || uri.scheme == 'https') &&
+    uri.host.isNotEmpty &&
+    uri.userInfo.isEmpty;
 
 /// A time and what happens then, read from an organizer's agenda text.
 class AgendaLine {
@@ -371,7 +457,7 @@ String? youTubeId(String url) {
   if (host == 'youtu.be') {
     return uri.pathSegments.isEmpty ? null : _videoId(uri.pathSegments.first);
   }
-  if (!host.endsWith('youtube.com') && !host.endsWith('youtube-nocookie.com')) {
+  if (host != 'youtube.com' && host != 'youtube-nocookie.com') {
     return null;
   }
   final v = uri.queryParameters['v'];

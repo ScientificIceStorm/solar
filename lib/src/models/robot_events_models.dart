@@ -470,6 +470,7 @@ class MatchSummary {
     required this.matchNumber,
     required this.name,
     required this.alliances,
+    this.completed,
   });
 
   final int id;
@@ -483,6 +484,12 @@ class MatchSummary {
   final int matchNumber;
   final String name;
   final List<MatchAlliance> alliances;
+  final bool? completed;
+
+  bool get hasPostedResult =>
+      alliances.length >= 2 &&
+      alliances.every((alliance) => alliance.score >= 0) &&
+      (completed ?? alliances.any((alliance) => alliance.score > 0));
 
   factory MatchSummary.fromJson(JsonMap json) {
     return MatchSummary(
@@ -499,6 +506,7 @@ class MatchSummary {
       instance: readInt(json['instance']),
       matchNumber: readInt(json['matchnum'] ?? json['matchNumber']),
       name: readString(json['name']),
+      completed: json['completed'] is bool ? json['completed'] as bool : null,
       alliances: asJsonMapList(
         json['alliances'],
       ).map(MatchAlliance.fromJson).toList(growable: false),
@@ -518,6 +526,7 @@ class MatchSummary {
       'instance': instance,
       'matchNumber': matchNumber,
       'name': name,
+      if (completed != null) 'completed': completed,
       'alliances': alliances.map((alliance) => alliance.toJson()).toList(),
     };
   }

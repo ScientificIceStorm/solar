@@ -29,8 +29,7 @@ class SolarMatchRow extends StatelessWidget {
     final blueAlliance = _allianceForColor(match, 'blue');
     final redScore = redAlliance?.score ?? -1;
     final blueScore = blueAlliance?.score ?? -1;
-    final scored =
-        redScore >= 0 && blueScore >= 0 && (redScore + blueScore) > 0;
+    final scored = match.hasPostedResult;
     final redFaded = scored && redScore < blueScore;
     final blueFaded = scored && blueScore < redScore;
     final result = scored
@@ -83,7 +82,7 @@ class SolarMatchRow extends StatelessWidget {
               children: <Widget>[
                 _AllianceLine(
                   teams: redAlliance?.teams ?? const <TeamReference>[],
-                  score: scoreTextOverride == null && redScore >= 0
+                  score: scoreTextOverride == null && scored && redScore >= 0
                       ? '$redScore'
                       : '',
                   color: ink.red,
@@ -93,7 +92,7 @@ class SolarMatchRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 _AllianceLine(
                   teams: blueAlliance?.teams ?? const <TeamReference>[],
-                  score: scoreTextOverride == null && blueScore >= 0
+                  score: scoreTextOverride == null && scored && blueScore >= 0
                       ? '$blueScore'
                       : '',
                   color: ink.blue,

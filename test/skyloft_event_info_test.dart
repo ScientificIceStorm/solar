@@ -1,7 +1,45 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html;
+import 'package:solar_v6/src/services/solar_public_event_page.dart';
 import 'package:solar_v6/src/ui/services/skyloft_event_info.dart';
 
 void main() {
+  test('finds newer VE webcast codes and keeps all published providers', () {
+    final event = 'VE-V5-26-65867';
+    final catalog = parseSolarWebcastCatalog(
+      html.parse('''
+      <table><tr><td><a href="/$event.html">Columbus</a></td>
+      <td>22-Dec-2026</td><td><a href="https://youtube.com/@ohiovexrobotics/streams">Watch</a></td></tr>
+      <tr><td>Columbus ($event)</td><td>22-Dec-2026</td>
+      <td><a href="https://vimeo.com/event/2405662">Alternate</a></td></tr></table>
+    '''),
+    );
+    expect(isSolarEventCode(event), isTrue);
+    expect(catalog[event], [
+      'https://youtube.com/@ohiovexrobotics/streams',
+      'https://vimeo.com/event/2405662',
+    ]);
+    final info = SkyloftEvents.instance.parseInfo({'webcasts': catalog[event]});
+    expect(info.streams.map((stream) => stream.url), catalog[event]);
+  });
+
+  test(
+    'keeps an explicit external webcast and ignores a promo in general info',
+    () {
+      final info = SkyloftEvents.instance.parseInfo({
+        'webcasts': ['https://example.org/watch/event'],
+        'sections': [
+          {
+            'title': 'General information',
+            'text': 'Promo https://youtu.be/68NxYIAzbkY',
+          },
+        ],
+      });
+      expect(info.streams.single.url, 'https://example.org/watch/event');
+      expect(youTubeId('https://fake-youtube.com/watch?v=68NxYIAzbkY'), isNull);
+    },
+  );
+
   test('agenda splits times from text, even with no space after PM', () {
     final lines = parseAgenda(
       'High School\nThursday, October 8th\n4:30 PMEarly Inspection Begins\n'
@@ -56,7 +94,9 @@ void main() {
               'Qualification Matches All Day (from 8:00 AM PT)\n'
               'https://youtube.com/live/HqRgRiswI_oHosted by the Robolabs',
           'links': <Object?>[
-            <String, String>{'url': 'https://youtube.com/live/HqRgRiswI_oHosted'},
+            <String, String>{
+              'url': 'https://youtube.com/live/HqRgRiswI_oHosted',
+            },
           ],
         },
       ],
@@ -68,11 +108,15 @@ void main() {
 
     final start = DateTime(2026, 11, 22, 9);
     expect(
-      youTubeId(info.streamFor(eventStart: start, at: DateTime(2026, 11, 23, 10))!.url),
+      youTubeId(
+        info.streamFor(eventStart: start, at: DateTime(2026, 11, 23, 10))!.url,
+      ),
       'HqRgRiswI_o',
     );
     expect(
-      youTubeId(info.streamFor(eventStart: start, at: DateTime(2026, 11, 22, 14))!.url),
+      youTubeId(
+        info.streamFor(eventStart: start, at: DateTime(2026, 11, 22, 14))!.url,
+      ),
       '6vnt5INpgP8',
     );
   });

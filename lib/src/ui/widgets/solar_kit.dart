@@ -1,6 +1,8 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/solar_event_freshness.dart';
 import '../../models/robot_events_models.dart';
 import '../theme/solar_ink.dart';
 import 'solar_match_row.dart';
@@ -52,13 +54,11 @@ class _SolarPressableState extends State<SolarPressable> {
           : null,
       child: AnimatedScale(
         scale: _down ? widget.scale : 1,
-        duration: const Duration(milliseconds: 140),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 130),
         curve: Curves.easeOutCubic,
-        child: AnimatedOpacity(
-          opacity: _down ? 0.86 : 1,
-          duration: const Duration(milliseconds: 140),
-          child: widget.child,
-        ),
+        child: widget.child,
       ),
     );
   }
@@ -101,6 +101,42 @@ class SolarCard extends StatelessWidget {
   }
 }
 
+/// A leading chevron with a full-size hit target for pushed pages.
+class SolarBackButton extends StatelessWidget {
+  const SolarBackButton({this.onBack, this.size = 44, super.key});
+
+  final VoidCallback? onBack;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: IconButton(
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        onPressed: solarHaptic(
+          onBack ?? () => Navigator.of(context).maybePop(),
+        ),
+        style: IconButton.styleFrom(
+          foregroundColor: ink.ink,
+          enableFeedback: false,
+          overlayColor: ink.ink,
+          minimumSize: Size.square(size),
+          maximumSize: Size.square(size),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: const CircleBorder(),
+          splashFactory: MediaQuery.disableAnimationsOf(context)
+              ? NoSplash.splashFactory
+              : InkRipple.splashFactory,
+        ),
+        icon: Icon(CupertinoIcons.left_chevron, size: size * 0.46),
+      ),
+    );
+  }
+}
+
 /// Back button, a quiet caption and optional round buttons on the right.
 class SolarBackHeader extends StatelessWidget {
   const SolarBackHeader({
@@ -119,12 +155,9 @@ class SolarBackHeader extends StatelessWidget {
     final ink = SolarInk.of(context);
     return Row(
       children: <Widget>[
-        SolarRoundButton(
+        SolarBackButton(
           key: const ValueKey<String>('subpage-back'),
-          icon: Icons.arrow_back_rounded,
-          tooltip: 'Back',
-          style: SolarRoundButtonStyle.filled,
-          onTap: onBack ?? () => Navigator.of(context).maybePop(),
+          onBack: onBack,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -135,10 +168,8 @@ class SolarBackHeader extends StatelessWidget {
             style: TextStyle(color: ink.muted, fontSize: 13),
           ),
         ),
-        for (final action in actions) ...<Widget>[
-          const SizedBox(width: 10),
-          action,
-        ],
+        if (actions.isNotEmpty) const SizedBox(width: 8),
+        ...actions,
       ],
     );
   }
@@ -151,6 +182,8 @@ class SolarPage extends StatelessWidget {
     this.padTop = true,
     this.collapsedTitle,
     this.collapsedActions = const <Widget>[],
+    this.collapsedPinned,
+    this.showCollapsedPinned,
     super.key,
   });
 
@@ -161,6 +194,8 @@ class SolarPage extends StatelessWidget {
   /// once the page is scrolled.
   final String? collapsedTitle;
   final List<Widget> collapsedActions;
+  final Widget? collapsedPinned;
+  final bool Function()? showCollapsedPinned;
 
   @override
   Widget build(BuildContext context) {
@@ -178,6 +213,8 @@ class SolarPage extends StatelessWidget {
         title: collapsedTitle!,
         back: true,
         actions: collapsedActions,
+        pinned: collapsedPinned,
+        showPinned: showCollapsedPinned,
         child: body,
       );
     }
@@ -385,6 +422,7 @@ class SolarSearchPill extends StatelessWidget {
   const SolarSearchPill({
     required this.hint,
     this.controller,
+    this.focusNode,
     this.onChanged,
     this.onTap,
     this.autofocus = false,
@@ -393,6 +431,7 @@ class SolarSearchPill extends StatelessWidget {
 
   final String hint;
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
 
   /// When set, the pill is a button (it opens search elsewhere).
@@ -432,6 +471,7 @@ class SolarSearchPill extends StatelessWidget {
     }
     return TextField(
       controller: controller,
+      focusNode: focusNode,
       onChanged: onChanged,
       autofocus: autofocus,
       textInputAction: TextInputAction.search,
@@ -444,10 +484,11 @@ class SolarSearchPill extends StatelessWidget {
             : IconButton(
                 tooltip: 'Clear',
                 icon: Icon(Icons.close_rounded, color: ink.muted, size: 18),
-                onPressed: () {
+                onPressed: solarHaptic(() {
                   controller!.clear();
                   onChanged?.call('');
-                },
+                }),
+                enableFeedback: false,
               ),
         filled: true,
         fillColor: ink.chip,
@@ -734,7 +775,8 @@ class SolarMatchesByEvent extends StatelessWidget {
   ) {
     final event = eventsById[eventId];
     final name = event?.name ?? list.first.event.name;
-    final date = event?.start ?? list.first.started ?? list.first.scheduled;
+    final eventDate = event?.start;
+    final matchDate = list.first.started ?? list.first.scheduled;
     final standing = standingsByEvent[eventId];
     var wins = 0;
     var losses = 0;
@@ -762,7 +804,10 @@ class SolarMatchesByEvent extends StatelessWidget {
       }
     }
     final parts = <String>[
-      if (date != null) solarShortDate(date),
+      if (eventDate != null)
+        solarEventShortDate(eventDate)
+      else if (matchDate != null)
+        solarShortDate(matchDate),
       '${list.length} match${list.length == 1 ? '' : 'es'}',
       if (mine != null && wins + losses + ties > 0) '$wins–$losses–$ties',
     ];
@@ -818,19 +863,26 @@ String solarShortDate(DateTime? date) {
   return '${solarMonths[local.month - 1]} ${local.day}';
 }
 
+String solarEventShortDate(DateTime? date) =>
+    solarShortDate(date == null ? null : solarEventDay(date));
+
 String solarDateRange(DateTime? start, DateTime? end) {
   if (start == null) {
     return 'Date TBD';
   }
-  final s = start.toLocal();
-  final e = (end ?? start).toLocal();
+  final s = solarEventDay(start);
+  final e = solarEventDay(end ?? start);
   if (s.year == e.year && s.month == e.month && s.day == e.day) {
     return '${solarShortDate(s)}, ${s.year}';
   }
   if (s.year == e.year && s.month == e.month) {
     return '${solarMonths[s.month - 1]} ${s.day}–${e.day}, ${s.year}';
   }
-  return '${solarShortDate(s)} – ${solarShortDate(e)}, ${e.year}';
+  final first = solarShortDate(s);
+  final last = solarShortDate(e);
+  return s.year == e.year
+      ? '$first – $last, ${e.year}'
+      : '$first, ${s.year} – $last, ${e.year}';
 }
 
 String solarPlace(LocationSummary location) {
@@ -849,7 +901,7 @@ class SolarDateTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final d = date?.toLocal();
+    final d = date == null ? null : solarEventDay(date!);
     return SizedBox(
       width: 52,
       child: Column(
@@ -976,15 +1028,12 @@ enum SolarEventStatus { upcoming, ongoing, finished }
 SolarEventStatus solarEventStatus(EventSummary event, [DateTime? now]) {
   final clock = now ?? DateTime.now();
   final today = DateTime(clock.year, clock.month, clock.day);
-  final start = event.start?.toLocal();
-  final end = (event.end ?? event.start)?.toLocal();
+  final start = event.start;
   if (start == null) {
     return SolarEventStatus.upcoming;
   }
-  final startDay = DateTime(start.year, start.month, start.day);
-  final endDay = end == null
-      ? startDay
-      : DateTime(end.year, end.month, end.day);
+  final startDay = solarEventDay(start);
+  final endDay = solarEventDay(event.end ?? start);
   if (startDay.isAfter(today)) {
     return SolarEventStatus.upcoming;
   }
@@ -1016,7 +1065,7 @@ String solarEventStatusNote(EventSummary event) =>
       SolarEventStatus.ongoing =>
         event.end == null
             ? 'Ongoing'
-            : 'Ongoing until ${solarShortDate(event.end)}',
+            : 'Ongoing until ${solarEventShortDate(event.end)}',
       SolarEventStatus.finished => 'Finished',
       SolarEventStatus.upcoming => '',
     };
@@ -1124,14 +1173,7 @@ class _SolarCollapsingHeaderState extends State<SolarCollapsingHeader> {
                               child: Row(
                                 children: <Widget>[
                                   if (widget.back) ...<Widget>[
-                                    SolarRoundButton(
-                                      icon: Icons.arrow_back_rounded,
-                                      tooltip: 'Back',
-                                      size: 36,
-                                      style: SolarRoundButtonStyle.filled,
-                                      onTap: () =>
-                                          Navigator.of(context).maybePop(),
-                                    ),
+                                    const SolarBackButton(size: 36),
                                     const SizedBox(width: 10),
                                   ],
                                   Expanded(
@@ -1147,11 +1189,9 @@ class _SolarCollapsingHeaderState extends State<SolarCollapsingHeader> {
                                       ),
                                     ),
                                   ),
-                                  for (final action
-                                      in widget.actions) ...<Widget>[
+                                  if (widget.actions.isNotEmpty)
                                     const SizedBox(width: 8),
-                                    action,
-                                  ],
+                                  ...widget.actions,
                                 ],
                               ),
                             ),

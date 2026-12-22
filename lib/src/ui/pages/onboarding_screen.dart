@@ -5,6 +5,7 @@ import '../../core/api_exception.dart';
 import '../models/app_account.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_startup_animation.dart';
 import 'home_screen.dart';
 import 'sign_in_screen.dart';
 
@@ -277,109 +278,108 @@ class _Welcome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final points = <(IconData, String, String)>[
-      (
-        Icons.schedule_rounded,
-        'Your next match, first',
-        'Field, time, alliance partners and a win chance.',
-      ),
-      (
-        Icons.emoji_events_outlined,
-        'Every team, ranked',
-        'Skills, Solar ratings and event standings.',
-      ),
-      (
-        Icons.timer_outlined,
-        'Tools for the pits',
-        'A skills timer, a score calculator and field notes.',
-      ),
-    ];
+    final ready = SolarStartupAnimation.hasFinishedOf(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return SafeArea(
       child: LayoutBuilder(
-        builder: (context, box) => SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: box.maxHeight - 64),
-            child: IntrinsicHeight(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  // No logo here: the canvas Welcome leads with the words.
-                  const SizedBox(height: 48),
-                  Text(
-                    'SolarScout',
-                    style: TextStyle(
-                      color: ink.muted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+        builder: (context, box) {
+          final heroHeight = (box.maxHeight * 0.38).clamp(158.0, 264.0);
+          return TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: ready || reduceMotion ? 1 : 0),
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 910),
+            builder: (context, progress, copy) {
+              final pullback = Curves.easeOutCubic.transform(progress);
+              final reveal = const Interval(
+                0.20,
+                0.82,
+                curve: Curves.easeOut,
+              ).transform(progress);
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: (box.maxHeight - 40).clamp(0.0, double.infinity),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Scout every match,\nall season.',
-                    style: solarTitleStyle(ink, size: 40),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Schedules, scores and rankings for your VEX team, in one place.',
-                    style: TextStyle(color: ink.sub, fontSize: 16, height: 1.5),
-                  ),
-                  const SizedBox(height: 30),
-                  for (final (icon, title, body) in points)
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      decoration: BoxDecoration(
-                        border: Border(top: BorderSide(color: ink.line)),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Icon(icon, color: ink.ink, size: 20),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  title,
-                                  style: TextStyle(
-                                    color: ink.ink,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        ExcludeSemantics(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(28),
+                            child: ColoredBox(
+                              color: SolarOrbitMark.paper,
+                              child: SizedBox(
+                                height: heroHeight,
+                                child: Center(
+                                  child: Transform.translate(
+                                    offset: Offset(
+                                      48 * (1 - pullback),
+                                      24 * (1 - pullback),
+                                    ),
+                                    child: Transform.rotate(
+                                      angle: -0.19 * (1 - pullback),
+                                      child: Transform.scale(
+                                        scale: 1 + 1.55 * (1 - pullback),
+                                        child: SolarOrbitMark(
+                                          size: heroHeight * 0.615,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                Text(
-                                  body,
-                                  style: TextStyle(
-                                    color: ink.muted,
-                                    fontSize: 13,
-                                    height: 1.45,
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 26),
+                        Opacity(
+                          opacity: 0.55 + 0.45 * reveal,
+                          child: Transform.translate(
+                            offset: Offset(0, 8 * (1 - reveal)),
+                            child: copy,
+                          ),
+                        ),
+                        const Spacer(),
+                        const SizedBox(height: 24),
+                        SolarPillButton(
+                          key: const ValueKey<String>('onboarding-start'),
+                          label: 'Get started',
+                          onTap: onStart,
+                        ),
+                        const SizedBox(height: 10),
+                        SolarPillButton(
+                          label: 'I already have an account',
+                          primary: false,
+                          onTap: onSignIn,
+                        ),
+                      ],
                     ),
-                  const Spacer(),
-                  const SizedBox(height: 24),
-                  SolarPillButton(
-                    key: const ValueKey<String>('onboarding-start'),
-                    label: 'Get started',
-                    onTap: onStart,
                   ),
-                  const SizedBox(height: 10),
-                  SolarPillButton(
-                    label: 'I already have an account',
-                    primary: false,
-                    onTap: onSignIn,
-                  ),
-                ],
-              ),
+                ),
+              );
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('SolarScout', style: solarLabelStyle(ink)),
+                const SizedBox(height: 8),
+                Text(
+                  'Scout every match, all season.',
+                  style: solarTitleStyle(ink, size: 38),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Track your VEX team’s schedule, see how teams stack up, '
+                  'and get ready for your next match.',
+                  style: TextStyle(color: ink.sub, fontSize: 16, height: 1.5),
+                ),
+              ],
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -421,12 +421,7 @@ class _Step extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                SolarRoundButton(
-                  icon: Icons.arrow_back_rounded,
-                  tooltip: 'Back',
-                  style: SolarRoundButtonStyle.filled,
-                  onTap: onBack,
-                ),
+                SolarBackButton(onBack: onBack),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Row(

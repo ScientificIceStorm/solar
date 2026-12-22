@@ -5,11 +5,11 @@ import '../../app/app_session_controller.dart';
 import '../../app/solar_ios_companion_service.dart';
 import '../../app/solar_app_scope.dart';
 import '../../core/api_exception.dart';
-import '../../models/robot_events_models.dart';
 import '../models/app_account.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
 import 'legal_screen.dart';
+import '../widgets/solar_season_menu.dart';
 import 'onboarding_screen.dart';
 
 /// Profile and settings in one place: appearance, your name and team, the
@@ -138,13 +138,47 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
               SolarRow(
-                key: const ValueKey<String>('profile-season'),
-                title: 'Season',
-                trailing: const _Value(''),
-                subtitle: controller.preferredSeasonId == null
-                    ? 'Current season'
-                    : null,
-                onTap: () => _pickSeason(context, controller),
+                key: const ValueKey<String>('profile-competition'),
+                title: 'Program',
+                trailing: _Value(
+                  _competitionLabel(controller.competitionPreference),
+                ),
+                onTap: () => _pickCompetition(context, controller),
+              ),
+              SolarSeasonMenu(
+                selectedSeasonId: controller.preferredSeasonId,
+                includeCurrent: true,
+                loadSeasons: () => controller.fetchWorldSkillsSeasons(),
+                onSelected: (seasonId) async {
+                  try {
+                    await controller.updatePreferredSeason(seasonId: seasonId);
+                  } on SolarApiException catch (error) {
+                    if (context.mounted) solarToast(context, error.userMessage);
+                  }
+                },
+                builder: (context, open, loading, seasons) {
+                  final selected = seasons
+                      .where(
+                        (season) => season.id == controller.preferredSeasonId,
+                      )
+                      .firstOrNull;
+                  return SolarRow(
+                    key: const ValueKey<String>('profile-season'),
+                    title: 'Season',
+                    subtitle:
+                        selected?.name ??
+                        (controller.preferredSeasonId == null
+                            ? 'Current season'
+                            : null),
+                    trailing: loading
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.keyboard_arrow_down_rounded),
+                    onTap: open,
+                  );
+                },
               ),
               SolarRow(
                 key: const ValueKey<String>('profile-adjust-delays'),
@@ -241,6 +275,13 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 }
+
+String _competitionLabel(AppCompetitionPreference value) => switch (value) {
+  AppCompetitionPreference.vexV5 => 'VEX V5',
+  AppCompetitionPreference.vexIQ => 'VEX IQ',
+  AppCompetitionPreference.vexU => 'VEX U',
+  AppCompetitionPreference.vexAI => 'VEX AI',
+};
 
 class _Label extends StatelessWidget {
   const _Label(this.text);
@@ -442,68 +483,6 @@ void _editFavorites(BuildContext context, AppSessionController controller) {
   );
 }
 
-void _pickSeason(BuildContext context, AppSessionController controller) {
-  showSolarSheet<void>(
-    context,
-    title: 'Season',
-    builder: (sheet) => FutureBuilder<List<SeasonSummary>>(
-      future: controller.fetchWorldSkillsSeasons(),
-      builder: (context, snapshot) {
-        final seasons = snapshot.data;
-        if (seasons == null) {
-          return const SolarNote(
-            'Loading seasons…',
-            loading: true,
-            padding: EdgeInsets.zero,
-          );
-        }
-        if (seasons.isEmpty) {
-          return const SolarNote(
-            'Seasons could not be loaded. Try again in a moment.',
-            padding: EdgeInsets.zero,
-          );
-        }
-        return ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.5,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            children: <Widget>[
-              SolarRow(
-                padding: EdgeInsets.zero,
-                title: 'Current season',
-                trailing: controller.preferredSeasonId == null
-                    ? Icon(Icons.check_rounded, color: SolarInk.of(context).ink)
-                    : null,
-                onTap: () => _guard(
-                  sheet,
-                  () => controller.updatePreferredSeason(seasonId: null),
-                ),
-              ),
-              for (final season in seasons)
-                SolarRow(
-                  padding: EdgeInsets.zero,
-                  title: season.name,
-                  trailing: controller.preferredSeasonId == season.id
-                      ? Icon(
-                          Icons.check_rounded,
-                          color: SolarInk.of(context).ink,
-                        )
-                      : null,
-                  onTap: () => _guard(
-                    sheet,
-                    () => controller.updatePreferredSeason(seasonId: season.id),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    ),
-  );
-}
-
 /// Live Activity, notifications and widgets: what iOS allows, a switch for
 /// the Live Activity, a preview, and how to add widgets.
 class _LockScreenSection extends StatefulWidget {
@@ -657,6 +636,27 @@ void _widgetHelp(BuildContext context) {
           '4',
           'For the lock screen: touch and hold the lock screen, tap Customize, then tap the area under the time.',
         ),
+      ],
+    ),
+  );
+}
+
+void _pickCompetition(BuildContext context, AppSessionController controller) {
+  showSolarSheet<void>(
+    context,
+    title: 'Program',
+    builder: (sheet) => Column(
+      children: <Widget>[
+        for (final value in AppCompetitionPreference.values)
+          SolarRow(
+            padding: EdgeInsets.zero,
+            title: _competitionLabel(value),
+            trailing: value == controller.competitionPreference
+                ? Icon(Icons.check_rounded, color: SolarInk.of(sheet).ink)
+                : null,
+            onTap: () =>
+                _guard(sheet, () => controller.setCompetitionPreference(value)),
+          ),
       ],
     ),
   );

@@ -1,13 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../app/app_session_controller.dart';
 import '../../app/solar_app_scope.dart';
+import '../../core/solar_event_freshness.dart';
 import '../../models/robot_events_models.dart';
 import '../models/team_stats_snapshot.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_refresh_indicator.dart';
 import '../widgets/solar_navigation.dart';
 import '../widgets/solar_page_scaffold.dart';
 import 'event_details_screen.dart';
@@ -31,6 +34,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     'Signature',
   ];
 
+  final _reloadIndicator = GlobalKey<RefreshIndicatorState>();
   AppSessionController? _controller;
   String _chip = 'Yours';
   String _status = 'All';
@@ -89,22 +93,28 @@ class _CalendarScreenState extends State<CalendarScreen> {
           return SolarCollapsingHeader(
             title: 'Find events',
             actions: <Widget>[
-              SolarRoundButton(
-                icon: Icons.search_rounded,
+              SolarHeaderButton(
+                icon: CupertinoIcons.arrow_clockwise,
+                tooltip: 'Reload events',
+                compact: true,
+                onTap: () => _reloadIndicator.currentState?.show(),
+              ),
+              SolarHeaderButton(
+                icon: CupertinoIcons.search,
                 tooltip: 'Search',
-                size: 36,
+                compact: true,
                 onTap: () => Navigator.of(context).pushNamed('/search'),
               ),
-              SolarRoundButton(
-                icon: Icons.person_outline_rounded,
+              SolarHeaderButton(
+                icon: CupertinoIcons.person,
                 tooltip: 'Profile',
-                size: 36,
-                style: SolarRoundButtonStyle.solid,
+                compact: true,
                 onTap: () => Navigator.of(context).pushNamed('/profile'),
               ),
             ],
-            child: RefreshIndicator(
-              color: ink.ink,
+            child: SolarRefreshIndicator(
+              indicatorKey: _reloadIndicator,
+              top: topInset + 60,
               onRefresh: () => solarRefresh(
                 () => Future.wait<void>(<Future<void>>[
                   controller.refreshTeamStats(),
@@ -121,6 +131,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
                     child: SolarHeaderRow(
                       title: Text('Find events', style: solarTitleStyle(ink)),
+                      trailing: SolarHeaderButton(
+                        icon: CupertinoIcons.arrow_clockwise,
+                        tooltip: 'Reload events',
+                        onTap: () => _reloadIndicator.currentState?.show(),
+                      ),
                     ),
                   ),
                   Padding(
@@ -228,7 +243,7 @@ String _emptyMessage(String chip) => switch (chip) {
   _ => 'No signature events found this season.',
 };
 
-DateTime _startOf(EventSummary e) => (e.start ?? DateTime(2100)).toLocal();
+DateTime _startOf(EventSummary e) => solarEventDay(e.start ?? DateTime(2100));
 
 DateTime _today() {
   final now = DateTime.now();
@@ -255,13 +270,21 @@ List<EventSummary> _eventsFor(
       return List<EventSummary>.of(stats.upcomingEvents)
         ..sort((a, b) => _startOf(a).compareTo(_startOf(b)));
     case 'This week':
-      final weekStart = today.subtract(Duration(days: today.weekday - 1));
-      final weekEnd = weekStart.add(const Duration(days: 7));
+      final weekStart = DateTime(
+        today.year,
+        today.month,
+        today.day - today.weekday + 1,
+      );
+      final weekEnd = DateTime(
+        weekStart.year,
+        weekStart.month,
+        weekStart.day + 7,
+      );
       final week = all.where((e) {
-        final start = e.start?.toLocal();
-        final end = (e.end ?? e.start)?.toLocal();
-        if (start == null || end == null) return false;
-        return !end.isBefore(weekStart) && start.isBefore(weekEnd);
+        final start = e.start;
+        if (start == null) return false;
+        return !solarEventDay(e.end ?? start).isBefore(weekStart) &&
+            solarEventDay(start).isBefore(weekEnd);
       });
       // Tournaments that start this week first, by day; season-long leagues
       // that are merely still running go after them.

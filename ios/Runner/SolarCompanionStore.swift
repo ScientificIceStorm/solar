@@ -71,6 +71,7 @@ enum SolarCompanionStore {
   static let appGroupIdentifier = "group.dev.minzhang.solarV6.shared"
   static let payloadKey = "solar_companion_payload"
   static let announcedResultsKey = "solar_companion_announced_result_ids"
+  static let resultPresentationKey = "solar_companion_result_presentation"
 
   static func sharedDefaults() -> UserDefaults {
     UserDefaults(suiteName: appGroupIdentifier) ?? .standard

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
@@ -62,8 +63,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: SolarBackHeader(
                 actions: <Widget>[
-                  SolarRoundButton(
-                    icon: Icons.tune_rounded,
+                  SolarHeaderButton(
+                    icon: CupertinoIcons.slider_horizontal_3,
                     tooltip: 'Notification settings',
                     onTap: () => Navigator.of(context).pushNamed('/profile'),
                   ),

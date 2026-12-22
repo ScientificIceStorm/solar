@@ -1,22 +1,27 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_session_controller.dart';
 import '../../app/solar_app_scope.dart';
+import '../../core/solar_event_freshness.dart';
 import '../../models/robot_events_models.dart';
 import '../models/app_account.dart';
 import '../services/skyloft_event_info.dart';
+import '../models/solar_match_prediction.dart';
 import '../services/skyloft_forecasts.dart';
 import '../services/solar_running_late.dart';
 import '../models/solar_notification_center_snapshot.dart';
 import '../models/team_stats_snapshot.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_refresh_indicator.dart';
 import '../widgets/solar_match_row.dart';
 import '../widgets/solar_navigation.dart';
 import '../widgets/solar_scaffold_metrics.dart';
+import '../widgets/solar_startup_animation.dart';
 import '../widgets/solar_team_link.dart';
 import '../widgets/solar_video.dart';
 import 'event_details_screen.dart';
@@ -32,16 +37,12 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _reloadIndicator = GlobalKey<RefreshIndicatorState>();
   AppSessionController? _sessionController;
   bool _didRequestLaunchWarmup = false;
+  Timer? _competitionRefresh;
+  int? _displayedCompetitionId;
   String _chip = 'All';
-  Timer? _searchWarmup;
-
-  @override
-  void dispose() {
-    _searchWarmup?.cancel();
-    super.dispose();
-  }
 
   Future<Map<int, List<String>>>? _awards;
   String _awardsKey = '';
@@ -57,15 +58,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!_didRequestLaunchWarmup) {
       _didRequestLaunchWarmup = true;
-      // What's on this screen loads first; the season-wide lists for search
-      // (many pages from RobotEvents) wait a few seconds so they don't
-      // compete with it.
-      _searchWarmup?.cancel();
-      _searchWarmup = Timer(const Duration(seconds: 4), () {
-        if (!mounted) return;
-        unawaited(controller.preloadSearchEvents());
-        unawaited(controller.preloadSearchTeams());
-      });
       unawaited(controller.fetchQuickviewSnapshot());
       unawaited(controller.fetchNotificationCenterSnapshot());
       if (!controller.isRefreshingTeamStats &&
@@ -74,6 +66,21 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       unawaited(controller.syncIosCompanion());
     }
+    _competitionRefresh ??= Timer.periodic(const Duration(seconds: 30), (_) {
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+      final session = _sessionController;
+      if (session == null) return;
+      final event = session.teamStats?.competitionEvent(DateTime.now());
+      if (event?.id != _displayedCompetitionId) setState(() {});
+      if (event != null) unawaited(session.refreshMatchDay());
+    });
+  }
+
+  @override
+  void dispose() {
+    _competitionRefresh?.cancel();
+    super.dispose();
   }
 
   Future<void> _openNotificationHub(AppSessionController controller) async {
@@ -98,6 +105,8 @@ class _HomeScreenState extends State<HomeScreen> {
         final topInset = MediaQuery.paddingOf(context).top;
         final teamStats =
             controller.teamStats ?? TeamStatsSnapshot(team: account.team);
+        final competition = teamStats.competitionEvent(DateTime.now());
+        _displayedCompetitionId = competition?.id;
 
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: ink.dark
@@ -111,29 +120,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? account.team.number
                   : '${account.team.number} · ${account.team.teamName}',
               actions: <Widget>[
-                SolarRoundButton(
-                  icon: Icons.search_rounded,
-                  tooltip: 'Search',
-                  size: 36,
-                  onTap: () => Navigator.of(context).pushNamed('/search'),
-                ),
-                SolarRoundButton(
-                  icon: Icons.notifications_none_rounded,
-                  tooltip: 'Notifications',
-                  size: 36,
-                  onTap: () => _openNotificationHub(controller),
-                ),
-                SolarRoundButton(
-                  icon: Icons.person_outline_rounded,
-                  tooltip: 'Profile',
-                  size: 36,
-                  style: SolarRoundButtonStyle.solid,
-                  onTap: () => Navigator.of(context).pushNamed('/profile'),
+                _HomeActions(
+                  compact: true,
+                  onReload: () => _reloadIndicator.currentState?.show(),
+                  onNotifications: () => _openNotificationHub(controller),
                 ),
               ],
-              child: RefreshIndicator(
-                color: ink.ink,
+              child: SolarRefreshIndicator(
+                indicatorKey: _reloadIndicator,
+                top: topInset + 60,
                 onRefresh: () => solarRefresh(() async {
+                  if (competition != null) {
+                    await controller.refreshMatchDay();
+                    return;
+                  }
                   await controller.refreshTeamStats();
                   await controller.fetchNotificationCenterSnapshot();
                 }),
@@ -157,12 +157,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: _HomeHeader(
                             account: account,
-                            atEvent: matchDay,
+                            event: competition ?? matchDay,
                             unread: notifications == null
                                 ? 0
                                 : notifications.unreadCount(
                                     controller.notificationCenterSeenAtMillis,
                                   ),
+                            onReload: () =>
+                                _reloadIndicator.currentState?.show(),
                             onNotifications: () =>
                                 _openNotificationHub(controller),
                           ),
@@ -171,46 +173,66 @@ class _HomeScreenState extends State<HomeScreen> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Text(
-                            matchDay != null
-                                ? 'Match day,\n${_firstName(account)}'
-                                : '${_greeting(DateTime.now())},\n${_firstName(account)}',
-                            style: solarTitleStyle(ink),
+                            '${_greeting(DateTime.now())},${competition == null ? '\n' : ' '}${_firstName(account)}',
+                            style: solarTitleStyle(
+                              ink,
+                              size: competition == null ? 34 : 30,
+                            ),
                           ),
                         ),
                         if (controller.isRefreshingTeamStats)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                            child: Text(
-                              'Updating your team…',
-                              style: TextStyle(color: ink.muted, fontSize: 12),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Semantics(
+                                label: 'Refreshing team data',
+                                child: SolarOrbitMark(
+                                  size: 24,
+                                  silhouetteColor: ink.muted,
+                                ),
+                              ),
                             ),
                           ),
-                        const SizedBox(height: 18),
-                        SolarChipRow(
-                          labels: const <String>[
-                            'All',
-                            'Upcoming',
-                            'Results',
-                            'Favorites',
-                          ],
-                          selected: _chip,
-                          onSelected: (chip) => setState(() => _chip = chip),
-                        ),
-                        if (_chip == 'All' || _chip == 'Upcoming')
-                          ..._upcomingSection(
-                            context,
-                            account: account,
-                            teamStats: teamStats,
-                            notifications: notifications,
+                        if (competition != null)
+                          FutureBuilder<SolarQuickviewSnapshot?>(
+                            future: controller.fetchQuickviewSnapshot(),
+                            builder: (context, schedule) => _competitionSection(
+                              context,
+                              event: competition,
+                              teamStats: teamStats,
+                              schedule: schedule.data,
+                              notifications: notifications,
+                            ),
+                          )
+                        else ...<Widget>[
+                          const SizedBox(height: 18),
+                          SolarChipRow(
+                            labels: const <String>[
+                              'All',
+                              'Upcoming',
+                              'Results',
+                              'Favorites',
+                            ],
+                            selected: _chip,
+                            onSelected: (chip) => setState(() => _chip = chip),
                           ),
-                        if (_chip == 'All' || _chip == 'Results')
-                          ..._resultsSection(
-                            context,
-                            account: account,
-                            teamStats: teamStats,
-                          ),
-                        if (_chip == 'Favorites')
-                          ..._favoritesSection(context, controller),
+                          if (_chip == 'All' || _chip == 'Upcoming')
+                            ..._upcomingSection(
+                              context,
+                              account: account,
+                              teamStats: teamStats,
+                              notifications: notifications,
+                            ),
+                          if (_chip == 'All' || _chip == 'Results')
+                            ..._resultsSection(
+                              context,
+                              account: account,
+                              teamStats: teamStats,
+                            ),
+                          if (_chip == 'Favorites')
+                            ..._favoritesSection(context, controller),
+                        ],
                       ],
                     );
                   },
@@ -226,6 +248,76 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _competitionSection(
+    BuildContext context, {
+    required EventSummary event,
+    required TeamStatsSnapshot teamStats,
+    required SolarQuickviewSnapshot? schedule,
+    required SolarNotificationCenterSnapshot? notifications,
+  }) {
+    final teamNumber = teamStats.team.number;
+    final current = schedule?.event.id == event.id ? schedule : null;
+    final matches =
+        current?.competitionMatches ??
+        teamStats.matchHistory.where((match) => match.event.id == event.id);
+    final next = current == null
+        ? solarPendingCompetitionMatches(matches, DateTime.now()).firstOrNull
+        : current.nextQualifyingMatch;
+    final standing = notifications?.focusRanking?.event.id == event.id
+        ? notifications!.focusRanking
+        : _standingAt(teamStats, event.id);
+    void openMatch(MatchSummary match) => Navigator.of(context).pushNamed(
+      MatchDetailsScreen.routeName,
+      arguments: MatchDetailsScreenArgs(
+        match: match,
+        event: event,
+        highlightTeamNumber: teamNumber,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (next != null) ...<Widget>[
+            const SizedBox(height: 18),
+            _NextMatchCard(
+              match: next,
+              teamNumber: teamNumber,
+              forecast: notifications?.upcomingMatch?.id == next.id
+                  ? notifications?.upcomingForecast
+                  : null,
+              onTap: () => openMatch(next),
+            ),
+          ],
+          if (standing != null) ...<Widget>[
+            const SizedBox(height: 14),
+            _StandingBox(
+              standing: standing,
+              onTap: () => Navigator.of(
+                context,
+              ).pushNamed(EventDetailsScreen.routeName, arguments: event),
+            ),
+          ],
+          const SizedBox(height: 20),
+          Text(
+            'Your matches',
+            style: solarTitleStyle(SolarInk.of(context), size: 22),
+          ),
+          if (matches.isEmpty)
+            const SolarNote('Your schedule will appear once VEX posts it.'),
+          for (final match in matches)
+            if (match.id != next?.id)
+              SolarMatchRow(
+                match: match,
+                highlightTeamNumber: teamNumber,
+                onTap: () => openMatch(match),
+              ),
+        ],
+      ),
     );
   }
 
@@ -480,14 +572,6 @@ const List<String> _months = <String>[
   'Dec',
 ];
 
-String _shortDate(DateTime? date) {
-  if (date == null) {
-    return 'Date TBD';
-  }
-  final local = date.toLocal();
-  return '${_months[local.month - 1]} ${local.day}';
-}
-
 EventSummary? _eventFor(TeamStatsSnapshot stats, MatchSummary match) {
   for (final event in stats.allEvents) {
     if (event.id == match.event.id) {
@@ -510,8 +594,8 @@ EventSummary? _matchDayEvent(SolarNotificationCenterSnapshot? notifications) {
     return DateTime(l.year, l.month, l.day);
   }
 
-  final start = event.start == null ? null : day(event.start!);
-  final end = event.end == null ? start : day(event.end!);
+  final start = event.start == null ? null : solarEventDay(event.start!);
+  final end = event.end == null ? start : solarEventDay(event.end!);
   final ongoing =
       start != null && !today.isBefore(start) && !today.isAfter(end!);
   final when = match.scheduled ?? match.started;
@@ -533,34 +617,35 @@ class _HomeHeader extends StatelessWidget {
     required this.account,
     required this.unread,
     required this.onNotifications,
-    this.atEvent,
+    required this.onReload,
+    this.event,
   });
 
   final AppAccount account;
-
-  /// On match day: the event, shown in place of the team and opened on tap.
-  final EventSummary? atEvent;
+  final EventSummary? event;
   final int unread;
   final VoidCallback onNotifications;
+  final VoidCallback onReload;
 
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
     final team = account.team;
+    final activeEvent = event;
     return Row(
       children: <Widget>[
         Expanded(
           child: InkWell(
             key: ValueKey<String>(
-              atEvent == null ? 'home-team' : 'home-at-event',
+              activeEvent == null ? 'home-team' : 'home-at-event',
             ),
             borderRadius: BorderRadius.circular(22),
             onTap: solarHaptic(
-              () => atEvent == null
+              () => activeEvent == null
                   ? openSolarTeamProfileForSummary(context, team)
                   : Navigator.of(context).pushNamed(
                       EventDetailsScreen.routeName,
-                      arguments: atEvent,
+                      arguments: activeEvent,
                     ),
             ),
             child: Row(
@@ -573,9 +658,9 @@ class _HomeHeader extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    atEvent == null
+                    activeEvent == null
                         ? Icons.shield_outlined
-                        : Icons.place_outlined,
+                        : Icons.location_on_outlined,
                     size: 20,
                     color: ink.ink,
                   ),
@@ -586,15 +671,14 @@ class _HomeHeader extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        atEvent == null ? 'Your team' : 'At the event',
+                        activeEvent == null ? 'Your team' : 'At the event',
                         style: TextStyle(color: ink.muted, fontSize: 12),
                       ),
                       Text(
-                        atEvent != null
-                            ? atEvent!.name
-                            : team.teamName.trim().isEmpty
-                            ? team.number
-                            : '${team.number} · ${team.teamName}',
+                        activeEvent?.name ??
+                            (team.teamName.trim().isEmpty
+                                ? team.number
+                                : '${team.number} · ${team.teamName}'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -611,31 +695,61 @@ class _HomeHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        SolarRoundButton(
-          key: const ValueKey<String>('home-search'),
-          icon: Icons.search_rounded,
+        _HomeActions(
+          onReload: onReload,
+          onNotifications: onNotifications,
+          hasUnread: unread > 0,
+        ),
+      ],
+    );
+  }
+}
+
+class _HomeActions extends StatelessWidget {
+  const _HomeActions({
+    required this.onReload,
+    required this.onNotifications,
+    this.hasUnread = false,
+    this.compact = false,
+  });
+
+  final VoidCallback onReload;
+  final VoidCallback onNotifications;
+  final bool hasUnread;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SolarHeaderButton(
+          tooltip: 'Reload home',
+          icon: CupertinoIcons.arrow_clockwise,
+          compact: compact,
+          onTap: onReload,
+        ),
+        SolarHeaderButton(
+          key: compact ? null : const ValueKey<String>('home-search'),
           tooltip: 'Search',
+          icon: CupertinoIcons.search,
+          compact: compact,
           onTap: () => Navigator.of(context).pushNamed('/search'),
         ),
-        const SizedBox(width: 10),
-        SolarRoundButton(
-          key: const ValueKey<String>('home-notifications'),
-          icon: Icons.notifications_none_rounded,
+        SolarHeaderButton(
+          key: compact ? null : const ValueKey<String>('home-notifications'),
           tooltip: 'Notifications',
-          badge: unread > 0,
+          icon: CupertinoIcons.bell,
+          compact: compact,
+          badge: hasUnread,
           onTap: onNotifications,
         ),
-        const SizedBox(width: 10),
-        // The account menu (profile, settings, sign out) sits behind the
-        // profile button.
-        Builder(
-          builder: (context) => SolarRoundButton(
-            key: const ValueKey<String>('home-menu-button'),
-            icon: Icons.person_outline_rounded,
-            tooltip: 'Profile',
-            style: SolarRoundButtonStyle.solid,
-            onTap: () => Navigator.of(context).pushNamed('/profile'),
-          ),
+        SolarHeaderButton(
+          key: compact ? null : const ValueKey<String>('home-menu-button'),
+          tooltip: 'Profile',
+          icon: CupertinoIcons.person,
+          compact: compact,
+          onTap: () => Navigator.of(context).pushNamed('/profile'),
         ),
       ],
     );
@@ -650,15 +764,15 @@ class _NextEventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final start = event.start?.toLocal();
+    final start = event.start == null ? null : solarEventDay(event.start!);
     final today = DateTime.now();
     final days = start == null
         ? null
-        : DateTime(
+        : DateTime.utc(
             start.year,
             start.month,
             start.day,
-          ).difference(DateTime(today.year, today.month, today.day)).inDays;
+          ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
     final place = <String>[
       event.location.city,
       event.location.region,
@@ -693,7 +807,7 @@ class _NextEventCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          _shortDate(event.start),
+                          solarEventShortDate(event.start),
                           style: TextStyle(
                             color: ink.ink,
                             fontSize: 44,
@@ -968,12 +1082,9 @@ class _StandingBox extends StatelessWidget {
     final ink = SolarInk.of(context);
     return Material(
       color: ink.soft,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: ink.line),
-      ),
+      borderRadius: BorderRadius.circular(20),
       child: InkWell(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(20),
         onTap: solarHaptic(onTap),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -1011,10 +1122,7 @@ class _StandingBox extends StatelessWidget {
                   ),
                 ],
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Divider(height: 1, color: ink.line),
-              ),
+              const SizedBox(height: 12),
               Row(
                 children: <Widget>[
                   Expanded(
@@ -1025,6 +1133,18 @@ class _StandingBox extends StatelessWidget {
                   ),
                   Expanded(
                     child: SolarStat(value: '${standing.sp}', label: 'SP'),
+                  ),
+                  Expanded(
+                    child: SolarStat(
+                      value: standing.averagePoints.toStringAsFixed(1),
+                      label: 'Avg',
+                    ),
+                  ),
+                  Expanded(
+                    child: SolarStat(
+                      value: '${standing.highScore}',
+                      label: 'High',
+                    ),
                   ),
                 ],
               ),
@@ -1115,7 +1235,7 @@ class _EventRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final start = event.start?.toLocal();
+    final start = event.start == null ? null : solarEventDay(event.start!);
     return InkWell(
       onTap: solarHaptic(
         () => Navigator.of(

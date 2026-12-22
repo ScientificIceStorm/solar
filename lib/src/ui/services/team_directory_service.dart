@@ -1,5 +1,6 @@
 import '../../core/api_exception.dart';
 import '../../core/solar_competition_scope.dart';
+import '../../core/solar_event_freshness.dart';
 import '../../models/open_skill_models.dart';
 import '../../models/robot_events_models.dart';
 import '../../models/world_skills_models.dart';
@@ -47,7 +48,7 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
       final allEventsFuture = team.id <= 0
           ? Future<List<EventSummary>>.value(const <EventSummary>[])
           : _safeFuture<List<EventSummary>>(
-              () => _loadAllEvents(team.id),
+              () => _loadAllEvents(team.id, season: preferredSeasonId),
               fallback: const <EventSummary>[],
               timeout: _eventsTimeout,
             );
@@ -215,8 +216,11 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     return scoredTeams.first.$1;
   }
 
-  Future<List<EventSummary>> _loadAllEvents(int teamId) async {
-    final events = await _api.robotEvents.fetchEvents(teamId: teamId);
+  Future<List<EventSummary>> _loadAllEvents(int teamId, {int? season}) async {
+    final events = await _api.robotEvents.fetchEvents(
+      teamId: teamId,
+      season: season,
+    );
     events.sort((a, b) {
       final aStart = a.start ?? DateTime.fromMillisecondsSinceEpoch(0);
       final bStart = b.start ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -230,7 +234,9 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     final upcoming = allEvents
         .where((event) {
           final anchor = event.end ?? event.start;
-          return anchor == null || !anchor.isBefore(now);
+          return anchor == null ||
+              solarEventIsUnderway(event, now) ||
+              !anchor.isBefore(now);
         })
         .toList(growable: false);
     return upcoming.take(6).toList(growable: false);

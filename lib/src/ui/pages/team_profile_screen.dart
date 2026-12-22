@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
@@ -154,10 +155,10 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
               ? team.number
               : '${team.number} · ${team.teamName}',
           collapsedActions: <Widget>[
-            SolarRoundButton(
-              icon: favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+            SolarHeaderButton(
+              icon: favorite ? CupertinoIcons.star_fill : CupertinoIcons.star,
               tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',
-              size: 36,
+              compact: true,
               onTap: () => controller.toggleFavoriteTeam(team),
             ),
           ],
@@ -193,11 +194,11 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                   child: SolarBackHeader(
                     caption: widget.event?.name ?? '',
                     actions: <Widget>[
-                      SolarRoundButton(
+                      SolarHeaderButton(
                         key: const ValueKey<String>('team-favorite'),
                         icon: favorite
-                            ? Icons.star_rounded
-                            : Icons.star_outline_rounded,
+                            ? CupertinoIcons.star_fill
+                            : CupertinoIcons.star,
                         tooltip: favorite
                             ? 'Remove from favorites'
                             : 'Add to favorites',

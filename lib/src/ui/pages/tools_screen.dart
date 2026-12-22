@@ -299,6 +299,7 @@ class _SkillsTimerState extends State<_SkillsTimer> {
 
   void _toggle() {
     if (_running) {
+      HapticFeedback.selectionClick();
       setState(_stop);
       return;
     }
@@ -416,7 +417,7 @@ class _SkillsTimerState extends State<_SkillsTimer> {
             const SizedBox(width: 10),
             SizedBox(
               width: 120,
-              child: _PillButton(label: 'Reset', onTap: _reset),
+              child: _PillButton(label: 'Reset', onTap: solarHaptic(_reset)!),
             ),
           ],
         ),
@@ -1020,7 +1021,10 @@ class _Stepper extends StatelessWidget {
               IconButton(
                 tooltip: 'Remove one',
                 visualDensity: VisualDensity.compact,
-                onPressed: value > 0 ? () => onChanged(value - 1) : null,
+                onPressed: solarHaptic(
+                  value > 0 ? () => onChanged(value - 1) : null,
+                ),
+                enableFeedback: false,
                 icon: Icon(Icons.remove_rounded, color: ink.ink, size: 20),
               ),
               Expanded(
@@ -1037,7 +1041,8 @@ class _Stepper extends StatelessWidget {
               IconButton(
                 tooltip: 'Add one',
                 visualDensity: VisualDensity.compact,
-                onPressed: () => onChanged(value + 1),
+                onPressed: solarHaptic(() => onChanged(value + 1)),
+                enableFeedback: false,
                 icon: Icon(Icons.add_rounded, color: ink.ink, size: 20),
               ),
             ],
@@ -1084,7 +1089,7 @@ class _OptionRow extends StatelessWidget {
                   : option.startsWith('Blue')
                   ? ink.blue
                   : ink.muted,
-              onTap: () => onSelected(option),
+              onTap: solarHaptic(() => onSelected(option))!,
             ),
             const SizedBox(width: 6),
           ],
@@ -1235,7 +1240,7 @@ class _FieldNotesState extends State<_FieldNotes> {
               Tooltip(
                 message: label,
                 child: InkResponse(
-                  onTap: () => setState(() => _pen = color),
+                  onTap: solarHaptic(() => setState(() => _pen = color)),
                   radius: 24,
                   child: Container(
                     width: 44,

@@ -7,9 +7,9 @@ import '../pages/rankings_screen.dart';
 import '../pages/tools_screen.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_navigation.dart';
+import '../widgets/solar_page_reveal.dart';
 
-/// The four tabs live here together. Switching tabs cross-fades the pages
-/// (each keeps its scroll position) and slides the bar's pill across.
+/// Switches tabs in place so each page keeps its scroll position.
 class SolarShell extends StatefulWidget {
   const SolarShell({this.initialTab = SolarNavDestination.home, super.key});
 
@@ -31,9 +31,17 @@ class SolarShell extends StatefulWidget {
   State<SolarShell> createState() => _SolarShellState();
 }
 
-class _SolarShellState extends State<SolarShell> {
+class _SolarShellState extends State<SolarShell>
+    with SingleTickerProviderStateMixin {
   late SolarNavDestination _tab = widget.initialTab;
   late final Set<SolarNavDestination> _visited = <SolarNavDestination>{_tab};
+  late final AnimationController _transition = AnimationController(
+    vsync: this,
+    duration: solarNavigationDuration,
+    value: 1,
+  )..addStatusListener(_onTransitionStatus);
+  SolarNavDestination? _leaving;
+  bool _fromEnd = true;
 
   /// Tabs visited before this one, so Back returns to the previous tab
   /// (Tools -> Events -> Home) before it leaves the app.
@@ -48,6 +56,7 @@ class _SolarShellState extends State<SolarShell> {
   @override
   void dispose() {
     SolarShell.pendingTab.removeListener(_takePending);
+    _transition.dispose();
     super.dispose();
   }
 
@@ -63,13 +72,10 @@ class _SolarShellState extends State<SolarShell> {
     if (!SolarShell.tabs.contains(tab) || tab == _tab) {
       return;
     }
-    setState(() {
-      _history
-        ..remove(tab)
-        ..add(_tab);
-      _tab = tab;
-      _visited.add(tab);
-    });
+    _history
+      ..remove(tab)
+      ..add(_tab);
+    _showTab(tab);
   }
 
   void _back() {
@@ -77,7 +83,28 @@ class _SolarShellState extends State<SolarShell> {
       return;
     }
     HapticFeedback.selectionClick();
-    setState(() => _tab = _history.removeLast());
+    _showTab(_history.removeLast());
+  }
+
+  void _showTab(SolarNavDestination next) {
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    setState(() {
+      _leaving = animate ? _tab : null;
+      _fromEnd = SolarShell.tabs.indexOf(next) > SolarShell.tabs.indexOf(_tab);
+      _tab = next;
+      _visited.add(next);
+    });
+    if (animate) {
+      _transition.forward(from: 0);
+    } else {
+      _transition.value = 1;
+    }
+  }
+
+  void _onTransitionStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _leaving != null) {
+      setState(() => _leaving = null);
+    }
   }
 
   Widget _page(SolarNavDestination tab) => switch (tab) {
@@ -104,14 +131,23 @@ class _SolarShellState extends State<SolarShell> {
           backgroundColor: ink.bg,
           extendBody: true,
           body: Stack(
+            fit: StackFit.expand,
             children: <Widget>[
-              for (final tab in SolarShell.tabs)
-                if (_visited.contains(tab))
-                  _TabLayer(
-                    key: ValueKey<SolarNavDestination>(tab),
-                    active: tab == _tab,
-                    child: _page(tab),
-                  ),
+              for (final tab in [
+                ..._visited.where((tab) => tab != _tab && tab != _leaving),
+                ?_leaving,
+                _tab,
+              ])
+                _TabLayer(
+                  key: ValueKey<SolarNavDestination>(tab),
+                  active: tab == _tab,
+                  visible: tab == _tab || tab == _leaving,
+                  animation: tab == _tab
+                      ? _transition
+                      : kAlwaysCompleteAnimation,
+                  fromEnd: _fromEnd,
+                  child: _page(tab),
+                ),
             ],
           ),
           bottomNavigationBar: SolarBottomNavBar(
@@ -132,54 +168,35 @@ class _SolarShellState extends State<SolarShell> {
   }
 }
 
-/// One tab page. The fade and slide always run (they must not be paused, or
-/// a tab that is leaving stays painted over the one arriving); only the page
-/// inside is paused while hidden, and once faded out it stops painting.
-class _TabLayer extends StatefulWidget {
-  const _TabLayer({required this.active, required this.child, super.key});
+/// Only the selected page paints after the transition. Hidden pages stay mounted.
+class _TabLayer extends StatelessWidget {
+  const _TabLayer({
+    required this.active,
+    required this.visible,
+    required this.animation,
+    required this.fromEnd,
+    required this.child,
+    super.key,
+  });
 
   final bool active;
+  final bool visible;
+  final Animation<double> animation;
+  final bool fromEnd;
   final Widget child;
 
   @override
-  State<_TabLayer> createState() => _TabLayerState();
-}
-
-class _TabLayerState extends State<_TabLayer> {
-  late bool _faded = !widget.active;
-
-  @override
-  void didUpdateWidget(_TabLayer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.active && _faded) {
-      setState(() => _faded = false);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final active = widget.active;
     return Offstage(
-      offstage: !active && _faded,
+      offstage: !visible,
       child: IgnorePointer(
         ignoring: !active,
-        child: AnimatedOpacity(
-          opacity: active ? 1 : 0,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          onEnd: () {
-            if (!widget.active && mounted) {
-              setState(() => _faded = true);
-            }
-          },
-          child: AnimatedSlide(
-            offset: active ? Offset.zero : const Offset(0, 0.015),
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            child: TickerMode(
-              enabled: active,
-              child: ExcludeSemantics(excluding: !active, child: widget.child),
-            ),
+        child: ExcludeSemantics(
+          excluding: !active,
+          child: SolarPageReveal(
+            animation: animation,
+            fromEnd: fromEnd,
+            child: TickerMode(enabled: active, child: child),
           ),
         ),
       ),

@@ -13,6 +13,13 @@ final class SolarCompanionCenter: NSObject {
   private let decoder = JSONDecoder()
   private var pendingCompanionRoute: String?
   private var liveActivityUpdateTask: Task<Void, Never>?
+  private var liveResultRolloverTask: Task<Void, Never>?
+
+  private struct ResultPresentation: Codable {
+    let team: String
+    let matchId: Int
+    let until: Int64
+  }
 
   func configure(with messenger: FlutterBinaryMessenger) {
     guard channel == nil else {
@@ -411,6 +418,7 @@ final class SolarCompanionCenter: NSObject {
       nextBlueAlliance: "\(team) · 2468E"
     )
     liveActivityUpdateTask?.cancel()
+    liveResultRolloverTask?.cancel()
     Task {
       for activity in Activity<SolarMatchActivityAttributes>.activities {
         await activity.end(using: activity.contentState, dismissalPolicy: .immediate)
@@ -436,7 +444,8 @@ final class SolarCompanionCenter: NSObject {
     }
 
     liveActivityUpdateTask?.cancel()
-    liveActivityUpdateTask = Task {
+    liveResultRolloverTask?.cancel()
+    liveActivityUpdateTask = Task { @MainActor in
       let existingActivities = Activity<SolarMatchActivityAttributes>.activities
       let normalizedTeamNumber = payload.teamNumber
         .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -457,6 +466,7 @@ final class SolarCompanionCenter: NSObject {
       for activity in nonMatchingActivities {
         await activity.end(using: activity.contentState, dismissalPolicy: .immediate)
       }
+      guard !Task.isCancelled else { return }
 
       if payload.liveActivities == false {
         for activity in matchingActivities {
@@ -471,15 +481,16 @@ final class SolarCompanionCenter: NSObject {
         // Drop a match whose slot is long gone.
         return scheduledAt < nowMillis - (3 * 60 * 60 * 1000) ? nil : upcoming
       }
-      // Show a result for a little while after it is played, before
-      // switching to the next match.
-      let freshResult = payload.recentResults.first.flatMap { result -> SolarRecentResultPayload? in
-        guard let completedAt = result.completedAt else { return nil }
-        let age = nowMillis - completedAt
-        return age >= 0 && age <= 20 * 60 * 1000 ? result : nil
+      let latestResult = payload.recentResults.first
+      let resultUntil = latestResult.flatMap {
+        resultDisplayUntil(for: $0, team: normalizedTeamNumber, now: nowMillis)
       }
+      let freshResult = (resultUntil ?? 0) > nowMillis ? latestResult : nil
 
-      guard let state = activityState(payload: payload, upcoming: upcoming, freshResult: freshResult)
+      guard let state = activityState(
+        payload: payload, upcoming: upcoming, freshResult: freshResult,
+        resultUntil: resultUntil
+      )
       else {
         for activity in matchingActivities {
           await activity.end(using: activity.contentState, dismissalPolicy: .immediate)
@@ -487,11 +498,12 @@ final class SolarCompanionCenter: NSObject {
         return
       }
 
-      // iOS redraws the activity when it goes stale; at the match's time it
-      // switches to the following match without the app running.
-      let staleDate: Date? = state.mode == "upcoming" && state.scheduledAt > 0
-        ? Date(timeIntervalSince1970: TimeInterval(state.scheduledAt) / 1000)
-        : nil
+      // The extension can show the next match at the stale date even if the
+      // app's own rollover task has been suspended.
+      let staleAt = state.mode == "recent" ? state.resultDisplayUntil : state.scheduledAt
+      let staleDate = staleAt.flatMap {
+        $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0) / 1000) : nil
+      }
       if let activity = matchingActivities.first {
         if #available(iOS 16.2, *) {
           await activity.update(ActivityContent(state: state, staleDate: staleDate))
@@ -523,17 +535,60 @@ final class SolarCompanionCenter: NSObject {
           // Ignore ActivityKit start failures.
         }
       }
+      if !Task.isCancelled, state.mode == "recent", let resultUntil {
+        scheduleResultRollover(payload: payload, until: resultUntil)
+      }
+    }
+  }
+
+  private func resultDisplayUntil(
+    for result: SolarRecentResultPayload, team: String, now: Int64
+  ) -> Int64? {
+    let defaults = SolarCompanionStore.sharedDefaults()
+    let key = SolarCompanionStore.resultPresentationKey
+    if let data = defaults.data(forKey: key),
+       let old = try? decoder.decode(ResultPresentation.self, from: data),
+       old.team == team, old.matchId == result.id {
+      return old.until
+    }
+    // The feed supplies match start time, not the time a final score appeared.
+    // Give a newly received score a full minute, without replaying old scores.
+    guard let matchAt = result.completedAt,
+          (0...20 * 60 * 1000).contains(now - matchAt) else { return nil }
+    let presentation = ResultPresentation(team: team, matchId: result.id, until: now + 60_000)
+    if let data = try? encoder.encode(presentation) {
+      defaults.set(data, forKey: key)
+    }
+    return presentation.until
+  }
+
+  @MainActor
+  private func scheduleResultRollover(payload: SolarCompanionPayload, until: Int64) {
+    let now = Int64(Date().timeIntervalSince1970 * 1000)
+    let delay = UInt64(max(0, until - now)) * 1_000_000
+    liveResultRolloverTask = Task { [weak self] in
+      do {
+        try await Task.sleep(nanoseconds: delay)
+      } catch {
+        return
+      }
+      guard let self, !Task.isCancelled else { return }
+      self.liveResultRolloverTask = nil
+      self.updateLiveActivity(for: payload)
     }
   }
 
   func clearAll() {
     liveActivityUpdateTask?.cancel()
     liveActivityUpdateTask = nil
+    liveResultRolloverTask?.cancel()
+    liveResultRolloverTask = nil
     center.removeAllPendingNotificationRequests()
     center.removeAllDeliveredNotifications()
     let defaults = SolarCompanionStore.sharedDefaults()
     defaults.removeObject(forKey: SolarCompanionStore.payloadKey)
     defaults.removeObject(forKey: SolarCompanionStore.announcedResultsKey)
+    defaults.removeObject(forKey: SolarCompanionStore.resultPresentationKey)
     DispatchQueue.main.async {
       UIApplication.shared.applicationIconBadgeNumber = 0
     }
@@ -554,7 +609,8 @@ final class SolarCompanionCenter: NSObject {
   private func activityState(
     payload: SolarCompanionPayload,
     upcoming: SolarUpcomingPayload?,
-    freshResult: SolarRecentResultPayload?
+    freshResult: SolarRecentResultPayload?,
+    resultUntil: Int64?
   ) -> SolarMatchActivityAttributes.ContentState? {
     let latestResult = payload.recentResults.first
     if let result = freshResult {
@@ -588,7 +644,10 @@ final class SolarCompanionCenter: NSObject {
         nextScheduledAt: upcoming?.scheduledAt,
         nextFieldName: upcoming?.fieldName,
         nextRedAlliance: upcoming?.redAlliance,
-        nextBlueAlliance: upcoming?.blueAlliance
+        nextBlueAlliance: upcoming?.blueAlliance,
+        recentMatchLabel: result.matchLabel ?? result.matchName,
+        resultDisplayUntil: resultUntil,
+        nextEventName: upcoming?.eventName
       )
     }
 
@@ -648,7 +707,8 @@ final class SolarCompanionCenter: NSObject {
       nextScheduledAt: following?.scheduledAt,
       nextFieldName: following?.fieldName,
       nextRedAlliance: following?.redAlliance,
-      nextBlueAlliance: following?.blueAlliance
+      nextBlueAlliance: following?.blueAlliance,
+      recentMatchLabel: latestResult.map { $0.matchLabel ?? $0.matchName }
     )
   }
 

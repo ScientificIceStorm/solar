@@ -13,10 +13,66 @@ import 'package:solar_v6/src/ui/pages/rankings_screen.dart';
 import 'package:solar_v6/src/ui/pages/search_screen.dart';
 import 'package:solar_v6/src/ui/pages/tools_screen.dart';
 import 'package:solar_v6/src/ui/pages/profile_screen.dart';
+import 'package:solar_v6/src/ui/widgets/solar_page_reveal.dart';
 import 'package:solar_v6/src/ui/services/in_memory_account_repository.dart';
 import 'package:solar_v6/src/ui/services/team_directory_service.dart';
 
 void main() {
+  testWidgets('home enters competition mode on the final event day', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final event = EventSummary.fromJson({
+      'id': 200,
+      'sku': 'RE-VRC-001',
+      'name': 'Override Championship',
+      'start': today.subtract(const Duration(days: 1)).toIso8601String(),
+      'end': DateTime.utc(now.year, now.month, now.day).toIso8601String(),
+    });
+    final match = MatchSummary.fromJson({
+      'id': 701,
+      'event': {'id': event.id},
+      'division': {'id': 1, 'name': 'Main'},
+      'round': 5,
+      'matchnum': 1,
+      'name': 'Final #1',
+      'scheduled': today.toIso8601String(),
+      'alliances': [
+        {
+          'color': 'red',
+          'score': 0,
+          'teams': [
+            {'id': 17, 'number': '98601Y'},
+          ],
+        },
+        {
+          'color': 'blue',
+          'score': 0,
+          'teams': [
+            {'id': 18, 'number': '229V'},
+          ],
+        },
+      ],
+    });
+    final controller = await _buildSignedInController(
+      event: event,
+      match: match,
+    );
+    await controller.refreshTeamStats();
+    final quickview = await controller.fetchQuickviewSnapshot();
+    expect(quickview?.nextQualifyingMatch?.id, match.id);
+    expect(quickview?.competitionMatches.single.id, match.id);
+    await tester.pumpWidget(SolarApp(controller: controller));
+    await tester.pump(const Duration(milliseconds: 1400));
+    await _pumpUntilVisible(tester, find.text('At the event'));
+    expect(find.text('Override Championship'), findsWidgets);
+    expect(find.text("Next match · you're red"), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+    controller.dispose();
+  });
+
   test('preferred season drives refresh and team validation', () async {
     final primaryTeam = TeamSummary(
       id: 17,
@@ -262,10 +318,22 @@ void main() {
     Finder visible(Type type) => find.byType(type).hitTestable();
 
     await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 65));
+    final enteringCalendar = find.ancestor(
+      of: find.byType(CalendarScreen),
+      matching: find.byType(SolarPageReveal),
+    );
+    expect(
+      tester.widget<SolarPageReveal>(enteringCalendar).animation.value,
+      lessThan(1),
+    );
+
+    // The most recent tap takes over even when the previous transition is still moving.
     await tester.tap(find.byKey(const ValueKey<String>('nav-tools')));
     await tester.pumpAndSettle();
     expect(find.text('Skills timer').hitTestable(), findsOneWidget);
+    expect(find.byType(CalendarScreen), findsNothing);
 
     // The bar still works from Tools.
     await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
@@ -362,7 +430,10 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   await tester.pump();
 }
 
-Future<AppSessionController> _buildTestController() async {
+Future<AppSessionController> _buildTestController({
+  EventSummary? event,
+  MatchSummary? match,
+}) async {
   final team = TeamSummary(
     id: 17,
     number: '98601Y',
@@ -382,6 +453,8 @@ Future<AppSessionController> _buildTestController() async {
       snapshotsByTeamId: <int, TeamStatsSnapshot>{
         17: TeamStatsSnapshot(
           team: team,
+          allEvents: event == null ? const [] : [event],
+          matchHistory: match == null ? const [] : [match],
           upcomingEvents: <EventSummary>[
             EventSummary(
               id: 200,
@@ -438,8 +511,11 @@ Future<AppSessionController> _buildTestController() async {
   return controller;
 }
 
-Future<AppSessionController> _buildSignedInController() async {
-  final controller = await _buildTestController();
+Future<AppSessionController> _buildSignedInController({
+  EventSummary? event,
+  MatchSummary? match,
+}) async {
+  final controller = await _buildTestController(event: event, match: match);
   await controller.signUp(
     fullName: 'Bob Smith',
     email: 'bob@solar.test',

@@ -138,9 +138,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     style: TextStyle(color: ink.muted, fontSize: 14),
                   ),
                   TextButton(
-                    onPressed: () => Navigator.of(
-                      context,
-                    ).pushReplacementNamed(SignInScreen.routeName),
+                    onPressed: solarHaptic(
+                      () => Navigator.of(
+                        context,
+                      ).pushReplacementNamed(SignInScreen.routeName),
+                    ),
                     style: TextButton.styleFrom(foregroundColor: ink.ink),
                     child: const Text('Sign in'),
                   ),

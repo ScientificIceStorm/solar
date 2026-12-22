@@ -217,16 +217,18 @@ private func joined(_ parts: [String?]) -> String {
 }
 
 /// "Q50 in 8 min", kept current by the system.
-private func countdownTitle(_ label: String, to target: Date) -> Text {
+private func countdownTitle(_ label: String, to target: Date, size: CGFloat) -> Text {
+  let match = Text("\(label) ").font(activityText(size, weight: .semibold))
+  let light = activityText(size, weight: .light)
   if #available(iOSApplicationExtension 18.0, *) {
     // Reads "in 8 min" on its own.
-    return Text("\(label) ")
+    return match
       + Text(
         .currentDate,
         format: .reference(to: target, allowedFields: [.hour, .minute], maxFieldCount: 1)
-      )
+      ).font(light)
   }
-  return Text("\(label) in ") + Text(target, style: .relative)
+  return match + Text("in ").font(light) + Text(target, style: .relative).font(light)
 }
 
 private struct SolarLabel: View {
@@ -668,11 +670,47 @@ struct SolarLatestResultWidget: Widget {
 
 // MARK: - Live Activity
 
+private func activityText(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+  let name = switch weight {
+  case .light: "Barlow-Light"
+  case .semibold: "Barlow-SemiBold"
+  case .medium: "Barlow-Medium"
+  default: "Barlow-Regular"
+  }
+  return .custom(name, fixedSize: size)
+}
+
+private func activityClock(_ millis: Int64) -> Text {
+  let label = matchTime(millis)
+  let parts = label.split(whereSeparator: \.isWhitespace)
+  if parts.count == 2, parts[1] == "AM" || parts[1] == "PM" {
+    return Text(String(parts[0])).font(activityText(15, weight: .light))
+      + Text("\u{202F}\(parts[1])").font(activityText(11, weight: .regular))
+  }
+  return Text(label).font(activityText(15, weight: .light))
+}
+
+@available(iOSApplicationExtension 16.1, *)
+private func showsResult(_ context: ActivityViewContext<SolarMatchActivityAttributes>) -> Bool {
+  let state = context.state
+  guard state.mode == "recent" else { return false }
+  guard date(state.nextScheduledAt) != nil, state.nextMatchLabel != nil,
+        let until = date(state.resultDisplayUntil) else { return true }
+  if #available(iOSApplicationExtension 16.2, *), context.isStale { return false }
+  return Date() < until
+}
+
+private func previousScore(_ state: SolarMatchActivityAttributes.ContentState) -> String? {
+  guard let label = state.recentMatchLabel else { return nil }
+  return "Last \(shortMatchLabel(label)) · \(state.recentResultScore.replacingOccurrences(of: "-", with: "–"))"
+}
+
 /// The match an activity shows: its own match until that match's time, then
 /// (when the app sent one) the following match, so the Lock Screen moves on
 /// by itself after you play.
 private struct ShownMatch {
   let label: String
+  let event: String
   let at: Int64
   let field: String
   let red: String
@@ -689,16 +727,17 @@ private func shownMatch(_ context: ActivityViewContext<SolarMatchActivityAttribu
     stale = context.isStale
   }
   let passed = s.scheduledAt > 0 && (date(s.scheduledAt).map { $0 <= Date() } ?? false)
-  if s.mode == "upcoming", stale || passed, let next = s.nextMatchLabel,
+  let moveOn = s.mode == "recent" ? !showsResult(context) : stale || passed
+  if moveOn, let next = s.nextMatchLabel,
      let at = s.nextScheduledAt, at > 0 {
     return ShownMatch(
-      label: next, at: at, field: s.nextFieldName ?? "",
+      label: next, event: s.nextEventName ?? s.eventName, at: at, field: s.nextFieldName ?? "",
       red: s.nextRedAlliance ?? "", blue: s.nextBlueAlliance ?? "",
       redWinChance: nil, isFollowing: true
     )
   }
   return ShownMatch(
-    label: s.matchLabel, at: s.scheduledAt, field: s.fieldName,
+    label: s.matchLabel, event: s.eventName, at: s.scheduledAt, field: s.fieldName,
     red: s.redAlliance, blue: s.blueAlliance,
     redWinChance: s.redWinChance, isFollowing: false
   )
@@ -712,7 +751,7 @@ private struct SolarActivityLockScreen: View {
   var body: some View {
     let palette = SolarPalette.of(scheme)
     Group {
-      if context.state.mode == "recent" {
+      if showsResult(context) {
         after(palette: palette)
       } else {
         before(palette: palette)
@@ -732,35 +771,31 @@ private struct SolarActivityLockScreen: View {
     let chance = teamChance(redWinChance: m.redWinChance, side: side)
     return VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
-        Image(systemName: "sun.max")
-          .font(.system(size: 10, weight: .semibold))
-          .foregroundStyle(palette.muted)
-          .frame(width: 22, height: 22)
-          .background(Circle().fill(palette.line))
-        Text(state.eventName)
+        Text(m.event)
           .lineLimit(1)
         Spacer(minLength: 8)
-        Text(fieldLabel(m.field, prefixed: true))
+        Text(previousScore(state) ?? fieldLabel(m.field, prefixed: true))
           .lineLimit(1)
+          .layoutPriority(1)
       }
-      .font(solarText(13))
+      .font(activityText(13))
       .foregroundStyle(palette.muted)
 
       HStack(alignment: .lastTextBaseline) {
         Group {
           if let start = date(m.at), start > Date() {
-            countdownTitle(label, to: start)
+            countdownTitle(label, to: start, size: 30)
           } else {
-            Text("\(label) now")
+            Text("\(label) ").font(activityText(30, weight: .semibold))
+              + Text("now").font(activityText(30, weight: .light))
           }
         }
-        .font(solarText(30, weight: .medium))
+        .font(activityText(30, weight: .medium))
         .foregroundStyle(palette.ink)
         .lineLimit(1)
         .minimumScaleFactor(0.6)
         Spacer(minLength: 8)
-        Text(matchTime(m.at))
-          .font(solarText(14, weight: .medium))
+        activityClock(m.at)
           .foregroundStyle(palette.ink)
       }
 
@@ -770,7 +805,7 @@ private struct SolarActivityLockScreen: View {
           Spacer(minLength: 8)
           Text(teams(m.blue)).foregroundStyle(palette.blue)
         }
-        .font(solarText(15, weight: .semibold))
+        .font(activityText(15, weight: .semibold))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         if m.redWinChance != nil {
@@ -783,14 +818,17 @@ private struct SolarActivityLockScreen: View {
       HStack {
         Text(
           chance.map { "\($0)% win chance" }
-            ?? (m.isFollowing ? "Your next match" : state.eventName)
+            ?? (m.isFollowing ? "Your next match" : m.event)
         )
         Spacer(minLength: 8)
-        if let side {
+        let field = fieldLabel(m.field, prefixed: true)
+        if previousScore(state) != nil, !field.isEmpty {
+          Text(field)
+        } else if let side {
           Text("You're \(side)")
         }
       }
-      .font(solarText(13))
+      .font(activityText(13))
       .foregroundStyle(palette.muted)
       .lineLimit(1)
     }
@@ -807,7 +845,7 @@ private struct SolarActivityLockScreen: View {
         Spacer(minLength: 8)
         if let next { Text(next) }
       }
-      .font(solarText(13))
+      .font(activityText(13))
       .foregroundStyle(palette.muted)
       .lineLimit(1)
 
@@ -821,10 +859,10 @@ private struct SolarActivityLockScreen: View {
             Text(state.recentResultScore).foregroundColor(palette.ink)
           }
         }
-        .font(solarText(34, weight: .medium))
+        .font(activityText(34, weight: .medium))
         .lineLimit(1)
         Text(resultWord(state.recentResultTitle))
-          .font(solarText(17, weight: .semibold))
+          .font(activityText(17, weight: .semibold))
           .foregroundStyle(palette.ink)
       }
 
@@ -835,7 +873,7 @@ private struct SolarActivityLockScreen: View {
           state.wp.map { "\($0) WP" },
         ])
       )
-      .font(solarText(13))
+      .font(activityText(13))
       .foregroundStyle(palette.muted)
       .lineLimit(1)
     }
@@ -879,10 +917,10 @@ struct SolarCompanionLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: SolarMatchActivityAttributes.self) { context in
       SolarActivityLockScreen(context: context)
-        .widgetURL(context.state.mode == "recent" ? recentResultDeepLinkURL : nextMatchDeepLinkURL)
+        .widgetURL(showsResult(context) ? recentResultDeepLinkURL : nextMatchDeepLinkURL)
     } dynamicIsland: { context in
       let state = context.state
-      let recent = state.mode == "recent"
+      let recent = showsResult(context)
       let m = shownMatch(context)
       let label = shortMatchLabel(recent ? state.matchLabel : m.label)
       let red = recent ? state.redAlliance : m.red
@@ -900,19 +938,19 @@ struct SolarCompanionLiveActivity: Widget {
                 + Text("\(blue)").foregroundColor(Self.blue)
                 + Text("  \(resultWord(state.recentResultTitle))").foregroundColor(.white)
             } else if let start {
-              countdownTitle(label, to: start)
+              countdownTitle(label, to: start, size: 24)
             } else {
               Text(label)
             }
           }
-          .font(solarText(24, weight: .medium))
+          .font(activityText(24, weight: .medium))
           .lineLimit(1)
           .minimumScaleFactor(0.6)
           .padding(.leading, 6)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          Text(recent ? "\(label) · Final" : fieldLabel(m.field, prefixed: false))
-            .font(solarText(13))
+          Text(recent ? "\(label) · Final" : previousScore(state) ?? fieldLabel(m.field, prefixed: false))
+            .font(activityText(13))
             .foregroundStyle(Self.dim)
             .lineLimit(1)
             .padding(.trailing, 6)
@@ -924,14 +962,14 @@ struct SolarCompanionLiveActivity: Widget {
               Spacer(minLength: 8)
               Text(teams(blue)).foregroundStyle(Self.blue)
             }
-            .font(solarText(14, weight: .semibold))
+            .font(activityText(14, weight: .semibold))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             HStack {
               if recent {
                 Text(state.nextMatchLabel.map { "Next: \(shortMatchLabel($0)) at \(matchTime(state.nextScheduledAt))" } ?? state.eventName)
               } else {
-                Text(chance.map { "\($0)% win chance" } ?? state.eventName)
+                Text(chance.map { "\($0)% win chance" } ?? m.event)
               }
               Spacer(minLength: 8)
               Text(
@@ -942,7 +980,7 @@ struct SolarCompanionLiveActivity: Widget {
                 ])
               )
             }
-            .font(solarText(12))
+            .font(activityText(12))
             .foregroundStyle(Self.dim)
             .lineLimit(1)
           }
@@ -951,7 +989,7 @@ struct SolarCompanionLiveActivity: Widget {
         }
       } compactLeading: {
         Text(label)
-          .font(solarText(13, weight: .semibold))
+          .font(activityText(13, weight: .semibold))
           .lineLimit(1)
           .minimumScaleFactor(0.75)
           .padding(.leading, 4)
@@ -961,11 +999,13 @@ struct SolarCompanionLiveActivity: Widget {
             Text(timerInterval: Date()...start, countsDown: true, showsHours: false)
               .multilineTextAlignment(.trailing)
               .frame(maxWidth: 44)
+          } else if recent, let red = state.redScore, let blue = state.blueScore {
+            Text("\(red)–\(blue)")
           } else {
             Text(recent ? shortResultLabel(state.recentResultTitle) : "Now")
           }
         }
-        .font(solarText(13, weight: .semibold))
+        .font(activityText(13, weight: .semibold))
         .foregroundStyle(accent)
         .monospacedDigit()
         .lineLimit(1)
@@ -979,7 +1019,7 @@ struct SolarCompanionLiveActivity: Widget {
             Text(recent ? shortResultLabel(state.recentResultTitle) : label)
           }
         }
-        .font(solarText(11, weight: .semibold))
+        .font(activityText(11, weight: .semibold))
         .foregroundStyle(accent)
         .monospacedDigit()
         .lineLimit(1)
