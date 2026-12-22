@@ -8,6 +8,7 @@ import '../services/skyloft_ratings.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_bracket.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_refresh_indicator.dart';
 import '../widgets/solar_match_row.dart';
 import '../widgets/solar_video.dart';
 import 'alliance_selection_screen.dart';
@@ -111,6 +112,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
 
   late int _division = _startDivision();
   bool _advanced = false;
+  final _reloadIndicator = GlobalKey<RefreshIndicatorState>();
+  final _tabGuide = GlobalKey();
 
   /// Narrows matches, standings, skills, awards and teams to matching teams.
   final TextEditingController _search = TextEditingController();
@@ -164,6 +167,73 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     }
   }
 
+  bool _guideIsBehindHeader() {
+    final guide = _tabGuide.currentContext?.findRenderObject();
+    return guide is RenderBox &&
+        guide.attached &&
+        guide.localToGlobal(Offset.zero).dy + guide.size.height <=
+            MediaQuery.paddingOf(context).top + 54;
+  }
+
+  Widget _guide({Key? key}) => SolarSegments(
+    key: key,
+    labels: _tabs,
+    selected: _tab,
+    onSelected: (tab) => setState(() => _picked = tab),
+  );
+
+  Future<void> _reloadTab() {
+    final controller = SolarAppScope.of(context);
+    final eventId = widget.event.id;
+    final division = _division;
+    late Future<Object> request;
+
+    // Standings may have been posted, or eliminations started, since.
+    _learning.remove(division);
+    setState(() {
+      switch (_tab) {
+        case 'Standings':
+          final rows = controller.fetchDivisionRankings(
+            eventId: eventId,
+            divisionId: division,
+            force: true,
+          );
+          _rankings[division] = rows;
+          final ratings = rows.then(
+            (rows) => SkyloftRatings.instance.forTeams(
+              controller,
+              rows.map((r) => r.team.number),
+            ),
+          );
+          _ratings[division] = ratings;
+          request = Future.wait<Object>([rows, ratings]);
+        case 'Skills':
+          request = _skills = controller.fetchEventSkills(eventId, force: true);
+        case 'Awards':
+          request = _awards = controller.fetchEventAwards(eventId, force: true);
+        case 'Teams':
+          request = _teams = controller.fetchEventTeams(eventId, force: true);
+        default:
+          request = _matches[division] = controller.fetchDivisionMatches(
+            eventId: eventId,
+            divisionId: division,
+            force: true,
+          );
+      }
+    });
+
+    return solarRefresh(() async {
+      await request;
+    });
+  }
+
+  SolarRoundButton _reloadButton({double size = 44}) => SolarRoundButton(
+    icon: Icons.refresh_rounded,
+    tooltip: 'Reload event results',
+    size: size,
+    onTap: () => _reloadIndicator.currentState?.show(),
+  );
+
   @override
   Widget build(BuildContext context) {
     final controller = SolarAppScope.of(context);
@@ -173,6 +243,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         widget.highlightTeamNumber ?? controller.currentAccount?.team.number;
     _teams ??= controller.fetchEventTeams(event.id);
     _learnDivision(controller);
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
     return AnimatedBuilder(
       animation: controller,
@@ -186,6 +257,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                   ? ''
                   : _titleCase(event.eventType),
               actions: <Widget>[
+                _reloadButton(),
                 SolarRoundButton(
                   key: const ValueKey<String>('event-bookmark'),
                   icon: bookmarked
@@ -225,6 +297,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
             event: event,
             info: _info ??= SkyloftEvents.instance.info(event.sku),
           ),
+          SolarMatchJumpMark(
+            sku: event.sku,
+            label: 'Match jumps',
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+          ),
           if (event.divisions.length > 1) ...<Widget>[
             const SizedBox(height: 14),
             SolarChipRow(
@@ -243,10 +320,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
             ),
           ],
           const SizedBox(height: 14),
-          SolarChipRow(
-            labels: _tabs,
-            selected: _tab,
-            onSelected: (tab) => setState(() => _picked = tab),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: _guide(key: _tabGuide),
           ),
           if (_tab != 'Info')
             Padding(
@@ -277,9 +353,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                 children: <Widget>[
                   SolarChip(
                     key: const ValueKey<String>('event-advanced-stats'),
-                    label: 'Advanced stats',
+                    label: 'More stats',
                     selected: _advanced,
-                    outlined: true,
                     onTap: () => setState(() => _advanced = !_advanced),
                   ),
                   const SizedBox(width: 8),
@@ -287,7 +362,6 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                     key: const ValueKey<String>('event-pick-list'),
                     label: 'Pick list',
                     selected: false,
-                    outlined: true,
                     onTap: () => AllianceSelectionScreen.open(
                       context,
                       event: event,
@@ -298,14 +372,31 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               ),
             ),
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 240),
+            duration: reducedMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 215),
+            reverseDuration: reducedMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 140),
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
+            layoutBuilder: (current, previous) => Stack(
+              children: [
+                for (final child in previous)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: ExcludeSemantics(child: IgnorePointer(child: child)),
+                  ),
+                ?current,
+              ],
+            ),
             transitionBuilder: (child, animation) => FadeTransition(
               opacity: animation,
               child: SlideTransition(
                 position: Tween<Offset>(
-                  begin: const Offset(0, 0.02),
+                  begin: const Offset(0, 0.008),
                   end: Offset.zero,
                 ).animate(animation),
                 child: child,
@@ -329,7 +420,10 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         ];
         return SolarPage(
           collapsedTitle: event.name,
+          collapsedPinned: _guide(),
+          showCollapsedPinned: _guideIsBehindHeader,
           collapsedActions: <Widget>[
+            _reloadButton(size: 36),
             SolarRoundButton(
               icon: bookmarked
                   ? Icons.star_rounded
@@ -339,12 +433,17 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               onTap: () => controller.toggleBookmarkedEvent(event),
             ),
           ],
-          child: ListView(
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
+          child: SolarRefreshIndicator(
+            indicatorKey: _reloadIndicator,
+            top: 96,
+            onRefresh: _reloadTab,
+            child: ListView(
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              padding: const EdgeInsets.only(bottom: 48),
+              children: children,
             ),
-            padding: const EdgeInsets.only(bottom: 48),
-            children: children,
           ),
         );
       },
@@ -366,12 +465,16 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         final matches = snapshot.data;
         if (matches == null) {
           return SolarNote(
-            snapshot.hasError ? 'Matches could not load.' : 'Loading matches…',
+            snapshot.hasError
+                ? "Matches didn't load. Pull down to retry."
+                : 'Loading matches',
             loading: !snapshot.hasError,
+            skeleton: SolarSkeletonShape.matches,
+            skeletonCount: 9,
           );
         }
         if (matches.isEmpty) {
-          return const SolarNote('No matches posted yet.');
+          return const SolarNote('No matches up yet.');
         }
         final filtering = _query.trim().isNotEmpty;
         final shown = filtering
@@ -499,6 +602,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
   Widget _standings(BuildContext context, String? mine) {
     final controller = SolarAppScope.of(context);
     final ink = SolarInk.of(context);
+    _teams ??= controller.fetchEventTeams(widget.event.id);
     final future = _rankings.putIfAbsent(
       _division,
       () => controller.fetchDivisionRankings(
@@ -521,8 +625,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         if (!snapshot.hasData) {
           return SolarNote(
             snapshot.hasError
-                ? 'Standings could not load.'
-                : 'Loading standings…',
+                ? "Standings didn't load. Pull down to retry."
+                : 'Loading standings',
             loading: !snapshot.hasError,
           );
         }
@@ -534,7 +638,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         };
         final rated = snapshot.data![2] as Map<String, SkyloftRating>;
         if (rankings.isEmpty) {
-          return const SolarNote('Standings are not posted yet.');
+          return const SolarNote('No standings yet.');
         }
         final mineKey = mine?.trim().toUpperCase();
         final shown = rankings
@@ -569,8 +673,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Text(
                 _advanced
-                    ? 'OPR, DPR and CCWM are season ratings from Solar, the same as on skyloft.tech.'
-                    : 'WP win points · AP autonomous points · SP strength of schedule',
+                    ? 'OPR, DPR and CCWM cover the whole season.'
+                    : 'WP: win points. AP: auton points. SP: strength of schedule.',
                 style: TextStyle(color: ink.muted, fontSize: 12),
               ),
             ),
@@ -588,7 +692,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         final attempts = snapshot.data;
         if (attempts == null) {
           return SolarNote(
-            snapshot.hasError ? 'Skills could not load.' : 'Loading skills…',
+            snapshot.hasError
+                ? "Skills didn't load. Pull down to retry."
+                : 'Loading skills',
             loading: !snapshot.hasError,
           );
         }
@@ -606,7 +712,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         final rows = best.values.toList()
           ..sort((a, b) => (b.$2 + b.$3).compareTo(a.$2 + a.$3));
         if (rows.isEmpty) {
-          return const SolarNote('No skills runs posted yet.');
+          return const SolarNote('Nobody has run skills yet.');
         }
         final mineKey = mine?.trim().toUpperCase();
         final ink = SolarInk.of(context);
@@ -670,12 +776,15 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         final awards = snapshot.data;
         if (awards == null) {
           return SolarNote(
-            snapshot.hasError ? 'Awards could not load.' : 'Loading awards…',
+            snapshot.hasError
+                ? "Awards didn't load. Pull down to retry."
+                : 'Loading awards',
             loading: !snapshot.hasError,
+            skeleton: SolarSkeletonShape.line,
           );
         }
         if (awards.isEmpty) {
-          return const SolarNote('No awards posted yet.');
+          return const SolarNote('No awards yet.');
         }
         final sorted =
             List<AwardSummary>.of(
@@ -702,18 +811,21 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
   }
 
   Widget _teamsTab(BuildContext context, String? mine) {
+    final ink = SolarInk.of(context);
     return FutureBuilder<List<TeamSummary>>(
       future: _teams,
       builder: (context, snapshot) {
         final teams = snapshot.data;
         if (teams == null) {
           return SolarNote(
-            snapshot.hasError ? 'Teams could not load.' : 'Loading teams…',
+            snapshot.hasError
+                ? "Teams didn't load. Pull down to retry."
+                : 'Loading teams',
             loading: !snapshot.hasError,
           );
         }
         if (teams.isEmpty) {
-          return const SolarNote('No teams registered yet.');
+          return const SolarNote('Nobody has signed up yet.');
         }
         _teamRatings ??= SkyloftRatings.instance.forTeams(
           SolarAppScope.of(context),

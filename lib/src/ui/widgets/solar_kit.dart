@@ -1,9 +1,15 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/solar_event_freshness.dart';
 import '../../models/robot_events_models.dart';
+import '../services/skyloft_stream_marks.dart';
 import '../theme/solar_ink.dart';
 import 'solar_match_row.dart';
+import 'solar_skeleton.dart';
+
+export 'solar_skeleton.dart';
 
 /// Shrinks its child slightly while pressed, so every tap has a soft,
 /// physical response instead of an instant flash.
@@ -72,7 +78,6 @@ class SolarCard extends StatelessWidget {
     this.onTap,
     this.radius = 22,
     this.padding = const EdgeInsets.all(16),
-    this.border = false,
     super.key,
   });
 
@@ -81,7 +86,6 @@ class SolarCard extends StatelessWidget {
   final VoidCallback? onTap;
   final double radius;
   final EdgeInsetsGeometry padding;
-  final bool border;
 
   @override
   Widget build(BuildContext context) {
@@ -93,11 +97,43 @@ class SolarCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: color ?? ink.soft,
         borderRadius: BorderRadius.circular(radius),
-        border: border ? Border.all(color: ink.line) : null,
       ),
       child: child,
     );
     return onTap == null ? box : SolarPressable(onTap: onTap, child: box);
+  }
+}
+
+/// A leading chevron with a full-size hit target for pushed pages.
+class SolarBackButton extends StatelessWidget {
+  const SolarBackButton({this.onBack, this.size = 44, super.key});
+
+  final VoidCallback? onBack;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: IconButton(
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+        style: IconButton.styleFrom(
+          foregroundColor: ink.ink,
+          overlayColor: ink.ink,
+          minimumSize: Size.square(size),
+          maximumSize: Size.square(size),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: const CircleBorder(),
+          splashFactory: MediaQuery.disableAnimationsOf(context)
+              ? NoSplash.splashFactory
+              : InkRipple.splashFactory,
+        ),
+        icon: Icon(CupertinoIcons.left_chevron, size: size * 0.46),
+      ),
+    );
   }
 }
 
@@ -119,12 +155,9 @@ class SolarBackHeader extends StatelessWidget {
     final ink = SolarInk.of(context);
     return Row(
       children: <Widget>[
-        SolarRoundButton(
+        SolarBackButton(
           key: const ValueKey<String>('subpage-back'),
-          icon: Icons.arrow_back_rounded,
-          tooltip: 'Back',
-          style: SolarRoundButtonStyle.filled,
-          onTap: onBack ?? () => Navigator.of(context).maybePop(),
+          onBack: onBack,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -151,6 +184,8 @@ class SolarPage extends StatelessWidget {
     this.padTop = true,
     this.collapsedTitle,
     this.collapsedActions = const <Widget>[],
+    this.collapsedPinned,
+    this.showCollapsedPinned,
     super.key,
   });
 
@@ -161,6 +196,8 @@ class SolarPage extends StatelessWidget {
   /// once the page is scrolled.
   final String? collapsedTitle;
   final List<Widget> collapsedActions;
+  final Widget? collapsedPinned;
+  final bool Function()? showCollapsedPinned;
 
   @override
   Widget build(BuildContext context) {
@@ -178,6 +215,8 @@ class SolarPage extends StatelessWidget {
         title: collapsedTitle!,
         back: true,
         actions: collapsedActions,
+        pinned: collapsedPinned,
+        showPinned: showCollapsedPinned,
         child: body,
       );
     }
@@ -227,50 +266,45 @@ class SolarSectionTitle extends StatelessWidget {
   }
 }
 
-/// Grey text for empty states, or a small spinner while loading.
+/// Grey text for empty states, or placeholder shapes while loading.
 class SolarNote extends StatelessWidget {
   const SolarNote(
     this.text, {
     this.loading = false,
+    this.skeleton = SolarSkeletonShape.rows,
+    this.skeletonCount = 7,
     this.padding = const EdgeInsets.fromLTRB(20, 20, 20, 0),
     super.key,
   });
 
   final String text;
   final bool loading;
+  final SolarSkeletonShape skeleton;
+  final int skeletonCount;
   final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
+    if (loading) {
+      return SolarSkeleton(
+        shape: skeleton,
+        count: skeletonCount,
+        label: text,
+        padding: padding,
+      );
+    }
     final ink = SolarInk.of(context);
     return Padding(
       padding: padding,
-      child: Row(
-        children: <Widget>[
-          if (loading) ...<Widget>[
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: ink.muted,
-              ),
-            ),
-            const SizedBox(width: 10),
-          ],
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(color: ink.muted, fontSize: 14, height: 1.45),
-            ),
-          ),
-        ],
+      child: Text(
+        text,
+        style: TextStyle(color: ink.muted, fontSize: 14, height: 1.45),
       ),
     );
   }
 }
 
-/// Primary (solid) or secondary (outlined) full-width pill button.
+/// Primary (solid) or secondary (soft grey) full-width pill button.
 class SolarPillButton extends StatelessWidget {
   const SolarPillButton({
     required this.label,
@@ -291,6 +325,10 @@ class SolarPillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
     final fg = primary ? ink.onInk : ink.ink;
+    final text = Text(
+      label,
+      style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w600),
+    );
     return SolarPressable(
       onTap: loading ? null : onTap,
       haptic: true,
@@ -299,36 +337,28 @@ class SolarPillButton extends StatelessWidget {
         height: height,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: primary ? ink.on : Colors.transparent,
+          color: primary ? ink.on : ink.chip,
           borderRadius: BorderRadius.circular(height / 2),
-          border: primary ? null : Border.all(color: ink.line),
         ),
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 180),
           child: loading
-              ? SizedBox(
+              ? SolarShimmer(
                   key: const ValueKey<String>('loading'),
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                  base: fg.withValues(alpha: 0.4),
+                  highlight: fg,
+                  child: text,
                 )
-              : Text(
-                  label,
-                  key: ValueKey<String>(label),
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+              : KeyedSubtree(key: ValueKey<String>(label), child: text),
         ),
       ),
     );
   }
 }
 
-/// Labelled text field in the minimal style.
-class SolarField extends StatelessWidget {
+/// A text field with no box: a small label, the text, and one line under it
+/// that draws across when you tap in.
+class SolarField extends StatefulWidget {
   const SolarField({
     required this.label,
     required this.controller,
@@ -351,31 +381,86 @@ class SolarField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
 
   @override
+  State<SolarField> createState() => _SolarFieldState();
+}
+
+class _SolarFieldState extends State<SolarField> {
+  late final FocusNode _focus = FocusNode()..addListener(_changed);
+
+  void _changed() => setState(() {});
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          label,
-          style: TextStyle(
-            color: ink.sub,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+    final focused = _focus.hasFocus;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 280);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _focus.requestFocus,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          ExcludeSemantics(
+            child: AnimatedDefaultTextStyle(
+              duration: duration,
+              style: solarLabelStyle(ink).copyWith(
+                color: focused ? ink.ink : ink.muted,
+                fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+              ),
+              child: Text(widget.label),
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          obscureText: obscure,
-          keyboardType: keyboardType,
-          autofillHints: autofillHints,
-          textCapitalization: textCapitalization,
-          onSubmitted: onSubmitted,
-          style: TextStyle(color: ink.ink, fontSize: 15),
-          decoration: InputDecoration(hintText: hint),
-        ),
-      ],
+          Semantics(
+            label: widget.label,
+            child: TextField(
+              controller: widget.controller,
+              focusNode: _focus,
+              obscureText: widget.obscure,
+              keyboardType: widget.keyboardType,
+              autofillHints: widget.autofillHints,
+              textCapitalization: widget.textCapitalization,
+              autocorrect: false,
+              onSubmitted: widget.onSubmitted,
+              cursorColor: ink.ink,
+              cursorWidth: 1.5,
+              style: TextStyle(
+                color: ink.ink,
+                fontSize: 19,
+                fontWeight: FontWeight.w500,
+                letterSpacing: -0.2,
+              ),
+              decoration: InputDecoration(
+                hintText: widget.hint,
+                hintStyle: TextStyle(
+                  color: ink.muted.withValues(alpha: 0.45),
+                  fontWeight: FontWeight.w400,
+                ),
+                contentPadding: const EdgeInsets.only(top: 6, bottom: 10),
+                isDense: true,
+              ),
+            ),
+          ),
+          Stack(
+            children: <Widget>[
+              Container(height: 1.5, color: ink.line),
+              AnimatedFractionallySizedBox(
+                duration: duration,
+                curve: Curves.easeOutCubic,
+                widthFactor: focused ? 1 : 0,
+                child: Container(height: 1.5, color: ink.ink),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -385,6 +470,7 @@ class SolarSearchPill extends StatelessWidget {
   const SolarSearchPill({
     required this.hint,
     this.controller,
+    this.focusNode,
     this.onChanged,
     this.onTap,
     this.autofocus = false,
@@ -393,6 +479,7 @@ class SolarSearchPill extends StatelessWidget {
 
   final String hint;
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
 
   /// When set, the pill is a button (it opens search elsewhere).
@@ -432,6 +519,7 @@ class SolarSearchPill extends StatelessWidget {
     }
     return TextField(
       controller: controller,
+      focusNode: focusNode,
       onChanged: onChanged,
       autofocus: autofocus,
       textInputAction: TextInputAction.search,
@@ -462,7 +550,7 @@ class SolarSearchPill extends StatelessWidget {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(25),
-          borderSide: BorderSide(color: ink.ink),
+          borderSide: BorderSide.none,
         ),
       ),
     );
@@ -926,15 +1014,24 @@ class SolarEventCard extends StatelessWidget {
                     ),
                   ),
                   if (line.isNotEmpty)
-                    Text(
-                      line,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: highlighted ? ink.sub : ink.muted,
-                        fontSize: 12.5,
-                      ),
-                    ),
+                    Row(
+                      children: <Widget>[
+                        SolarMatchJumpMark(sku: event.sku),
+                        Expanded(
+                          child: Text(
+                            line,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: highlighted ? ink.sub : ink.muted,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    SolarMatchJumpMark(sku: event.sku),
                 ],
               ),
             ),
@@ -953,6 +1050,58 @@ class SolarEventCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A small play mark, shown only for an event whose livestream has match
+/// jumps (tap a match to start the stream where it begins). With [label],
+/// the words follow the mark.
+class SolarMatchJumpMark extends StatelessWidget {
+  const SolarMatchJumpMark({
+    required this.sku,
+    this.label,
+    this.padding = const EdgeInsetsDirectional.only(end: 5),
+    super.key,
+  });
+
+  final String sku;
+  final String? label;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final marks = SkyloftStreamMarks.instance..loadEventsWithJumps();
+    return ValueListenableBuilder<Set<String>>(
+      valueListenable: marks.eventsWithJumps,
+      builder: (context, skus, _) {
+        if (!skus.contains(sku)) return const SizedBox.shrink();
+        final ink = SolarInk.of(context);
+        final icon = Icon(
+          CupertinoIcons.play_circle,
+          size: 13,
+          color: ink.muted,
+        );
+        return Semantics(
+          label: 'Livestream with match jumps',
+          child: Padding(
+            padding: padding,
+            child: label == null
+                ? icon
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      icon,
+                      const SizedBox(width: 3),
+                      Text(
+                        label!,
+                        style: TextStyle(color: ink.muted, fontSize: 13),
+                      ),
+                    ],
+                  ),
+          ),
+        );
+      },
     );
   }
 }
@@ -976,15 +1125,12 @@ enum SolarEventStatus { upcoming, ongoing, finished }
 SolarEventStatus solarEventStatus(EventSummary event, [DateTime? now]) {
   final clock = now ?? DateTime.now();
   final today = DateTime(clock.year, clock.month, clock.day);
-  final start = event.start?.toLocal();
-  final end = (event.end ?? event.start)?.toLocal();
+  final start = event.start;
   if (start == null) {
     return SolarEventStatus.upcoming;
   }
-  final startDay = DateTime(start.year, start.month, start.day);
-  final endDay = end == null
-      ? startDay
-      : DateTime(end.year, end.month, end.day);
+  final startDay = solarEventDay(start);
+  final endDay = solarEventDay(event.end ?? start);
   if (startDay.isAfter(today)) {
     return SolarEventStatus.upcoming;
   }
@@ -1124,14 +1270,7 @@ class _SolarCollapsingHeaderState extends State<SolarCollapsingHeader> {
                               child: Row(
                                 children: <Widget>[
                                   if (widget.back) ...<Widget>[
-                                    SolarRoundButton(
-                                      icon: Icons.arrow_back_rounded,
-                                      tooltip: 'Back',
-                                      size: 36,
-                                      style: SolarRoundButtonStyle.filled,
-                                      onTap: () =>
-                                          Navigator.of(context).maybePop(),
-                                    ),
+                                    const SolarBackButton(size: 36),
                                     const SizedBox(width: 10),
                                   ],
                                   Expanded(

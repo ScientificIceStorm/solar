@@ -12,11 +12,12 @@ import '../models/world_skills_models.dart';
 import '../solar_api.dart';
 import 'app_solar_config_loader.dart';
 import 'solar_ios_companion_service.dart';
+import 'solar_match_alerts.dart';
 import '../ui/models/app_account.dart';
+import '../ui/models/skills_run.dart';
 import '../ui/models/solar_match_prediction.dart';
 import '../ui/models/solar_notification_center_snapshot.dart';
 import '../ui/models/team_stats_snapshot.dart';
-import '../ui/models/worlds_schedule_models.dart';
 import '../ui/services/account_repository.dart';
 import '../ui/services/in_memory_account_repository.dart';
 import '../ui/services/local_account_repository.dart';
@@ -87,7 +88,8 @@ class AppSessionController extends ChangeNotifier {
   static const _solarizeHistoryBatchSize = 12;
   static const _solarizeMatchHistoryTeamLimit = 512;
   static const _solarizeMatchHistoryBatchSize = 8;
-  static const _worldsScheduleAnnouncementKey = worldsScheduleAnnouncementId;
+  static const _worldsScheduleAnnouncementKey =
+      'worlds-2026-official-agenda-v1';
   static const _localAccountDomain = 'solar.local';
   static const _teamScheduleCacheNamespace = 'team_schedule_v1';
 
@@ -138,12 +140,14 @@ class AppSessionController extends ChangeNotifier {
   Map<String, int> _teamRatings = const <String, int>{};
   bool _isRefreshingTeamStats = false;
   Future<void>? _teamRefreshFuture;
+  Future<void>? _matchDayRefreshFuture;
   DateTime? _lastForegroundRefresh;
 
   String _snapshotKey(TeamSummary team) =>
       '${_worldSkillsProgramFilterForCurrentCompetition()}|${team.number.toUpperCase()}|${_preferredSeasonId ?? 'current'}';
 
   Future<void> refreshInBackground() async {
+    _runInBackground(refreshMatchDay());
     if (_disposed ||
         (_lastForegroundRefresh != null &&
             DateTime.now().difference(_lastForegroundRefresh!) <
@@ -156,6 +160,23 @@ class AppSessionController extends ChangeNotifier {
     _dataRevision++;
     notifyListeners();
     await refreshTeamStats();
+  }
+
+  Future<void> refreshMatchDay() {
+    if (_disposed || _teamStats?.competitionEvent(DateTime.now()) == null) {
+      return Future<void>.value();
+    }
+    return _matchDayRefreshFuture ??= _refreshMatchDay().whenComplete(() {
+      _matchDayRefreshFuture = null;
+    });
+  }
+
+  Future<void> _refreshMatchDay() async {
+    _quickviewSnapshotFuture = null;
+    _notificationCenterSnapshotFuture = null;
+    final sync = syncIosCompanion();
+    notifyListeners();
+    await sync;
   }
 
   Future<void> _refreshChangedSelection() async {
@@ -334,6 +355,17 @@ class AppSessionController extends ChangeNotifier {
 
   bool get isSignedIn => _currentAccount != null;
 
+  /// Whether email accounts exist in this build. Without an account server
+  /// everything stays on the phone, and there is nothing to sign in to.
+  bool get hasCloudAccounts => _authService is! LocalSolarAuthService;
+
+  /// Whether the current account has an email and password behind it, rather
+  /// than just a team number saved on this phone.
+  bool get hasEmailAccount =>
+      hasCloudAccounts &&
+      _currentAccount != null &&
+      !_currentAccount!.normalizedEmail.endsWith('@$_localAccountDomain');
+
   static Future<AppSessionController> bootstrap() async {
     final repository = await _openRepository();
     final config = await _loadConfig();
@@ -404,6 +436,7 @@ class AppSessionController extends ChangeNotifier {
 
   Future<void> initialize() async {
     final settings = await _repository.loadSettings();
+    _skillsRuns = await _repository.loadSkillsRuns();
     _hasCompletedOnboarding = settings.hasCompletedOnboarding;
     _preferredSeasonId = settings.preferredSeasonId;
     _themeModePreference = settings.themeModePreference;
@@ -894,7 +927,7 @@ class AppSessionController extends ChangeNotifier {
   }) async {
     final normalizedName = fullName.trim();
     if (normalizedName.isEmpty) {
-      throw const FormatException('Enter your full name.');
+      throw const FormatException('Enter your name.');
     }
 
     final normalizedEmail = _validateEmail(email);
@@ -904,7 +937,7 @@ class AppSessionController extends ChangeNotifier {
     }
 
     if (password != confirmPassword) {
-      throw const FormatException('Passwords do not match yet.');
+      throw const FormatException("Those passwords don't match.");
     }
 
     final team = await _teamDirectory.validateTeamNumber(
@@ -929,6 +962,78 @@ class AppSessionController extends ChangeNotifier {
     await _authService.signOut();
     await _clearSignedInState();
     await SolarScouting.instance.clearAll();
+  }
+
+  List<SkillsRun> _skillsRuns = const <SkillsRun>[];
+
+  /// Skills scores saved for the current team, newest first.
+  List<SkillsRun> get skillsRuns {
+    final number = _currentAccount?.team.number.trim().toUpperCase();
+    return _skillsRuns
+        .where((run) => run.teamNumber == number)
+        .toList(growable: false);
+  }
+
+  int? bestSkillsScore(SkillsRunKind kind) => skillsRuns
+      .where((run) => run.kind == kind)
+      .map((run) => run.score)
+      .fold<int?>(null, (best, s) => best == null || s > best ? s : best);
+
+  Future<void> saveSkillsRun({
+    required SkillsRunKind kind,
+    required int score,
+  }) async {
+    final account = _currentAccount;
+    if (account == null) return;
+    final now = DateTime.now();
+    final run = SkillsRun(
+      id: '${now.microsecondsSinceEpoch}',
+      kind: kind,
+      score: score,
+      teamNumber: account.team.number.trim().toUpperCase(),
+      at: now,
+    );
+    await _repository.saveSkillsRun(run);
+    _skillsRuns = <SkillsRun>[run, ..._skillsRuns];
+    notifyListeners();
+  }
+
+  Future<void> deleteSkillsRun(String id) async {
+    _skillsRuns = _skillsRuns.where((run) => run.id != id).toList();
+    notifyListeners();
+    await _repository.deleteSkillsRun(id);
+  }
+
+  /// Deletes the account and everything the app keeps on this device, then
+  /// leaves it as it was when first installed.
+  Future<void> deleteAccount() async {
+    await _authService.deleteAccount();
+    _hasCompletedOnboarding = false;
+    _preferredSeasonId = null;
+    _themeModePreference = AppThemeModePreference.system;
+    _competitionPreference = AppCompetitionPreference.vexV5;
+    _followMode = AppFollowMode.single;
+    _chromeAccentPreference = AppChromeAccentPreference.midnight;
+    _customChromeAccentValue = null;
+    _dismissedWorldsScheduleAnnouncementId = null;
+    _notificationCenterSeenAtMillis = null;
+    _favoriteTeamNumbers = const <String>[];
+    _bookmarkedEventIds = const <int>[];
+    _developerScrimmageEnabled = false;
+    _developerScrimmageStartAtMillis = null;
+    _teamRatings = const <String, int>{};
+    _skillsRuns = const <SkillsRun>[];
+    _adjustForDelays = false;
+    SolarRunningLate.instance.enabled = false;
+    _countMatchesUntilNext = false;
+    _offlineMode = false;
+    _liveActivities = true;
+    _gradeLevel = null;
+    // Also clears widgets, notifications and the Live Activity.
+    await _clearSignedInState();
+    await SolarScouting.instance.clearAll();
+    await _repository.eraseAll();
+    await _diskCacheStore.clearAll();
   }
 
   Future<void> refreshTeamStats() {
@@ -962,20 +1067,39 @@ class AppSessionController extends ChangeNotifier {
               programIds: _searchProgramIdsForCurrentCompetition(),
             );
       final normalizedTeamNumber = account.team.number.trim().toUpperCase();
-      WorldSkillsEntry? refreshedSkills;
-      if (activeSeasonId != null && normalizedTeamNumber.isNotEmpty) {
+      final seedWorldSkillsEntry = _seedWorldSkillsEntryForTeam(
+        teamNumber: normalizedTeamNumber,
+        teamId: account.team.id,
+      );
+      final seedOpenSkillEntry = _seedOpenSkillEntryForTeam(
+        teamNumber: normalizedTeamNumber,
+        teamId: account.team.id,
+      );
+      Future<WorldSkillsEntry?> refreshSkills() async {
+        if (activeSeasonId == null || normalizedTeamNumber.isEmpty) return null;
         final entries = await fetchWorldSkillsRankings(
           seasonId: activeSeasonId,
           gradeLevel: _worldSkillsGradeLevel(resolvedTeam.grade),
           force: true,
         );
-        refreshedSkills = entries.where((entry) {
+        return entries.where((entry) {
           if (resolvedTeam.id > 0 && entry.teamId > 0) {
             return entry.teamId == resolvedTeam.id;
           }
           return entry.teamNumber.trim().toUpperCase() == normalizedTeamNumber;
         }).firstOrNull;
       }
+
+      // Competition registrations and schedules needn't wait for World Skills.
+      final (initialSnapshot, refreshedSkills) = await (
+        _teamDirectory.loadTeamStats(
+          resolvedTeam,
+          preferredSeasonId: activeSeasonId,
+          seedWorldSkillsEntry: seedWorldSkillsEntry,
+          seedOpenSkillEntry: seedOpenSkillEntry,
+        ),
+        refreshSkills(),
+      ).wait;
       if (_disposed ||
           _currentAccount?.normalizedEmail != account.normalizedEmail ||
           _snapshotKey(_currentAccount!.team) != selectionKey) {
@@ -987,22 +1111,7 @@ class AppSessionController extends ChangeNotifier {
         _teamStatsCache.clear();
         notifyListeners();
       }
-      final seedWorldSkillsEntry =
-          refreshedSkills ??
-          _seedWorldSkillsEntryForTeam(
-            teamNumber: normalizedTeamNumber,
-            teamId: account.team.id,
-          );
-      final seedOpenSkillEntry = _seedOpenSkillEntryForTeam(
-        teamNumber: normalizedTeamNumber,
-        teamId: account.team.id,
-      );
-      var snapshot = await _teamDirectory.loadTeamStats(
-        resolvedTeam,
-        preferredSeasonId: activeSeasonId,
-        seedWorldSkillsEntry: refreshedSkills,
-        seedOpenSkillEntry: seedOpenSkillEntry,
-      );
+      var snapshot = initialSnapshot;
       final skills =
           refreshedSkills ?? snapshot.worldSkillsEntry ?? seedWorldSkillsEntry;
       if (skills != null && !identical(snapshot.worldSkillsEntry, skills)) {
@@ -1064,7 +1173,7 @@ class AppSessionController extends ChangeNotifier {
           lastUpdated: _teamStats?.lastUpdated,
           errorMessage: error is FormatException
               ? error.message
-              : 'Team saved. Details will update when the connection is available.',
+              : "Saved. We'll load the rest once you're back online.",
         );
       }
     } finally {
@@ -2073,8 +2182,8 @@ class AppSessionController extends ChangeNotifier {
     }
 
     final mergedMessage = snapshot.errorMessage == null
-        ? 'Offline mode: showing saved match schedule from this device.'
-        : '${snapshot.errorMessage} Showing saved match schedule from this device.';
+        ? "You're offline, so this is the last schedule we saved."
+        : '${snapshot.errorMessage} This is the last schedule we saved.';
 
     return TeamStatsSnapshot(
       team: snapshot.team,
@@ -2102,7 +2211,9 @@ class AppSessionController extends ChangeNotifier {
     final upcoming = allEvents
         .where((event) {
           final anchor = event.end ?? event.start;
-          return anchor == null || !anchor.isBefore(now);
+          return anchor == null ||
+              solarEventIsUnderway(event, now) ||
+              !anchor.isBefore(now);
         })
         .toList(growable: false);
     return upcoming.take(6).toList(growable: false);
@@ -2148,7 +2259,10 @@ class AppSessionController extends ChangeNotifier {
       return false;
     }
     final anchor = event.end ?? event.start;
-    return anchor != null && anchor.isBefore(DateTime.now());
+    final now = DateTime.now();
+    return anchor != null &&
+        !solarEventIsUnderway(event, now) &&
+        anchor.isBefore(now);
   }
 
   Future<Map<String, List<RankingRecord>>> _loadSolarizeTeamRankings(
@@ -2333,7 +2447,7 @@ class AppSessionController extends ChangeNotifier {
 
     final normalizedName = fullName.trim();
     if (normalizedName.isEmpty) {
-      throw const FormatException('Enter your full name.');
+      throw const FormatException('Enter your name.');
     }
 
     _currentAccount = await _authService.saveAccount(
@@ -2396,7 +2510,7 @@ class AppSessionController extends ChangeNotifier {
   TeamSummary _localTeamSelection(String number) {
     if (!RegExp(r'^[A-Z0-9]{1,12}$').hasMatch(number)) {
       throw const FormatException(
-        'Use letters and numbers for your team number.',
+        'Team numbers are only letters and digits, like 98601B.',
       );
     }
     return resolveKnownTeamSummary(teamNumber: number);
@@ -2413,7 +2527,7 @@ class AppSessionController extends ChangeNotifier {
     }
 
     if (currentPassword != account.password) {
-      throw const FormatException('Your current password does not match.');
+      throw const FormatException("That isn't your current password.");
     }
 
     if (newPassword.trim().isEmpty) {
@@ -2421,7 +2535,7 @@ class AppSessionController extends ChangeNotifier {
     }
 
     if (newPassword != confirmPassword) {
-      throw const FormatException('New passwords do not match.');
+      throw const FormatException("Those passwords don't match.");
     }
 
     await _authService.updatePassword(
@@ -2446,7 +2560,7 @@ class AppSessionController extends ChangeNotifier {
     }
 
     if (newPassword != confirmPassword) {
-      throw const FormatException('New passwords do not match.');
+      throw const FormatException("Those passwords don't match.");
     }
 
     await _authService.updateRecoveryPassword(newPassword: newPassword);
@@ -2466,7 +2580,10 @@ class AppSessionController extends ChangeNotifier {
     });
   }
 
-  Future<List<TeamSummary>> fetchEventTeams(int eventId) {
+  Future<List<TeamSummary>> fetchEventTeams(
+    int eventId, {
+    bool force = false,
+  }) async {
     final scrimmage = _scrimmagePackageForCurrentTeam();
     if (scrimmage != null && eventId == scrimmage.event.id) {
       return Future<List<TeamSummary>>.value(
@@ -2487,6 +2604,10 @@ class AppSessionController extends ChangeNotifier {
       );
     }
 
+    if (force) {
+      await _eventTeamsCache[eventId];
+      _eventTeamsCache.remove(eventId);
+    }
     return _eventTeamsCache.putIfAbsent(eventId, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2496,6 +2617,7 @@ class AppSessionController extends ChangeNotifier {
       final event = resolveKnownEvent(eventId);
       final teams = await _loadCachedList<TeamSummary>(
         namespace: 'event_teams',
+        force: force,
         cacheKey: '$eventId',
         ttl: _eventCacheTtl(event),
         cacheEmptyResults: _isPastEvent(event),
@@ -2562,7 +2684,8 @@ class AppSessionController extends ChangeNotifier {
   Future<List<RankingRecord>> fetchDivisionRankings({
     required int eventId,
     required int divisionId,
-  }) {
+    bool force = false,
+  }) async {
     final scrimmage = _scrimmagePackageForCurrentTeam();
     if (scrimmage != null &&
         eventId == scrimmage.event.id &&
@@ -2577,6 +2700,10 @@ class AppSessionController extends ChangeNotifier {
       'division_rankings',
       resolveKnownEvent(eventId),
     );
+    if (force) {
+      await _divisionRankingsCache[cacheKey];
+      _divisionRankingsCache.remove(cacheKey);
+    }
     return _divisionRankingsCache.putIfAbsent(cacheKey, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2586,6 +2713,7 @@ class AppSessionController extends ChangeNotifier {
       final event = resolveKnownEvent(eventId);
       final rankings = await _loadCachedList<RankingRecord>(
         namespace: 'division_rankings_v2',
+        force: force,
         cacheKey: cacheKey,
         ttl: _eventCacheTtl(event),
         awaitFresh: _resultsMayChange(event),
@@ -2611,7 +2739,8 @@ class AppSessionController extends ChangeNotifier {
   Future<List<MatchSummary>> fetchDivisionMatches({
     required int eventId,
     required int divisionId,
-  }) {
+    bool force = false,
+  }) async {
     final scrimmage = _scrimmagePackageForCurrentTeam();
     if (scrimmage != null &&
         eventId == scrimmage.event.id &&
@@ -2626,18 +2755,23 @@ class AppSessionController extends ChangeNotifier {
       'division_matches',
       resolveKnownEvent(eventId),
     );
-    return _divisionMatchesCache
-        .putIfAbsent(cacheKey, () => _loadDivisionMatches(eventId, divisionId))
-        .then((matches) {
-          SolarRunningLate.instance.learn(matches);
-          return matches;
-        });
+    if (force) {
+      await _divisionMatchesCache[cacheKey];
+      _divisionMatchesCache.remove(cacheKey);
+    }
+    final matches = await _divisionMatchesCache.putIfAbsent(
+      cacheKey,
+      () => _loadDivisionMatches(eventId, divisionId, force: force),
+    );
+    SolarRunningLate.instance.learn(matches);
+    return matches;
   }
 
   Future<List<MatchSummary>> _loadDivisionMatches(
     int eventId,
-    int divisionId,
-  ) async {
+    int divisionId, {
+    required bool force,
+  }) async {
     {
       final cacheKey = '$eventId:$divisionId';
       final api = _api;
@@ -2648,6 +2782,7 @@ class AppSessionController extends ChangeNotifier {
       final event = resolveKnownEvent(eventId);
       final matches = await _loadCachedList<MatchSummary>(
         namespace: 'division_matches_v2',
+        force: force,
         cacheKey: cacheKey,
         ttl: _eventCacheTtl(event),
         awaitFresh: _resultsMayChange(event),
@@ -2680,12 +2815,19 @@ class AppSessionController extends ChangeNotifier {
     }
   }
 
-  Future<List<SkillAttempt>> fetchEventSkills(int eventId) {
+  Future<List<SkillAttempt>> fetchEventSkills(
+    int eventId, {
+    bool force = false,
+  }) async {
     final scrimmage = _scrimmagePackageForCurrentTeam();
     if (scrimmage != null && eventId == scrimmage.event.id) {
       return Future<List<SkillAttempt>>.value(scrimmage.skills);
     }
 
+    if (force) {
+      await _eventSkillsCache[eventId];
+      _eventSkillsCache.remove(eventId);
+    }
     return _eventSkillsCache.putIfAbsent(eventId, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2695,6 +2837,7 @@ class AppSessionController extends ChangeNotifier {
       final event = resolveKnownEvent(eventId);
       final skills = await _loadCachedList<SkillAttempt>(
         namespace: 'event_skills',
+        force: force,
         cacheKey: '$eventId',
         ttl: _eventCacheTtl(event),
         cacheEmptyResults: _isPastEvent(event),
@@ -2717,12 +2860,19 @@ class AppSessionController extends ChangeNotifier {
     });
   }
 
-  Future<List<AwardSummary>> fetchEventAwards(int eventId) {
+  Future<List<AwardSummary>> fetchEventAwards(
+    int eventId, {
+    bool force = false,
+  }) async {
     final scrimmage = _scrimmagePackageForCurrentTeam();
     if (scrimmage != null && eventId == scrimmage.event.id) {
       return Future<List<AwardSummary>>.value(const <AwardSummary>[]);
     }
 
+    if (force) {
+      await _eventAwardsCache[eventId];
+      _eventAwardsCache.remove(eventId);
+    }
     return _eventAwardsCache.putIfAbsent(eventId, () async {
       final api = _api;
       if (api == null || !api.config.hasRobotEventsApiKey) {
@@ -2732,6 +2882,7 @@ class AppSessionController extends ChangeNotifier {
       final event = resolveKnownEvent(eventId);
       final awards = await _loadCachedList<AwardSummary>(
         namespace: 'event_awards',
+        force: force,
         cacheKey: '$eventId',
         ttl: _eventCacheTtl(event),
         cacheEmptyResults: _isPastEvent(event),
@@ -3006,7 +3157,7 @@ class AppSessionController extends ChangeNotifier {
     });
   }
 
-  Future<SolarQuickviewSnapshot?> fetchQuickviewSnapshot() async {
+  Future<SolarQuickviewSnapshot?> fetchQuickviewSnapshot() {
     if (_quickviewSnapshotFuture != null) {
       return _quickviewSnapshotFuture!;
     }
@@ -3026,20 +3177,59 @@ class AppSessionController extends ChangeNotifier {
     return future;
   }
 
-  Future<void> syncIosCompanion() async {
+  Future<void> _companionSync = Future<void>.value();
+
+  /// Brings the widget, Live Activity and notifications up to date. Syncs run
+  /// one after another: side by side they each thought a result was new.
+  Future<void> syncIosCompanion() => _companionSync = _companionSync
+      .catchError((Object _) {})
+      .then((_) => _syncIosCompanion())
+      // One stuck request must not hold up every alert after it.
+      .timeout(const Duration(seconds: 40), onTimeout: () {});
+
+  Future<void> _syncIosCompanion() async {
     final account = _currentAccount;
+    if (_disposed) return;
     if (account == null) {
       await _iosCompanionService.clear();
       return;
     }
 
     final snapshot = await fetchNotificationCenterSnapshot();
+    final team = account.team.number.trim().toUpperCase();
+    if (_currentAccount?.team.number.trim().toUpperCase() != team) return;
+    final saved = await _diskCacheStore.readList<SolarAlertLog>(
+      namespace: 'match_alerts',
+      key: team,
+      fromJson: SolarAlertLog.fromJson,
+      allowExpired: true,
+    );
+    final log = saved?.firstOrNull ?? const SolarAlertLog();
+    final alerts = SolarMatchAlerts.plan(
+      teamNumber: team,
+      pending: snapshot.pendingMatches,
+      results: snapshot.recentResults,
+      log: log,
+      now: DateTime.now(),
+      twoAway: await _twoMatchesAway(snapshot),
+      delayOf: SolarRunningLate.instance.appliedDelay,
+    );
+    if (_currentAccount?.team.number.trim().toUpperCase() != team) return;
+    // Saved first: a missed ping beats the same one twice.
+    await _diskCacheStore.writeList<SolarAlertLog>(
+      namespace: 'match_alerts',
+      key: team,
+      items: <SolarAlertLog>[alerts.log],
+      toJson: (value) => value.toJson(),
+      ttl: const Duration(days: 30),
+    );
     await _iosCompanionService.sync(
       teamNumber: account.team.number,
       snapshot: snapshot,
+      alerts: alerts,
+      unread: snapshot.unreadCount(_notificationCenterSeenAtMillis),
       teamStats: _teamStats,
       liveActivities: _liveActivities,
-      nudges: await _twoMatchesAway(snapshot),
     );
   }
 
@@ -3049,7 +3239,7 @@ class AppSessionController extends ChangeNotifier {
     SolarNotificationCenterSnapshot snapshot,
   ) async {
     final next = snapshot.upcomingMatch;
-    if (next == null || snapshot.upcomingSchedule.isEmpty) {
+    if (next == null || snapshot.pendingMatches.isEmpty) {
       return const <int, DateTime>{};
     }
     List<MatchSummary> division;
@@ -3067,7 +3257,7 @@ class AppSessionController extends ChangeNotifier {
       for (var i = 0; i < order.length; i++) order[i].id: i,
     };
     return <int, DateTime>{
-      for (final mine in snapshot.upcomingSchedule)
+      for (final mine in snapshot.pendingMatches)
         if ((index[mine.id] ?? 0) >= 2)
           mine.id: order[index[mine.id]! - 2].scheduled!,
     };
@@ -3105,19 +3295,44 @@ class AppSessionController extends ChangeNotifier {
     await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
     notifyListeners();
 
-    if (_currentAccount != null) {
-      await _iosCompanionService.sync(
-        teamNumber: _currentAccount!.team.number,
-        snapshot: resolvedSnapshot,
-        teamStats: _teamStats,
-      );
-    }
+    if (_currentAccount != null) await syncIosCompanion();
   }
 
   Future<SolarQuickviewSnapshot?> _loadQuickviewSnapshot() async {
     final teamStats = _teamStats;
     if (teamStats == null) {
       return null;
+    }
+
+    final now = DateTime.now();
+    final competition = teamStats.competitionEvent(now);
+    if (competition != null) {
+      final saved = teamStats.matchHistory
+          .where((match) => match.event.id == competition.id)
+          .toList();
+      final fetched = await fetchTeamScheduleForEvent(
+        competition.id,
+      ).timeout(const Duration(seconds: 5), onTimeout: () => saved);
+      final schedule =
+          (fetched.isEmpty ? saved : fetched)
+              .where(
+                (match) =>
+                    match.round != MatchRound.none &&
+                    match.round != MatchRound.practice,
+              )
+              .toList()
+            ..sort(
+              (a, b) => (a.scheduled ?? a.started ?? now).compareTo(
+                b.scheduled ?? b.started ?? now,
+              ),
+            );
+      final pending = solarPendingCompetitionMatches(schedule, now);
+      return SolarQuickviewSnapshot(
+        event: competition,
+        nextQualifyingMatch: pending.firstOrNull,
+        futureMatches: pending,
+        competitionMatches: schedule,
+      );
     }
 
     final futureEvents = teamStats.futureEvents;
@@ -3129,7 +3344,12 @@ class AppSessionController extends ChangeNotifier {
     final schedules =
         await Future.wait<MapEntry<EventSummary, List<MatchSummary>>>(
           trackedEvents.map((event) async {
-            final schedule = await fetchTeamScheduleForEvent(event.id);
+            final schedule = await fetchTeamScheduleForEvent(event.id).timeout(
+              const Duration(seconds: 4),
+              onTimeout: () => teamStats.matchHistory
+                  .where((match) => match.event.id == event.id)
+                  .toList(),
+            );
             return MapEntry<EventSummary, List<MatchSummary>>(event, schedule);
           }),
         );
@@ -3180,7 +3400,24 @@ class AppSessionController extends ChangeNotifier {
   Future<SolarNotificationCenterSnapshot>
   _loadNotificationCenterSnapshot() async {
     final quickview = await fetchQuickviewSnapshot();
-    final recentResults = await _loadRecentMatchResults(limit: 4);
+    final account = _currentAccount;
+    final atCompetition =
+        account != null &&
+        quickview != null &&
+        _teamStats?.competitionEvent(DateTime.now())?.id == quickview.event.id;
+    final recentResults = atCompetition
+        ? quickview.competitionMatches.reversed
+              .map(
+                (match) => _recentResultForMatch(
+                  match,
+                  teamNumber: account.team.number,
+                  event: quickview.event,
+                ),
+              )
+              .whereType<SolarRecentMatchResult>()
+              .take(4)
+              .toList()
+        : await _loadRecentMatchResults(limit: 4);
 
     var upcomingEvent = quickview?.event;
     var upcomingMatch =
@@ -3235,10 +3472,9 @@ class AppSessionController extends ChangeNotifier {
     SkyloftForecast? upcomingForecast;
     if (upcomingMatch != null) {
       try {
-        upcomingForecast = await SkyloftForecasts.instance.forMatchOrEstimate(
-          this,
-          upcomingMatch,
-        );
+        upcomingForecast = await SkyloftForecasts.instance
+            .forMatchOrEstimate(this, upcomingMatch)
+            .timeout(const Duration(seconds: 2), onTimeout: () => null);
       } catch (_) {
         upcomingForecast = null;
       }
@@ -3248,7 +3484,7 @@ class AppSessionController extends ChangeNotifier {
       upcomingEvent: upcomingEvent,
       upcomingMatch: upcomingMatch,
       recentResults: recentResults,
-    );
+    ).timeout(const Duration(seconds: 2), onTimeout: () => null);
 
     final upcomingSchedule = upcomingMatch == null
         ? const <MatchSummary>[]
@@ -3266,6 +3502,12 @@ class AppSessionController extends ChangeNotifier {
       upcomingMatch: upcomingMatch,
       upcomingForecast: upcomingForecast,
       upcomingSchedule: upcomingSchedule,
+      pendingMatches: <MatchSummary>[
+        ?upcomingMatch,
+        for (final match in quickview?.futureMatches ?? const <MatchSummary>[])
+          if (match.id != upcomingMatch?.id) match,
+      ],
+      competitionMatches: quickview?.competitionMatches ?? const [],
       focusRankingSummary: focus?.summary,
       focusRanking: focus?.ranking,
       focusRankingTeamCount: focus?.teamCount,
@@ -3449,8 +3691,6 @@ class AppSessionController extends ChangeNotifier {
     switch (_competitionPreference) {
       case AppCompetitionPreference.vexV5:
         return solarPrimaryProgramIds;
-      case AppCompetitionPreference.vexIQ:
-      case AppCompetitionPreference.vexU:
       case AppCompetitionPreference.vexAI:
         return const <int>[];
     }
@@ -3562,7 +3802,14 @@ class AppSessionController extends ChangeNotifier {
 
     final results = <SolarRecentMatchResult>[];
     for (final event in events.take(4)) {
-      final matches = await fetchTeamScheduleForEvent(event.id);
+      final fromHistory = teamStats.matchHistory.where(
+        (match) => match.event.id == event.id,
+      );
+      final matches = fromHistory.isNotEmpty
+          ? fromHistory.toList()
+          : await fetchTeamScheduleForEvent(
+              event.id,
+            ).timeout(const Duration(seconds: 3), onTimeout: () => const []);
       for (final match in matches.reversed) {
         final recentResult = _recentResultForMatch(
           match,
@@ -3591,7 +3838,7 @@ class AppSessionController extends ChangeNotifier {
     required String teamNumber,
     required EventSummary event,
   }) {
-    if (_isFuturePendingMatch(match)) {
+    if (!match.hasPostedResult) {
       return null;
     }
 
@@ -3628,10 +3875,7 @@ class AppSessionController extends ChangeNotifier {
   bool _isFuturePendingMatch(MatchSummary match) {
     final now = DateTime.now();
     final anchor = match.scheduled ?? match.started;
-    final hasOfficialScores =
-        match.alliances.length >= 2 &&
-        match.alliances.every((alliance) => alliance.score >= 0);
-    return !hasOfficialScores && (anchor == null || !anchor.isBefore(now));
+    return !match.hasPostedResult && (anchor == null || !anchor.isBefore(now));
   }
 
   Future<({String summary, RankingRecord ranking, int teamCount})?>
@@ -3951,14 +4195,7 @@ class AppSessionController extends ChangeNotifier {
   List<String> _searchGradeLevelsForCurrentCompetition(
     TeamSummary accountTeam,
   ) {
-    switch (_competitionPreference) {
-      case AppCompetitionPreference.vexIQ:
-        return const <String>['Elementary School', 'Middle School'];
-      case AppCompetitionPreference.vexU:
-      case AppCompetitionPreference.vexAI:
-      case AppCompetitionPreference.vexV5:
-        return const <String>['High School', 'Middle School'];
-    }
+    return const <String>['High School', 'Middle School'];
   }
 
   String _resolvedGradeLabel(WorldSkillsEntry entry) {
@@ -4042,10 +4279,6 @@ class AppSessionController extends ChangeNotifier {
 
   String _worldSkillsProgramFilterForCurrentCompetition() {
     switch (_competitionPreference) {
-      case AppCompetitionPreference.vexIQ:
-        return 'vex iq';
-      case AppCompetitionPreference.vexU:
-        return 'vex u';
       case AppCompetitionPreference.vexAI:
         return 'vex ai';
       case AppCompetitionPreference.vexV5:
@@ -4241,15 +4474,7 @@ class AppSessionController extends ChangeNotifier {
   }
 
   String _defaultGradeForCompetition(AppCompetitionPreference preference) {
-    switch (preference) {
-      case AppCompetitionPreference.vexIQ:
-        return 'Middle School';
-      case AppCompetitionPreference.vexU:
-        return 'College';
-      case AppCompetitionPreference.vexAI:
-      case AppCompetitionPreference.vexV5:
-        return 'High School';
-    }
+    return 'High School';
   }
 
   String _localAccountEmailForTeam(String teamNumber) {

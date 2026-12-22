@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#103cbb">
+  <meta name="description" content="Event livestreams Solar has indexed, so every match opens where it starts.">
+  <title>Match jumps · Solar</title>
+  <link rel="stylesheet" href="/styles.css?v=refresh-11-live">
+  <link rel="stylesheet" href="/chrome.css?v=9">
+  <link rel="stylesheet" href="/footer.css?v=5">
+  <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
+  <script src="/theme.js?v=8" defer></script>
+  <style>
+    .mj-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:22px 0 8px}
+    .mj-stat{padding:16px 18px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:16px}
+    .mj-stat b{display:block;font-size:34px;line-height:1.1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+    .mj-stat span{opacity:.7;font-size:14px}
+    .legal .mj-list{list-style:none;margin:10px 0 0;padding:0}
+    .legal .mj-list li{margin:0;display:flex;gap:14px;align-items:baseline;justify-content:space-between;padding:12px 0;border-bottom:1px solid color-mix(in srgb,currentColor 10%,transparent)}
+    .mj-list .name{min-width:0}
+    .mj-list .name a{font-weight:600}
+    .mj-list small{display:block;opacity:.65;font-size:13px;margin-top:2px}
+    .mj-list .count{white-space:nowrap;font-variant-numeric:tabular-nums;opacity:.85;font-size:14px}
+    .mj-live{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.04em;background:#e5484d;color:#fff;vertical-align:2px}
+    .mj-note{opacity:.65;font-size:13px}
+    .mj-state{display:inline-block;min-width:74px;margin-right:10px;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.03em;text-align:center;background:color-mix(in srgb,currentColor 12%,transparent)}
+    .mj-state.indexing{background:#2f6fed;color:#fff}
+    .mj-state.live{background:#e5484d;color:#fff}
+    .mj-state.checking{background:#8e4ec6;color:#fff}
+    .mj-health{display:flex;align-items:center;gap:8px;margin:4px 0 0;font-size:14px;opacity:.85}
+    .mj-dot{width:9px;height:9px;border-radius:50%;background:#8b8d98}
+    .mj-dot.on{background:#30a46c;box-shadow:0 0 0 4px #30a46c33}
+    .legal .mj-list li .mj-row{display:flex;align-items:baseline;min-width:0}
+  </style>
+</head>
+<body class="legal-page">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Solar home">solar<span class="brand-dot">.</span></a>
+    <nav class="top-nav legal-nav" aria-label="Solar"><span class="nav-indicator" aria-hidden="true"></span><a href="/streams" aria-current="page">Match jumps</a><a href="/app/">App</a><a href="/">Back to Solar</a></nav>
+    <button type="button" class="theme-toggle" aria-pressed="false" aria-label="Dark mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg></button>
+  </header>
+  <main>
+    <article class="panel legal">
+      <h1>Match jumps</h1>
+      <p>Event livestreams Solar has read so far. In the SolarScout app, any match from these events opens its livestream at the second the match starts. The count updates as new streams finish.</p>
+      <div class="mj-stats" aria-live="polite">
+        <div class="mj-stat"><b id="jumpVideos">–</b><span>videos indexed</span></div>
+        <div class="mj-stat"><b id="jumpMatches">–</b><span>matches you can jump to</span></div>
+        <div class="mj-stat"><b id="jumpEvents">–</b><span>events</span></div>
+        <div class="mj-stat"><b id="jumpLive">–</b><span>live now</span></div>
+      </div>
+      <h2>Working on now</h2>
+      <p class="mj-health"><span class="mj-dot" id="jumpDot"></span><span id="jumpHealth">Checking the indexer…</span></p>
+      <ul class="mj-list" id="jumpWork"></ul>
+      <h2>Events</h2>
+      <ul class="mj-list" id="jumpList"><li class="mj-note">Loading…</li></ul>
+      <p class="mj-note" id="jumpUpdated"></p>
+    </article>
+  </main>
+  <footer class="site-footer">
+      <p><strong>SolarScout</strong><span class="divider">/</span>VEX V5 Robotics Competition<span class="divider">/</span><span class="made-by">Made by <a href="/team/98601B">98601B</a></span></p>
+      <div class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/developers">Developers</a><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></div>
+    </footer>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const number = (n) => n.toLocaleString('en-US');
+      const when = (iso) => {
+        const date = new Date(iso);
+        return Number.isNaN(date.getTime()) ? '' :
+          date.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+      };
+      function row(sku, info) {
+        const li = document.createElement('li');
+        const name = document.createElement('div');
+        name.className = 'name';
+        const link = document.createElement('a');
+        link.href = 'https://www.robotevents.com/robot-competitions/vex-robotics-competition/' +
+          encodeURIComponent(sku) + '.html';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = info.title || sku;
+        name.append(link);
+        if (info.live) {
+          const live = document.createElement('span');
+          live.className = 'mj-live';
+          live.textContent = 'LIVE';
+          name.append(live);
+        }
+        const meta = document.createElement('small');
+        meta.textContent = [sku, info.updated ? 'indexed ' + when(info.updated) : ''].filter(Boolean).join(' · ');
+        name.append(meta);
+        const count = document.createElement('span');
+        count.className = 'count';
+        const videos = info.videos || 1;
+        count.textContent = number(info.matches || 0) + ' matches · ' + videos + (videos === 1 ? ' video' : ' videos');
+        li.append(name, count);
+        return li;
+      }
+      const STATE_LABEL = {indexing: 'Indexing', live: 'Live', checking: 'Checking', queued: 'Queued', waiting: 'Waiting'};
+      function ago(ms) {
+        const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+        if (s < 60) return s + 's ago';
+        if (s < 3600) return Math.round(s / 60) + ' min ago';
+        return Math.round(s / 3600) + ' h ago';
+      }
+      function workRow(item) {
+        const li = document.createElement('li');
+        const left = document.createElement('div');
+        left.className = 'mj-row';
+        const chip = document.createElement('span');
+        chip.className = 'mj-state ' + item.state;
+        chip.textContent = STATE_LABEL[item.state] || item.state;
+        const name = document.createElement('div');
+        name.className = 'name';
+        const title = document.createElement(item.video ? 'a' : 'span');
+        if (item.video) {
+          title.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(item.video);
+          title.target = '_blank';
+          title.rel = 'noopener';
+        }
+        title.textContent = item.title || item.video || 'Stream';
+        name.append(title);
+        if (item.sku) {
+          const meta = document.createElement('small');
+          meta.textContent = item.sku;
+          name.append(meta);
+        }
+        left.append(chip, name);
+        const detail = document.createElement('span');
+        detail.className = 'count';
+        detail.textContent = item.detail || '';
+        li.append(left, detail);
+        return li;
+      }
+      function showStatus(status) {
+        const work = $('jumpWork');
+        const online = status && Date.now() - status.at < 5 * 60 * 1000;
+        $('jumpDot').classList.toggle('on', !!online);
+        if (!status) {
+          $('jumpHealth').textContent = 'The indexer has not reported yet.';
+          work.replaceChildren();
+          return;
+        }
+        const parts = [online ? 'Indexer online' : 'Indexer offline since ' + ago(status.at),
+          'last report ' + ago(status.at)];
+        if (status.events) parts.push('watching ' + number(status.events) + ' events');
+        if (status.checked) parts.push(number(status.checked) + ' streams checked');
+        if (status.pastDone || status.pastLeft) {
+          parts.push(status.pastLeft ? 'past events searched ' + number(status.pastDone) + ' of ' +
+            number(status.pastDone + status.pastLeft) : 'every past event searched');
+        }
+        if (status.paused) parts.push('YouTube asked for a break: new streams start again in ' +
+          Math.max(1, Math.round(status.paused / 60)) + ' min');
+        const searched = Date.parse(status.lastSearch || '');
+        if (searched) parts.push('searched YouTube ' + ago(searched));
+        $('jumpHealth').textContent = parts.join(' · ');
+        const order = {indexing: 0, live: 1, checking: 2, queued: 3, waiting: 4};
+        const items = (status.working || []).slice().sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9));
+        work.replaceChildren(...(items.length ? items.map(workRow) :
+          [Object.assign(document.createElement('li'), {className: 'mj-note',
+            textContent: online ? (status.pastLeft ? 'Searching past events for streams.' :
+              'Nothing right now. Searching for new streams.') : 'Nothing running.'})]));
+      }
+      async function load() {
+        try {
+          const response = await fetch('/api/stream-marks', {cache: 'no-store'});
+          if (!response.ok) throw new Error(response.status);
+          const data = await response.json();
+          showStatus(data.status);
+          const events = Object.entries(data.events || {});
+          events.sort((a, b) => (b[1].live - a[1].live) || String(b[1].updated).localeCompare(String(a[1].updated)));
+          const sum = (key) => events.reduce((total, [, info]) => total + (Number(info[key]) || 0), 0);
+          $('jumpVideos').textContent = number(events.reduce((t, [, i]) => t + (Number(i.videos) || 1), 0));
+          $('jumpMatches').textContent = number(sum('matches'));
+          $('jumpEvents').textContent = number(events.length);
+          $('jumpLive').textContent = number(events.filter(([, info]) => info.live).length);
+          const list = $('jumpList');
+          list.replaceChildren(...(events.length ? events.map(([sku, info]) => row(sku, info)) :
+            [Object.assign(document.createElement('li'), {className: 'mj-note', textContent: 'No streams indexed yet.'})]));
+          $('jumpUpdated').textContent = 'Checked ' + new Date().toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'}) + '. Refreshes every 20 seconds.';
+        } catch {
+          $('jumpUpdated').textContent = 'Could not load the count. Trying again in a minute.';
+        }
+      }
+      load();
+      setInterval(load, 20000);
+    })();
+  </script>
+</body>
+</html>

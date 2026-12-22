@@ -2,7 +2,7 @@ import '../../models/robot_events_models.dart';
 
 enum AppThemeModePreference { system, light, dark }
 
-enum AppCompetitionPreference { vexV5, vexIQ, vexU, vexAI }
+enum AppCompetitionPreference { vexV5, vexAI }
 
 enum AppFollowMode { single, multi }
 

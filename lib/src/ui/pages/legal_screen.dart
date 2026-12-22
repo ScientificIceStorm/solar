@@ -109,7 +109,7 @@ const List<(String, List<String>)> _privacy = <(String, List<String>)>[
       'Your team number, the name you give (optional), the teams you follow, '
           'your settings, scouting notes, pick lists, field notes and saved '
           'event data. They are stored only on this device and never '
-          'uploaded. Signing out clears them; deleting the app removes '
+          'uploaded. Delete my data in Profile clears them; deleting the app removes '
           'everything.',
     ],
   ),
@@ -144,8 +144,7 @@ const List<(String, List<String>)> _privacy = <(String, List<String>)>[
     'Other pages',
     <String>[
       'The game manual and Q&A load from VEX or RobotEvents in an in-app '
-          'browser. The app\'s typeface is downloaded from Google Fonts the '
-          'first time it opens.',
+          'browser.',
     ],
   ),
   (
@@ -196,7 +195,7 @@ const List<(String, List<String>)> _terms = <(String, List<String>)>[
           'apply when you watch. The app links to broadcasts that events make '
           'public; it does not host or download them.',
       'The app also relies on RobotEvents data, Solar (skyloft.tech), VEX\'s '
-          'manual pages and Google Fonts. Their own terms '
+          'manual pages. Their own terms '
           'apply to those services.',
     ],
   ),

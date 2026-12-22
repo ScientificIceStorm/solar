@@ -231,7 +231,6 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
                           key: const ValueKey<String>('pick-undo'),
                           label: 'Undo',
                           selected: false,
-                          outlined: true,
                           onTap: () => setState(_undo),
                         ),
                     ],
@@ -474,7 +473,6 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
               child: SolarChip(
                 label: 'Start over',
                 selected: false,
-                outlined: true,
                 onTap: () {
                   _scouting.clearPicks(widget.event.id);
                   _history.clear();

@@ -80,6 +80,9 @@ final class SolarCompanionCenter: NSObject {
       result(nil)
     case "previewLiveActivity":
       previewLiveActivity(result: result)
+    case "keepAwake":
+      UIApplication.shared.isIdleTimerDisabled = call.arguments as? Bool ?? false
+      result(nil)
     case "consumePendingCompanionRoute":
       let route = pendingCompanionRoute
       pendingCompanionRoute = nil
@@ -162,6 +165,9 @@ final class SolarCompanionCenter: NSObject {
     }
   }
 
+  /// Hands over the alerts the app worked out (solar_match_alerts.dart).
+  /// Reminders that are already waiting are only replaced or dropped, and a
+  /// result is one notification that the next result takes the place of.
   private func scheduleNotifications(
     for payload: SolarCompanionPayload,
     authorized: Bool
@@ -170,153 +176,53 @@ final class SolarCompanionCenter: NSObject {
       return
     }
 
-    center.removeAllPendingNotificationRequests()
+    let reminders = payload.reminders ?? []
+    let wanted = Set(reminders.map(\.id))
+    center.getPendingNotificationRequests { [center] pending in
+      let stale = pending.map(\.identifier).filter { !wanted.contains($0) }
+      center.removePendingNotificationRequests(withIdentifiers: stale)
 
-    scheduleMatchAlerts(for: payload)
+      for reminder in reminders {
+        guard let at = reminder.at else { continue }
+        let seconds = Date(timeIntervalSince1970: TimeInterval(at) / 1000).timeIntervalSinceNow
+        guard seconds > 0 else { continue }
+        center.add(
+          UNNotificationRequest(
+            identifier: reminder.id,
+            content: Self.content(for: reminder),
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+          )
+        )
+      }
 
-    scheduleResultNotifications(for: payload.recentResults)
+      if let result = payload.result {
+        center.add(
+          UNNotificationRequest(
+            identifier: result.id,
+            content: Self.content(for: result),
+            trigger: nil
+          )
+        )
+      }
+    }
+
+    // "Q12 in 5 minutes" is no use once Q12 has started.
+    center.getDeliveredNotifications { [center] delivered in
+      let old = delivered.filter {
+        $0.request.identifier.hasPrefix("solar.upcoming.")
+          && Date().timeIntervalSince($0.date) > 15 * 60
+      }
+      center.removeDeliveredNotifications(withIdentifiers: old.map(\.request.identifier))
+    }
   }
 
-  /// "Q50 in 10 min" and "Q50 in 5 min" for every match the team has left at
-  /// the event, so the alerts come even if the app isn't opened in between.
-  /// iOS keeps at most 64 pending requests; results use a few, so matches are
-  /// capped at 28 (56 alerts).
-  /// "Q50 is 2 matches away": when the match two before yours starts, so
-  /// there's time to get the robot to the field. Skipped when it would land
-  /// right on top of the 10-minute alert.
-  private func scheduleNudge(
-    for match: SolarScheduledMatchPayload,
-    start: Date,
-    at fireAt: Date,
-    now: Date
-  ) {
-    guard fireAt > now, fireAt < start.addingTimeInterval(-11 * 60) else { return }
+  private static func content(for alert: SolarAlertPayload) -> UNNotificationContent {
     let content = UNMutableNotificationContent()
-    content.title = "\(match.matchLabel) is 2 matches away"
-    var details: [String] = []
-    let field = match.fieldName.trimmingCharacters(in: .whitespaces)
-    if !field.isEmpty {
-      details.append(field.lowercased().hasPrefix("field") ? "Head to \(field)" : "Head to Field \(field)")
-    } else {
-      details.append("Time to head to the field")
-    }
-    details.append(start.formatted(date: .omitted, time: .shortened))
-    content.body = details.joined(separator: " · ")
+    content.title = alert.title
+    content.body = alert.body
     content.sound = .default
     content.threadIdentifier = "solar.matches"
-    if #available(iOS 15.0, *) {
-      content.interruptionLevel = .active
-    }
-    let components = Calendar.current.dateComponents(
-      [.year, .month, .day, .hour, .minute, .second],
-      from: fireAt
-    )
-    center.add(
-      UNNotificationRequest(
-        identifier: "solar.upcoming.\(match.id).nudge",
-        content: content,
-        trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-      )
-    )
-  }
-
-  private func scheduleMatchAlerts(for payload: SolarCompanionPayload) {
-    var matches: [SolarScheduledMatchPayload] = payload.schedule ?? []
-    if matches.isEmpty, let upcoming = payload.upcoming {
-      let team = payload.teamNumber.uppercased()
-      let color = upcoming.redAlliance.uppercased().contains(team) ? "red"
-        : upcoming.blueAlliance.uppercased().contains(team) ? "blue" : nil
-      matches = [SolarScheduledMatchPayload(
-        id: upcoming.id, matchLabel: upcoming.matchLabel ?? upcoming.matchName,
-        fieldName: upcoming.fieldName, scheduledAt: upcoming.scheduledAt,
-        allianceColor: color, partners: nil)]
-    }
-    let now = Date()
-    // iOS keeps at most 64 pending; 24 matches x 2 alerts plus a few nudges.
-    for (index, match) in matches.prefix(24).enumerated() {
-      guard let millis = match.scheduledAt, millis > 0 else { continue }
-      let start = Date(timeIntervalSince1970: TimeInterval(millis) / 1000)
-      if index < 8, let nudge = match.nudgeAt, nudge > 0 {
-        scheduleNudge(for: match, start: start, at: Date(timeIntervalSince1970: TimeInterval(nudge) / 1000), now: now)
-      }
-      for minutes in [10, 5] {
-        let fireAt = start.addingTimeInterval(TimeInterval(-minutes * 60))
-        guard fireAt > now else { continue }
-
-        let content = UNMutableNotificationContent()
-        content.title = "\(match.matchLabel) in \(minutes) min"
-        var details: [String] = []
-        let field = match.fieldName.trimmingCharacters(in: .whitespaces)
-        if !field.isEmpty {
-          details.append(field.lowercased().hasPrefix("field") ? field : "Field \(field)")
-        }
-        details.append(start.formatted(date: .omitted, time: .shortened))
-        if let color = match.allianceColor {
-          let partners = match.partners?.trimmingCharacters(in: .whitespaces) ?? ""
-          details.append(partners.isEmpty ? "You're \(color)" : "You're \(color) with \(partners)")
-        }
-        content.body = details.joined(separator: " · ")
-        content.sound = .default
-        content.threadIdentifier = "solar.matches"
-        if #available(iOS 15.0, *) {
-          content.interruptionLevel = .active
-        }
-
-        let components = Calendar.current.dateComponents(
-          [.year, .month, .day, .hour, .minute, .second],
-          from: fireAt
-        )
-        let request = UNNotificationRequest(
-          identifier: "solar.upcoming.\(match.id).\(minutes)",
-          content: content,
-          trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-        )
-        center.add(request)
-      }
-    }
-  }
-
-  private func scheduleResultNotifications(for results: [SolarRecentResultPayload]) {
-    let defaults = SolarCompanionStore.sharedDefaults()
-    let announced = Set(defaults.stringArray(forKey: SolarCompanionStore.announcedResultsKey) ?? [])
-    var updatedAnnounced = announced
-    let now = Date()
-
-    for result in results {
-      let identifier = "solar.result.\(result.id)"
-      guard !updatedAnnounced.contains(identifier) else {
-        continue
-      }
-
-      if let completedAt = result.completedAt {
-        let completedDate = Date(timeIntervalSince1970: TimeInterval(completedAt) / 1000)
-        guard now.timeIntervalSince(completedDate) <= 60 * 60 * 12 else {
-          continue
-        }
-      }
-
-      let content = UNMutableNotificationContent()
-      let didWin = result.allianceScore > result.opponentScore
-      let didTie = result.allianceScore == result.opponentScore
-      content.title = didTie
-        ? "\(result.matchLabel ?? result.matchName) ended in a tie"
-        : didWin
-        ? "You won \(result.matchLabel ?? result.matchName)"
-        : "You lost \(result.matchLabel ?? result.matchName)"
-      content.body =
-        "\(result.eventName) · \(result.allianceScore)–\(result.opponentScore)"
-      content.sound = .default
-
-      let request = UNNotificationRequest(
-        identifier: identifier,
-        content: content,
-        trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
-      )
-      center.add(request)
-      updatedAnnounced.insert(identifier)
-    }
-
-    defaults.set(Array(updatedAnnounced), forKey: SolarCompanionStore.announcedResultsKey)
+    return content
   }
 
   /// The icon badge isn't a count of anything worth keeping: alerts and
@@ -533,7 +439,6 @@ final class SolarCompanionCenter: NSObject {
     center.removeAllDeliveredNotifications()
     let defaults = SolarCompanionStore.sharedDefaults()
     defaults.removeObject(forKey: SolarCompanionStore.payloadKey)
-    defaults.removeObject(forKey: SolarCompanionStore.announcedResultsKey)
     DispatchQueue.main.async {
       UIApplication.shared.applicationIconBadgeNumber = 0
     }

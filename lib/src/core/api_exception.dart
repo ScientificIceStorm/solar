@@ -14,11 +14,10 @@ class SolarApiException implements Exception {
   final Duration? retryAfter;
 
   String get userMessage => switch (statusCode) {
-    401 ||
-    403 => 'VEX Events could not authorize this connection. Check the API key.',
+    401 || 403 => "VEX Events isn't letting us in right now. Try again later.",
     429 =>
-      'VEX Events is busy. Please wait ${retryAfter?.inSeconds ?? 30} seconds, then retry.',
-    _ => 'Could not reach VEX Events. Check your connection and retry.',
+      'VEX Events is busy. Try again in ${retryAfter?.inSeconds ?? 30} seconds.',
+    _ => "Can't reach VEX Events. Check your internet and try again.",
   };
 
   @override

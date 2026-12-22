@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
@@ -8,6 +9,7 @@ import '../services/skyloft_event_info.dart';
 import '../services/skyloft_forecasts.dart';
 import '../services/solar_running_late.dart';
 import '../services/skyloft_ratings.dart';
+import '../services/skyloft_stream_marks.dart';
 import '../theme/solar_ink.dart';
 import '../services/solar_scouting.dart';
 import '../widgets/scout_notes_view.dart';
@@ -84,7 +86,7 @@ class MatchDetailsScreen extends StatelessWidget {
           const SizedBox(height: 8),
           _WhereAndWhen(
             time: when == null
-                ? 'Time pending'
+                ? 'No time yet'
                 : '${expected == null ? '' : '≈ '}${_timeLabel(when.toLocal())}',
             field: match.field.trim().isEmpty ? null : match.field.trim(),
           ),
@@ -148,6 +150,7 @@ class _MatchBodyState extends State<_MatchBody> {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 128),
           children: <Widget>[
             ...widget.header,
+            _WatchMatch(match: widget.match),
             AnimatedSize(
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
@@ -155,8 +158,10 @@ class _MatchBodyState extends State<_MatchBody> {
               child: done
                   ? _ResultAndOdds(match: widget.match, forecast: snapshot.data)
                   : const SolarNote(
-                      'Loading the forecast…',
+                      'Loading the odds',
                       loading: true,
+                      skeleton: SolarSkeletonShape.line,
+                      skeletonCount: 1,
                       padding: EdgeInsets.only(top: 8),
                     ),
             ),
@@ -328,11 +333,11 @@ class _ResultAndOdds extends StatelessWidget {
       } else {
         final favored = f.favored;
         final pct = (f.chanceFor(favored) * 100).round();
-        final source = f.estimated ? 'Solar scores had' : 'Solar had';
+        final source = f.estimated ? 'our ratings had' : 'we had';
         if (winner == null) {
           verdict = 'A tie. ${_cap(source)} $favored at $pct%.';
         } else if (winner == favored) {
-          verdict = '${_cap(winner)} won, as expected ($pct% going in).';
+          verdict = '${_cap(winner)} won. ${_cap(source)} them at $pct%.';
         } else {
           verdict = 'Upset: $winner won. ${_cap(source)} $favored at $pct%.';
         }
@@ -373,7 +378,7 @@ class _ResultAndOdds extends StatelessWidget {
           ],
           if (redPct == null)
             Text(
-              'No forecast: these teams have no Solar ratings yet.',
+              "No odds yet. These teams haven't been rated.",
               style: TextStyle(color: ink.muted, fontSize: 13, height: 1.45),
             )
           else ...<Widget>[
@@ -390,11 +395,11 @@ class _ResultAndOdds extends StatelessWidget {
                 Expanded(
                   child: Text(
                     f!.unrated
-                        ? 'Even odds (teams not rated yet)'
+                        ? 'Coin flip, not rated yet'
                         : f.estimated
-                        ? 'From Solar scores'
+                        ? 'Based on ratings'
                         : played
-                        ? 'Forecast going in'
+                        ? 'Odds before the match'
                         : 'Win chance',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: ink.muted, fontSize: 13),
@@ -439,6 +444,123 @@ class _ResultAndOdds extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// A way into the event's livestream at this match, when the stream indexer
+/// has found it (or the stream is live now). Nothing shows otherwise.
+class _WatchMatch extends StatefulWidget {
+  const _WatchMatch({required this.match});
+
+  final MatchSummary match;
+
+  @override
+  State<_WatchMatch> createState() => _WatchMatchState();
+}
+
+class _WatchMatchState extends State<_WatchMatch> {
+  late final Future<EventStreamMarks> _marks = widget.match.event.sku.isEmpty
+      ? Future<EventStreamMarks>.value(EventStreamMarks.none)
+      : SkyloftStreamMarks.instance.forEvent(widget.match.event.sku);
+
+  Future<void> _open(Uri url) async {
+    final opened = await launchUrl(url, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text("Couldn't open YouTube.")));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return FutureBuilder<EventStreamMarks>(
+      future: _marks,
+      builder: (context, snapshot) {
+        final marks = snapshot.data ?? EventStreamMarks.none;
+        final mark = marks.matches[widget.match.id];
+        String? title;
+        String? detail;
+        Uri? url;
+        if (mark != null) {
+          title = 'Watch this match';
+          url = mark.url;
+          detail = mark.partial
+              ? 'The stream cuts in partway'
+              : mark.verified
+              ? 'Starts at ${mark.clock} in the stream'
+              : 'Around ${mark.clock} in the stream';
+        } else if (marks.liveVideoId != null && !widget.match.hasPostedResult) {
+          title = 'Watch the livestream';
+          detail = 'On YouTube now';
+          url = Uri.https('www.youtube.com', '/watch', {
+            'v': marks.liveVideoId!,
+          });
+        }
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: url == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 10),
+                  child: SolarCard(
+                    onTap: () => _open(url!),
+                    padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+                    radius: 18,
+                    child: Row(
+                      children: <Widget>[
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: ink.on,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: ink.onInk,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                title!,
+                                style: TextStyle(
+                                  color: ink.ink,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                detail!,
+                                style: TextStyle(
+                                  color: ink.muted,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.north_east_rounded,
+                          color: ink.muted,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+        );
+      },
     );
   }
 }
@@ -558,9 +680,8 @@ class _MatchTeamsSectionState extends State<_MatchTeamsSection> {
                 Expanded(child: Text('Teams', style: solarSectionStyle(ink))),
                 SolarChip(
                   key: const ValueKey<String>('match-advanced-stats'),
-                  label: 'Advanced stats',
+                  label: 'More stats',
                   selected: _advanced,
-                  outlined: true,
                   onTap: () => setState(() => _advanced = !_advanced),
                 ),
               ],

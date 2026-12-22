@@ -7,6 +7,8 @@ class SolarNotificationCenterSnapshot {
     this.upcomingMatch,
     this.upcomingForecast,
     this.upcomingSchedule = const <MatchSummary>[],
+    this.pendingMatches = const <MatchSummary>[],
+    this.competitionMatches = const <MatchSummary>[],
     this.focusRankingSummary,
     this.focusRanking,
     this.focusRankingTeamCount,
@@ -22,6 +24,10 @@ class SolarNotificationCenterSnapshot {
 
   /// The team's remaining matches at [upcomingEvent], soonest first.
   final List<MatchSummary> upcomingSchedule;
+
+  /// Every match still to come at [upcomingEvent], soonest first.
+  final List<MatchSummary> pendingMatches;
+  final List<MatchSummary> competitionMatches;
   final String? focusRankingSummary;
 
   /// The team's row in the division standings, and how many teams are in it.

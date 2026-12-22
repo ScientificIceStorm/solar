@@ -32,6 +32,7 @@ let disconnectEventIndicator;
 let browseRefreshTimer;
 let webcastIndex = {};
 let ratingIndexUpdating = false;
+let ratingDataThrough = null;
 let insightMetric = 'score';
 const comparedTeams = new Set();
 const pendingApi = new Map();
@@ -260,6 +261,7 @@ async function loadRows() {
   rows = [];
   webcastIndex = {};
   ratingIndexUpdating = false;
+  ratingDataThrough = null;
   listError = '';
   loading = true;
   ui.region.replaceChildren(new Option('All regions', ''));
@@ -283,6 +285,9 @@ async function loadRows() {
     rows = isRatingView() ? result.rows : view === 'skills' ?
       result.sort((a, b) => a.rank - b.rank) : result;
     ratingIndexUpdating = isRatingView() && result.updating;
+    if (isRatingView() && result.snapshot && Number.isFinite(Date.parse(result.sourceLatestMatchAt))) {
+      ratingDataThrough = new Date(result.sourceLatestMatchAt);
+    }
     if (view !== 'events') {
       const regions = [...new Set(rows.map((row) => row.eventRegion || row.region).filter(Boolean))].sort();
       ui.region.append(...regions.map((region) => new Option(region, region)));
@@ -492,7 +497,9 @@ function render() {
       query ? 'No results match your search.' : isEvents ? 'No events for this season.' : 'No Skills results for these filters.');
     return;
   }
-  status('');
+  status(isTeams && ratingDataThrough ? 'Includes results through ' + ratingDataThrough.toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric',
+  }) + '.' : '');
   if (isEvents) {
     renderCalendar(filtered);
     return;
@@ -791,6 +798,19 @@ function markAnalyses(root) {
   }
 }
 
+// Match start times read off the stream overlay (tools/stream_marks) replace the replay links
+// timed from RobotEvents start times, which can be minutes off.
+async function withStreamMarks(replays, sku) {
+  const [links, marks] = await Promise.all([replays,
+    api('stream-marks', {sku}, {quick: true}).catch(() => null)]);
+  const result = {...links};
+  for (const [id, mark] of Object.entries(marks?.matches || {})) {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(mark.video) || !Number.isInteger(mark.t)) continue;
+    result[id] = 'https://www.youtube-nocookie.com/embed/' + mark.video + '?start=' + mark.t + '&autoplay=1';
+  }
+  return result;
+}
+
 function replayButton(match) {
   if (!match.replay) {
     return match.webcast ? '<span class="webcast-fallback" title="Full event webcast">' +
@@ -976,7 +996,9 @@ async function loadDetail(kind, code) {
           for (const kind of ['history', 'streams']) {
             if (extrasRequested.has(kind)) continue;
             extrasRequested.add(kind);
-            api('event', {...query, [kind]: 1}).then((payload) => {
+            const request = kind === 'streams' ? withStreamMarks(api('event', {...query, [kind]: 1}), query.sku) :
+              api('event', {...query, [kind]: 1});
+            request.then((payload) => {
               if (id === detailId) update(kind, payload);
             }).catch(() => extrasRequested.delete(kind));
           }

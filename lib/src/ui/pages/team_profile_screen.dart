@@ -286,9 +286,8 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                   onSelected: (tab) => setState(() => _tab = tab),
                   trailing: SolarChip(
                     key: const ValueKey<String>('team-advanced-stats'),
-                    label: 'Advanced stats',
+                    label: 'More stats',
                     selected: _advanced,
-                    outlined: true,
                     onTap: () => setState(() => _advanced = !_advanced),
                   ),
                 ),
@@ -324,9 +323,10 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                   children.add(
                     SolarNote(
                       loading
-                          ? 'Loading matches…'
+                          ? 'Loading matches'
                           : 'No matches this season yet.',
                       loading: loading,
+                      skeleton: SolarSkeletonShape.matches,
                     ),
                   );
                 } else {
@@ -362,10 +362,9 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                 if (events.isEmpty) {
                   children.add(
                     SolarNote(
-                      loading
-                          ? 'Loading events…'
-                          : 'No events this season yet.',
+                      loading ? 'Loading events' : 'No events this season yet.',
                       loading: loading,
+                      skeleton: SolarSkeletonShape.cards,
                     ),
                   );
                 }
@@ -407,7 +406,10 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   }
 }
 
-String _dash(bool loading) => loading ? '…' : '–';
+/// Stands for a stat still on its way; the grid draws it as a placeholder.
+const String _pending = '…';
+
+String _dash(bool loading) => loading ? _pending : '–';
 
 String _rank(int? rank, bool loading) =>
     rank == null || rank <= 0 ? _dash(loading) : '#$rank';
@@ -421,7 +423,7 @@ String _fixed(double? value, bool loading, {bool signed = false}) {
 String _record(TeamStatsSnapshot stats) =>
     '${stats.totalWins}–${stats.totalLosses}–${stats.totalTies}';
 
-/// Two columns of stats in one soft panel with hairline gaps.
+/// Two columns of stats in one soft panel.
 class _StatGrid extends StatelessWidget {
   const _StatGrid({required this.stats});
 
@@ -441,7 +443,7 @@ class _StatGrid extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22),
         child: ColoredBox(
-          color: ink.line,
+          color: ink.soft,
           child: Column(
             children: <Widget>[
               for (var r = 0; r < rows.length; r++)
@@ -460,17 +462,31 @@ class _StatGrid extends StatelessWidget {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: <Widget>[
-                                      Text(
-                                        rows[r][c].$2,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: ink.ink,
-                                          fontSize: 24,
-                                          fontWeight: FontWeight.w500,
-                                          letterSpacing: -0.7,
+                                      if (rows[r][c].$2 == _pending)
+                                        const SolarShimmer(
+                                          child: Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              vertical: 5,
+                                            ),
+                                            child: SolarBone(
+                                              width: 64,
+                                              height: 23,
+                                              radius: 7,
+                                            ),
+                                          ),
+                                        )
+                                      else
+                                        Text(
+                                          rows[r][c].$2,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: ink.ink,
+                                            fontSize: 24,
+                                            fontWeight: FontWeight.w500,
+                                            letterSpacing: -0.7,
+                                          ),
                                         ),
-                                      ),
                                       Text(
                                         rows[r][c].$1,
                                         style: TextStyle(

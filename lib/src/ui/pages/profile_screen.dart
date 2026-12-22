@@ -1,16 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show TextInputFormatter;
 
 import '../../app/app_session_controller.dart';
-import '../../app/solar_ios_companion_service.dart';
 import '../../app/solar_app_scope.dart';
+import '../../app/solar_ios_companion_service.dart';
 import '../../core/api_exception.dart';
-import '../../models/robot_events_models.dart';
 import '../models/app_account.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_links.dart';
+import '../widgets/solar_season_menu.dart';
+import '../widgets/solar_team_picker.dart';
 import 'legal_screen.dart';
 import 'onboarding_screen.dart';
+import 'sign_in_screen.dart';
 
 /// Profile and settings in one place: appearance, your name and team, the
 /// season and competition the app follows, favorites, password, sign out.
@@ -124,8 +130,14 @@ class ProfileScreen extends StatelessWidget {
                   '${controller.favoriteTeamNumbers.length} '
                   'team${controller.favoriteTeamNumbers.length == 1 ? '' : 's'}',
                 ),
-                onTap: () => _editFavorites(context, controller),
+                onTap: () => editSolarFavorites(context),
               ),
+              if (controller.hasEmailAccount)
+                SolarRow(
+                  title: 'Password',
+                  trailing: const _Value(''),
+                  onTap: () => _editPassword(context, controller),
+                ),
               _Label('Competition'),
               SolarRow(
                 key: const ValueKey<String>('profile-grade'),
@@ -137,26 +149,41 @@ class ProfileScreen extends StatelessWidget {
                       : 'Middle School',
                 ),
               ),
-              SolarRow(
-                key: const ValueKey<String>('profile-season'),
-                title: 'Season',
-                trailing: const _Value(''),
-                subtitle: controller.preferredSeasonId == null
-                    ? 'Current season'
-                    : null,
-                onTap: () => _pickSeason(context, controller),
+              SolarSeasonMenu(
+                selectedSeasonId: controller.preferredSeasonId,
+                includeCurrent: true,
+                loadSeasons: () => controller.fetchWorldSkillsSeasons(),
+                onSelected: (seasonId) async {
+                  try {
+                    await controller.updatePreferredSeason(seasonId: seasonId);
+                  } on SolarApiException catch (error) {
+                    if (context.mounted) solarToast(context, error.userMessage);
+                  }
+                },
+                builder: (context, open, loading, seasons) {
+                  final selected = seasons
+                      .where(
+                        (season) => season.id == controller.preferredSeasonId,
+                      )
+                      .firstOrNull;
+                  return SolarRow(
+                    key: const ValueKey<String>('profile-season'),
+                    title: 'Season',
+                    subtitle:
+                        selected?.name ??
+                        (controller.preferredSeasonId == null
+                            ? 'Current season'
+                            : null),
+                    trailing: loading
+                        ? const SolarShimmer(
+                            child: SolarBone(width: 48, height: 12),
+                          )
+                        : const Icon(Icons.keyboard_arrow_down_rounded),
+                    onTap: open,
+                  );
+                },
               ),
-              SolarRow(
-                key: const ValueKey<String>('profile-adjust-delays'),
-                title: 'Adjust for delays',
-                subtitle:
-                    'Move match times and alerts back when an event runs late',
-                trailing: Switch.adaptive(
-                  value: controller.adjustForDelays,
-                  activeTrackColor: ink.on,
-                  onChanged: solarHapticValue(controller.setAdjustForDelays),
-                ),
-              ),
+              _Label('Match day'),
               SolarRow(
                 key: const ValueKey<String>('profile-countdown'),
                 title: 'Next match countdown',
@@ -168,13 +195,23 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
               SolarRow(
+                key: const ValueKey<String>('profile-adjust-delays'),
+                title: 'Adjust for delays',
+                subtitle: 'Move times and alerts when an event runs late',
+                trailing: Switch.adaptive(
+                  value: controller.adjustForDelays,
+                  activeTrackColor: ink.on,
+                  onChanged: solarHapticValue(controller.setAdjustForDelays),
+                ),
+              ),
+              SolarRow(
                 key: const ValueKey<String>('profile-offline'),
                 title: 'Offline mode',
                 subtitle:
                     controller.offlineMode && controller.offlineSavedAt != null
-                    ? 'Your events are saved · updated '
+                    ? 'Saved at '
                           '${TimeOfDay.fromDateTime(controller.offlineSavedAt!).format(context)}'
-                    : 'Save your events on this phone; results update when you’re back online',
+                    : 'Keep your events on this phone',
                 trailing: Switch.adaptive(
                   value: controller.offlineMode,
                   activeTrackColor: ink.on,
@@ -183,55 +220,62 @@ class ProfileScreen extends StatelessWidget {
               ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
                 _LockScreenSection(controller: controller),
+              if (!kReleaseMode)
+                SolarRow(
+                  title: 'Practice event',
+                  subtitle: 'Fake matches for testing event day',
+                  trailing: Switch.adaptive(
+                    value: controller.developerScrimmageEnabled,
+                    activeTrackColor: ink.on,
+                    onChanged: controller.setDeveloperScrimmageEnabled,
+                  ),
+                ),
               _Label('About'),
               SolarRow(
-                key: const ValueKey<String>('profile-privacy'),
                 title: 'Privacy policy',
                 trailing: const _Value(''),
                 onTap: () => LegalScreen.open(context, SolarLegalPage.privacy),
               ),
               SolarRow(
-                key: const ValueKey<String>('profile-terms'),
-                title: 'Terms of service',
+                title: 'Terms',
                 trailing: const _Value(''),
                 onTap: () => LegalScreen.open(context, SolarLegalPage.terms),
               ),
-              _Label('Other'),
               SolarRow(
-                title: 'Practice event (developer)',
-                subtitle: 'A made-up event to try event-day screens',
-                trailing: Switch.adaptive(
-                  value: controller.developerScrimmageEnabled,
-                  activeTrackColor: ink.on,
-                  onChanged: solarHapticValue(
-                    controller.setDeveloperScrimmageEnabled,
-                  ),
-                ),
+                title: 'Contact us',
+                trailing: const _Value(''),
+                onTap: () => openSolarLink(context, solarContactUrl),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: SolarPressable(
+              const SizedBox(height: 14),
+              if (controller.hasCloudAccounts && !controller.hasEmailAccount)
+                _TextAction(
+                  label: 'Sign in',
+                  onTap: () =>
+                      Navigator.of(context).pushNamed(SignInScreen.routeName),
+                ),
+              if (controller.hasEmailAccount)
+                _TextAction(
                   key: const ValueKey<String>('profile-sign-out'),
+                  label: 'Sign out',
                   onTap: () async {
                     await controller.signOut();
-                    if (!context.mounted) return;
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      OnboardingScreen.routeName,
-                      (route) => false,
-                    );
+                    if (context.mounted) _startOver(context);
                   },
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Sign out',
-                      style: TextStyle(
-                        color: ink.red,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
+                ),
+              _TextAction(
+                key: const ValueKey<String>('profile-delete'),
+                label: controller.hasEmailAccount
+                    ? 'Delete account'
+                    : 'Delete my data',
+                red: true,
+                onTap: () => _confirmDelete(context, controller),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                child: Text(
+                  'Made by 98601B. Results come from VEX Events. SolarScout '
+                  "isn't affiliated with VEX Robotics or the REC Foundation.",
+                  style: TextStyle(color: ink.muted, fontSize: 12, height: 1.5),
                 ),
               ),
             ],
@@ -241,6 +285,117 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 }
+
+void _startOver(BuildContext context) => Navigator.of(
+  context,
+).pushNamedAndRemoveUntil(OnboardingScreen.routeName, (route) => false);
+
+void _confirmDelete(BuildContext context, AppSessionController controller) {
+  final account = controller.hasEmailAccount;
+  // This page goes away with the profile, so hold on to the way out.
+  final navigator = Navigator.of(context);
+  var deleting = false;
+  showSolarSheet<void>(
+    context,
+    title: account ? 'Delete your account?' : 'Delete your data?',
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, update) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            account
+                ? 'Your account, name, team, the teams you follow and your '
+                      "skills scores are gone for good. You can't undo this."
+                : 'This clears your name, team, the teams you follow and your '
+                      "skills scores from this phone. You can't undo it.",
+            style: TextStyle(
+              color: SolarInk.of(sheet).sub,
+              fontSize: 15,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 22),
+          SolarPillButton(
+            key: const ValueKey<String>('confirm-delete'),
+            label: 'Delete',
+            loading: deleting,
+            onTap: () async {
+              update(() => deleting = true);
+              try {
+                await controller.deleteAccount();
+                unawaited(
+                  navigator.pushNamedAndRemoveUntil(
+                    OnboardingScreen.routeName,
+                    (route) => false,
+                  ),
+                );
+              } on FormatException catch (error) {
+                if (!sheet.mounted) return;
+                update(() => deleting = false);
+                solarToast(sheet, error.message);
+              } catch (_) {
+                if (!sheet.mounted) return;
+                update(() => deleting = false);
+                solarToast(sheet, "That didn't work. Try again.");
+              }
+            },
+          ),
+          const SizedBox(height: 8),
+          SolarPillButton(
+            label: 'Cancel',
+            primary: false,
+            onTap: () => Navigator.of(sheet).pop(),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// A plain line of text you can tap, for signing out and deleting.
+class _TextAction extends StatelessWidget {
+  const _TextAction({
+    required this.label,
+    required this.onTap,
+    this.red = false,
+    super.key,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool red;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Semantics(
+        button: true,
+        child: SolarPressable(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            alignment: Alignment.centerLeft,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: red ? ink.red : ink.ink,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _competitionLabel(AppCompetitionPreference value) => switch (value) {
+  AppCompetitionPreference.vexV5 => 'VEX V5',
+  AppCompetitionPreference.vexAI => 'VEX AI',
+};
 
 class _Label extends StatelessWidget {
   const _Label(this.text);
@@ -350,13 +505,17 @@ void _editName(
     builder: (sheet) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        SolarField(
+        SolarBigField(
           label: 'Name',
+          hint: 'First name',
           controller: field,
-          textCapitalization: TextCapitalization.words,
+          autofocus: true,
+          size: 36,
+          action: TextInputAction.done,
+          capitalization: TextCapitalization.words,
           autofillHints: const <String>[AutofillHints.name],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 26),
         SolarPillButton(
           label: 'Save',
           onTap: () => _guard(
@@ -381,13 +540,17 @@ void _editTeam(
     builder: (sheet) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        SolarField(
+        SolarBigField(
           label: 'Team number',
-          controller: field,
           hint: '98601B',
-          textCapitalization: TextCapitalization.characters,
+          controller: field,
+          autofocus: true,
+          size: 48,
+          action: TextInputAction.done,
+          capitalization: TextCapitalization.characters,
+          formatters: const <TextInputFormatter>[SolarTeamNumberFormatter()],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 26),
         SolarPillButton(
           label: 'Save',
           onTap: () => _guard(
@@ -400,40 +563,38 @@ void _editTeam(
   );
 }
 
-void _editFavorites(BuildContext context, AppSessionController controller) {
-  final field = TextEditingController(
-    text: controller.favoriteTeamNumbers.join(', '),
-  );
+void _editPassword(BuildContext context, AppSessionController controller) {
+  final current = TextEditingController();
+  final next = TextEditingController();
+  final confirm = TextEditingController();
   showSolarSheet<void>(
     context,
-    title: 'Favorites',
+    title: 'Change password',
     builder: (sheet) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text(
-          'Team numbers, separated by commas. You can also star a team on '
-          'its page.',
-          style: TextStyle(color: SolarInk.of(sheet).muted, fontSize: 13),
+        SolarField(
+          label: 'Current password',
+          controller: current,
+          obscure: true,
         ),
         const SizedBox(height: 12),
+        SolarField(label: 'New password', controller: next, obscure: true),
+        const SizedBox(height: 12),
         SolarField(
-          label: 'Teams',
-          controller: field,
-          hint: '1698Z, 2145V',
-          textCapitalization: TextCapitalization.characters,
+          label: 'Confirm new password',
+          controller: confirm,
+          obscure: true,
         ),
         const SizedBox(height: 18),
         SolarPillButton(
           label: 'Save',
           onTap: () => _guard(
             sheet,
-            () => controller.setFavoriteTeamNumbers(
-              field.text
-                  .split(RegExp(r'[,\s]+'))
-                  .map((t) => t.trim().toUpperCase())
-                  .where((t) => t.isNotEmpty)
-                  .toSet()
-                  .toList(),
+            () => controller.updatePassword(
+              currentPassword: current.text,
+              newPassword: next.text,
+              confirmPassword: confirm.text,
             ),
           ),
         ),
@@ -442,64 +603,64 @@ void _editFavorites(BuildContext context, AppSessionController controller) {
   );
 }
 
-void _pickSeason(BuildContext context, AppSessionController controller) {
+/// The teams you follow, in a sheet. Changes save when it closes.
+Future<void> editSolarFavorites(BuildContext context) async {
+  final controller = SolarAppScope.of(context);
+  final input = TextEditingController();
+  var teams = controller.favoriteTeamNumbers;
+  await showSolarSheet<void>(
+    context,
+    title: 'Teams you follow',
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, update) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            'Swipe sideways on your home page to see them.',
+            style: TextStyle(color: SolarInk.of(sheet).muted, fontSize: 14),
+          ),
+          const SizedBox(height: 22),
+          SolarTeamPicker(
+            teams: teams,
+            input: input,
+            autofocus: true,
+            onChanged: (next) => update(() => teams = next),
+          ),
+          const SizedBox(height: 26),
+          SolarPillButton(
+            key: const ValueKey<String>('favorites-done'),
+            label: 'Done',
+            onTap: () => Navigator.of(sheet).pop(),
+          ),
+        ],
+      ),
+    ),
+  );
+  final typed = input.text.trim();
+  await controller.setFavoriteTeamNumbers(<String>[
+    ...teams,
+    if (typed.isNotEmpty) typed,
+  ]);
+  await controller.setFollowMode(AppFollowMode.multi);
+}
+
+void _pickCompetition(BuildContext context, AppSessionController controller) {
   showSolarSheet<void>(
     context,
-    title: 'Season',
-    builder: (sheet) => FutureBuilder<List<SeasonSummary>>(
-      future: controller.fetchWorldSkillsSeasons(),
-      builder: (context, snapshot) {
-        final seasons = snapshot.data;
-        if (seasons == null) {
-          return const SolarNote(
-            'Loading seasons…',
-            loading: true,
+    title: 'Program',
+    builder: (sheet) => Column(
+      children: <Widget>[
+        for (final value in AppCompetitionPreference.values)
+          SolarRow(
             padding: EdgeInsets.zero,
-          );
-        }
-        if (seasons.isEmpty) {
-          return const SolarNote(
-            'Seasons could not be loaded. Try again in a moment.',
-            padding: EdgeInsets.zero,
-          );
-        }
-        return ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+            title: _competitionLabel(value),
+            trailing: value == controller.competitionPreference
+                ? Icon(Icons.check_rounded, color: SolarInk.of(sheet).ink)
+                : null,
+            onTap: () =>
+                _guard(sheet, () => controller.setCompetitionPreference(value)),
           ),
-          child: ListView(
-            shrinkWrap: true,
-            children: <Widget>[
-              SolarRow(
-                padding: EdgeInsets.zero,
-                title: 'Current season',
-                trailing: controller.preferredSeasonId == null
-                    ? Icon(Icons.check_rounded, color: SolarInk.of(context).ink)
-                    : null,
-                onTap: () => _guard(
-                  sheet,
-                  () => controller.updatePreferredSeason(seasonId: null),
-                ),
-              ),
-              for (final season in seasons)
-                SolarRow(
-                  padding: EdgeInsets.zero,
-                  title: season.name,
-                  trailing: controller.preferredSeasonId == season.id
-                      ? Icon(
-                          Icons.check_rounded,
-                          color: SolarInk.of(context).ink,
-                        )
-                      : null,
-                  onTap: () => _guard(
-                    sheet,
-                    () => controller.updatePreferredSeason(seasonId: season.id),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+      ],
     ),
   );
 }

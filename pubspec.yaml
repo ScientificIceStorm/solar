@@ -33,7 +33,6 @@ dependencies:
 
   args: ^2.7.0
   cupertino_icons: ^1.0.8
-  google_fonts: ^6.3.3
   html: ^0.15.6
   http: ^1.5.0
   path_provider: ^2.1.5
@@ -44,6 +43,7 @@ dependencies:
   url_launcher: ^6.3.3
   webview_flutter_wkwebview: ^3.27.2
   share_plus: ^13.3.1
+  audioplayers: ^6.7.1
 
 dev_dependencies:
   flutter_test:
@@ -71,7 +71,24 @@ flutter:
   assets:
     - assets/config/solar.local.json
     - assets/images/solar_logo.png
+    - assets/field/
+    - assets/sounds/
     - assets/images/override_field_top.jpg
+    - assets/fonts/OFL.txt
+
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-400.ttf
+          weight: 400
+        - asset: assets/fonts/Manrope-500.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope-600.ttf
+          weight: 600
+        - asset: assets/fonts/Manrope-700.ttf
+          weight: 700
+        - asset: assets/fonts/Manrope-800.ttf
+          weight: 800
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

@@ -37,9 +37,6 @@ struct SolarScheduledMatchPayload: Codable {
   let partners: String?
   var redAlliance: String? = nil
   var blueAlliance: String? = nil
-  /// When the match is two matches away (the start of the match two before
-  /// it in the division), for a "head to the field" nudge.
-  var nudgeAt: Int64? = nil
 }
 
 struct SolarCompanionPayload: Codable {
@@ -65,12 +62,23 @@ struct SolarCompanionPayload: Codable {
   let updatedAt: Int64?
   /// False when the user turned Live Activities off in the app.
   var liveActivities: Bool? = nil
+  /// Reminders for the matches to come, and the result to announce now.
+  var reminders: [SolarAlertPayload]? = nil
+  var result: SolarAlertPayload? = nil
+  var unread: Int? = nil
+}
+
+struct SolarAlertPayload: Codable {
+  let id: String
+  let title: String
+  let body: String
+  /// Milliseconds since 1970; nil means now.
+  let at: Int64?
 }
 
 enum SolarCompanionStore {
   static let appGroupIdentifier = "group.dev.minzhang.solarV6.shared"
   static let payloadKey = "solar_companion_payload"
-  static let announcedResultsKey = "solar_companion_announced_result_ids"
 
   static func sharedDefaults() -> UserDefaults {
     UserDefaults(suiteName: appGroupIdentifier) ?? .standard

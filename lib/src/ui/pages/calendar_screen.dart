@@ -8,6 +8,7 @@ import '../../models/robot_events_models.dart';
 import '../models/team_stats_snapshot.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_refresh_indicator.dart';
 import '../widgets/solar_navigation.dart';
 import '../widgets/solar_page_scaffold.dart';
 import 'event_details_screen.dart';
@@ -31,6 +32,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     'Signature',
   ];
 
+  final _reloadIndicator = GlobalKey<RefreshIndicatorState>();
   AppSessionController? _controller;
   String _chip = 'Yours';
   String _status = 'All';
@@ -90,6 +92,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
             title: 'Find events',
             actions: <Widget>[
               SolarRoundButton(
+                icon: Icons.refresh_rounded,
+                tooltip: 'Reload events',
+                size: 36,
+                onTap: () => _reloadIndicator.currentState?.show(),
+              ),
+              SolarRoundButton(
                 icon: Icons.search_rounded,
                 tooltip: 'Search',
                 size: 36,
@@ -103,8 +111,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 onTap: () => Navigator.of(context).pushNamed('/profile'),
               ),
             ],
-            child: RefreshIndicator(
-              color: ink.ink,
+            child: SolarRefreshIndicator(
+              indicatorKey: _reloadIndicator,
+              top: topInset + 60,
               onRefresh: () => solarRefresh(
                 () => Future.wait<void>(<Future<void>>[
                   controller.refreshTeamStats(),
@@ -121,13 +130,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
                     child: SolarHeaderRow(
                       title: Text('Find events', style: solarTitleStyle(ink)),
+                      trailing: SolarRoundButton(
+                        icon: Icons.refresh_rounded,
+                        tooltip: 'Reload events',
+                        size: 36,
+                        onTap: () => _reloadIndicator.currentState?.show(),
+                      ),
                     ),
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: SolarSearchPill(
                       key: const ValueKey<String>('events-search'),
-                      hint: 'Search events, places or codes',
+                      hint: 'Event name, city or code',
                       onTap: () => Navigator.of(context).pushNamed('/search'),
                     ),
                   ),
@@ -192,6 +207,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                 ? _emptyMessage(_chip)
                                 : 'No ${_status.toLowerCase()} events here.',
                             loading: loadingAll,
+                            skeleton: SolarSkeletonShape.cards,
                           ),
                         for (final event in events)
                           SolarEventCard(
@@ -222,10 +238,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
 }
 
 String _emptyMessage(String chip) => switch (chip) {
-  'Yours' => 'Your team has no events this season yet.',
-  'This week' => 'No events this week.',
-  'Registered' => 'Your team is not registered for an upcoming event.',
-  _ => 'No signature events found this season.',
+  'Yours' => "You haven't been to an event this season.",
+  'This week' => 'Nothing this week.',
+  'Registered' => "You aren't signed up for anything yet.",
+  _ => 'No signature events this season.',
 };
 
 DateTime _startOf(EventSummary e) => (e.start ?? DateTime(2100)).toLocal();

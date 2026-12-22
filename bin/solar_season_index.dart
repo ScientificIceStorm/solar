@@ -55,7 +55,7 @@ Future<void> _scanWebcastArchive(SolarApi api) async {
   }
 }
 
-Future<List<EventSummary>> _calendar(SolarApi api, int season) async {
+Future<List<EventSummary>> _calendar(SolarApi api, int season, {bool awaitFresh = false}) async {
   final data = await _siteSnapshot(
     'calendar-map-v1-$season',
     const Duration(minutes: 15),
@@ -68,6 +68,7 @@ Future<List<EventSummary>> _calendar(SolarApi api, int season) async {
       );
       return {'events': events.map((event) => event.toJson()).toList()};
     },
+    waitForRefresh: awaitFresh,
   );
   return (data['events'] as List)
       .cast<Map<String, dynamic>>()
@@ -442,15 +443,16 @@ Future<void> _refreshOpenSkillIndex(
   SolarApi api,
   int season,
   List<EventSummary> events,
-  _MatchIndex index,
-) async {
+  _MatchIndex index, {
+  DateTime? deadline,
+}) async {
   try {
     final now = DateTime.now();
     final started = events.reversed
         .where((event) => event.start?.isBefore(now) == true)
         .toList();
     await _mapWithConcurrency(started, 1, (event, _) async {
-      if (api.isRateLimited) return;
+      if (api.isRateLimited || (deadline != null && DateTime.now().isAfter(deadline))) return;
       for (final division in event.divisions) {
         try {
           final data = await _officialDivisionMatches(
@@ -459,7 +461,7 @@ Future<void> _refreshOpenSkillIndex(
             division,
             maxAge: _watchEventResults(event, now)
                 ? const Duration(minutes: 5)
-                : const Duration(days: 14),
+                : Duration(days: deadline == null ? 14 : 45),
             waitForRefresh: true,
             backfill: true,
           );
@@ -472,7 +474,7 @@ Future<void> _refreshOpenSkillIndex(
           if (matches.isEmpty) continue;
           final signals = await _siteSnapshot(
             'rating-signals-${event.id}-${division.id}',
-            const Duration(hours: 3),
+            Duration(hours: deadline != null && !_watchEventResults(event, now) ? 720 : 3),
             () async {
               final standings = await _officialDivisionStandings(
                 api,
@@ -510,7 +512,7 @@ Future<void> _refreshOpenSkillIndex(
         try {
           final awards = await _siteSnapshot(
             'rating-awards-${event.id}',
-            const Duration(days: 1),
+            Duration(days: deadline != null && !_watchEventResults(event, now) ? 30 : 1),
             () async {
               final rows = await api.robotEvents.fetchEventAwards(event.id);
               return {

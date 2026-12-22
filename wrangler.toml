@@ -7,3 +7,11 @@ compatibility_date = "2025-11-09"
 [[kv_namespaces]]
 binding = "MATCHES"
 id = "978218690cc4488ba26c848a0ff149eb"
+
+# Stream marks (match timestamps in event livestreams), the list of events
+# with them, and the indexer's status. D1, not KV: live streams publish every
+# minute, beyond KV's free daily writes.
+[[d1_databases]]
+binding = "STREAM_DB"
+database_name = "solar-stream-marks"
+database_id = "8a7f9000-2a48-49ac-8e05-caf3f09a35bc"

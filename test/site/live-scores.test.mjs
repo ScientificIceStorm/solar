@@ -14,7 +14,8 @@ async function ask(path, age, origin, headers = {}) {
       {headers: {'X-Solar-Cached-At': String(Date.now() - age * 1000), ...headers}}),
     put: async () => {},
   }};
-  globalThis.fetch = async () => origin();
+  globalThis.fetch = async (url) => new URL(url).hostname === 'raw.githubusercontent.com'
+    ? new Response(null, {status: 404}) : origin();
   const pending = [];
   const response = await worker.fetch(new Request('https://skyloft.tech' + path),
     {SOLAR_API_ORIGIN: 'https://api.example', SOLAR_ORIGIN_TOKEN: 'token'},
@@ -50,4 +51,27 @@ test('an unexpected worker failure answers with a readable error', async () => {
     {MATCHES: {list: async () => { throw new Error('storage down'); }}}, {waitUntil: () => {}});
   assert.equal(response.status, 503);
   assert.match((await response.json()).error, /temporarily unavailable/);
+});
+
+test('published rankings and calendars work without a Railway origin', async () => {
+  const paths = [
+    ['/api/seasons', 'seasons.json'],
+    ['/api/openskill?seasonId=204&gradeLevel=All', 'openskill/204/all.json'],
+    ['/api/openskill?seasonId=204&gradeLevel=High+School', 'openskill/204/high-school.json'],
+    ['/api/skills?seasonId=204&gradeLevel=Middle+School', 'skills/204/middle-school.json'],
+    ['/api/events?seasonId=204', 'events/204.json'],
+  ];
+  for (const [requestPath, snapshotPath] of paths) {
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url.href, 'https://raw.githubusercontent.com/ScientificIceStorm/solar/solar-score-data/' + snapshotPath);
+      assert.equal(options.headers, undefined);
+      return new Response('{"snapshot":true}');
+    };
+    const response = await worker.fetch(new Request('https://skyloft.tech' + requestPath),
+      {SOLAR_API_ORIGIN: 'https://api.example', SOLAR_ORIGIN_TOKEN: 'private'},
+      {waitUntil: () => {}});
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('X-Solar-Data-Source'), 'scheduled-snapshot');
+    assert.deepEqual(await response.json(), {snapshot: true});
+  }
 });

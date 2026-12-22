@@ -21,12 +21,19 @@
   <main>
     <article class="panel legal">
       <h1>Privacy policy</h1>
-      <p class="legal-date">Updated November 29, 2026</p>
-      <p>This policy explains how Solar handles information on skyloft.tech, including ScoutVision, Vision UI and the Solar app landing page. Solar is a free, independent site for VEX V5 Robotics Competition results and match analysis.</p>
+      <p class="legal-date">Updated December 22, 2026</p>
+      <p>This policy explains how Solar handles information on skyloft.tech, including ScoutVision and Vision UI, and in the SolarScout app for iPhone and iPad. Solar is a free, independent service for VEX V5 Robotics Competition results and match analysis.</p>
       <p><a href="#children">Children’s privacy</a> · <a href="#security">Data storage and security</a> · <a href="#contact">Privacy requests</a></p>
 
       <h2>Competition data</h2>
       <p>Solar displays public competition records from RobotEvents, including team numbers and names, schools or organizations, locations, results, rankings, scores and awards. We use these records to calculate ratings and other match statistics. For an error in the official record, contact RobotEvents or the event organizer. For a privacy concern about what Solar displays, contact us directly.</p>
+
+      <h2 id="app">The SolarScout app</h2>
+      <p>The app also has <a href="/app/privacy">its own policy page</a>.</p>
+      <p>You can use the app without an account. Your team number, the name you type in (optional), the teams you follow, saved events, practice skills scores and settings are kept on your device, along with a copy of recent results so the app works offline.</p>
+      <p>To show results, the app requests public competition data from VEX Events (events.vex.com) and skyloft.tech. Those requests can include the team, event or match you are looking at, and like any internet request they include your IP address. They do not include your name. Opening a match video takes you to YouTube.</p>
+      <p>Match reminders, widgets and Live Activities are made on your device. The app has no ads, no tracking and no third-party analytics, and it does not ask for your location, contacts, photos, camera or microphone.</p>
+      <p>To erase everything the app has saved, open Profile and choose Delete my data. If your version of the app offers email accounts and you made one, the same place has Delete account, which also deletes the account from our servers. The accounts section below covers how we handle account details.</p>
 
       <h2>Accounts</h2>
       <p>Public rankings, event pages and published replays are available without an account. If you create an account, Supabase Auth processes your email address, sign-in information and account details. If you choose Google sign-in, Google and Supabase process the sign-in and share the account information needed to set up or identify your account, such as your email address. If you save a team or favorite teams or events, those choices are stored with your account. We use account data to sign you in, deliver account messages and remember what you follow. We use your email for product updates if you sign up separately for the newsletter.</p>
@@ -45,16 +52,6 @@
       <p>Solar can show match footage through YouTube or Vimeo. Loading an embedded player or opening a video link can send your IP address and device or browser information to the player provider. The <a href="https://policies.google.com/privacy">Google privacy policy</a> and <a href="https://vimeo.com/privacy">Vimeo privacy policy</a> explain how those providers handle this information.</p>
       <p>When you open the event map, your browser connects to Mapbox to load map content. Mapbox can receive your IP address, browser details, the site address and information about the map areas you view. It can also store a usage identifier in your browser. Solar does not send your account details or saved teams to Mapbox or request your device’s location. See the <a href="https://www.mapbox.com/legal/privacy">Mapbox privacy policy</a>.</p>
 
-      <h2 id="app">SolarScout app</h2>
-      <p>The SolarScout iPhone app does not collect your personal data: no accounts on our servers, no ads, no analytics, no tracking and no location.</p>
-      <ul>
-        <li><strong>On your phone.</strong> Your team number, optional name, followed teams, settings, field notes and saved event data are stored only on the device. Signing out clears them; deleting the app removes them.</li>
-        <li><strong>Competition data.</strong> The app asks RobotEvents and Solar for the teams and events you look at; those servers receive your IP address and the request.</li>
-        <li><strong>Alerts, Live Activities and widgets.</strong> These are created on the phone from your team’s schedule. There is no push server, and your schedule is not sent anywhere to make them.</li>
-        <li><strong>Videos.</strong> YouTube broadcasts play inside the app in privacy-enhanced mode, only when you open one; the player is loaded as a page of skyloft.tech without your account details or team number. Streams on other services, such as Twitch or Vimeo, open in their own app or in Safari.</li>
-        <li><strong>Other pages.</strong> The game manual and Q&amp;A load from VEX or RobotEvents in an in-app browser, and the app’s typeface is downloaded from Google Fonts on first launch.</li>
-        <li><strong>No accounts.</strong> The app has no sign-in on our servers and collects no personal data. Questions about the app: <a href="mailto:vexsolarscout@gmail.com">vexsolarscout@gmail.com</a>.</li>
-      </ul>
 
       <h2 id="security">Data storage and security</h2>
       <p>Solar serves pages and accepts submissions over HTTPS. Supabase’s authentication API uses HTTPS, and Supabase Auth stores password hashes. Newsletter records and published replays are stored in Cloudflare Workers KV. If sharing is available and you enable it, the frames and annotations you send are stored in Cloudflare R2, which encrypts stored objects. Solar’s administrative download endpoints for newsletter and training records require authorization. Published replays are public by design.</p>
@@ -67,7 +64,7 @@
 
       <h2 id="retention">Retention and your choices</h2>
       <ul>
-        <li><b>Accounts.</b> You can change the teams and events you save, sign out, or email us to request account access, correction or deletion.</li>
+        <li><b>Accounts.</b> You can change the teams and events you save, sign out, delete your account in the app, or email us to request account access, correction or deletion.</li>
         <li><b>Newsletter.</b> You can unsubscribe or ask us to remove your signup record.</li>
         <li><b>ScoutVision.</b> You can clear locally saved data from your browser and ask us to remove a public replay or training contribution. Include a replay link, or the event, match and approximate submission time so we can locate it. Removing a replay from Solar does not remove copies others have saved.</li>
       </ul>

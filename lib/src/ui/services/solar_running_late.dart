@@ -63,6 +63,10 @@ class SolarRunningLate {
     return delay;
   }
 
+  /// The delay to plan around: nothing unless the user asked for it.
+  Duration appliedDelay(MatchSummary match) =>
+      enabled ? delayFor(match) : Duration.zero;
+
   /// When an unplayed match should actually start, if the setting is on and
   /// the event is running late; otherwise null (show the schedule).
   DateTime? expectedStart(MatchSummary match) {

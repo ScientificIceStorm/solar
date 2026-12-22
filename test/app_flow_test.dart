@@ -13,10 +13,69 @@ import 'package:solar_v6/src/ui/pages/rankings_screen.dart';
 import 'package:solar_v6/src/ui/pages/search_screen.dart';
 import 'package:solar_v6/src/ui/pages/tools_screen.dart';
 import 'package:solar_v6/src/ui/pages/profile_screen.dart';
+import 'package:solar_v6/src/ui/widgets/solar_page_reveal.dart';
 import 'package:solar_v6/src/ui/services/in_memory_account_repository.dart';
 import 'package:solar_v6/src/ui/services/team_directory_service.dart';
 
 void main() {
+  testWidgets('home enters competition mode on the final event day', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final event = EventSummary.fromJson({
+      'id': 200,
+      'sku': 'RE-VRC-001',
+      'name': 'Override Championship',
+      'start': today.subtract(const Duration(days: 1)).toIso8601String(),
+      'end': DateTime.utc(now.year, now.month, now.day).toIso8601String(),
+    });
+    final match = MatchSummary.fromJson({
+      'id': 701,
+      'event': {'id': event.id},
+      'division': {'id': 1, 'name': 'Main'},
+      'round': 5,
+      'matchnum': 1,
+      'name': 'Final #1',
+      'scheduled': today.toIso8601String(),
+      'alliances': [
+        {
+          'color': 'red',
+          'score': 0,
+          'teams': [
+            {'id': 17, 'number': '98601Y'},
+          ],
+        },
+        {
+          'color': 'blue',
+          'score': 0,
+          'teams': [
+            {'id': 18, 'number': '229V'},
+          ],
+        },
+      ],
+    });
+    final controller = await _buildSignedInController(
+      event: event,
+      match: match,
+    );
+    await controller.refreshTeamStats();
+    final quickview = await controller.fetchQuickviewSnapshot();
+    expect(quickview?.nextQualifyingMatch?.id, match.id);
+    expect(quickview?.competitionMatches.single.id, match.id);
+    await tester.pumpWidget(SolarApp(controller: controller));
+    await tester.pump(const Duration(milliseconds: 1400));
+    await _pumpUntilVisible(
+      tester,
+      find.byKey(const ValueKey<String>('home-event')),
+    );
+    expect(find.text('Override Championship'), findsWidgets);
+    expect(find.text("Next match, you're red"), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+    controller.dispose();
+  });
+
   test('preferred season drives refresh and team validation', () async {
     final primaryTeam = TeamSummary(
       id: 17,
@@ -93,13 +152,27 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Get started'), findsOneWidget);
-    expect(find.text('I already have an account'), findsOneWidget);
+    // No account server in this build, so there is nothing to sign in to.
+    expect(find.text('I have an account'), findsNothing);
 
     await _tapVisible(tester, find.text('Get started'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Step 1 of 4'), findsOneWidget);
-    expect(find.text('Team number'), findsOneWidget);
+    expect(find.text("What's your team number?"), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('onboarding-team')),
+      findsOneWidget,
+    );
+
+    // Nowhere to go until there is a number.
+    await tester.tap(find.byKey(const ValueKey<String>('onboarding-next')));
+    await tester.pumpAndSettle();
+    expect(find.text("What's your team number?"), findsOneWidget);
+
+    // System back goes a page back instead of leaving.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Get started'), findsOneWidget);
   });
 
   testWidgets('onboarding creates a local team profile and opens home', (
@@ -110,33 +183,55 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1400));
     await _pumpUntilVisible(tester, find.text('Get started'));
     await _tapVisible(tester, find.text('Get started'));
-    await _pumpUntilVisible(tester, find.text('Step 1 of 4'));
+    await tester.pumpAndSettle();
 
     await tester.enterText(
       find.descendant(
         of: find.byKey(const ValueKey<String>('onboarding-team')),
         matching: find.byType(TextField),
       ),
-      '98601Y',
+      '98601y',
     );
-    await _tapVisible(tester, find.text('Continue').last);
-    await _pumpUntilVisible(tester, find.text('Step 2 of 4'));
-    await _tapVisible(tester, find.text('Continue').last);
-    await _pumpUntilVisible(tester, find.text('Step 3 of 4'));
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text("What's your name?"), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('onboarding-name')),
+      'Bob',
+    );
+    await tester.pumpAndSettle();
+    // A swipe works as well as the button.
+    await tester.fling(
+      find.text("What's your name?"),
+      const Offset(-250, 0),
+      1200,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Following any other teams?'), findsOneWidget);
+    await _tapVisible(tester, find.text('Skip'));
+    await tester.pumpAndSettle();
+    expect(find.text('How do you like your match days?'), findsOneWidget);
     await _tapVisible(
       tester,
-      find.byKey(const ValueKey<String>('onboarding-delays-on')),
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('onboarding-delays')),
+        matching: find.byType(Switch),
+      ),
     );
-    await _tapVisible(tester, find.text('Continue').last);
-    await _pumpUntilVisible(tester, find.text('Step 4 of 4'));
-    await _tapVisible(tester, find.text('Finish'));
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Light or dark?'), findsOneWidget);
+    await _tapVisible(tester, find.text('Done'));
     await _pumpUntilVisible(
       tester,
       find.byKey(const ValueKey<String>('home-menu-button')),
       timeout: const Duration(seconds: 15),
     );
 
-    expect(find.textContaining('Good '), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('home-greeting')), findsOneWidget);
+    expect(find.textContaining(', Bob'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('home-menu-button')));
     await tester.pump();
@@ -144,8 +239,11 @@ void main() {
 
     expect(find.text('98601Y'), findsWidgets);
     expect(find.text('Appearance'), findsOneWidget);
+    // Nothing to sign out of on a phone-only profile, but it can be erased.
+    expect(find.text('Sign out'), findsNothing);
+    final delete = find.byKey(const ValueKey<String>('profile-delete'));
     await tester.scrollUntilVisible(
-      find.text('Sign out'),
+      delete,
       200,
       scrollable: find
           .descendant(
@@ -154,7 +252,6 @@ void main() {
           )
           .first,
     );
-    expect(find.text('Sign out'), findsOneWidget);
     // Turned on during onboarding, and shown on in Profile.
     final delays = tester.widget<Switch>(
       find.descendant(
@@ -163,6 +260,13 @@ void main() {
       ),
     );
     expect(delays.value, isTrue);
+    await tester.ensureVisible(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('confirm-delete')));
+    await tester.pumpAndSettle();
+    expect(find.text('Get started'), findsOneWidget);
   });
 
   testWidgets('home search shows both team and event results', (tester) async {
@@ -180,7 +284,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Good '), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('home-greeting')), findsOneWidget);
 
     // Search now lives on its own page, opened from the round search button.
     await tester.tap(find.byKey(const ValueKey<String>('home-search')));
@@ -262,10 +366,22 @@ void main() {
     Finder visible(Type type) => find.byType(type).hitTestable();
 
     await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 65));
+    final enteringCalendar = find.ancestor(
+      of: find.byType(CalendarScreen),
+      matching: find.byType(SolarPageReveal),
+    );
+    expect(
+      tester.widget<SolarPageReveal>(enteringCalendar).animation.value,
+      lessThan(1),
+    );
+
+    // The most recent tap takes over even when the previous transition is still moving.
     await tester.tap(find.byKey(const ValueKey<String>('nav-tools')));
     await tester.pumpAndSettle();
-    expect(find.text('Skills timer').hitTestable(), findsOneWidget);
+    expect(find.text('Timer').hitTestable(), findsOneWidget);
+    expect(find.byType(CalendarScreen), findsNothing);
 
     // The bar still works from Tools.
     await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
@@ -279,7 +395,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('nav-home')));
     await tester.pumpAndSettle();
     expect(find.byType(RankingsScreen), findsNothing);
-    expect(find.textContaining('Good ').hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('home-greeting')).hitTestable(),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('nav-tools')));
@@ -293,7 +412,88 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(visible(CalendarScreen), findsNothing);
-    expect(find.textContaining('Good ').hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('home-greeting')).hitTestable(),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('swiping home goes through followed teams and wraps', (
+    tester,
+  ) async {
+    final controller = await _buildSignedInController();
+    await controller.setFavoriteTeamNumbers(<String>['229V', '1698Z']);
+    await tester.pumpWidget(SolarApp(controller: controller));
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pumpAndSettle();
+
+    String shown() => tester
+        .widget<Text>(find.byKey(const ValueKey<String>('home-team')))
+        .data!;
+    Future<void> swipe(double dx) async {
+      await tester.fling(find.byType(PageView), Offset(dx, 0), 1200);
+      await tester.pumpAndSettle();
+    }
+
+    expect(shown(), '98601Y');
+    await swipe(-300);
+    expect(shown(), '1698Z');
+    await swipe(-300);
+    expect(shown(), '229V');
+    await swipe(-300);
+    expect(shown(), '98601Y');
+    // Right works from your own team too.
+    await swipe(300);
+    expect(shown(), '229V');
+
+    // Unfollowing the team on screen lands back on your own.
+    await controller.setFavoriteTeamNumbers(<String>['1698Z']);
+    await tester.pumpAndSettle();
+    expect(shown(), '98601Y');
+    expect(
+      find.byKey(const ValueKey<String>('home-greeting')).hitTestable(),
+      findsOneWidget,
+    );
+  });
+
+  test('deleting your data leaves nothing behind', () async {
+    final repository = InMemoryAccountRepository();
+    final cache = SolarDiskCacheStore.inMemory();
+    final controller = AppSessionController(
+      cacheStore: cache,
+      repository: repository,
+      teamDirectory: FakeTeamDirectoryService(
+        teamsByNumber: const <String, TeamSummary>{},
+      ),
+    );
+    await controller.initialize();
+    await controller.createLocalAccount(teamNumber: '98601Y', fullName: 'Bob');
+    await controller.setFavoriteTeamNumbers(<String>['229V']);
+    await controller.completeOnboarding(
+      themeModePreference: AppThemeModePreference.dark,
+    );
+    final email = controller.currentAccount!.normalizedEmail;
+    expect(await repository.findByEmail(email), isNotNull);
+
+    await controller.deleteAccount();
+
+    expect(controller.currentAccount, isNull);
+    expect(controller.favoriteTeamNumbers, isEmpty);
+    expect(controller.themeModePreference, AppThemeModePreference.system);
+    expect(await repository.findByEmail(email), isNull);
+    final settings = await repository.loadSettings();
+    expect(settings.hasCompletedOnboarding, isFalse);
+    expect(settings.currentUserEmail, isNull);
+    expect(settings.favoriteTeamNumbers, isEmpty);
+    expect(
+      await cache.readList<Map<String, dynamic>>(
+        namespace: 'background_context',
+        key: 'current',
+        fromJson: (value) => value,
+        allowExpired: true,
+      ),
+      isNull,
+    );
   });
 
   testWidgets('scrolling a page brings in the compact top bar', (tester) async {
@@ -362,7 +562,10 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   await tester.pump();
 }
 
-Future<AppSessionController> _buildTestController() async {
+Future<AppSessionController> _buildTestController({
+  EventSummary? event,
+  MatchSummary? match,
+}) async {
   final team = TeamSummary(
     id: 17,
     number: '98601Y',
@@ -382,6 +585,8 @@ Future<AppSessionController> _buildTestController() async {
       snapshotsByTeamId: <int, TeamStatsSnapshot>{
         17: TeamStatsSnapshot(
           team: team,
+          allEvents: event == null ? const [] : [event],
+          matchHistory: match == null ? const [] : [match],
           upcomingEvents: <EventSummary>[
             EventSummary(
               id: 200,
@@ -438,8 +643,11 @@ Future<AppSessionController> _buildTestController() async {
   return controller;
 }
 
-Future<AppSessionController> _buildSignedInController() async {
-  final controller = await _buildTestController();
+Future<AppSessionController> _buildSignedInController({
+  EventSummary? event,
+  MatchSummary? match,
+}) async {
+  final controller = await _buildTestController(event: event, match: match);
   await controller.signUp(
     fullName: 'Bob Smith',
     email: 'bob@solar.test',

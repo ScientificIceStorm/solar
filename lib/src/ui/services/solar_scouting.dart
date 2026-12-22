@@ -86,12 +86,16 @@ class SolarScouting extends ChangeNotifier {
   static String _key(String team, int eventId) =>
       '${team.trim().toUpperCase()}|$eventId';
 
+  /// Where the file lives; tests keep everything in memory with null.
+  @visibleForTesting
+  Future<Directory?> Function() folder = getApplicationSupportDirectory;
+
   Future<File?> _file() async {
     try {
-      final dir = await getApplicationSupportDirectory();
-      return File('${dir.path}/solar_scouting.json');
+      final dir = await folder();
+      return dir == null ? null : File('${dir.path}/solar_scouting.json');
     } catch (_) {
-      return null; // Tests and platforms without a support folder.
+      return null; // Platforms without a support folder.
     }
   }
 
@@ -230,7 +234,7 @@ class SolarScouting extends ChangeNotifier {
     _save();
   }
 
-  /// Signing out clears everything saved on the phone.
+  /// Deleting your data clears everything saved on the phone.
   Future<void> clearAll() async {
     _notes.clear();
     _picks.clear();
@@ -238,7 +242,7 @@ class SolarScouting extends ChangeNotifier {
     notifyListeners();
     final file = await _file();
     try {
-      if (file != null && await file.exists()) await file.delete();
+      if (file != null && file.existsSync()) file.deleteSync();
     } catch (_) {}
   }
 }

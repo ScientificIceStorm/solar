@@ -1,5 +1,6 @@
 import '../../core/api_exception.dart';
 import '../../core/solar_competition_scope.dart';
+import '../../core/solar_event_freshness.dart';
 import '../../models/open_skill_models.dart';
 import '../../models/robot_events_models.dart';
 import '../../models/world_skills_models.dart';
@@ -38,8 +39,7 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     if (!_api.config.hasRobotEventsApiKey) {
       return TeamStatsSnapshot(
         team: team,
-        errorMessage:
-            'Live RobotEvents stats will appear here after the API key is connected.',
+        errorMessage: "Stats aren't available in this build.",
       );
     }
 
@@ -47,7 +47,7 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
       final allEventsFuture = team.id <= 0
           ? Future<List<EventSummary>>.value(const <EventSummary>[])
           : _safeFuture<List<EventSummary>>(
-              () => _loadAllEvents(team.id),
+              () => _loadAllEvents(team.id, season: preferredSeasonId),
               fallback: const <EventSummary>[],
               timeout: _eventsTimeout,
             );
@@ -134,14 +134,14 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
         lastUpdated: DateTime.now(),
         errorMessage: hasLiveStats
             ? null
-            : 'Live team stats are taking longer than usual. Pull to retry.',
+            : 'This is taking a while. Pull down to try again.',
       );
     } on SolarApiException catch (error) {
       return TeamStatsSnapshot(team: team, errorMessage: error.message);
     } catch (_) {
       return TeamStatsSnapshot(
         team: team,
-        errorMessage: 'We could not refresh live team stats right now.',
+        errorMessage: "Couldn't update this team. Pull down to try again.",
       );
     }
   }
@@ -158,9 +158,7 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     }
 
     if (!_api.config.hasRobotEventsApiKey) {
-      throw const FormatException(
-        'Team validation needs a RobotEvents API key. Add it with --dart-define=ROBOEVENTS_API_KEY=... or in assets/config/solar.local.json.',
-      );
+      throw const FormatException("Teams can't be looked up in this build.");
     }
 
     final matches = await _api.robotEvents.searchTeams(
@@ -172,9 +170,7 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     }).toList();
 
     if (exactMatch.isEmpty) {
-      throw FormatException(
-        'We could not find team $normalizedNumber. Try another team number.',
-      );
+      throw FormatException("There's no team $normalizedNumber this season.");
     }
 
     exactMatch.sort((a, b) {
@@ -215,8 +211,11 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     return scoredTeams.first.$1;
   }
 
-  Future<List<EventSummary>> _loadAllEvents(int teamId) async {
-    final events = await _api.robotEvents.fetchEvents(teamId: teamId);
+  Future<List<EventSummary>> _loadAllEvents(int teamId, {int? season}) async {
+    final events = await _api.robotEvents.fetchEvents(
+      teamId: teamId,
+      season: season,
+    );
     events.sort((a, b) {
       final aStart = a.start ?? DateTime.fromMillisecondsSinceEpoch(0);
       final bStart = b.start ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -230,7 +229,9 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     final upcoming = allEvents
         .where((event) {
           final anchor = event.end ?? event.start;
-          return anchor == null || !anchor.isBefore(now);
+          return anchor == null ||
+              solarEventIsUnderway(event, now) ||
+              !anchor.isBefore(now);
         })
         .toList(growable: false);
     return upcoming.take(6).toList(growable: false);
@@ -457,9 +458,7 @@ class FakeTeamDirectoryService implements TeamDirectoryService {
     final normalizedNumber = teamNumber.trim().toUpperCase();
     final team = _teamsByNumber[normalizedNumber];
     if (team == null) {
-      throw FormatException(
-        'We could not find team $normalizedNumber. Try another team number.',
-      );
+      throw FormatException("There's no team $normalizedNumber this season.");
     }
     return team;
   }

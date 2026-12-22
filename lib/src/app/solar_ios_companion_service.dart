@@ -4,6 +4,7 @@ import '../models/robot_events_models.dart';
 import '../ui/models/solar_notification_center_snapshot.dart';
 import '../ui/models/team_stats_snapshot.dart';
 import '../ui/services/solar_running_late.dart';
+import 'solar_match_alerts.dart';
 
 /// What iOS currently allows for the app.
 class SolarCompanionStatus {
@@ -31,9 +32,10 @@ class SolarIosCompanionService {
   Future<void> sync({
     required String teamNumber,
     required SolarNotificationCenterSnapshot snapshot,
+    required SolarAlertPlan alerts,
+    required int unread,
     TeamStatsSnapshot? teamStats,
     bool liveActivities = true,
-    Map<int, DateTime> nudges = const <int, DateTime>{},
   }) async {
     try {
       await _channel.invokeMethod<void>('syncCompanion', <String, Object?>{
@@ -50,10 +52,13 @@ class SolarIosCompanionService {
         'redWinChance': _redWinChance(snapshot),
         ..._standingPayload(snapshot),
         'upcoming': _upcomingPayload(snapshot),
-        'schedule': _schedulePayload(teamNumber, snapshot, nudges),
+        'schedule': _schedulePayload(teamNumber, snapshot),
         'recentResults': snapshot.recentResults
             .map<Map<String, Object?>>(_resultPayload)
             .toList(growable: false),
+        'reminders': <Object?>[for (final a in alerts.reminders) a.toJson()],
+        'result': alerts.result?.toJson(),
+        'unread': unread,
         'updatedAt': DateTime.now().millisecondsSinceEpoch,
       });
     } on MissingPluginException {
@@ -99,6 +104,17 @@ class SolarIosCompanionService {
       return false;
     } on PlatformException {
       return false;
+    }
+  }
+
+  /// Stops the screen from locking, for as long as a timer is running.
+  Future<void> keepAwake(bool on) async {
+    try {
+      await _channel.invokeMethod<void>('keepAwake', on);
+    } on MissingPluginException {
+      // Not on a phone.
+    } on PlatformException {
+      // The screen may lock; the timer still keeps time.
     }
   }
 
@@ -187,7 +203,6 @@ class SolarIosCompanionService {
   List<Map<String, Object?>> _schedulePayload(
     String teamNumber,
     SolarNotificationCenterSnapshot snapshot,
-    Map<int, DateTime> nudges,
   ) {
     final upcoming = snapshot.upcomingMatch;
     final upcomingAt = _estimatedScheduledAt(snapshot);
@@ -213,7 +228,6 @@ class SolarIosCompanionService {
                 : _partnersOf(teamNumber, match, color),
             'redAlliance': _allianceLabel(match, 'red'),
             'blueAlliance': _allianceLabel(match, 'blue'),
-            'nudgeAt': nudges[match.id]?.add(delay).millisecondsSinceEpoch,
           };
         })
         .toList(growable: false);
@@ -260,30 +274,19 @@ class SolarIosCompanionService {
     return '';
   }
 
-  /// When the next match should start: the schedule, or, with "Adjust for
-  /// delays" on, the schedule plus how late the event is running.
+  /// When the next match should start, by the same rules as the reminders:
+  /// the schedule, or with "Adjust for delays" on, the schedule plus how late
+  /// the event is running.
   DateTime? _estimatedScheduledAt(SolarNotificationCenterSnapshot snapshot) {
     final upcoming = snapshot.upcomingMatch;
-    if (upcoming == null) {
-      return null;
-    }
-
-    final base = upcoming.scheduled ?? upcoming.started;
-    if (base == null) {
-      return null;
-    }
-    final lateness = SolarRunningLate.instance;
-    if (!lateness.enabled) return base;
-
-    // The division's delay when its matches have been loaded; otherwise
-    // learn it from the team's own results at this event.
-    final known = lateness.delayFor(upcoming);
-    if (known > Duration.zero) return base.add(known);
-    lateness.learn(<MatchSummary>[
-      for (final result in snapshot.recentResults)
-        if (result.match.event.id == upcoming.event.id) result.match,
-    ]);
-    return base.add(lateness.delayFor(upcoming));
+    return upcoming == null
+        ? null
+        : SolarMatchAlerts.expectedStart(
+            upcoming,
+            snapshot.recentResults,
+            DateTime.now(),
+            delayOf: SolarRunningLate.instance.appliedDelay,
+          );
   }
 
   String _matchLabel(MatchSummary match) {
