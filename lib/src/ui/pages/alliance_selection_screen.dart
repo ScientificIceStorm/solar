@@ -220,11 +220,7 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Row(
                     children: <Widget>[
-                      SolarRoundButton(
-                        icon: Icons.arrow_back_rounded,
-                        tooltip: 'Back',
-                        onTap: () => Navigator.of(context).maybePop(),
-                      ),
+                      const SolarBackButton(),
                       const Spacer(),
                       if (!_list && _history.isNotEmpty)
                         SolarChip(

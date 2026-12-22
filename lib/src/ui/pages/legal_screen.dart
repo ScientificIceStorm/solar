@@ -36,13 +36,9 @@ class LegalScreen extends StatelessWidget {
         ),
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 48),
         children: <Widget>[
-          Align(
+          const Align(
             alignment: Alignment.centerLeft,
-            child: SolarRoundButton(
-              icon: Icons.arrow_back_rounded,
-              tooltip: 'Back',
-              onTap: () => Navigator.of(context).maybePop(),
-            ),
+            child: SolarBackButton(),
           ),
           const SizedBox(height: 22),
           Text(title, style: solarTitleStyle(ink)),
