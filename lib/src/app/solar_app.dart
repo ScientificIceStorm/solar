@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../models/robot_events_models.dart';
 import '../ui/models/app_account.dart';
@@ -469,6 +468,9 @@ PageRoute<T> _buildPageRoute<T>({
   );
 }
 
+/// Bundled with the app (assets/fonts), so nothing is fetched to draw text.
+const String _fontFamily = 'Manrope';
+
 ThemeData _buildTheme({
   required ColorScheme colorScheme,
   required Color surface,
@@ -478,16 +480,16 @@ ThemeData _buildTheme({
 }) {
   // One family everywhere (Manrope, as on skyloft.tech); titles are medium
   // weight with tight tracking rather than heavy.
-  final baseTextTheme = GoogleFonts.manropeTextTheme().apply(
-    bodyColor: textPrimary,
-    displayColor: textPrimary,
-  );
-  final displayFamily = GoogleFonts.manrope().fontFamily;
+  final baseTextTheme = ThemeData(
+    brightness: dark ? Brightness.dark : Brightness.light,
+    fontFamily: _fontFamily,
+  ).textTheme.apply(bodyColor: textPrimary, displayColor: textPrimary);
+  const displayFamily = _fontFamily;
   const titleWeight = FontWeight.w500;
   final line = dark ? const Color(0xFF252A33) : const Color(0xFFECEEF2);
 
   return ThemeData(
-    fontFamily: GoogleFonts.manrope().fontFamily,
+    fontFamily: _fontFamily,
     colorScheme: colorScheme,
     scaffoldBackgroundColor: surface,
     canvasColor: surface,
@@ -547,25 +549,15 @@ ThemeData _buildTheme({
       elevation: 0,
     ),
     inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: dark ? const Color(0xFF171B22) : const Color(0xFFF6F7F9),
+      // Bare by default: no box, no outline. Fields that want a soft fill
+      // (search, notes) set their own.
+      filled: false,
       hintStyle: TextStyle(
         color: textPrimary.withValues(alpha: 0.45),
-        fontSize: 14,
+        fontSize: 15,
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: line),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: line),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: textPrimary, width: 1.3),
-      ),
+      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+      border: InputBorder.none,
     ),
   );
 }
@@ -591,7 +583,7 @@ class _BootstrapErrorScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Solar could not finish loading.',
+                "SolarScout didn't open properly",
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 22,
@@ -601,7 +593,7 @@ class _BootstrapErrorScreen extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               const Text(
-                'Try again and the app will attempt a safer startup path instead of hanging on the splash screen.',
+                'Try again. If it keeps happening, restart your phone.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 15,
@@ -610,7 +602,7 @@ class _BootstrapErrorScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 22),
-              FilledButton(onPressed: onRetry, child: const Text('Retry')),
+              FilledButton(onPressed: onRetry, child: const Text('Try again')),
             ],
           ),
         ),

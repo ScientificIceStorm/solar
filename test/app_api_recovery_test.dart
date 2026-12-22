@@ -33,7 +33,7 @@ void main() {
       return http.Response(jsonEncode(failing ? {} : _seasons), failing ? 401 : 200);
     }), SolarDiskCacheStore.inMemory());
     expect(await controller.fetchWorldSkillsSeasons(), isEmpty);
-    expect(controller.seasonLoadError, contains('authorize'));
+    expect(controller.seasonLoadError, contains("isn't letting us in"));
     failing = false;
     expect((await controller.fetchWorldSkillsSeasons()).single.id, 197);
     expect(controller.seasonLoadError, isNull);

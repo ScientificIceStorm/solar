@@ -1,5 +1,6 @@
 package dev.minzhang.solar_v6
 
+import android.view.WindowManager
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
@@ -26,6 +27,15 @@ class MainActivity : FlutterActivity() {
 
                     SolarCompanionWidgetStore.save(applicationContext, payload)
                     SolarCompanionWidgetRenderer.updateAll(applicationContext)
+                    result.success(null)
+                }
+
+                "keepAwake" -> {
+                    if (call.arguments == true) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
                     result.success(null)
                 }
 

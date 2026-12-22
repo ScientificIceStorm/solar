@@ -56,12 +56,23 @@ struct SolarCompanionPayload: Codable {
   let schedule: [SolarScheduledMatchPayload]?
   let recentResults: [SolarRecentResultPayload]
   let updatedAt: Int64?
+  /// Reminders for the matches to come, and the result to announce now.
+  var reminders: [SolarAlertPayload]? = nil
+  var result: SolarAlertPayload? = nil
+  var unread: Int? = nil
+}
+
+struct SolarAlertPayload: Codable {
+  let id: String
+  let title: String
+  let body: String
+  /// Milliseconds since 1970; nil means now.
+  let at: Int64?
 }
 
 enum SolarCompanionStore {
   static let appGroupIdentifier = "group.dev.minzhang.solarV6.shared"
   static let payloadKey = "solar_companion_payload"
-  static let announcedResultsKey = "solar_companion_announced_result_ids"
 
   static func sharedDefaults() -> UserDefaults {
     UserDefaults(suiteName: appGroupIdentifier) ?? .standard

@@ -234,9 +234,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                 alignment: Alignment.centerLeft,
                 child: SolarChip(
                   key: const ValueKey<String>('event-advanced-stats'),
-                  label: 'Advanced stats',
+                  label: 'More stats',
                   selected: _advanced,
-                  outlined: true,
                   onTap: () => setState(() => _advanced = !_advanced),
                 ),
               ),
@@ -331,12 +330,16 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         final matches = snapshot.data;
         if (matches == null) {
           return SolarNote(
-            snapshot.hasError ? 'Matches could not load.' : 'Loading matches…',
+            snapshot.hasError
+                ? "Matches didn't load. Pull down to retry."
+                : 'Loading matches',
             loading: !snapshot.hasError,
+            skeleton: SolarSkeletonShape.matches,
+            skeletonCount: 9,
           );
         }
         if (matches.isEmpty) {
-          return const SolarNote('No matches posted yet.');
+          return const SolarNote('No matches up yet.');
         }
         final groups = <String, List<MatchSummary>>{};
         for (final match in matches) {
@@ -427,8 +430,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         if (!snapshot.hasData) {
           return SolarNote(
             snapshot.hasError
-                ? 'Standings could not load.'
-                : 'Loading standings…',
+                ? "Standings didn't load. Pull down to retry."
+                : 'Loading standings',
             loading: !snapshot.hasError,
           );
         }
@@ -440,7 +443,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         };
         final rated = snapshot.data![2] as Map<String, SkyloftRating>;
         if (rankings.isEmpty) {
-          return const SolarNote('Standings are not posted yet.');
+          return const SolarNote('No standings yet.');
         }
         final mineKey = mine?.trim().toUpperCase();
         return Column(
@@ -463,8 +466,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Text(
                 _advanced
-                    ? 'OPR, DPR and CCWM are season ratings from Solar, the same as on skyloft.tech.'
-                    : 'WP win points · AP autonomous points · SP strength of schedule',
+                    ? 'OPR, DPR and CCWM cover the whole season.'
+                    : 'WP: win points. AP: auton points. SP: strength of schedule.',
                 style: TextStyle(color: ink.muted, fontSize: 12),
               ),
             ),
@@ -482,7 +485,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         final attempts = snapshot.data;
         if (attempts == null) {
           return SolarNote(
-            snapshot.hasError ? 'Skills could not load.' : 'Loading skills…',
+            snapshot.hasError
+                ? "Skills didn't load. Pull down to retry."
+                : 'Loading skills',
             loading: !snapshot.hasError,
           );
         }
@@ -500,7 +505,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         final rows = best.values.toList()
           ..sort((a, b) => (b.$2 + b.$3).compareTo(a.$2 + a.$3));
         if (rows.isEmpty) {
-          return const SolarNote('No skills runs posted yet.');
+          return const SolarNote('Nobody has run skills yet.');
         }
         final mineKey = mine?.trim().toUpperCase();
         final ink = SolarInk.of(context);
@@ -557,12 +562,15 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         final awards = snapshot.data;
         if (awards == null) {
           return SolarNote(
-            snapshot.hasError ? 'Awards could not load.' : 'Loading awards…',
+            snapshot.hasError
+                ? "Awards didn't load. Pull down to retry."
+                : 'Loading awards',
             loading: !snapshot.hasError,
+            skeleton: SolarSkeletonShape.line,
           );
         }
         if (awards.isEmpty) {
-          return const SolarNote('No awards posted yet.');
+          return const SolarNote('No awards yet.');
         }
         final sorted = List<AwardSummary>.of(awards)
           ..sort((a, b) => a.order.compareTo(b.order));
@@ -591,12 +599,14 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         final teams = snapshot.data;
         if (teams == null) {
           return SolarNote(
-            snapshot.hasError ? 'Teams could not load.' : 'Loading teams…',
+            snapshot.hasError
+                ? "Teams didn't load. Pull down to retry."
+                : 'Loading teams',
             loading: !snapshot.hasError,
           );
         }
         if (teams.isEmpty) {
-          return const SolarNote('No teams registered yet.');
+          return const SolarNote('Nobody has signed up yet.');
         }
         final sorted = List<TeamSummary>.of(teams)
           ..sort((a, b) => _teamSortKey(a).compareTo(_teamSortKey(b)));

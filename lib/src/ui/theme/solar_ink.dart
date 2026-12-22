@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/solar_skeleton.dart';
+
 /// Colours for the minimal SolarScout look: white (or near-black) pages, one
 /// soft card colour, plain lists, and red/blue kept for alliances only.
 @immutable
@@ -26,6 +28,8 @@ class SolarInk {
     required this.redOnCard,
     required this.blueOnCard,
     required this.rule,
+    required this.bone,
+    required this.boneLight,
   });
 
   final bool dark;
@@ -77,6 +81,10 @@ class SolarInk {
   /// Divider on a coloured card.
   final Color rule;
 
+  /// Loading placeholders, and the light that passes over them.
+  final Color bone;
+  final Color boneLight;
+
   static const SolarInk light = SolarInk._(
     dark: false,
     bg: Color(0xFFFFFFFF),
@@ -99,6 +107,8 @@ class SolarInk {
     redOnCard: Color(0xFFB42F40),
     blueOnCard: Color(0xFF2752C7),
     rule: Color(0x26111827),
+    bone: Color(0xFFEDEFF2),
+    boneLight: Color(0xFFF8F9FA),
   );
 
   static const SolarInk darkInk = SolarInk._(
@@ -123,6 +133,8 @@ class SolarInk {
     redOnCard: Color(0xFFFF95A2),
     blueOnCard: Color(0xFFA3BCFF),
     rule: Color(0x24FFFFFF),
+    bone: Color(0xFF1C2028),
+    boneLight: Color(0xFF2B313C),
   );
 
   static SolarInk of(BuildContext context) =>
@@ -153,13 +165,13 @@ TextStyle solarSectionStyle(SolarInk ink) => TextStyle(
 TextStyle solarLabelStyle(SolarInk ink) =>
     TextStyle(color: ink.muted, fontSize: 13, fontWeight: FontWeight.w600);
 
-/// A round 44px icon button: filled grey, outlined, or solid ink.
+/// A round 44px icon button: soft grey or solid ink.
 class SolarRoundButton extends StatelessWidget {
   const SolarRoundButton({
     required this.icon,
     required this.tooltip,
     required this.onTap,
-    this.style = SolarRoundButtonStyle.outline,
+    this.style = SolarRoundButtonStyle.filled,
     this.badge = false,
     this.size = 44,
     super.key,
@@ -177,10 +189,9 @@ class SolarRoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final (Color fill, Color fg, Color? border) = switch (style) {
-      SolarRoundButtonStyle.filled => (ink.chip, ink.ink, null),
-      SolarRoundButtonStyle.outline => (Colors.transparent, ink.ink, ink.line),
-      SolarRoundButtonStyle.solid => (ink.on, ink.onInk, null),
+    final (Color fill, Color fg) = switch (style) {
+      SolarRoundButtonStyle.filled => (ink.chip, ink.ink),
+      SolarRoundButtonStyle.solid => (ink.on, ink.onInk),
     };
     return Tooltip(
       message: tooltip,
@@ -188,9 +199,7 @@ class SolarRoundButton extends StatelessWidget {
         onTap: onTap,
         child: Material(
           color: fill,
-          shape: CircleBorder(
-            side: border == null ? BorderSide.none : BorderSide(color: border),
-          ),
+          shape: const CircleBorder(),
           child: SizedBox(
             width: size,
             height: size,
@@ -220,7 +229,7 @@ class SolarRoundButton extends StatelessWidget {
   }
 }
 
-enum SolarRoundButtonStyle { filled, outline, solid }
+enum SolarRoundButtonStyle { filled, solid }
 
 /// A row of pill chips, one selected (dark) and the rest grey.
 class SolarChipRow extends StatelessWidget {
@@ -269,7 +278,6 @@ class SolarChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.outlined = false,
     super.key,
   });
 
@@ -277,23 +285,11 @@ class SolarChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// Unselected chips draw an outline instead of a grey fill (used for
-  /// toggles such as "Advanced stats").
-  final bool outlined;
-
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final fill = selected
-        ? ink.on
-        : outlined
-        ? Colors.transparent
-        : ink.chip;
-    final fg = selected
-        ? ink.onInk
-        : outlined
-        ? ink.ink
-        : ink.chipInk;
+    final fill = selected ? ink.on : ink.chip;
+    final fg = selected ? ink.onInk : ink.chipInk;
     return Semantics(
       selected: selected,
       button: true,
@@ -306,11 +302,7 @@ class SolarChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: ShapeDecoration(
             color: fill,
-            shape: StadiumBorder(
-              side: outlined && !selected
-                  ? BorderSide(color: ink.line)
-                  : BorderSide.none,
-            ),
+            shape: const StadiumBorder(),
           ),
           child: AnimatedDefaultTextStyle(
             duration: const Duration(milliseconds: 220),
@@ -524,16 +516,24 @@ class SolarStat extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: ink.ink,
-            fontSize: valueSize,
-            fontWeight: FontWeight.w600,
+        if (value == '…')
+          SolarShimmer(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: SolarBone(width: 26, height: valueSize - 3),
+            ),
+          )
+        else
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ink.ink,
+              fontSize: valueSize,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
         Text(label, style: TextStyle(color: ink.muted, fontSize: 11)),
       ],
     );

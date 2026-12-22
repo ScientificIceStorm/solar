@@ -50,6 +50,10 @@ abstract class SolarAuthService {
 
   Future<void> signOut();
 
+  /// Deletes the signed-in account for good. Data kept on this device is
+  /// erased separately.
+  Future<void> deleteAccount();
+
   Future<void> dispose();
 }
 
@@ -91,9 +95,7 @@ class LocalSolarAuthService implements SolarAuthService {
   }) async {
     final account = await _repository.findByEmail(email.trim().toLowerCase());
     if (account == null || account.password != password) {
-      throw const FormatException(
-        'We could not find an account with that email and password.',
-      );
+      throw const FormatException('Wrong email or password.');
     }
     _changes.add(SolarAuthStateChange(event: SolarAuthEvent.signedIn));
     return account;
@@ -109,7 +111,9 @@ class LocalSolarAuthService implements SolarAuthService {
     final normalizedEmail = email.trim().toLowerCase();
     final existingAccount = await _repository.findByEmail(normalizedEmail);
     if (existingAccount != null) {
-      throw const FormatException('An account with that email already exists.');
+      throw const FormatException(
+        "There's already an account with that email.",
+      );
     }
 
     await _repository.saveAccount(
@@ -127,9 +131,7 @@ class LocalSolarAuthService implements SolarAuthService {
   Future<void> sendResetPassword({required String email}) async {
     final account = await _repository.findByEmail(email.trim().toLowerCase());
     if (account == null) {
-      throw const FormatException(
-        'We could not find an account with that email.',
-      );
+      throw const FormatException("There's no account with that email.");
     }
   }
 
@@ -146,7 +148,7 @@ class LocalSolarAuthService implements SolarAuthService {
     required String newPassword,
   }) async {
     if (currentPassword != account.password) {
-      throw const FormatException('Your current password does not match.');
+      throw const FormatException("That isn't your current password.");
     }
 
     await _repository.saveAccount(account.copyWith(password: newPassword));
@@ -154,14 +156,17 @@ class LocalSolarAuthService implements SolarAuthService {
 
   @override
   Future<void> updateRecoveryPassword({required String newPassword}) async {
-    throw const FormatException(
-      'Password recovery requires Supabase to be configured.',
-    );
+    throw const FormatException("Password reset isn't available right now.");
   }
 
   @override
   Future<void> signOut() async {
     _changes.add(SolarAuthStateChange(event: SolarAuthEvent.signedOut));
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    // Local accounts are only on this device.
   }
 }
 
@@ -220,9 +225,7 @@ class SupabaseSolarAuthService implements SolarAuthService {
       );
       final user = response.user ?? _client.auth.currentUser;
       if (user == null) {
-        throw const FormatException(
-          'Supabase did not return a user for this sign-in.',
-        );
+        throw const FormatException("Sign in didn't go through. Try again.");
       }
       return _accountFromUser(user, cachedAccount: cachedAccount);
     } on AuthException catch (error) {
@@ -274,7 +277,7 @@ class SupabaseSolarAuthService implements SolarAuthService {
   Future<AppAccount> saveAccount(AppAccount account) async {
     final currentUser = _client.auth.currentUser;
     if (currentUser == null) {
-      throw const FormatException('Sign in again to update your profile.');
+      throw const FormatException('Sign in again to change this.');
     }
 
     try {
@@ -320,6 +323,24 @@ class SupabaseSolarAuthService implements SolarAuthService {
       await _client.auth.signOut();
     } on AuthException catch (error) {
       throw FormatException(_friendlyAuthMessage(error));
+    }
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    if (_client.auth.currentUser == null) return;
+    try {
+      // Defined in deploy/supabase-delete-account.sql.
+      await _client.rpc<void>('delete_account');
+    } catch (_) {
+      throw const FormatException(
+        "Your account wasn't deleted. Check your internet and try again.",
+      );
+    }
+    try {
+      await _client.auth.signOut(scope: SignOutScope.local);
+    } on AuthException {
+      // The account is gone, so its session is too.
     }
   }
 
@@ -379,7 +400,9 @@ class SupabaseSolarAuthService implements SolarAuthService {
         .trim()
         .toLowerCase();
     if (normalizedEmail.isEmpty) {
-      throw const FormatException('Your Supabase account is missing an email.');
+      throw const FormatException(
+        "Your account has no email on it. Contact us and we'll fix it.",
+      );
     }
 
     final fullName = _readString(
@@ -388,7 +411,7 @@ class SupabaseSolarAuthService implements SolarAuthService {
     );
     if (fullName.isEmpty) {
       throw const FormatException(
-        'Your Supabase account is missing its profile name.',
+        "Your account has no name on it. Contact us and we'll fix it.",
       );
     }
 
@@ -398,7 +421,7 @@ class SupabaseSolarAuthService implements SolarAuthService {
     );
     if (team == null) {
       throw const FormatException(
-        'Your Supabase account is missing its team info.',
+        "Your account has no team on it. Contact us and we'll fix it.",
       );
     }
 
@@ -505,7 +528,7 @@ class SupabaseSolarAuthService implements SolarAuthService {
   String _friendlyAuthMessage(AuthException error) {
     final message = error.message.trim();
     if (message.isEmpty) {
-      return 'Supabase rejected this request.';
+      return "That didn't work. Try again.";
     }
     return message;
   }

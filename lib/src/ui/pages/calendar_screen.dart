@@ -136,7 +136,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: SolarSearchPill(
                       key: const ValueKey<String>('events-search'),
-                      hint: 'Search events, places or codes',
+                      hint: 'Event name, city or code',
                       onTap: () => Navigator.of(context).pushNamed('/search'),
                     ),
                   ),
@@ -180,6 +180,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                 ? _emptyMessage(_chip)
                                 : 'No ${_status.toLowerCase()} events here.',
                             loading: loadingAll,
+                            skeleton: SolarSkeletonShape.cards,
                           ),
                         for (final event in events)
                           SolarEventCard(
@@ -210,10 +211,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
 }
 
 String _emptyMessage(String chip) => switch (chip) {
-  'Yours' => 'Your team has no events this season yet.',
-  'This week' => 'No events this week.',
-  'Registered' => 'Your team is not registered for an upcoming event.',
-  _ => 'No signature events found this season.',
+  'Yours' => "You haven't been to an event this season.",
+  'This week' => 'Nothing this week.',
+  'Registered' => "You aren't signed up for anything yet.",
+  _ => 'No signature events this season.',
 };
 
 DateTime _startOf(EventSummary e) => (e.start ?? DateTime(2100)).toLocal();

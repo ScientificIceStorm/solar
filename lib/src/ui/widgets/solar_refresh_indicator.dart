@@ -83,9 +83,7 @@ class _SolarRefreshIndicatorState extends State<SolarRefreshIndicator> {
                         child: DecoratedBox(
                           decoration: ShapeDecoration(
                             color: ink.raised,
-                            shape: StadiumBorder(
-                              side: BorderSide(color: ink.line),
-                            ),
+                            shape: const StadiumBorder(),
                             shadows: [
                               BoxShadow(
                                 color: Colors.black.withValues(

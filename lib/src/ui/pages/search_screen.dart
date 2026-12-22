@@ -146,7 +146,7 @@ class _SearchScreenState extends State<SearchScreen> {
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
               child: SolarSearchPill(
                 key: const ValueKey<String>('search-field'),
-                hint: 'Teams, events or places',
+                hint: 'Team, event or city',
                 controller: _query,
                 onChanged: _changed,
                 focusNode: _searchFocus,
@@ -185,7 +185,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   'Upcoming' => 'Upcoming',
                   'Ongoing' => 'Happening now',
                   'Finished' => 'Finished',
-                  _ => 'Now and next',
+                  _ => 'Coming up',
                 },
               ),
             );
@@ -193,9 +193,10 @@ class _SearchScreenState extends State<SearchScreen> {
               children.add(
                 SolarNote(
                   controller.isPreloadingSearchEvents
-                      ? 'Loading events…'
-                      : 'No events here right now.',
+                      ? 'Loading events'
+                      : 'Nothing right now.',
                   loading: controller.isPreloadingSearchEvents,
+                  skeleton: SolarSkeletonShape.cards,
                 ),
               );
             }
@@ -214,8 +215,8 @@ class _SearchScreenState extends State<SearchScreen> {
                 children.add(
                   SolarNote(
                     controller.isPreloadingSearchTeams
-                        ? 'Searching teams…'
-                        : 'No teams match "$query".',
+                        ? 'Searching teams'
+                        : 'No team called "$query".',
                     loading: controller.isPreloadingSearchTeams,
                   ),
                 );
@@ -247,7 +248,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
               );
               if (events.isEmpty) {
-                children.add(SolarNote('No events match "$query".'));
+                children.add(SolarNote('No event called "$query".'));
               }
               for (final event in events) {
                 children.add(_eventCard(context, event));

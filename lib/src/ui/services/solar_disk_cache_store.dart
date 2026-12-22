@@ -75,6 +75,16 @@ class SolarDiskCacheStore {
     }
   }
 
+  /// Removes everything ever cached on this device.
+  Future<void> clearAll() async {
+    if (_memory != null) {
+      _memory!.clear();
+      return;
+    }
+    final directory = await _cacheDirectory();
+    if (await directory.exists()) await directory.delete(recursive: true);
+  }
+
   Future<_SolarCacheEnvelope?> _readEnvelope({
     required String namespace,
     required String key,
