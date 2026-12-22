@@ -174,26 +174,39 @@ Future<List<String>> _channelVideos(http.Client client, Uri link) async {
 /// Broadcast timing by video id. An ended broadcast's timing never changes,
 /// so it is kept; anything else is looked up again after a few minutes.
 /// Organizer channels list the same videos for every event they stream.
-final _streamTimes = <String, ({_Stream? stream, DateTime checked})>{};
+final _streamTimes = <(String, bool), ({_Stream? stream, DateTime checked})>{};
 
 /// The channel each looked-up YouTube video belongs to.
 final _videoChannels = <String, String>{};
 final _channelId = RegExp(r'^UC[A-Za-z0-9_-]{22}$');
 
-Future<_Stream?> _youtubeStream(http.Client client, String id) async {
-  final known = _streamTimes[id];
+Future<_Stream?> _youtubeStream(
+  http.Client client,
+  String id, {
+  bool includeScheduled = false,
+}) async {
+  final key = (id, includeScheduled);
+  final known = _streamTimes[key];
   if (known != null &&
       (known.stream?.end != null ||
           DateTime.now().difference(known.checked) <
               const Duration(minutes: 5))) {
     return known.stream;
   }
-  final stream = await _readYoutubeStream(client, id);
-  _streamTimes[id] = (stream: stream, checked: DateTime.now());
+  final stream = await _readYoutubeStream(
+    client,
+    id,
+    includeScheduled: includeScheduled,
+  );
+  _streamTimes[key] = (stream: stream, checked: DateTime.now());
   return stream;
 }
 
-Future<_Stream?> _readYoutubeStream(http.Client client, String id) async {
+Future<_Stream?> _readYoutubeStream(
+  http.Client client,
+  String id, {
+  required bool includeScheduled,
+}) async {
   try {
     final key = Platform.environment['YOUTUBE_API_KEY'];
     if (key != null && key.isNotEmpty) {
@@ -207,14 +220,19 @@ Future<_Stream?> _readYoutubeStream(http.Client client, String id) async {
           }),
         );
         final item = data is Map ? _maps(data['items']).firstOrNull : null;
-        if (item?['snippet'] case {'channelId': final String channel}
-            when _channelId.hasMatch(channel)) {
+        if (item?['snippet'] case {
+          'channelId': final String channel,
+        } when _channelId.hasMatch(channel)) {
           _videoChannels[id] = channel;
         }
         final timing = item?['liveStreamingDetails'];
         if (timing is Map) {
           if (item?['status'] case {'embeddable': false}) return null;
-          final start = DateTime.tryParse('${timing['actualStartTime'] ?? ''}');
+          final start =
+              DateTime.tryParse('${timing['actualStartTime'] ?? ''}') ??
+              (includeScheduled
+                  ? DateTime.tryParse('${timing['scheduledStartTime'] ?? ''}')
+                  : null);
           final end = DateTime.tryParse('${timing['actualEndTime'] ?? ''}');
           if (start != null) {
             return (
@@ -247,7 +265,8 @@ Future<_Stream?> _readYoutubeStream(http.Client client, String id) async {
     final timing = jsonDecode(details) as Map<String, dynamic>;
     final start = DateTime.tryParse(timing['startTimestamp']?.toString() ?? '');
     final end = DateTime.tryParse(timing['endTimestamp']?.toString() ?? '');
-    if (start == null || (end == null && timing['isLiveNow'] != true)) {
+    if (start == null ||
+        (!includeScheduled && end == null && timing['isLiveNow'] != true)) {
       return null;
     }
     return (
@@ -292,12 +311,12 @@ Future<List<String>> solarWebcastsDuring(
               : link;
         }
         if (start == null) return link;
-        final stream = await _youtubeStream(client, id);
+        final stream = await _youtubeStream(client, id, includeScheduled: true);
         if (stream == null) return link;
         const slack = Duration(hours: 36);
         final from = start.subtract(slack);
         final until = (end ?? start).add(slack);
-        final streamEnd = stream.end ?? DateTime.now();
+        final streamEnd = stream.end ?? stream.anchor;
         return streamEnd.isBefore(from) || stream.anchor.isAfter(until)
             ? null
             : link;

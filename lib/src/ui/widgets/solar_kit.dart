@@ -58,13 +58,11 @@ class _SolarPressableState extends State<SolarPressable> {
           : null,
       child: AnimatedScale(
         scale: _down ? widget.scale : 1,
-        duration: const Duration(milliseconds: 140),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 130),
         curve: Curves.easeOutCubic,
-        child: AnimatedOpacity(
-          opacity: _down ? 0.86 : 1,
-          duration: const Duration(milliseconds: 140),
-          child: widget.child,
-        ),
+        child: widget.child,
       ),
     );
   }
@@ -118,9 +116,12 @@ class SolarBackButton extends StatelessWidget {
       type: MaterialType.transparency,
       child: IconButton(
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+        onPressed: solarHaptic(
+          onBack ?? () => Navigator.of(context).maybePop(),
+        ),
         style: IconButton.styleFrom(
           foregroundColor: ink.ink,
+          enableFeedback: false,
           overlayColor: ink.ink,
           minimumSize: Size.square(size),
           maximumSize: Size.square(size),
@@ -168,10 +169,8 @@ class SolarBackHeader extends StatelessWidget {
             style: TextStyle(color: ink.muted, fontSize: 13),
           ),
         ),
-        for (final action in actions) ...<Widget>[
-          const SizedBox(width: 10),
-          action,
-        ],
+        if (actions.isNotEmpty) const SizedBox(width: 8),
+        ...actions,
       ],
     );
   }
@@ -532,10 +531,11 @@ class SolarSearchPill extends StatelessWidget {
             : IconButton(
                 tooltip: 'Clear',
                 icon: Icon(Icons.close_rounded, color: ink.muted, size: 18),
-                onPressed: () {
+                onPressed: solarHaptic(() {
                   controller!.clear();
                   onChanged?.call('');
-                },
+                }),
+                enableFeedback: false,
               ),
         filled: true,
         fillColor: ink.chip,
@@ -722,6 +722,7 @@ class _SolarCollapsibleState extends State<SolarCollapsible> {
                   ),
                 ),
                 if (widget.trailing != null) ...<Widget>[
+                  const SizedBox(width: 12),
                   Text(
                     widget.trailing!,
                     style: TextStyle(
@@ -822,7 +823,8 @@ class SolarMatchesByEvent extends StatelessWidget {
   ) {
     final event = eventsById[eventId];
     final name = event?.name ?? list.first.event.name;
-    final date = event?.start ?? list.first.started ?? list.first.scheduled;
+    final eventDate = event?.start;
+    final matchDate = list.first.started ?? list.first.scheduled;
     final standing = standingsByEvent[eventId];
     var wins = 0;
     var losses = 0;
@@ -850,7 +852,10 @@ class SolarMatchesByEvent extends StatelessWidget {
       }
     }
     final parts = <String>[
-      if (date != null) solarShortDate(date),
+      if (eventDate != null)
+        solarEventShortDate(eventDate)
+      else if (matchDate != null)
+        solarShortDate(matchDate),
       '${list.length} match${list.length == 1 ? '' : 'es'}',
       if (mine != null && wins + losses + ties > 0) '$wins–$losses–$ties',
     ];
@@ -906,19 +911,26 @@ String solarShortDate(DateTime? date) {
   return '${solarMonths[local.month - 1]} ${local.day}';
 }
 
+String solarEventShortDate(DateTime? date) =>
+    solarShortDate(date == null ? null : solarEventDay(date));
+
 String solarDateRange(DateTime? start, DateTime? end) {
   if (start == null) {
     return 'Date TBD';
   }
-  final s = start.toLocal();
-  final e = (end ?? start).toLocal();
+  final s = solarEventDay(start);
+  final e = solarEventDay(end ?? start);
   if (s.year == e.year && s.month == e.month && s.day == e.day) {
     return '${solarShortDate(s)}, ${s.year}';
   }
   if (s.year == e.year && s.month == e.month) {
     return '${solarMonths[s.month - 1]} ${s.day}–${e.day}, ${s.year}';
   }
-  return '${solarShortDate(s)} – ${solarShortDate(e)}, ${e.year}';
+  final first = solarShortDate(s);
+  final last = solarShortDate(e);
+  return s.year == e.year
+      ? '$first – $last, ${e.year}'
+      : '$first, ${s.year} – $last, ${e.year}';
 }
 
 String solarPlace(LocationSummary location) {
@@ -937,7 +949,7 @@ class SolarDateTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final d = date?.toLocal();
+    final d = date == null ? null : solarEventDay(date!);
     return SizedBox(
       width: 52,
       child: Column(
@@ -1162,7 +1174,7 @@ String solarEventStatusNote(EventSummary event) =>
       SolarEventStatus.ongoing =>
         event.end == null
             ? 'Ongoing'
-            : 'Ongoing until ${solarShortDate(event.end)}',
+            : 'Ongoing until ${solarEventShortDate(event.end)}',
       SolarEventStatus.finished => 'Finished',
       SolarEventStatus.upcoming => '',
     };
@@ -1286,11 +1298,9 @@ class _SolarCollapsingHeaderState extends State<SolarCollapsingHeader> {
                                       ),
                                     ),
                                   ),
-                                  for (final action
-                                      in widget.actions) ...<Widget>[
+                                  if (widget.actions.isNotEmpty)
                                     const SizedBox(width: 8),
-                                    action,
-                                  ],
+                                  ...widget.actions,
                                 ],
                               ),
                             ),

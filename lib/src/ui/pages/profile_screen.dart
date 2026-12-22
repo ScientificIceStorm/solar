@@ -392,11 +392,6 @@ class _TextAction extends StatelessWidget {
   }
 }
 
-String _competitionLabel(AppCompetitionPreference value) => switch (value) {
-  AppCompetitionPreference.vexV5 => 'VEX V5',
-  AppCompetitionPreference.vexAI => 'VEX AI',
-};
-
 class _Label extends StatelessWidget {
   const _Label(this.text);
 
@@ -642,27 +637,6 @@ Future<void> editSolarFavorites(BuildContext context) async {
     if (typed.isNotEmpty) typed,
   ]);
   await controller.setFollowMode(AppFollowMode.multi);
-}
-
-void _pickCompetition(BuildContext context, AppSessionController controller) {
-  showSolarSheet<void>(
-    context,
-    title: 'Program',
-    builder: (sheet) => Column(
-      children: <Widget>[
-        for (final value in AppCompetitionPreference.values)
-          SolarRow(
-            padding: EdgeInsets.zero,
-            title: _competitionLabel(value),
-            trailing: value == controller.competitionPreference
-                ? Icon(Icons.check_rounded, color: SolarInk.of(sheet).ink)
-                : null,
-            onTap: () =>
-                _guard(sheet, () => controller.setCompetitionPreference(value)),
-          ),
-      ],
-    ),
-  );
 }
 
 /// Live Activity, notifications and widgets: what iOS allows, a switch for

@@ -131,8 +131,6 @@ class _SearchScreenState extends State<SearchScreen> {
                     .take(30)
                     .toList()
               : const <EventSummary>[];
-          final browse = _browse(controller.preloadedSearchEvents, _status);
-
           final children = <Widget>[
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 20),
@@ -179,6 +177,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ];
 
           if (!searching) {
+            final browse = _browse(controller.preloadedSearchEvents, _status);
             children.add(
               SolarSectionTitle(
                 title: switch (_status) {

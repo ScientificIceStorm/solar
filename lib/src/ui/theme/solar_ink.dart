@@ -232,6 +232,55 @@ class SolarRoundButton extends StatelessWidget {
 
 enum SolarRoundButtonStyle { filled, solid }
 
+/// An unfilled action in a page header or its compact toolbar.
+class SolarHeaderButton extends StatelessWidget {
+  const SolarHeaderButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.compact = false,
+    this.badge = false,
+    super.key,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final bool compact;
+  final bool badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final size = compact ? 36.0 : 44.0;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: solarHaptic(onTap),
+      icon: Badge(
+        isLabelVisible: badge,
+        backgroundColor: ink.blue,
+        smallSize: 6,
+        alignment: AlignmentDirectional.topEnd,
+        offset: const Offset(2, -2),
+        child: Icon(icon, size: compact ? 17 : 19),
+      ),
+      style: IconButton.styleFrom(
+        foregroundColor: ink.sub,
+        enableFeedback: false,
+        overlayColor: ink.ink.withValues(alpha: 0.12),
+        fixedSize: Size.square(size),
+        minimumSize: Size.square(size),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        splashFactory: MediaQuery.disableAnimationsOf(context)
+            ? NoSplash.splashFactory
+            : InkRipple.splashFactory,
+        shape: const CircleBorder(),
+      ),
+    );
+  }
+}
+
 /// A row of pill chips, one selected (dark) and the rest grey.
 class SolarChipRow extends StatelessWidget {
   const SolarChipRow({
@@ -279,12 +328,14 @@ class SolarChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.height = 40,
     super.key,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -299,8 +350,8 @@ class SolarChip extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          constraints: BoxConstraints(minHeight: height),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           decoration: ShapeDecoration(
             color: fill,
             shape: const StadiumBorder(),
@@ -313,7 +364,7 @@ class SolarChip extends StatelessWidget {
               fontWeight: FontWeight.w600,
               fontFamily: DefaultTextStyle.of(context).style.fontFamily,
             ),
-            child: Center(widthFactor: 1, child: Text(label)),
+            child: Center(widthFactor: 1, heightFactor: 1, child: Text(label)),
           ),
         ),
       ),
@@ -463,11 +514,12 @@ class SolarSegments extends StatelessWidget {
                             customBorder: const StadiumBorder(),
                             splashFactory: NoSplash.splashFactory,
                             highlightColor: ink.ink.withValues(alpha: 0.05),
-                            onTap: () {
-                              if (label == selected) return;
-                              HapticFeedback.selectionClick();
-                              onSelected(label);
-                            },
+                            enableFeedback: false,
+                            onTap: solarHaptic(
+                              label == selected
+                                  ? null
+                                  : () => onSelected(label),
+                            ),
                             child: Center(
                               child: AnimatedDefaultTextStyle(
                                 duration: textDuration,

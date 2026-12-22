@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -648,10 +649,10 @@ class _RankingsScreenState extends State<RankingsScreen>
       pinned: pinned,
       showPinned: _myRowOffscreen,
       actions: <Widget>[
-        SolarRoundButton(
-          icon: Icons.search_rounded,
+        SolarHeaderButton(
+          icon: CupertinoIcons.search,
           tooltip: 'Search teams',
-          size: 36,
+          compact: true,
           onTap: () {
             _scrollController.animateTo(
               0,
@@ -661,11 +662,10 @@ class _RankingsScreenState extends State<RankingsScreen>
             setState(() => _searching = true);
           },
         ),
-        SolarRoundButton(
-          icon: Icons.person_outline_rounded,
+        SolarHeaderButton(
+          icon: CupertinoIcons.person,
           tooltip: 'Profile',
-          size: 36,
-          style: SolarRoundButtonStyle.solid,
+          compact: true,
           onTap: () => Navigator.of(context).pushNamed('/profile'),
         ),
       ],
@@ -998,7 +998,7 @@ class _RankingsHeader extends StatelessWidget {
                   builder: (context, open, _, _) => InkWell(
                     key: const ValueKey<String>('rankings-season'),
                     borderRadius: BorderRadius.circular(22),
-                    onTap: open,
+                    onTap: solarHaptic(open),
                     child: Row(
                       children: <Widget>[
                         Container(
@@ -1056,18 +1056,16 @@ class _RankingsHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              SolarRoundButton(
+              SolarHeaderButton(
                 key: const ValueKey<String>('rankings-search'),
-                icon: searching ? Icons.close_rounded : Icons.search_rounded,
+                icon: searching ? CupertinoIcons.xmark : CupertinoIcons.search,
                 tooltip: searching ? 'Close search' : 'Search teams',
                 onTap: onSearchTap,
               ),
-              const SizedBox(width: 10),
-              SolarRoundButton(
+              SolarHeaderButton(
                 key: const ValueKey<String>('page-menu-button'),
-                icon: Icons.person_outline_rounded,
+                icon: CupertinoIcons.person,
                 tooltip: 'Profile',
-                style: SolarRoundButtonStyle.solid,
                 onTap: () => Navigator.of(context).pushNamed('/profile'),
               ),
             ],
@@ -1077,20 +1075,20 @@ class _RankingsHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
               Expanded(child: Text('Rankings', style: solarTitleStyle(ink))),
-              IconButton(
+              SolarHeaderButton(
                 tooltip: 'Reload rankings',
-                onPressed: onReloadTap,
-                icon: Icon(Icons.refresh_rounded, color: ink.muted),
+                onTap: onReloadTap,
+                icon: CupertinoIcons.arrow_clockwise,
               ),
-              IconButton(
+              SolarHeaderButton(
                 tooltip: 'Filters',
-                onPressed: onFilterTap,
-                icon: Icon(Icons.tune_rounded, color: ink.muted),
+                onTap: onFilterTap,
+                icon: CupertinoIcons.slider_horizontal_3,
               ),
-              IconButton(
-                tooltip: 'About rankings',
-                onPressed: onInfoTap,
-                icon: Icon(Icons.info_outline_rounded, color: ink.muted),
+              SolarHeaderButton(
+                tooltip: 'How rankings work',
+                onTap: onInfoTap,
+                icon: CupertinoIcons.info,
               ),
             ],
           ),

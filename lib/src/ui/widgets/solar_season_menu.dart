@@ -117,7 +117,10 @@ class _SolarSeasonMenuState extends State<SolarSeasonMenu> {
               ),
       );
       if (mounted && selection != null) {
-        widget.onSelected(selection == 0 ? null : selection);
+        final seasonId = selection == 0 ? null : selection;
+        if (seasonId != widget.selectedSeasonId) {
+          solarHapticValue(widget.onSelected)?.call(seasonId);
+        }
       }
     } finally {
       _open = false;

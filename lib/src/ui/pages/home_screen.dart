@@ -14,6 +14,7 @@ import '../models/app_account.dart';
 import '../models/solar_match_prediction.dart';
 import '../services/skyloft_event_info.dart';
 import '../services/skyloft_forecasts.dart';
+import '../services/skyloft_ratings.dart';
 import '../services/solar_running_late.dart';
 import '../models/solar_notification_center_snapshot.dart';
 import '../models/team_stats_snapshot.dart';
@@ -449,6 +450,9 @@ class _TeamPageState extends State<_TeamPage>
   Future<Map<int, List<String>>>? _awards;
   String _awardsKey = '';
 
+  /// The team's Solar rank, from the same scores as the Rankings page.
+  Future<SkyloftRating?>? _solar;
+
   @override
   bool get wantKeepAlive => true;
 
@@ -473,6 +477,7 @@ class _TeamPageState extends State<_TeamPage>
 
   Future<void> _reload(EventSummary? competition) async {
     final controller = _controller;
+    _solar = null;
     if (widget.mine) {
       if (competition != null) {
         await controller.refreshMatchDay();
@@ -887,17 +892,28 @@ class _TeamPageState extends State<_TeamPage>
     }
     // Away from events: where the team stands this season.
     if (match == null && stats.totalMatches > 0) {
-      final solar = stats.openSkillEntry?.ranking;
+      _solar ??= SkyloftRatings.instance.forTeam(
+        _controller,
+        stats.team.number,
+        grade: stats.team.grade,
+      );
       children.add(
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-          child: _SeasonBox(
-            solarRank: solar == null || solar <= 0 ? '–' : '#$solar',
-            skillsRank: stats.skillsRankLabel == '--'
-                ? '–'
-                : stats.skillsRankLabel,
-            record: stats.recordLabel.replaceAll('-', '–'),
-            onTap: () => openSolarTeamProfileForSummary(context, stats.team),
+          child: FutureBuilder<SkyloftRating?>(
+            future: _solar,
+            builder: (context, solar) {
+              final rank = solar.data?.rank ?? 0;
+              return _SeasonBox(
+                solarRank: rank <= 0 ? '–' : '#$rank',
+                skillsRank: stats.skillsRankLabel == '--'
+                    ? '–'
+                    : stats.skillsRankLabel,
+                record: stats.recordLabel.replaceAll('-', '–'),
+                onTap: () =>
+                    openSolarTeamProfileForSummary(context, stats.team),
+              );
+            },
           ),
         ),
       );
@@ -1008,14 +1024,6 @@ const List<String> _months = <String>[
   'Dec',
 ];
 
-String _shortDate(DateTime? date) {
-  if (date == null) {
-    return 'Date TBD';
-  }
-  final local = date.toLocal();
-  return '${_months[local.month - 1]} ${local.day}';
-}
-
 EventSummary? _eventFor(TeamStatsSnapshot stats, MatchSummary match) {
   for (final event in stats.allEvents) {
     if (event.id == match.event.id) {
@@ -1105,15 +1113,7 @@ class _NextEventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final start = event.start?.toLocal();
-    final today = DateTime.now();
-    final days = start == null
-        ? null
-        : DateTime(
-            start.year,
-            start.month,
-            start.day,
-          ).difference(DateTime(today.year, today.month, today.day)).inDays;
+    final days = solarDaysUntilEvent(event, DateTime.now());
     final place = <String>[
       event.location.city,
       event.location.region,
@@ -1148,7 +1148,7 @@ class _NextEventCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          _shortDate(event.start),
+                          solarEventShortDate(event.start),
                           style: TextStyle(
                             color: ink.ink,
                             fontSize: 44,
@@ -1495,7 +1495,7 @@ class _EventRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final start = event.start?.toLocal();
+    final start = event.start == null ? null : solarEventDay(event.start!);
     return InkWell(
       onTap: solarHaptic(
         () => Navigator.of(

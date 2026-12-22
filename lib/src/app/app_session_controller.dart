@@ -1703,6 +1703,9 @@ class AppSessionController extends ChangeNotifier {
     });
   }
 
+  final _eventSearchText = Expando<String>();
+  final _teamSearchText = Expando<String>();
+
   List<EventSummary> searchCachedEvents(String query, {int? limit}) {
     final normalizedQuery = query.trim().toLowerCase();
     if (normalizedQuery.length < 2) {
@@ -1710,7 +1713,7 @@ class AppSessionController extends ChangeNotifier {
     }
 
     final matchingEvents = _preloadedSearchEvents.where((event) {
-      final haystack = <String>[
+      final haystack = _eventSearchText[event] ??= <String>[
         event.name,
         event.sku,
         event.location.city,
@@ -3677,7 +3680,7 @@ class AppSessionController extends ChangeNotifier {
   }
 
   bool _matchesTeamQuery(TeamSummary team, String query) {
-    final haystack = <String>[
+    final haystack = _teamSearchText[team] ??= <String>[
       team.number,
       team.teamName,
       team.organization,
