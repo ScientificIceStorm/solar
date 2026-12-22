@@ -12,11 +12,12 @@ import '../models/world_skills_models.dart';
 import '../solar_api.dart';
 import 'app_solar_config_loader.dart';
 import 'solar_ios_companion_service.dart';
+import 'solar_match_alerts.dart';
 import '../ui/models/app_account.dart';
+import '../ui/models/skills_run.dart';
 import '../ui/models/solar_match_prediction.dart';
 import '../ui/models/solar_notification_center_snapshot.dart';
 import '../ui/models/team_stats_snapshot.dart';
-import '../ui/models/worlds_schedule_models.dart';
 import '../ui/services/account_repository.dart';
 import '../ui/services/in_memory_account_repository.dart';
 import '../ui/services/local_account_repository.dart';
@@ -84,7 +85,8 @@ class AppSessionController extends ChangeNotifier {
   static const _solarizeHistoryBatchSize = 12;
   static const _solarizeMatchHistoryTeamLimit = 512;
   static const _solarizeMatchHistoryBatchSize = 8;
-  static const _worldsScheduleAnnouncementKey = worldsScheduleAnnouncementId;
+  static const _worldsScheduleAnnouncementKey =
+      'worlds-2026-official-agenda-v1';
   static const _localAccountDomain = 'solar.local';
   static const _teamScheduleCacheNamespace = 'team_schedule_v1';
 
@@ -309,6 +311,17 @@ class AppSessionController extends ChangeNotifier {
 
   bool get isSignedIn => _currentAccount != null;
 
+  /// Whether email accounts exist in this build. Without an account server
+  /// everything stays on the phone, and there is nothing to sign in to.
+  bool get hasCloudAccounts => _authService is! LocalSolarAuthService;
+
+  /// Whether the current account has an email and password behind it, rather
+  /// than just a team number saved on this phone.
+  bool get hasEmailAccount =>
+      hasCloudAccounts &&
+      _currentAccount != null &&
+      !_currentAccount!.normalizedEmail.endsWith('@$_localAccountDomain');
+
   static Future<AppSessionController> bootstrap() async {
     final repository = await _openRepository();
     final config = await _loadConfig();
@@ -379,6 +392,7 @@ class AppSessionController extends ChangeNotifier {
 
   Future<void> initialize() async {
     final settings = await _repository.loadSettings();
+    _skillsRuns = await _repository.loadSkillsRuns();
     _hasCompletedOnboarding = settings.hasCompletedOnboarding;
     _preferredSeasonId = settings.preferredSeasonId;
     _themeModePreference = settings.themeModePreference;
@@ -680,7 +694,7 @@ class AppSessionController extends ChangeNotifier {
   }) async {
     final normalizedName = fullName.trim();
     if (normalizedName.isEmpty) {
-      throw const FormatException('Enter your full name.');
+      throw const FormatException('Enter your name.');
     }
 
     final normalizedEmail = _validateEmail(email);
@@ -690,7 +704,7 @@ class AppSessionController extends ChangeNotifier {
     }
 
     if (password != confirmPassword) {
-      throw const FormatException('Passwords do not match yet.');
+      throw const FormatException("Those passwords don't match.");
     }
 
     final team = await _teamDirectory.validateTeamNumber(
@@ -714,6 +728,71 @@ class AppSessionController extends ChangeNotifier {
   Future<void> signOut() async {
     await _authService.signOut();
     await _clearSignedInState();
+  }
+
+  List<SkillsRun> _skillsRuns = const <SkillsRun>[];
+
+  /// Skills scores saved for the current team, newest first.
+  List<SkillsRun> get skillsRuns {
+    final number = _currentAccount?.team.number.trim().toUpperCase();
+    return _skillsRuns
+        .where((run) => run.teamNumber == number)
+        .toList(growable: false);
+  }
+
+  int? bestSkillsScore(SkillsRunKind kind) => skillsRuns
+      .where((run) => run.kind == kind)
+      .map((run) => run.score)
+      .fold<int?>(null, (best, s) => best == null || s > best ? s : best);
+
+  Future<void> saveSkillsRun({
+    required SkillsRunKind kind,
+    required int score,
+  }) async {
+    final account = _currentAccount;
+    if (account == null) return;
+    final now = DateTime.now();
+    final run = SkillsRun(
+      id: '${now.microsecondsSinceEpoch}',
+      kind: kind,
+      score: score,
+      teamNumber: account.team.number.trim().toUpperCase(),
+      at: now,
+    );
+    await _repository.saveSkillsRun(run);
+    _skillsRuns = <SkillsRun>[run, ..._skillsRuns];
+    notifyListeners();
+  }
+
+  Future<void> deleteSkillsRun(String id) async {
+    _skillsRuns = _skillsRuns.where((run) => run.id != id).toList();
+    notifyListeners();
+    await _repository.deleteSkillsRun(id);
+  }
+
+  /// Deletes the account and everything the app keeps on this device, then
+  /// leaves it as it was when first installed.
+  Future<void> deleteAccount() async {
+    await _authService.deleteAccount();
+    _hasCompletedOnboarding = false;
+    _preferredSeasonId = null;
+    _themeModePreference = AppThemeModePreference.system;
+    _competitionPreference = AppCompetitionPreference.vexV5;
+    _followMode = AppFollowMode.single;
+    _chromeAccentPreference = AppChromeAccentPreference.midnight;
+    _customChromeAccentValue = null;
+    _dismissedWorldsScheduleAnnouncementId = null;
+    _notificationCenterSeenAtMillis = null;
+    _favoriteTeamNumbers = const <String>[];
+    _bookmarkedEventIds = const <int>[];
+    _developerScrimmageEnabled = false;
+    _developerScrimmageStartAtMillis = null;
+    _teamRatings = const <String, int>{};
+    _skillsRuns = const <SkillsRun>[];
+    // Also clears widgets, notifications and the Live Activity.
+    await _clearSignedInState();
+    await _repository.eraseAll();
+    await _diskCacheStore.clearAll();
   }
 
   Future<void> refreshTeamStats() {
@@ -845,7 +924,7 @@ class AppSessionController extends ChangeNotifier {
           lastUpdated: _teamStats?.lastUpdated,
           errorMessage: error is FormatException
               ? error.message
-              : 'Team saved. Details will update when the connection is available.',
+              : "Saved. We'll load the rest once you're back online.",
         );
       }
     } finally {
@@ -1850,8 +1929,8 @@ class AppSessionController extends ChangeNotifier {
     }
 
     final mergedMessage = snapshot.errorMessage == null
-        ? 'Offline mode: showing saved match schedule from this device.'
-        : '${snapshot.errorMessage} Showing saved match schedule from this device.';
+        ? "You're offline, so this is the last schedule we saved."
+        : '${snapshot.errorMessage} This is the last schedule we saved.';
 
     return TeamStatsSnapshot(
       team: snapshot.team,
@@ -2115,7 +2194,7 @@ class AppSessionController extends ChangeNotifier {
 
     final normalizedName = fullName.trim();
     if (normalizedName.isEmpty) {
-      throw const FormatException('Enter your full name.');
+      throw const FormatException('Enter your name.');
     }
 
     _currentAccount = await _authService.saveAccount(
@@ -2178,7 +2257,7 @@ class AppSessionController extends ChangeNotifier {
   TeamSummary _localTeamSelection(String number) {
     if (!RegExp(r'^[A-Z0-9]{1,12}$').hasMatch(number)) {
       throw const FormatException(
-        'Use letters and numbers for your team number.',
+        'Team numbers are only letters and digits, like 98601B.',
       );
     }
     return resolveKnownTeamSummary(teamNumber: number);
@@ -2195,7 +2274,7 @@ class AppSessionController extends ChangeNotifier {
     }
 
     if (currentPassword != account.password) {
-      throw const FormatException('Your current password does not match.');
+      throw const FormatException("That isn't your current password.");
     }
 
     if (newPassword.trim().isEmpty) {
@@ -2203,7 +2282,7 @@ class AppSessionController extends ChangeNotifier {
     }
 
     if (newPassword != confirmPassword) {
-      throw const FormatException('New passwords do not match.');
+      throw const FormatException("Those passwords don't match.");
     }
 
     await _authService.updatePassword(
@@ -2228,7 +2307,7 @@ class AppSessionController extends ChangeNotifier {
     }
 
     if (newPassword != confirmPassword) {
-      throw const FormatException('New passwords do not match.');
+      throw const FormatException("Those passwords don't match.");
     }
 
     await _authService.updateRecoveryPassword(newPassword: newPassword);
@@ -2789,17 +2868,55 @@ class AppSessionController extends ChangeNotifier {
     return future;
   }
 
-  Future<void> syncIosCompanion() async {
+  Future<void> _companionSync = Future<void>.value();
+
+  /// Brings the widget, Live Activity and notifications up to date. Syncs run
+  /// one after another: side by side they each thought a result was new.
+  Future<void> syncIosCompanion() => _companionSync = _companionSync
+      .catchError((Object _) {})
+      .then((_) => _syncIosCompanion())
+      // One stuck request must not hold up every alert after it.
+      .timeout(const Duration(seconds: 40), onTimeout: () {});
+
+  Future<void> _syncIosCompanion() async {
     final account = _currentAccount;
+    if (_disposed) return;
     if (account == null) {
       await _iosCompanionService.clear();
       return;
     }
 
     final snapshot = await fetchNotificationCenterSnapshot();
+    final team = account.team.number.trim().toUpperCase();
+    if (_currentAccount?.team.number.trim().toUpperCase() != team) return;
+    final saved = await _diskCacheStore.readList<SolarAlertLog>(
+      namespace: 'match_alerts',
+      key: team,
+      fromJson: SolarAlertLog.fromJson,
+      allowExpired: true,
+    );
+    final log = saved?.firstOrNull ?? const SolarAlertLog();
+    final alerts = SolarMatchAlerts.plan(
+      teamNumber: team,
+      pending: snapshot.pendingMatches,
+      results: snapshot.recentResults,
+      log: log,
+      now: DateTime.now(),
+    );
+    if (_currentAccount?.team.number.trim().toUpperCase() != team) return;
+    // Saved first: a missed ping beats the same one twice.
+    await _diskCacheStore.writeList<SolarAlertLog>(
+      namespace: 'match_alerts',
+      key: team,
+      items: <SolarAlertLog>[alerts.log],
+      toJson: (value) => value.toJson(),
+      ttl: const Duration(days: 30),
+    );
     await _iosCompanionService.sync(
       teamNumber: account.team.number,
       snapshot: snapshot,
+      alerts: alerts,
+      unread: snapshot.unreadCount(_notificationCenterSeenAtMillis),
       teamStats: _teamStats,
     );
   }
@@ -2836,13 +2953,7 @@ class AppSessionController extends ChangeNotifier {
     await _saveSettings(currentUserEmail: _currentAccount?.normalizedEmail);
     notifyListeners();
 
-    if (_currentAccount != null) {
-      await _iosCompanionService.sync(
-        teamNumber: _currentAccount!.team.number,
-        snapshot: resolvedSnapshot,
-        teamStats: _teamStats,
-      );
-    }
+    if (_currentAccount != null) await syncIosCompanion();
   }
 
   Future<SolarQuickviewSnapshot?> _loadQuickviewSnapshot() async {
@@ -3047,6 +3158,11 @@ class AppSessionController extends ChangeNotifier {
       upcomingMatch: upcomingMatch,
       upcomingForecast: upcomingForecast,
       upcomingSchedule: upcomingSchedule,
+      pendingMatches: <MatchSummary>[
+        ?upcomingMatch,
+        for (final match in quickview?.futureMatches ?? const <MatchSummary>[])
+          if (match.id != upcomingMatch?.id) match,
+      ],
       competitionMatches: quickview?.competitionMatches ?? const [],
       focusRankingSummary: focus?.summary,
       focusRanking: focus?.ranking,
@@ -3205,8 +3321,6 @@ class AppSessionController extends ChangeNotifier {
     switch (_competitionPreference) {
       case AppCompetitionPreference.vexV5:
         return solarPrimaryProgramIds;
-      case AppCompetitionPreference.vexIQ:
-      case AppCompetitionPreference.vexU:
       case AppCompetitionPreference.vexAI:
         return const <int>[];
     }
@@ -3711,14 +3825,7 @@ class AppSessionController extends ChangeNotifier {
   List<String> _searchGradeLevelsForCurrentCompetition(
     TeamSummary accountTeam,
   ) {
-    switch (_competitionPreference) {
-      case AppCompetitionPreference.vexIQ:
-        return const <String>['Elementary School', 'Middle School'];
-      case AppCompetitionPreference.vexU:
-      case AppCompetitionPreference.vexAI:
-      case AppCompetitionPreference.vexV5:
-        return const <String>['High School', 'Middle School'];
-    }
+    return const <String>['High School', 'Middle School'];
   }
 
   String _resolvedGradeLabel(WorldSkillsEntry entry) {
@@ -3802,10 +3909,6 @@ class AppSessionController extends ChangeNotifier {
 
   String _worldSkillsProgramFilterForCurrentCompetition() {
     switch (_competitionPreference) {
-      case AppCompetitionPreference.vexIQ:
-        return 'vex iq';
-      case AppCompetitionPreference.vexU:
-        return 'vex u';
       case AppCompetitionPreference.vexAI:
         return 'vex ai';
       case AppCompetitionPreference.vexV5:
@@ -3996,15 +4099,7 @@ class AppSessionController extends ChangeNotifier {
   }
 
   String _defaultGradeForCompetition(AppCompetitionPreference preference) {
-    switch (preference) {
-      case AppCompetitionPreference.vexIQ:
-        return 'Middle School';
-      case AppCompetitionPreference.vexU:
-        return 'College';
-      case AppCompetitionPreference.vexAI:
-      case AppCompetitionPreference.vexV5:
-        return 'High School';
-    }
+    return 'High School';
   }
 
   String _localAccountEmailForTeam(String teamNumber) {

@@ -65,7 +65,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       confirmPassword: _confirm.text,
     );
     if (!mounted) return;
-    solarToast(context, 'Password updated. Sign in with it now.');
+    solarToast(context, 'Password changed. Sign in with the new one.');
     Navigator.of(
       context,
     ).pushNamedAndRemoveUntil(SignInScreen.routeName, (route) => false);
@@ -82,14 +82,14 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           if (!recovery) const SolarBackHeader(),
           const SizedBox(height: 28),
           Text(
-            recovery ? 'Choose a new password' : 'Reset your password',
+            recovery ? 'New password' : 'Forgot your password?',
             style: solarTitleStyle(ink),
           ),
           const SizedBox(height: 8),
           Text(
             recovery
-                ? 'Use at least 8 characters.'
-                : "Enter the email you signed up with and we'll send you a link.",
+                ? 'At least 8 characters.'
+                : "We'll email you a link to set a new one.",
             style: TextStyle(color: ink.muted, fontSize: 15, height: 1.5),
           ),
           const SizedBox(height: 26),
@@ -117,7 +117,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             ),
           const SizedBox(height: 24),
           SolarPillButton(
-            label: recovery ? 'Save password' : 'Send reset link',
+            label: recovery ? 'Save' : 'Send link',
             loading: _loading,
             onTap: recovery ? _save : _send,
           ),

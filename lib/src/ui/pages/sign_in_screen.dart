@@ -61,12 +61,7 @@ class _SignInScreenState extends State<SignInScreen> {
               child: SolarBackHeader(),
             ),
             const SizedBox(height: 28),
-            Text('Welcome back', style: solarTitleStyle(ink)),
-            const SizedBox(height: 8),
-            Text(
-              'Sign in to see your team.',
-              style: TextStyle(color: ink.muted, fontSize: 15),
-            ),
+            Text('Sign in', style: solarTitleStyle(ink)),
             const SizedBox(height: 28),
             SolarField(
               label: 'Email',
@@ -79,7 +74,6 @@ class _SignInScreenState extends State<SignInScreen> {
             SolarField(
               label: 'Password',
               controller: _password,
-              hint: 'Your password',
               obscure: true,
               autofillHints: const <String>[AutofillHints.password],
               onSubmitted: (_) => _signIn(),
@@ -91,7 +85,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   context,
                 ).pushNamed(ResetPasswordScreen.routeName),
                 style: TextButton.styleFrom(foregroundColor: ink.blue),
-                child: const Text('Forgot password?'),
+                child: const Text('Forgot it?'),
               ),
             ),
             const SizedBox(height: 12),
@@ -107,7 +101,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   Text(
-                    'New here?',
+                    'No account?',
                     style: TextStyle(color: ink.muted, fontSize: 14),
                   ),
                   TextButton(
@@ -115,7 +109,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       context,
                     ).pushReplacementNamed(SignUpScreen.routeName),
                     style: TextButton.styleFrom(foregroundColor: ink.ink),
-                    child: const Text('Create an account'),
+                    child: const Text('Sign up'),
                   ),
                 ],
               ),

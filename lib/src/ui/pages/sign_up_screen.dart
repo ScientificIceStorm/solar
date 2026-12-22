@@ -4,6 +4,7 @@ import '../../app/solar_app_scope.dart';
 import '../../core/api_exception.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_links.dart';
 import 'sign_in_screen.dart';
 import 'verification_screen.dart';
 
@@ -72,17 +73,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
           children: <Widget>[
             const SolarBackHeader(),
             const SizedBox(height: 28),
-            Text('Create your account', style: solarTitleStyle(ink)),
+            Text('Sign up', style: solarTitleStyle(ink)),
             const SizedBox(height: 8),
             Text(
-              'Your team and favorites follow you to any device.',
+              'So your team shows up on your other devices too.',
               style: TextStyle(color: ink.muted, fontSize: 15),
             ),
             const SizedBox(height: 26),
             SolarField(
               label: 'Name',
               controller: _name,
-              hint: 'What should we call you?',
               textCapitalization: TextCapitalization.words,
               autofillHints: const <String>[AutofillHints.name],
             ),
@@ -118,15 +118,15 @@ class _SignUpScreenState extends State<SignUpScreen> {
             ),
             const SizedBox(height: 24),
             SolarPillButton(
-              label: 'Create account',
+              label: 'Sign up',
               loading: _loading,
               onTap: _signUp,
             ),
             const SizedBox(height: 12),
-            Text(
-              'By continuing you agree to the Terms and Privacy Policy.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: ink.muted, fontSize: 12, height: 1.5),
+            const SolarLegalText(
+              lead:
+                  "By signing up you say you're 13 or older and agree to the ",
+              tail: '.',
             ),
             const SizedBox(height: 18),
             Center(

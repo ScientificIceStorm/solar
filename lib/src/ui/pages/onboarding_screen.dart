@@ -1,94 +1,193 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
+
+import '../../app/app_session_controller.dart';
 import '../../app/solar_app_scope.dart';
 import '../../core/api_exception.dart';
 import '../models/app_account.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_links.dart';
+import '../widgets/solar_team_picker.dart';
 import 'home_screen.dart';
 import 'sign_in_screen.dart';
 
-/// Welcome, then three short steps: your team, your program, your look.
-/// Pages slide between each other; nothing is saved until Finish.
+/// First run: a welcome, then one question per page. Everything rides on a
+/// single position that a finger can drag and a spring lets go of, so pages,
+/// the progress line and the button all move together.
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({
-    super.key,
-    this.previewOnly = false,
-    this.initialCompetitionPreference,
-  });
+  const OnboardingScreen({super.key});
 
   static const routeName = '/onboarding';
-
-  final bool previewOnly;
-  final AppCompetitionPreference? initialCompetitionPreference;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
-  final PageController _pages = PageController();
+class _OnboardingScreenState extends State<OnboardingScreen>
+    with SingleTickerProviderStateMixin {
+  static const int _welcome = 0;
+  static const int _teamPage = 1;
+  static const int _namePage = 2;
+  static const int _followPage = 3;
+  static const int _lookPage = 4;
+
+  late final AnimationController _position = AnimationController.unbounded(
+    vsync: this,
+    value: 0,
+  );
   final TextEditingController _team = TextEditingController();
   final TextEditingController _name = TextEditingController();
-  final TextEditingController _favorites = TextEditingController();
-  late AppCompetitionPreference _competition =
-      widget.initialCompetitionPreference ?? AppCompetitionPreference.vexV5;
-  AppThemeModePreference _theme = AppThemeModePreference.system;
+  final TextEditingController _follow = TextEditingController();
+  final FocusNode _teamFocus = FocusNode();
+  final FocusNode _nameFocus = FocusNode();
+  final FocusNode _followFocus = FocusNode();
+  List<String> _following = const <String>[];
+  AppThemeModePreference? _pickedTheme;
+  int _page = _welcome;
   bool _finishing = false;
+
+  Timer? _lookup;
+  String? _found;
+
+  @override
+  void initState() {
+    super.initState();
+    _team.addListener(_teamChanged);
+    _name.addListener(_refresh);
+    _follow.addListener(_refresh);
+  }
 
   @override
   void dispose() {
-    _pages.dispose();
+    _lookup?.cancel();
+    _position.dispose();
     _team.dispose();
     _name.dispose();
-    _favorites.dispose();
+    _follow.dispose();
+    _teamFocus.dispose();
+    _nameFocus.dispose();
+    _followFocus.dispose();
     super.dispose();
   }
 
-  void _go(int step) {
-    FocusScope.of(context).unfocus();
-    _pages.animateToPage(
-      step,
-      duration: const Duration(milliseconds: 380),
-      curve: Curves.easeOutCubic,
+  void _refresh() => setState(() {});
+
+  String get _teamNumber => _team.text.trim();
+
+  /// The furthest page you can get to: no going past the team number
+  /// without one.
+  int get _reach => _teamNumber.isEmpty ? _teamPage : _lookPage;
+
+  /// Looks the number up as it is typed and shows whose it is.
+  void _teamChanged() {
+    final number = _teamNumber;
+    final controller = SolarAppScope.of(context);
+    setState(() => _found = _describe(controller, number));
+    _lookup?.cancel();
+    if (number.length < 3 || _found != null) return;
+    _lookup = Timer(const Duration(milliseconds: 350), () async {
+      await controller.preloadLiveSearchTeams(number);
+      if (!mounted || _teamNumber != number) return;
+      setState(() => _found = _describe(controller, number));
+    });
+  }
+
+  String? _describe(AppSessionController controller, String number) {
+    final team = controller
+        .searchCachedTeams(number)
+        .where((t) => t.number.trim().toUpperCase() == number)
+        .firstOrNull;
+    if (team == null) return null;
+    final text = <String>[
+      team.teamName.trim(),
+      solarPlace(team.location),
+    ].where((p) => p.isNotEmpty).join(', ');
+    return text.isEmpty ? null : text;
+  }
+
+  void _go(int page, {double velocity = 0}) {
+    final next = page.clamp(_welcome, _reach);
+    if (next != _page) {
+      HapticFeedback.selectionClick();
+      setState(() => _page = next);
+      switch (next) {
+        case _teamPage:
+          _teamFocus.requestFocus();
+        case _namePage:
+          _nameFocus.requestFocus();
+        case _followPage:
+          _followFocus.requestFocus();
+        default:
+          FocusScope.of(context).unfocus();
+      }
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _position.value = next.toDouble();
+      return;
+    }
+    _position.animateWith(
+      SpringSimulation(
+        const SpringDescription(mass: 1, stiffness: 190, damping: 25),
+        _position.value,
+        next.toDouble(),
+        velocity,
+      )..tolerance = const Tolerance(distance: 0.001, velocity: 0.01),
     );
   }
 
+  void _dragged(DragUpdateDetails details) {
+    final width = MediaQuery.sizeOf(context).width;
+    var by = -details.delta.dx / width;
+    final past =
+        (_position.value <= 0 && by < 0) ||
+        (_position.value >= _reach && by > 0);
+    if (past) by *= 0.25;
+    _position.value += by;
+  }
+
+  void _released(DragEndDetails details) {
+    final speed =
+        -(details.primaryVelocity ?? 0) / MediaQuery.sizeOf(context).width;
+    final target = speed.abs() > 0.6
+        ? (speed > 0 ? _page + 1 : _page - 1)
+        : _position.value.round();
+    _go(target, velocity: speed);
+  }
+
+  void _next() {
+    if (_page == _followPage && _follow.text.isNotEmpty) {
+      final typed = _follow.text.trim();
+      _follow.clear();
+      if (!_following.contains(typed)) {
+        setState(() => _following = <String>[..._following, typed]);
+      }
+    }
+    if (_page == _lookPage) {
+      unawaited(_finish());
+    } else {
+      _go(_page + 1);
+    }
+  }
+
   Future<void> _finish() async {
-    if (widget.previewOnly) {
-      Navigator.of(context).pop();
-      return;
-    }
-    if (_team.text.trim().isEmpty) {
-      solarToast(context, 'Enter your team number first.');
-      _go(1);
-      return;
-    }
     setState(() => _finishing = true);
     final controller = SolarAppScope.of(context);
     try {
-      final primary = _team.text.trim().toUpperCase();
+      final name = _name.text.trim();
       await controller.createLocalAccount(
-        teamNumber: primary,
-        fullName: _name.text.trim().isEmpty ? null : _name.text.trim(),
-        competitionPreference: _competition,
+        teamNumber: _teamNumber,
+        fullName: name.isEmpty ? null : name,
       );
-      final extra =
-          _favorites.text
-              .split(RegExp(r'[,\s]+'))
-              .map((t) => t.trim().toUpperCase())
-              .where((t) => t.isNotEmpty && t != primary)
-              .toSet()
-              .toList()
-            ..sort();
-      if (extra.isNotEmpty) {
+      if (_following.isNotEmpty) {
         await controller.setFollowMode(AppFollowMode.multi);
-        await controller.setFavoriteTeamNumbers(extra);
+        await controller.setFavoriteTeamNumbers(_following);
       }
-      await controller.completeOnboarding(
-        themeModePreference: _theme,
-        competitionPreference: _competition,
-      );
+      await controller.completeOnboarding(themeModePreference: _pickedTheme);
       if (!mounted) return;
       Navigator.of(
         context,
@@ -104,104 +203,362 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return SolarPage(
-      padTop: false,
-      child: PageView(
-        controller: _pages,
-        physics: const NeverScrollableScrollPhysics(),
-        children: <Widget>[
-          _Welcome(
-            onStart: () => _go(1),
-            onSignIn: () =>
-                Navigator.of(context).pushNamed(SignInScreen.routeName),
-          ),
-          _Step(
-            step: 1,
-            title: 'Your team',
-            subtitle: "We'll put its matches and rankings first.",
-            onBack: () => _go(0),
-            primary: 'Continue',
-            onPrimary: () {
-              if (_team.text.trim().isEmpty) {
-                solarToast(context, 'Enter your team number.');
-                return;
-              }
-              _go(2);
-            },
-            secondary: 'Skip',
-            onSecondary: () => _go(2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                SolarField(
-                  key: const ValueKey<String>('onboarding-team'),
-                  label: 'Team number',
-                  controller: _team,
-                  hint: '98601B',
-                  textCapitalization: TextCapitalization.characters,
-                ),
-                const SizedBox(height: 14),
-                SolarField(
-                  label: 'Your name (optional)',
-                  controller: _name,
-                  hint: 'What should we call you?',
-                  textCapitalization: TextCapitalization.words,
-                  autofillHints: const <String>[AutofillHints.givenName],
-                ),
-              ],
-            ),
-          ),
-          _Step(
-            step: 2,
-            title: 'Your program',
-            subtitle: 'Events, teams and rankings follow this.',
-            onBack: () => _go(1),
-            primary: 'Continue',
-            onPrimary: () => _go(3),
-            secondary: 'Skip',
-            onSecondary: () => _go(3),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                for (final value in AppCompetitionPreference.values)
-                  _Choice(
-                    label: _programLabel(value),
-                    selected: value == _competition,
-                    onTap: () => setState(() => _competition = value),
+    final ink = SolarInk.of(context);
+    final controller = SolarAppScope.of(context);
+    final empty = switch (_page) {
+      _namePage => _name.text.trim().isEmpty,
+      _followPage => _following.isEmpty && _follow.text.isEmpty,
+      _ => false,
+    };
+    final blocked = _page == _teamPage && _teamNumber.isEmpty;
+    final label = switch (_page) {
+      _welcome => 'Get started',
+      _lookPage => 'Done',
+      _ => empty ? 'Skip' : 'Continue',
+    };
+
+    return PopScope(
+      canPop: _page == _welcome,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _go(_page - 1);
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: ink.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          backgroundColor: ink.bg,
+          body: SafeArea(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragUpdate: _dragged,
+              onHorizontalDragEnd: _released,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Column(
+                    children: <Widget>[
+                      _TopBar(
+                        position: _position,
+                        last: _lookPage,
+                        page: _page,
+                        onBack: () => _go(_page - 1),
+                      ),
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[
+                            _Layer(
+                              index: _welcome,
+                              position: _position,
+                              builder: (drift) => _WelcomePage(drift: drift),
+                            ),
+                            _Layer(
+                              index: _teamPage,
+                              position: _position,
+                              builder: (drift) => _Question(
+                                drift: drift,
+                                title: "What's your team number?",
+                                note: _found,
+                                child: SolarBigField(
+                                  key: const ValueKey<String>(
+                                    'onboarding-team',
+                                  ),
+                                  label: 'Team number',
+                                  hint: '98601B',
+                                  size: 60,
+                                  controller: _team,
+                                  focusNode: _teamFocus,
+                                  capitalization: TextCapitalization.characters,
+                                  formatters: const <TextInputFormatter>[
+                                    SolarTeamNumberFormatter(),
+                                  ],
+                                  onSubmitted: blocked ? null : _next,
+                                ),
+                              ),
+                            ),
+                            _Layer(
+                              index: _namePage,
+                              position: _position,
+                              builder: (drift) => _Question(
+                                drift: drift,
+                                title: "What's your name?",
+                                child: SolarBigField(
+                                  key: const ValueKey<String>(
+                                    'onboarding-name',
+                                  ),
+                                  label: 'Your name',
+                                  hint: 'First name',
+                                  controller: _name,
+                                  focusNode: _nameFocus,
+                                  capitalization: TextCapitalization.words,
+                                  autofillHints: const <String>[
+                                    AutofillHints.givenName,
+                                  ],
+                                  onSubmitted: _next,
+                                ),
+                              ),
+                            ),
+                            _Layer(
+                              index: _followPage,
+                              position: _position,
+                              builder: (drift) => _Question(
+                                drift: drift,
+                                title: 'Following any other teams?',
+                                child: SolarTeamPicker(
+                                  teams: _following,
+                                  input: _follow,
+                                  focusNode: _followFocus,
+                                  onChanged: (teams) => setState(
+                                    () => _following = teams
+                                        .where((t) => t != _teamNumber)
+                                        .toList(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            _Layer(
+                              index: _lookPage,
+                              position: _position,
+                              builder: (drift) => _Question(
+                                drift: drift,
+                                title: 'Light or dark?',
+                                child: _LookPicker(
+                                  selected: controller.themeModePreference,
+                                  onSelected: (theme) {
+                                    HapticFeedback.selectionClick();
+                                    // Takes effect at once, so you see it.
+                                    setState(() => _pickedTheme = theme);
+                                    unawaited(
+                                      controller.setThemeModePreference(theme),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            AnimatedOpacity(
+                              duration: const Duration(milliseconds: 200),
+                              opacity: blocked ? 0.3 : 1,
+                              child: SolarPillButton(
+                                key: const ValueKey<String>('onboarding-next'),
+                                label: label,
+                                primary: !empty,
+                                loading: _finishing,
+                                onTap: blocked ? null : _next,
+                              ),
+                            ),
+                            _WelcomeFooter(
+                              position: _position,
+                              onSignIn: controller.hasCloudAccounts
+                                  ? () => Navigator.of(
+                                      context,
+                                    ).pushNamed(SignInScreen.routeName)
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                const SizedBox(height: 18),
-                SolarField(
-                  label: 'Other teams to follow (optional)',
-                  controller: _favorites,
-                  hint: '1698Z, 2145V',
-                  textCapitalization: TextCapitalization.characters,
                 ),
-              ],
-            ),
-          ),
-          _Step(
-            step: 3,
-            title: 'Your look',
-            subtitle: 'You can change this any time in your profile.',
-            onBack: () => _go(2),
-            primary: 'Finish',
-            loading: _finishing,
-            onPrimary: _finish,
-            child: SolarSegments(
-              labels: const <String>['System', 'Light', 'Dark'],
-              selected: switch (_theme) {
-                AppThemeModePreference.light => 'Light',
-                AppThemeModePreference.dark => 'Dark',
-                AppThemeModePreference.system => 'System',
-              },
-              onSelected: (label) => setState(
-                () => _theme = switch (label) {
-                  'Light' => AppThemeModePreference.light,
-                  'Dark' => AppThemeModePreference.dark,
-                  _ => AppThemeModePreference.system,
-                },
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Moves a page's parts at different speeds as the page comes and goes.
+class _Drift {
+  const _Drift(this.offset, this.width);
+
+  /// 0 on screen, 1 a page to the right, -1 a page to the left.
+  final double offset;
+  final double width;
+
+  Widget call(double depth, Widget child) => Transform.translate(
+    offset: Offset(offset * width * (0.55 + depth * 0.35), 0),
+    child: Opacity(
+      opacity: (1 - offset.abs() * (1.3 + depth * 0.5)).clamp(0.0, 1.0),
+      child: child,
+    ),
+  );
+}
+
+/// One page in the stack. Pages stay alive off screen, so a field can take
+/// focus (and keep the keyboard up) before its page has slid in.
+class _Layer extends StatelessWidget {
+  const _Layer({
+    required this.index,
+    required this.position,
+    required this.builder,
+  });
+
+  final int index;
+  final Animation<double> position;
+  final Widget Function(_Drift drift) builder;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => AnimatedBuilder(
+      animation: position,
+      builder: (context, _) {
+        final offset = index - position.value;
+        final hidden = offset.abs() >= 0.98;
+        return Offstage(
+          offstage: hidden,
+          child: TickerMode(
+            enabled: !hidden,
+            child: IgnorePointer(
+              ignoring: offset.abs() > 0.5,
+              child: builder(_Drift(offset, box.maxWidth)),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.position,
+    required this.last,
+    required this.page,
+    required this.onBack,
+  });
+
+  final Animation<double> position;
+  final int last;
+  final int page;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return AnimatedBuilder(
+      animation: position,
+      builder: (context, _) {
+        final shown = position.value.clamp(0.0, 1.0);
+        return IgnorePointer(
+          ignoring: page == 0,
+          child: ExcludeSemantics(
+            excluding: page == 0,
+            child: Opacity(
+              opacity: shown,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 24, 0),
+                child: Row(
+                  children: <Widget>[
+                    SolarBackButton(onBack: onBack),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Semantics(
+                        label: 'Step $page of $last',
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: Stack(
+                            children: <Widget>[
+                              Container(height: 3, color: ink.line),
+                              FractionallySizedBox(
+                                widthFactor: (position.value / last).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                                child: Container(height: 3, color: ink.ink),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Question extends StatelessWidget {
+  const _Question({
+    required this.drift,
+    required this.title,
+    required this.child,
+    this.note,
+  });
+
+  final _Drift drift;
+  final String title;
+  final Widget child;
+
+  /// A quiet line under the answer, such as whose number it is.
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 36, 24, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          drift(
+            0,
+            Text(
+              title,
+              style: TextStyle(
+                color: ink.sub,
+                fontSize: 20,
+                height: 1.3,
+                fontWeight: FontWeight.w500,
+                letterSpacing: -0.3,
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          drift(1, child),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, -0.4),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: note == null
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    key: ValueKey<String>(note!),
+                    padding: const EdgeInsets.only(top: 14),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: drift(
+                        1.6,
+                        Text(
+                          note!,
+                          style: TextStyle(color: ink.muted, fontSize: 16),
+                        ),
+                      ),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -209,123 +566,96 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 }
 
-String _programLabel(AppCompetitionPreference value) => switch (value) {
-  AppCompetitionPreference.vexV5 => 'VEX V5',
-  AppCompetitionPreference.vexIQ => 'VEX IQ',
-  AppCompetitionPreference.vexU => 'VEX U',
-  AppCompetitionPreference.vexAI => 'VEX AI',
-};
+/// Sign in and the small print; folds away as the questions slide in.
+class _WelcomeFooter extends StatelessWidget {
+  const _WelcomeFooter({required this.position, required this.onSignIn});
 
-class _Welcome extends StatelessWidget {
-  const _Welcome({required this.onStart, required this.onSignIn});
+  final Animation<double> position;
+  final VoidCallback? onSignIn;
 
-  final VoidCallback onStart;
-  final VoidCallback onSignIn;
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: position,
+    builder: (context, child) {
+      final shown = (1 - position.value).clamp(0.0, 1.0);
+      return ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: shown,
+          child: Opacity(
+            opacity: shown,
+            child: IgnorePointer(
+              ignoring: shown < 0.5,
+              child: ExcludeSemantics(excluding: shown < 0.5, child: child),
+            ),
+          ),
+        ),
+      );
+    },
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (onSignIn != null) ...<Widget>[
+          const SizedBox(height: 8),
+          SolarPillButton(
+            label: 'I have an account',
+            primary: false,
+            onTap: onSignIn,
+          ),
+        ],
+        const SizedBox(height: 14),
+        const SolarLegalText(lead: ''),
+      ],
+    ),
+  );
+}
+
+/// The welcome: match cards dealt one after another, like a day at an event.
+class _WelcomePage extends StatelessWidget {
+  const _WelcomePage({required this.drift});
+
+  final _Drift drift;
 
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final points = <(IconData, String, String)>[
-      (
-        Icons.schedule_rounded,
-        'Your next match, first',
-        'Field, time, alliance partners and a win chance.',
-      ),
-      (
-        Icons.emoji_events_outlined,
-        'Every team, ranked',
-        'Skills, Solar ratings and event standings.',
-      ),
-      (
-        Icons.timer_outlined,
-        'Tools for the pits',
-        'A skills timer, a score calculator and field notes.',
-      ),
-    ];
-    return SafeArea(
-      child: LayoutBuilder(
-        builder: (context, box) => SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: box.maxHeight - 64),
-            child: IntrinsicHeight(
-              child: Column(
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: math.max(0, box.maxHeight - 20),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              SizedBox(height: box.maxHeight < 500 ? 0 : 24),
+              drift(1.2, const _DealtMatches()),
+              SizedBox(height: box.maxHeight < 500 ? 16 : 40),
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  // No logo here: the canvas Welcome leads with the words.
-                  const SizedBox(height: 48),
-                  Text(
-                    'SolarScout',
-                    style: TextStyle(
-                      color: ink.muted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  drift(
+                    0.4,
+                    Text('SolarScout', style: solarTitleStyle(ink, size: 40)),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    'Scout every match,\nall season.',
-                    style: solarTitleStyle(ink, size: 40),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Schedules, scores and rankings for your VEX team, in one place.',
-                    style: TextStyle(color: ink.sub, fontSize: 16, height: 1.5),
-                  ),
-                  const SizedBox(height: 30),
-                  for (final (icon, title, body) in points)
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      decoration: BoxDecoration(
-                        border: Border(top: BorderSide(color: ink.line)),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Icon(icon, color: ink.ink, size: 20),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  title,
-                                  style: TextStyle(
-                                    color: ink.ink,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  body,
-                                  style: TextStyle(
-                                    color: ink.muted,
-                                    fontSize: 13,
-                                    height: 1.45,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                  drift(
+                    0,
+                    Text(
+                      'Match times, scores and rankings for VEX\u{00A0}V5.',
+                      style: TextStyle(
+                        color: ink.sub,
+                        fontSize: 17,
+                        height: 1.4,
                       ),
                     ),
-                  const Spacer(),
-                  const SizedBox(height: 24),
-                  SolarPillButton(
-                    key: const ValueKey<String>('onboarding-start'),
-                    label: 'Get started',
-                    onTap: onStart,
-                  ),
-                  const SizedBox(height: 10),
-                  SolarPillButton(
-                    label: 'I already have an account',
-                    primary: false,
-                    onTap: onSignIn,
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 8),
+            ],
           ),
         ),
       ),
@@ -333,117 +663,253 @@ class _Welcome extends StatelessWidget {
   }
 }
 
-class _Step extends StatelessWidget {
-  const _Step({
-    required this.step,
-    required this.title,
-    required this.subtitle,
-    required this.onBack,
-    required this.primary,
-    required this.onPrimary,
-    required this.child,
-    this.secondary,
-    this.onSecondary,
-    this.loading = false,
-  });
+typedef _Sample = ({
+  String match,
+  String time,
+  bool red,
+  List<String> ours,
+  List<String> theirs,
+});
 
-  final int step;
-  final String title;
-  final String subtitle;
-  final VoidCallback onBack;
-  final String primary;
-  final VoidCallback onPrimary;
-  final String? secondary;
-  final VoidCallback? onSecondary;
-  final bool loading;
-  final Widget child;
+class _DealtMatches extends StatefulWidget {
+  const _DealtMatches();
 
   @override
-  Widget build(BuildContext context) {
-    final ink = SolarInk.of(context);
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                SolarBackButton(onBack: onBack),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Row(
-                    children: <Widget>[
-                      for (var i = 1; i <= 3; i++) ...<Widget>[
-                        Expanded(
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 300),
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: i <= step ? ink.ink : ink.line,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        if (i < 3) const SizedBox(width: 6),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.only(top: 28, bottom: 16),
-                children: <Widget>[
-                  Text(
-                    'Step $step of 3',
-                    style: TextStyle(
-                      color: ink.muted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(title, style: solarTitleStyle(ink)),
-                  const SizedBox(height: 8),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      color: ink.muted,
-                      fontSize: 15,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  child,
-                ],
-              ),
-            ),
-            SolarPillButton(label: primary, onTap: onPrimary, loading: loading),
-            if (secondary != null) ...<Widget>[
-              const SizedBox(height: 6),
-              SolarPillButton(
-                label: secondary!,
-                primary: false,
-                height: 48,
-                onTap: onSecondary,
-              ),
+  State<_DealtMatches> createState() => _DealtMatchesState();
+}
+
+class _DealtMatchesState extends State<_DealtMatches>
+    with SingleTickerProviderStateMixin {
+  static const List<_Sample> _samples = <_Sample>[
+    (
+      match: 'Q12',
+      time: '9:40 AM',
+      red: true,
+      ours: <String>['98601B', '8737H'],
+      theirs: <String>['90262A', '3588T'],
+    ),
+    (
+      match: 'Q27',
+      time: '11:15 AM',
+      red: false,
+      ours: <String>['98601B', '1727A'],
+      theirs: <String>['5225B', '2011C'],
+    ),
+    (
+      match: 'Q41',
+      time: '2:05 PM',
+      red: true,
+      ours: <String>['98601B', '15442X'],
+      theirs: <String>['687G', '92821A'],
+    ),
+  ];
+
+  late final AnimationController _deal = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..addStatusListener(_dealt);
+  Timer? _rest;
+  int _top = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _rest?.cancel();
+      _rest = null;
+    } else {
+      _rest ??= _wait();
+    }
+  }
+
+  Timer _wait() => Timer(const Duration(milliseconds: 2200), () {
+    if (mounted) _deal.forward(from: 0);
+  });
+
+  void _dealt(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    setState(() => _top++);
+    _deal.value = 0;
+    _rest = _wait();
+  }
+
+  @override
+  void dispose() {
+    _rest?.cancel();
+    _deal.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox(
+      height: 246,
+      child: AnimatedBuilder(
+        animation: _deal,
+        builder: (context, _) {
+          final leave = Curves.easeInCubic.transform(_deal.value);
+          final rise = Curves.easeOutCubic.transform(_deal.value);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              for (var depth = 3; depth >= 0; depth--)
+                _card(depth, leave: leave, rise: rise),
             ],
-          ],
+          );
+        },
+      ),
+    ),
+  );
+
+  /// Depth 0 is the card on top (on its way out while dealing); the ones
+  /// behind it step forward.
+  Widget _card(int depth, {required double leave, required double rise}) {
+    final sample = _samples[(_top + depth) % _samples.length];
+    final back = depth == 0 ? 0.0 : depth - rise;
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: Opacity(
+        opacity: depth == 0
+            // Solid until it is nearly gone, so the two never read as one.
+            ? ((1 - leave) * 5).clamp(0.0, 1.0)
+            : (1 - (back - 1).clamp(0.0, 2.0)).clamp(0.0, 1.0),
+        child: Transform(
+          alignment: Alignment.bottomCenter,
+          transform: Matrix4.identity()
+            ..translateByDouble(
+              depth == 0 ? -leave * 560 : 0,
+              depth == 0 ? leave * 30 : -back * 24,
+              0,
+              1,
+            )
+            ..rotateZ(depth == 0 ? -leave * 0.16 : 0)
+            ..scaleByDouble(1 - back * 0.07, 1 - back * 0.07, 1, 1),
+          child: _SampleCard(sample: sample),
         ),
       ),
     );
   }
 }
 
-class _Choice extends StatelessWidget {
-  const _Choice({
+class _SampleCard extends StatelessWidget {
+  const _SampleCard({required this.sample});
+
+  final _Sample sample;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    Widget teams(List<String> numbers, bool red, bool end) => Column(
+      crossAxisAlignment: end
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: <Widget>[
+        for (final number in numbers)
+          Text(
+            number,
+            style: TextStyle(
+              color: red ? ink.redOnCard : ink.blueOnCard,
+              fontSize: 17,
+              height: 1.4,
+              fontWeight: number == '98601B'
+                  ? FontWeight.w700
+                  : FontWeight.w500,
+            ),
+          ),
+      ],
+    );
+    return Container(
+      height: 188,
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+      decoration: BoxDecoration(
+        color: sample.red ? ink.redCard : ink.blueCard,
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  sample.match,
+                  style: TextStyle(
+                    color: ink.ink,
+                    fontSize: 54,
+                    height: 1,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -2.6,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  sample.time,
+                  style: TextStyle(
+                    color: ink.ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          Row(
+            children: <Widget>[
+              Expanded(child: teams(sample.ours, sample.red, false)),
+              teams(sample.theirs, !sample.red, true),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Three little phones: like the system, light, dark.
+class _LookPicker extends StatelessWidget {
+  const _LookPicker({required this.selected, required this.onSelected});
+
+  final AppThemeModePreference selected;
+  final ValueChanged<AppThemeModePreference> onSelected;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      for (final (theme, label) in const <(AppThemeModePreference, String)>[
+        (AppThemeModePreference.system, 'Match phone'),
+        (AppThemeModePreference.light, 'Light'),
+        (AppThemeModePreference.dark, 'Dark'),
+      ]) ...<Widget>[
+        if (theme != AppThemeModePreference.system) const SizedBox(width: 12),
+        Expanded(
+          child: _LookOption(
+            theme: theme,
+            label: label,
+            selected: theme == selected,
+            onTap: () => onSelected(theme),
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
+class _LookOption extends StatelessWidget {
+  const _LookOption({
+    required this.theme,
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
+  final AppThemeModePreference theme;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -451,54 +917,124 @@ class _Choice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    return SolarPressable(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: ink.line)),
-        ),
-        child: Row(
+    const duration = Duration(milliseconds: 260);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: SolarPressable(
+        onTap: onTap,
+        child: Column(
           children: <Widget>[
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: ink.ink,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+            AnimatedContainer(
+              duration: duration,
+              curve: Curves.easeOutCubic,
+              padding: EdgeInsets.all(selected ? 10 : 14),
+              decoration: BoxDecoration(
+                color: selected ? ink.card : ink.chip,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: AspectRatio(
+                aspectRatio: 0.56,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: switch (theme) {
+                    AppThemeModePreference.light => const _MiniHome(
+                      SolarInk.light,
+                    ),
+                    AppThemeModePreference.dark => const _MiniHome(
+                      SolarInk.darkInk,
+                    ),
+                    AppThemeModePreference.system => const Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        _MiniHome(SolarInk.light),
+                        ClipPath(
+                          clipper: _HalfClipper(),
+                          child: _MiniHome(SolarInk.darkInk),
+                        ),
+                      ],
+                    ),
+                  },
                 ),
               ),
             ),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected ? ink.ink : ink.line,
-                  width: 2,
-                ),
+            const SizedBox(height: 10),
+            AnimatedDefaultTextStyle(
+              duration: duration,
+              style: TextStyle(
+                color: selected ? ink.ink : ink.muted,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                fontFamily: DefaultTextStyle.of(context).style.fontFamily,
               ),
-              alignment: Alignment.center,
-              child: AnimatedScale(
-                scale: selected ? 1 : 0,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutBack,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: ink.ink,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
+              child: Text(label, textAlign: TextAlign.center),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+/// The right half, cut on a slant.
+class _HalfClipper extends CustomClipper<Path> {
+  const _HalfClipper();
+
+  @override
+  Path getClip(Size size) => Path()
+    ..moveTo(size.width * 0.68, 0)
+    ..lineTo(size.width, 0)
+    ..lineTo(size.width, size.height)
+    ..lineTo(size.width * 0.32, size.height)
+    ..close();
+
+  @override
+  bool shouldReclip(_HalfClipper oldClipper) => false;
+}
+
+/// The home page in miniature.
+class _MiniHome extends StatelessWidget {
+  const _MiniHome(this.ink);
+
+  final SolarInk ink;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final u = box.maxWidth / 20;
+      Widget bar(double width, double height, Color color) => Container(
+        width: width * u,
+        height: height * u,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(height * u / 2),
+        ),
+      );
+      return Container(
+        color: ink.bg,
+        padding: EdgeInsets.fromLTRB(2 * u, 3 * u, 2 * u, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            bar(8, 1.8, ink.ink),
+            SizedBox(height: 1.8 * u),
+            Container(
+              height: 9 * u,
+              decoration: BoxDecoration(
+                color: ink.card,
+                borderRadius: BorderRadius.circular(2.4 * u),
+              ),
+            ),
+            SizedBox(height: 2 * u),
+            for (final width in const <double>[13, 10, 12]) ...<Widget>[
+              bar(width, 1.1, ink.bone),
+              SizedBox(height: 1.6 * u),
+            ],
+          ],
+        ),
+      );
+    },
+  );
 }

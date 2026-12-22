@@ -60,15 +60,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           final children = <Widget>[
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: SolarBackHeader(
-                actions: <Widget>[
-                  SolarRoundButton(
-                    icon: Icons.tune_rounded,
-                    tooltip: 'Notification settings',
-                    onTap: () => Navigator.of(context).pushNamed('/profile'),
-                  ),
-                ],
-              ),
+              child: SolarBackHeader(),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
@@ -76,12 +68,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
           ];
           if (data == null) {
-            children.add(const SolarNote('Loading…', loading: true));
+            children.add(
+              const SolarNote(
+                'Loading notifications',
+                loading: true,
+                skeleton: SolarSkeletonShape.line,
+              ),
+            );
           } else if (!data.hasItems) {
             children.add(
               const SolarNote(
-                'Nothing yet. Your next match and results show up here once '
-                'your event posts its schedule.',
+                "Nothing yet. We'll tell you 10 and 5 minutes before each match.",
               ),
             );
           } else {
@@ -123,7 +120,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               for (final result in data.recentResults) {
                 final match = result.match;
                 final outcome = _outcome(match, mine);
-                final score = _score(match);
+                final score = _score(match, mine);
                 children.add(
                   _NoticeRow(
                     title:
@@ -190,7 +187,8 @@ String? _outcome(MatchSummary match, String? team) {
   return 'you tied';
 }
 
-String _score(MatchSummary match) {
+/// Your score first, when we know which side is yours.
+String _score(MatchSummary match, String? team) {
   final red = match.alliances
       .where((a) => a.color.toLowerCase().contains('red'))
       .firstOrNull;
@@ -198,7 +196,9 @@ String _score(MatchSummary match) {
       .where((a) => a.color.toLowerCase().contains('blue'))
       .firstOrNull;
   if (red == null || blue == null) return '';
-  return '${red.score}–${blue.score}';
+  return _sideOf(match, team) == 'blue'
+      ? '${blue.score}–${red.score}'
+      : '${red.score}–${blue.score}';
 }
 
 class _NoticeRow extends StatelessWidget {

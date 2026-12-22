@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/robot_events_models.dart';
 import '../ui/models/solar_notification_center_snapshot.dart';
 import '../ui/models/team_stats_snapshot.dart';
+import 'solar_match_alerts.dart';
 
 class SolarIosCompanionService {
   const SolarIosCompanionService();
@@ -12,6 +13,8 @@ class SolarIosCompanionService {
   Future<void> sync({
     required String teamNumber,
     required SolarNotificationCenterSnapshot snapshot,
+    required SolarAlertPlan alerts,
+    required int unread,
     TeamStatsSnapshot? teamStats,
   }) async {
     try {
@@ -32,12 +35,26 @@ class SolarIosCompanionService {
         'recentResults': snapshot.recentResults
             .map<Map<String, Object?>>(_resultPayload)
             .toList(growable: false),
+        'reminders': <Object?>[for (final a in alerts.reminders) a.toJson()],
+        'result': alerts.result?.toJson(),
+        'unread': unread,
         'updatedAt': DateTime.now().millisecondsSinceEpoch,
       });
     } on MissingPluginException {
       // iOS-only bridge.
     } on PlatformException {
       // Keep the app responsive even if native sync is unavailable.
+    }
+  }
+
+  /// Stops the screen from locking, for as long as a timer is running.
+  Future<void> keepAwake(bool on) async {
+    try {
+      await _channel.invokeMethod<void>('keepAwake', on);
+    } on MissingPluginException {
+      // Not on a phone.
+    } on PlatformException {
+      // The screen may lock; the timer still keeps time.
     }
   }
 
@@ -173,38 +190,16 @@ class SolarIosCompanionService {
     return '';
   }
 
+  /// The same time the reminders go by.
   DateTime? _estimatedScheduledAt(SolarNotificationCenterSnapshot snapshot) {
     final upcoming = snapshot.upcomingMatch;
-    if (upcoming == null) {
-      return null;
-    }
-
-    final base = upcoming.scheduled ?? upcoming.started;
-    if (base == null) {
-      return null;
-    }
-
-    Duration delay = Duration.zero;
-    for (final result in snapshot.recentResults) {
-      if (result.match.event.id != upcoming.event.id) {
-        continue;
-      }
-      final scheduled = result.match.scheduled;
-      final started = result.match.started;
-      if (scheduled == null || started == null) {
-        continue;
-      }
-      final candidate = started.difference(scheduled);
-      if (candidate.inMinutes <= 0) {
-        continue;
-      }
-      if (candidate.inMinutes > 45) {
-        continue;
-      }
-      delay = candidate;
-      break;
-    }
-    return base.add(delay);
+    return upcoming == null
+        ? null
+        : SolarMatchAlerts.expectedStart(
+            upcoming,
+            snapshot.recentResults,
+            DateTime.now(),
+          );
   }
 
   String _matchLabel(MatchSummary match) {

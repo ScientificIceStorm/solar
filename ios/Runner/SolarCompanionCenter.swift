@@ -69,6 +69,9 @@ final class SolarCompanionCenter: NSObject {
     case "clearCompanion":
       clearAll()
       result(nil)
+    case "keepAwake":
+      UIApplication.shared.isIdleTimerDisabled = call.arguments as? Bool ?? false
+      result(nil)
     case "consumePendingCompanionRoute":
       let route = pendingCompanionRoute
       pendingCompanionRoute = nil
@@ -144,6 +147,9 @@ final class SolarCompanionCenter: NSObject {
     }
   }
 
+  /// Hands over the alerts the app worked out (solar_match_alerts.dart).
+  /// Reminders that are already waiting are only replaced or dropped, and a
+  /// result is one notification that the next result takes the place of.
   private func scheduleNotifications(
     for payload: SolarCompanionPayload,
     authorized: Bool
@@ -152,93 +158,57 @@ final class SolarCompanionCenter: NSObject {
       return
     }
 
-    center.removeAllPendingNotificationRequests()
+    let reminders = payload.reminders ?? []
+    let wanted = Set(reminders.map(\.id))
+    center.getPendingNotificationRequests { [center] pending in
+      let stale = pending.map(\.identifier).filter { !wanted.contains($0) }
+      center.removePendingNotificationRequests(withIdentifiers: stale)
 
-    if let upcoming = payload.upcoming {
-      scheduleUpcomingNotifications(for: upcoming)
+      for reminder in reminders {
+        guard let at = reminder.at else { continue }
+        let seconds = Date(timeIntervalSince1970: TimeInterval(at) / 1000).timeIntervalSinceNow
+        guard seconds > 0 else { continue }
+        center.add(
+          UNNotificationRequest(
+            identifier: reminder.id,
+            content: Self.content(for: reminder),
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+          )
+        )
+      }
+
+      if let result = payload.result {
+        center.add(
+          UNNotificationRequest(
+            identifier: result.id,
+            content: Self.content(for: result),
+            trigger: nil
+          )
+        )
+      }
     }
 
-    scheduleResultNotifications(for: payload.recentResults)
+    // "Q12 in 5 minutes" is no use once Q12 has started.
+    center.getDeliveredNotifications { [center] delivered in
+      let old = delivered.filter {
+        $0.request.identifier.hasPrefix("solar.upcoming.")
+          && Date().timeIntervalSince($0.date) > 15 * 60
+      }
+      center.removeDeliveredNotifications(withIdentifiers: old.map(\.request.identifier))
+    }
   }
 
-  private func scheduleUpcomingNotifications(for upcoming: SolarUpcomingPayload) {
-    guard let scheduledAt = upcoming.scheduledAt else {
-      return
-    }
-
-    let eventDate = Date(timeIntervalSince1970: TimeInterval(scheduledAt) / 1000)
-    let offsets = [10, 5]
-    for offset in offsets {
-      let triggerDate = eventDate.addingTimeInterval(TimeInterval(-offset * 60))
-      guard triggerDate > Date() else {
-        continue
-      }
-
-      let content = UNMutableNotificationContent()
-      content.title = "\(upcoming.matchLabel ?? upcoming.matchName) in \(offset)m"
-      content.body =
-        "\(upcoming.eventName) • \(upcoming.divisionName)\(upcoming.fieldName.isEmpty ? "" : " • \(upcoming.fieldName)")"
-      content.sound = .default
-
-      let components = Calendar.current.dateComponents(
-        [.year, .month, .day, .hour, .minute, .second],
-        from: triggerDate
-      )
-      let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-      let request = UNNotificationRequest(
-        identifier: "solar.upcoming.\(upcoming.id).\(offset)",
-        content: content,
-        trigger: trigger
-      )
-      center.add(request)
-    }
-  }
-
-  private func scheduleResultNotifications(for results: [SolarRecentResultPayload]) {
-    let defaults = SolarCompanionStore.sharedDefaults()
-    let announced = Set(defaults.stringArray(forKey: SolarCompanionStore.announcedResultsKey) ?? [])
-    var updatedAnnounced = announced
-    let now = Date()
-
-    for result in results {
-      let identifier = "solar.result.\(result.id)"
-      guard !updatedAnnounced.contains(identifier) else {
-        continue
-      }
-
-      if let completedAt = result.completedAt {
-        let completedDate = Date(timeIntervalSince1970: TimeInterval(completedAt) / 1000)
-        guard now.timeIntervalSince(completedDate) <= 60 * 60 * 12 else {
-          continue
-        }
-      }
-
-      let content = UNMutableNotificationContent()
-      let didWin = result.allianceScore > result.opponentScore
-      let didTie = result.allianceScore == result.opponentScore
-      content.title = didTie
-        ? "\(result.matchLabel ?? result.matchName) ended in a tie"
-        : didWin
-        ? "You won \(result.matchLabel ?? result.matchName)"
-        : "You lost \(result.matchLabel ?? result.matchName)"
-      content.body =
-        "\(result.eventName) • \(result.allianceScore)-\(result.opponentScore)"
-      content.sound = .default
-
-      let request = UNNotificationRequest(
-        identifier: identifier,
-        content: content,
-        trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
-      )
-      center.add(request)
-      updatedAnnounced.insert(identifier)
-    }
-
-    defaults.set(Array(updatedAnnounced), forKey: SolarCompanionStore.announcedResultsKey)
+  private static func content(for alert: SolarAlertPayload) -> UNNotificationContent {
+    let content = UNMutableNotificationContent()
+    content.title = alert.title
+    content.body = alert.body
+    content.sound = .default
+    content.threadIdentifier = "solar.matches"
+    return content
   }
 
   private func updateBadgeCount(for payload: SolarCompanionPayload) {
-    let count = (payload.upcoming == nil ? 0 : 1) + payload.recentResults.count
+    let count = payload.unread ?? 0
     DispatchQueue.main.async {
       UIApplication.shared.applicationIconBadgeNumber = count
     }
@@ -330,7 +300,6 @@ final class SolarCompanionCenter: NSObject {
     center.removeAllDeliveredNotifications()
     let defaults = SolarCompanionStore.sharedDefaults()
     defaults.removeObject(forKey: SolarCompanionStore.payloadKey)
-    defaults.removeObject(forKey: SolarCompanionStore.announcedResultsKey)
     DispatchQueue.main.async {
       UIApplication.shared.applicationIconBadgeNumber = 0
     }

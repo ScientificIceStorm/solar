@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../theme/solar_ink.dart';
+import '../widgets/solar_skeleton.dart';
 import 'home_screen.dart';
 import 'onboarding_screen.dart';
 import 'reset_password_screen.dart';
 
-/// A quiet mark while the app starts, then on to the right first page.
+/// The home page's outline while the app starts, then on to the right page.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key, this.isBootstrapping = false});
 
@@ -49,18 +50,22 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = MediaQuery.platformBrightnessOf(context);
-    final ink = brightness == Brightness.dark
-        ? SolarInk.darkInk
-        : SolarInk.light;
-    return Scaffold(
-      backgroundColor: ink.bg,
-      body: Center(
-        child: Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(color: ink.chip, shape: BoxShape.circle),
-          child: Icon(Icons.wb_sunny_outlined, color: ink.ink, size: 32),
+    // Before the app's own theme exists, follow the phone's light or dark.
+    final theme = widget.isBootstrapping
+        ? ThemeData(brightness: MediaQuery.platformBrightnessOf(context))
+        : Theme.of(context);
+    return Theme(
+      data: theme,
+      child: Builder(
+        builder: (context) => Scaffold(
+          backgroundColor: SolarInk.of(context).bg,
+          body: SafeArea(
+            bottom: false,
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: const SolarHomeSkeleton(),
+            ),
+          ),
         ),
       ),
     );

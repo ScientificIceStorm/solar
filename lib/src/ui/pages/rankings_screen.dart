@@ -130,8 +130,7 @@ class _RankingsScreenState extends State<RankingsScreen>
       _selectedGradeLevel = resolvedGradeLevel;
       _isBootstrapping = false;
       _loadError = seasons.isEmpty
-          ? controller.seasonLoadError ??
-                'No seasons are available. Tap Retry to check again.'
+          ? controller.seasonLoadError ?? "Seasons didn't load."
           : null;
     });
 
@@ -288,7 +287,7 @@ class _RankingsScreenState extends State<RankingsScreen>
                         _StringDropdownField(
                           values: regionOptions,
                           selectedValue: tempRegion,
-                          hint: 'Select region',
+                          hint: 'Region',
                           onChanged: (region) {
                             if (region == null) {
                               return;
@@ -369,12 +368,12 @@ class _RankingsScreenState extends State<RankingsScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text('How rankings work', style: solarTitleStyle(ink, size: 26)),
+              Text('About rankings', style: solarTitleStyle(ink, size: 26)),
               const SizedBox(height: 10),
               Text(
-                'Official World Skills scores from VEX, by season, grade and '
-                'region. Saved scores open straight away; pull down to '
-                'refresh.',
+                'Skills is the official VEX world skills list: best driver run '
+                'plus best auton run.\n\n'
+                'Solar score is our own rating, worked out from match results.',
                 style: TextStyle(color: ink.sub, fontSize: 15, height: 1.5),
               ),
             ],
@@ -418,11 +417,10 @@ class _RankingsScreenState extends State<RankingsScreen>
         Widget skillsYou({bool pinned = false}) => _YouCard(
           team: account.team,
           pinned: pinned,
+          loading: mySkills == null && (_isLoadingRankings || _isBootstrapping),
           value: mySkills == null ? '–' : '#${mySkills.rank}',
           detail: mySkills == null
-              ? (_isLoadingRankings || _isBootstrapping
-                    ? 'Loading…'
-                    : 'No skills runs yet')
+              ? 'No skills runs yet'
               : '${mySkills.combinedScore} skills',
           detail2: mySkills == null
               ? null
@@ -433,7 +431,7 @@ class _RankingsScreenState extends State<RankingsScreen>
           _RankingsHeader(
             topInset: topInset,
             seasonLabel: _selectedSeasonId == null
-                ? (_isBootstrapping ? 'Season loading' : 'Season unavailable')
+                ? (_isBootstrapping ? 'Loading' : 'No season')
                 : '${_compactSeason(_seasonDisplayNameFromId(_availableSeasons, _selectedSeasonId!))} · ${_gradeShort(grade)}',
             searching: _searching,
             onSearchTap: () => setState(() {
@@ -458,7 +456,7 @@ class _RankingsScreenState extends State<RankingsScreen>
                     padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                     child: SolarSearchPill(
                       key: const ValueKey<String>('rankings-search-field'),
-                      hint: 'Search for a team',
+                      hint: 'Team name or number',
                       controller: _searchController,
                       autofocus: true,
                       onChanged: (_) => setState(() {}),
@@ -531,12 +529,11 @@ class _RankingsScreenState extends State<RankingsScreen>
                           Widget solarYou({bool pinned = false}) => _YouCard(
                             team: account.team,
                             pinned: pinned,
+                            loading: board == null && !snapshot.hasError,
                             value: me?.rank == null ? '–' : '#${me!.rank}',
                             detail: me?.score == null
                                 ? (snapshot.hasError
-                                      ? 'Scores unavailable'
-                                      : board == null
-                                      ? 'Loading…'
+                                      ? 'Not loaded'
                                       : 'Not rated yet')
                                 : '${me!.score!.toStringAsFixed(1)} score',
                             detail2: me?.opr == null
@@ -552,7 +549,7 @@ class _RankingsScreenState extends State<RankingsScreen>
                                     (_loadError != null &&
                                         _selectedSeasonId == null)
                                 ? _RankingsStatusCard.message(
-                                    'Solar scores are temporarily unavailable.',
+                                    "Solar scores didn't load.",
                                     onRetry: () => _selectedSeasonId == null
                                         ? _bootstrapFilters(
                                             controller,
@@ -567,8 +564,8 @@ class _RankingsScreenState extends State<RankingsScreen>
                                 ? const _RankingsStatusCard.loading()
                                 : _RankingsStatusCard.message(
                                     query.isEmpty
-                                        ? 'Solar scores are not available for this season and grade yet.'
-                                        : 'No teams matched "${_searchController.text.trim()}".',
+                                        ? 'No Solar scores for this season yet.'
+                                        : 'No team called "${_searchController.text.trim()}".',
                                   ),
                             row: (i) => _keyed(
                               rows[i].teamNumber.toUpperCase() == mine,
@@ -591,8 +588,8 @@ class _RankingsScreenState extends State<RankingsScreen>
                           : _RankingsStatusCard.message(
                               _loadError ??
                                   (query.isEmpty
-                                      ? 'No world skills scores have been posted for this season and grade.'
-                                      : 'No ranked teams matched "${_searchController.text.trim()}".'),
+                                      ? 'No skills scores yet.'
+                                      : 'No team called "${_searchController.text.trim()}".'),
                               onRetry: () => _bootstrapFilters(
                                 controller,
                                 forceSeasons: true,
@@ -756,6 +753,7 @@ class _YouCard extends StatelessWidget {
     required this.detail,
     this.detail2,
     this.pinned = false,
+    this.loading = false,
   });
 
   final TeamSummary team;
@@ -767,6 +765,7 @@ class _YouCard extends StatelessWidget {
 
   /// The copy riding under the compact bar (no page margins).
   final bool pinned;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -814,30 +813,47 @@ class _YouCard extends StatelessWidget {
                 ],
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  child: Text(
-                    value,
-                    key: ValueKey<String>(value),
-                    style: TextStyle(
-                      color: ink.ink,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: -0.5,
+            if (loading)
+              SolarShimmer(
+                base: ink.rule,
+                highlight: ink.bg.withValues(alpha: 0.7),
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    SolarBone(width: 58, height: 20, radius: 7),
+                    SizedBox(height: 7),
+                    SolarBone(width: 84, height: 10),
+                  ],
+                ),
+              )
+            else
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: Text(
+                      value,
+                      key: ValueKey<String>(value),
+                      style: TextStyle(
+                        color: ink.ink,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: -0.5,
+                      ),
                     ),
                   ),
-                ),
-                Text(detail, style: TextStyle(color: ink.sub, fontSize: 11.5)),
-                if (detail2 != null)
                   Text(
-                    detail2!,
+                    detail,
                     style: TextStyle(color: ink.sub, fontSize: 11.5),
                   ),
-              ],
-            ),
+                  if (detail2 != null)
+                    Text(
+                      detail2!,
+                      style: TextStyle(color: ink.sub, fontSize: 11.5),
+                    ),
+                ],
+              ),
           ],
         ),
       ),
@@ -1072,7 +1088,7 @@ class _RankingsHeader extends StatelessWidget {
                 icon: Icon(Icons.tune_rounded, color: ink.muted),
               ),
               IconButton(
-                tooltip: 'How rankings work',
+                tooltip: 'About rankings',
                 onPressed: onInfoTap,
                 icon: Icon(Icons.info_outline_rounded, color: ink.muted),
               ),
@@ -1101,11 +1117,10 @@ class _RankingsStatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
     if (loading) {
-      return SizedBox(
-        height: 172,
-        child: Center(
-          child: CircularProgressIndicator(strokeWidth: 2.4, color: ink.ink),
-        ),
+      return const SolarSkeleton(
+        count: 10,
+        label: 'Loading rankings',
+        padding: EdgeInsets.zero,
       );
     }
     return Padding(
@@ -1121,9 +1136,8 @@ class _RankingsStatusCard extends StatelessWidget {
             const SizedBox(height: 12),
             SolarChip(
               key: const ValueKey('rankings-retry'),
-              label: 'Retry',
+              label: 'Try again',
               selected: false,
-              outlined: true,
               onTap: onRetry!,
             ),
           ],
@@ -1289,7 +1303,6 @@ class _StringDropdownField extends StatelessWidget {
       decoration: BoxDecoration(
         color: ink.soft,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: ink.line),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(

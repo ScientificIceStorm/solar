@@ -25,7 +25,7 @@ class VerificationDetails {
     return VerificationDetails(
       kind: VerificationKind.signUp,
       title: 'Check your email',
-      message: 'We sent a link to $email. Open it, then come back and sign in.',
+      message: 'Tap the link we sent to $email, then sign in.',
       email: email,
       primaryActionLabel: 'Back to sign in',
     );
@@ -36,8 +36,8 @@ class VerificationDetails {
       kind: VerificationKind.resetPassword,
       title: 'Check your email',
       message:
-          'If there is an account for $email, a reset link is on its way. '
-          'Open it on this phone to choose a new password.',
+          "If $email has an account, there's a link on the way. Open it on "
+          'this phone.',
       email: email,
       primaryActionLabel: 'Back to sign in',
     );

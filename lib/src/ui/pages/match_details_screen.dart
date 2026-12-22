@@ -58,7 +58,7 @@ class MatchDetailsScreen extends StatelessWidget {
           Text(solarMatchScreenLabel(match), style: solarTitleStyle(ink)),
           const SizedBox(height: 8),
           _WhereAndWhen(
-            time: when == null ? 'Time pending' : _timeLabel(when.toLocal()),
+            time: when == null ? 'No time yet' : _timeLabel(when.toLocal()),
             field: match.field.trim().isEmpty ? null : match.field.trim(),
           ),
           const SizedBox(height: 8),
@@ -121,8 +121,10 @@ class _MatchBodyState extends State<_MatchBody> {
               child: done
                   ? _ResultAndOdds(match: widget.match, forecast: snapshot.data)
                   : const SolarNote(
-                      'Loading the forecast…',
+                      'Loading the odds',
                       loading: true,
+                      skeleton: SolarSkeletonShape.line,
+                      skeletonCount: 1,
                       padding: EdgeInsets.only(top: 8),
                     ),
             ),
@@ -170,11 +172,11 @@ class _ResultAndOdds extends StatelessWidget {
       } else {
         final favored = f.favored;
         final pct = (f.chanceFor(favored) * 100).round();
-        final source = f.estimated ? 'Solar scores had' : 'Solar had';
+        final source = f.estimated ? 'our ratings had' : 'we had';
         if (winner == null) {
           verdict = 'A tie. ${_cap(source)} $favored at $pct%.';
         } else if (winner == favored) {
-          verdict = '${_cap(winner)} won, as expected ($pct% going in).';
+          verdict = '${_cap(winner)} won. ${_cap(source)} them at $pct%.';
         } else {
           verdict = 'Upset: $winner won. ${_cap(source)} $favored at $pct%.';
         }
@@ -215,7 +217,7 @@ class _ResultAndOdds extends StatelessWidget {
           ],
           if (redPct == null)
             Text(
-              'No forecast: these teams have no Solar ratings yet.',
+              "No odds yet. These teams haven't been rated.",
               style: TextStyle(color: ink.muted, fontSize: 13, height: 1.45),
             )
           else ...<Widget>[
@@ -232,11 +234,11 @@ class _ResultAndOdds extends StatelessWidget {
                 Expanded(
                   child: Text(
                     f!.unrated
-                        ? 'Even odds (teams not rated yet)'
+                        ? 'Coin flip, not rated yet'
                         : f.estimated
-                        ? 'From Solar scores'
+                        ? 'Based on ratings'
                         : played
-                        ? 'Forecast going in'
+                        ? 'Odds before the match'
                         : 'Win chance',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: ink.muted, fontSize: 13),
@@ -306,7 +308,7 @@ class _WatchMatchState extends State<_WatchMatch> {
     if (!opened && mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('YouTube could not open.')));
+      ).showSnackBar(const SnackBar(content: Text("Couldn't open YouTube.")));
     }
   }
 
@@ -325,13 +327,13 @@ class _WatchMatchState extends State<_WatchMatch> {
           title = 'Watch this match';
           url = mark.url;
           detail = mark.partial
-              ? 'The stream picks it up partway through'
+              ? 'The stream cuts in partway'
               : mark.verified
               ? 'Starts at ${mark.clock} in the stream'
-              : 'About ${mark.clock} in the stream (estimated)';
+              : 'Around ${mark.clock} in the stream';
         } else if (marks.liveVideoId != null && !widget.match.hasPostedResult) {
           title = 'Watch the livestream';
-          detail = 'Live on YouTube now';
+          detail = 'On YouTube now';
           url = Uri.https('www.youtube.com', '/watch', {
             'v': marks.liveVideoId!,
           });
@@ -495,9 +497,8 @@ class _MatchTeamsSectionState extends State<_MatchTeamsSection> {
                 Expanded(child: Text('Teams', style: solarSectionStyle(ink))),
                 SolarChip(
                   key: const ValueKey<String>('match-advanced-stats'),
-                  label: 'Advanced stats',
+                  label: 'More stats',
                   selected: _advanced,
-                  outlined: true,
                   onTap: () => setState(() => _advanced = !_advanced),
                 ),
               ],

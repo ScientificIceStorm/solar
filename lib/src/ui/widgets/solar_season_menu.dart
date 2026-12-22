@@ -72,7 +72,7 @@ class _SolarSeasonMenuState extends State<SolarSeasonMenu> {
         if (_seasons.isEmpty)
           const PopupMenuItem<int>(
             enabled: false,
-            child: Text('Seasons unavailable.'),
+            child: Text("Seasons didn't load"),
           ),
       ];
       final selection = await showMenu<int>(
@@ -105,10 +105,7 @@ class _SolarSeasonMenuState extends State<SolarSeasonMenu> {
         elevation: 6,
         color: ink.raised,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: ink.line),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         clipBehavior: Clip.antiAlias,
         popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
             ? AnimationStyle.noAnimation

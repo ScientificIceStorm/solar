@@ -39,8 +39,7 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     if (!_api.config.hasRobotEventsApiKey) {
       return TeamStatsSnapshot(
         team: team,
-        errorMessage:
-            'Live RobotEvents stats will appear here after the API key is connected.',
+        errorMessage: "Stats aren't available in this build.",
       );
     }
 
@@ -135,14 +134,14 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
         lastUpdated: DateTime.now(),
         errorMessage: hasLiveStats
             ? null
-            : 'Live team stats are taking longer than usual. Pull to retry.',
+            : 'This is taking a while. Pull down to try again.',
       );
     } on SolarApiException catch (error) {
       return TeamStatsSnapshot(team: team, errorMessage: error.message);
     } catch (_) {
       return TeamStatsSnapshot(
         team: team,
-        errorMessage: 'We could not refresh live team stats right now.',
+        errorMessage: "Couldn't update this team. Pull down to try again.",
       );
     }
   }
@@ -159,9 +158,7 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     }
 
     if (!_api.config.hasRobotEventsApiKey) {
-      throw const FormatException(
-        'Team validation needs a RobotEvents API key. Add it with --dart-define=ROBOEVENTS_API_KEY=... or in assets/config/solar.local.json.',
-      );
+      throw const FormatException("Teams can't be looked up in this build.");
     }
 
     final matches = await _api.robotEvents.searchTeams(
@@ -173,9 +170,7 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     }).toList();
 
     if (exactMatch.isEmpty) {
-      throw FormatException(
-        'We could not find team $normalizedNumber. Try another team number.',
-      );
+      throw FormatException("There's no team $normalizedNumber this season.");
     }
 
     exactMatch.sort((a, b) {
@@ -463,9 +458,7 @@ class FakeTeamDirectoryService implements TeamDirectoryService {
     final normalizedNumber = teamNumber.trim().toUpperCase();
     final team = _teamsByNumber[normalizedNumber];
     if (team == null) {
-      throw FormatException(
-        'We could not find team $normalizedNumber. Try another team number.',
-      );
+      throw FormatException("There's no team $normalizedNumber this season.");
     }
     return team;
   }
