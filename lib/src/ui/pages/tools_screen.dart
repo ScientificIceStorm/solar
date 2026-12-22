@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -296,17 +299,48 @@ class _FieldNotesState extends State<_FieldNotes> {
   Color _pen = _pens.first.$1;
   final TextEditingController _notes = TextEditingController();
 
+  /// The finger drawing now.
+  int? _drawing;
+
   @override
   void dispose() {
     _notes.dispose();
     super.dispose();
   }
 
+  /// The field's side, sized so the page fits without scrolling.
+  double? _side;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final typing = View.of(context).viewInsets.bottom > 0;
+      final below = MediaQuery.paddingOf(context).bottom;
+      if (_side == null || !typing) {
+        // Everything else on the page takes about this much.
+        const rest = 292.0;
+        _side = (box.maxHeight - below - rest).clamp(
+          200.0,
+          math.max(200.0, box.maxWidth - 40),
+        );
+      }
+      return _page(context, typing: typing, below: below);
+    },
+  );
+
+  Widget _page(
+    BuildContext context, {
+    required bool typing,
+    required double below,
+  }) {
     final ink = SolarInk.of(context);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 140),
+      // Still while you draw; only typing needs room to move.
+      physics: typing
+          ? const ClampingScrollPhysics()
+          : const NeverScrollableScrollPhysics(),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: EdgeInsets.fromLTRB(20, 20, 20, below + 12),
       children: <Widget>[
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -321,38 +355,67 @@ class _FieldNotesState extends State<_FieldNotes> {
           ],
         ),
         const SizedBox(height: 14),
-        AspectRatio(
-          aspectRatio: 1,
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final size = box.biggest;
-              Offset toField(Offset local) =>
-                  Offset(local.dx / size.width, local.dy / size.height);
-              return GestureDetector(
-                onPanStart: (d) => setState(
-                  () => _strokes.add(
-                    _Stroke(_pen, <Offset>[toField(d.localPosition)]),
-                  ),
-                ),
-                onPanUpdate: (d) => setState(
-                  () => _strokes.last.points.add(toField(d.localPosition)),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      Image.asset(
-                        _fieldAsset,
-                        fit: BoxFit.cover,
-                        semanticLabel: 'Override field from above',
+        Center(
+          child: SizedBox.square(
+            dimension: _side,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final size = box.biggest;
+                Offset toField(Offset local) =>
+                    Offset(local.dx / size.width, local.dy / size.height);
+                // The field keeps every finger that lands on it, so a stroke
+                // up or down draws instead of moving the page.
+                return RawGestureDetector(
+                  gestures: <Type, GestureRecognizerFactory>{
+                    EagerGestureRecognizer:
+                        GestureRecognizerFactoryWithHandlers<
+                          EagerGestureRecognizer
+                        >(EagerGestureRecognizer.new, (_) {}),
+                  },
+                  child: Listener(
+                    key: const ValueKey<String>('field-notes-canvas'),
+                    onPointerDown: (event) {
+                      if (_drawing != null) return;
+                      _drawing = event.pointer;
+                      FocusScope.of(context).unfocus();
+                      setState(
+                        () => _strokes.add(
+                          _Stroke(_pen, <Offset>[toField(event.localPosition)]),
+                        ),
+                      );
+                    },
+                    onPointerMove: (event) {
+                      if (event.pointer != _drawing || _strokes.isEmpty) return;
+                      setState(
+                        () => _strokes.last.points.add(
+                          toField(event.localPosition),
+                        ),
+                      );
+                    },
+                    onPointerUp: (event) {
+                      if (event.pointer == _drawing) _drawing = null;
+                    },
+                    onPointerCancel: (event) {
+                      if (event.pointer == _drawing) _drawing = null;
+                    },
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: <Widget>[
+                          Image.asset(
+                            _fieldAsset,
+                            fit: BoxFit.cover,
+                            semanticLabel: 'Override field from above',
+                          ),
+                          CustomPaint(painter: _StrokePainter(_strokes)),
+                        ],
                       ),
-                      CustomPaint(painter: _StrokePainter(_strokes)),
-                    ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
         const SizedBox(height: 14),

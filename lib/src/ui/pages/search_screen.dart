@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../app/app_session_controller.dart';
@@ -8,6 +9,7 @@ import '../../models/robot_events_models.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_team_link.dart';
+import '../widgets/solar_team_picker.dart';
 import 'event_details_screen.dart';
 
 enum SearchResultScope { all, teams, events, matches }
@@ -43,10 +45,16 @@ class _SearchScreenState extends State<SearchScreen> {
     SearchResultScope.events => 'Events',
     _ => 'All',
   };
-  final _searchFocus = FocusNode();
-  Animation<double>? _entryAnimation;
+  final FocusNode _focus = FocusNode();
+  Animation<double>? _opening;
+
+  /// The list waits until the page has opened, so opening stays smooth.
+  late bool _open = widget.args.initialQuery.isNotEmpty;
   AppSessionController? _controller;
   Timer? _debounce;
+  List<EventSummary>? _browsedFrom;
+  String? _browsedStatus;
+  List<EventSummary> _browsed = const <EventSummary>[];
 
   /// Event status filter: All, Upcoming, Ongoing or Finished.
   String _status = 'All';
@@ -57,22 +65,28 @@ class _SearchScreenState extends State<SearchScreen> {
     if (widget.args.initialQuery.isNotEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final route = ModalRoute.of(context);
-      final animation = route?.animation;
-      if (animation == null || animation.isCompleted) {
-        _focusOnEntry(AnimationStatus.completed);
+      final opening = ModalRoute.of(context)?.animation;
+      if (opening == null || opening.isCompleted) {
+        setState(() => _open = true);
+        _focus.requestFocus();
       } else {
-        _entryAnimation = animation;
-        animation.addStatusListener(_focusOnEntry);
+        _opening = opening..addListener(_whenOpen);
       }
     });
   }
 
-  void _focusOnEntry(AnimationStatus status) {
-    if (status != AnimationStatus.completed) return;
-    _entryAnimation?.removeStatusListener(_focusOnEntry);
-    _entryAnimation = null;
-    if (ModalRoute.isCurrentOf(context) != false) _searchFocus.requestFocus();
+  /// The keyboard follows the page in; both at once would stutter.
+  void _whenOpen() {
+    final opening = _opening;
+    if (opening == null || !opening.isCompleted) return;
+    opening.removeListener(_whenOpen);
+    _opening = null;
+    setState(() => _open = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        _focus.requestFocus();
+      }
+    });
   }
 
   @override
@@ -92,8 +106,8 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
-    _entryAnimation?.removeStatusListener(_focusOnEntry);
-    _searchFocus.dispose();
+    _opening?.removeListener(_whenOpen);
+    _focus.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -127,7 +141,11 @@ class _SearchScreenState extends State<SearchScreen> {
           final events = searching && _scope != 'Teams'
               ? controller
                     .searchCachedEvents(query, limit: 60)
-                    .where((e) => solarEventMatchesStatus(e, _status))
+                    .where(
+                      (e) =>
+                          _scope != 'Events' ||
+                          solarEventMatchesStatus(e, _status),
+                    )
                     .take(30)
                     .toList()
               : const <EventSummary>[];
@@ -137,47 +155,96 @@ class _SearchScreenState extends State<SearchScreen> {
               child: SolarBackHeader(),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              child: Text('Search', style: solarTitleStyle(ink)),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-              child: SolarSearchPill(
-                key: const ValueKey<String>('search-field'),
-                hint: 'Team, event or city',
-                controller: _query,
-                onChanged: _changed,
-                focusNode: _searchFocus,
+              padding: const EdgeInsets.fromLTRB(24, 26, 24, 0),
+              child: Text(
+                'Find a team or event',
+                style: TextStyle(
+                  color: ink.sub,
+                  fontSize: 20,
+                  height: 1.3,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: -0.3,
+                ),
               ),
             ),
-            const SizedBox(height: 14),
-            SolarChipRow(
-              labels: const <String>['All', 'Teams', 'Events'],
-              selected: _scope,
-              onSelected: (scope) => setState(() => _scope = scope),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 14, 0),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: SolarBigField(
+                      key: const ValueKey<String>('search-field'),
+                      label: 'Team, event or city',
+                      hint: 'Search',
+                      controller: _query,
+                      focusNode: _focus,
+                      action: TextInputAction.search,
+                      onChanged: _changed,
+                      onSubmitted: () => FocusScope.of(context).unfocus(),
+                    ),
+                  ),
+                  IgnorePointer(
+                    ignoring: _query.text.isEmpty,
+                    child: AnimatedScale(
+                      scale: _query.text.isEmpty ? 0 : 1,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: SolarHeaderButton(
+                        icon: CupertinoIcons.xmark,
+                        tooltip: 'Clear',
+                        onTap: () {
+                          _query.clear();
+                          _changed('');
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            // Event status filter (hidden when only teams are shown).
+            const SizedBox(height: 18),
+            // What to look through once something is typed; which events to
+            // show before that.
             AnimatedSize(
               duration: const Duration(milliseconds: 240),
               curve: Curves.easeOutCubic,
               alignment: Alignment.topCenter,
-              child: _scope == 'Teams' && searching
-                  ? const SizedBox(width: double.infinity)
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: SolarChipRow(
-                        key: const ValueKey<String>('search-status'),
-                        labels: solarEventStatusLabels,
-                        selected: _status,
-                        onSelected: (status) =>
-                            setState(() => _status = status),
-                      ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (searching)
+                    SolarChipRow(
+                      key: const ValueKey<String>('search-scope'),
+                      labels: const <String>['All', 'Teams', 'Events'],
+                      selected: _scope,
+                      onSelected: (scope) => setState(() => _scope = scope),
                     ),
+                  if (searching && _scope == 'Events')
+                    const SizedBox(height: 10),
+                  if (!searching || _scope == 'Events')
+                    SolarChipRow(
+                      key: const ValueKey<String>('search-status'),
+                      labels: solarEventStatusLabels,
+                      selected: _status,
+                      onSelected: (status) => setState(() => _status = status),
+                    ),
+                ],
+              ),
             ),
           ];
 
-          if (!searching) {
-            final browse = _browse(controller.preloadedSearchEvents, _status);
+          final head = children.length;
+          if (!_open) {
+            // Nothing below the filters yet.
+          } else if (!searching) {
+            final all = controller.preloadedSearchEvents;
+            // Thousands of events: sorted once, not on every rebuild.
+            if (!identical(all, _browsedFrom) || _browsedStatus != _status) {
+              _browsedFrom = all;
+              _browsedStatus = _status;
+              _browsed = _browse(all, _status).take(20).toList();
+            }
+            final browse = _browsed;
             children.add(
               SolarSectionTitle(
                 title: switch (_status) {
@@ -199,7 +266,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
               );
             }
-            for (final event in browse.take(20)) {
+            for (final event in browse) {
               children.add(_eventCard(context, event));
             }
           } else {
@@ -255,6 +322,38 @@ class _SearchScreenState extends State<SearchScreen> {
             }
           }
 
+          // Everything under the filters eases in when it changes kind.
+          final shown = _open ? (searching ? 2 : 1) : 0;
+          final results = children.sublist(head);
+          children
+            ..length = head
+            ..addAll(<Widget>[
+              for (final (i, child) in results.indexed)
+                if (i > 7)
+                  child
+                else
+                  TweenAnimationBuilder<double>(
+                    key: ValueKey<String>('$shown-$i'),
+                    tween: Tween<double>(begin: 0, end: 1),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : Duration(milliseconds: 240 + i * 35),
+                    curve: Interval(
+                      (i * 35) / (240 + i * 35),
+                      1,
+                      curve: Curves.easeOutCubic,
+                    ),
+                    builder: (context, t, child) => Opacity(
+                      opacity: t,
+                      child: Transform.translate(
+                        offset: Offset(0, 14 * (1 - t)),
+                        child: child,
+                      ),
+                    ),
+                    child: child,
+                  ),
+            ]);
+
           return ListView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             physics: const BouncingScrollPhysics(
@@ -287,8 +386,9 @@ class _SearchScreenState extends State<SearchScreen> {
 /// Events to show with nothing typed, for the chosen status. "All" means
 /// what's on now plus what's coming, soonest first.
 List<EventSummary> _browse(List<EventSummary> all, String status) {
-  DateTime start(EventSummary e) => (e.start ?? DateTime(2100)).toLocal();
-  DateTime end(EventSummary e) => (e.end ?? e.start ?? DateTime(0)).toLocal();
+  final never = DateTime(2100), long = DateTime(0);
+  DateTime start(EventSummary e) => e.start ?? never;
+  DateTime end(EventSummary e) => e.end ?? e.start ?? long;
   switch (status) {
     case 'Finished':
       return all

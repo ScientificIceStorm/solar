@@ -24,6 +24,7 @@ import '../widgets/solar_refresh_indicator.dart';
 import '../widgets/solar_match_row.dart';
 import '../widgets/solar_navigation.dart';
 import '../widgets/solar_scaffold_metrics.dart';
+import '../widgets/solar_search_route.dart';
 import '../widgets/solar_team_link.dart';
 import '../widgets/solar_video.dart';
 import 'event_details_screen.dart';
@@ -1071,12 +1072,14 @@ class _HomeActions extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            key: const ValueKey<String>('home-search'),
-            tooltip: 'Search',
-            onPressed: () => Navigator.of(context).pushNamed('/search'),
-            style: style,
-            icon: const Icon(CupertinoIcons.search, size: iconSize),
+          Builder(
+            builder: (button) => IconButton(
+              key: const ValueKey<String>('home-search'),
+              tooltip: 'Search',
+              onPressed: () => openSolarSearch(button),
+              style: style,
+              icon: const Icon(CupertinoIcons.search, size: iconSize),
+            ),
           ),
           IconButton(
             key: const ValueKey<String>('home-notifications'),

@@ -27,6 +27,7 @@ import '../ui/pages/notifications_screen.dart';
 import '../ui/shell/solar_shell.dart';
 import '../ui/widgets/solar_navigation.dart';
 import '../ui/widgets/solar_page_reveal.dart';
+import '../ui/widgets/solar_search_route.dart';
 import '../ui/pages/verification_screen.dart';
 import '../ui/pages/team_profile_screen.dart';
 import '../ui/pages/tools_screen.dart';
@@ -440,6 +441,15 @@ PageRoute<T> _buildPageRoute<T>({
   final routeName = settings.name;
   final entersTabs = routeName != null && _tabRouteNames.contains(routeName);
   final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
+  final origin = settings.arguments;
+  if (routeName == SearchScreen.routeName && origin is Rect && !reduceMotion) {
+    return SolarUnfoldRoute<T>(
+      settings: settings,
+      builder: builder,
+      origin: origin,
+    );
+  }
 
   // Keep the native interactive back swipe on iOS.
   if (!entersTabs &&

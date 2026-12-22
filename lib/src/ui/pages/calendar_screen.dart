@@ -11,6 +11,7 @@ import '../models/team_stats_snapshot.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_refresh_indicator.dart';
+import '../widgets/solar_search_route.dart';
 import '../widgets/solar_navigation.dart';
 import '../widgets/solar_page_scaffold.dart';
 import 'event_details_screen.dart';
@@ -99,11 +100,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 compact: true,
                 onTap: () => _reloadIndicator.currentState?.show(),
               ),
-              SolarHeaderButton(
-                icon: CupertinoIcons.search,
-                tooltip: 'Search',
-                compact: true,
-                onTap: () => Navigator.of(context).pushNamed('/search'),
+              Builder(
+                builder: (button) => SolarHeaderButton(
+                  icon: CupertinoIcons.search,
+                  tooltip: 'Search',
+                  compact: true,
+                  onTap: () => openSolarSearch(button),
+                ),
               ),
               SolarHeaderButton(
                 icon: CupertinoIcons.person,
@@ -140,10 +143,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: SolarSearchPill(
-                      key: const ValueKey<String>('events-search'),
-                      hint: 'Event name, city or code',
-                      onTap: () => Navigator.of(context).pushNamed('/search'),
+                    child: Builder(
+                      builder: (bar) => SolarSearchPill(
+                        key: const ValueKey<String>('events-search'),
+                        hint: 'Event name, city or code',
+                        onTap: () => openSolarSearch(bar),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),

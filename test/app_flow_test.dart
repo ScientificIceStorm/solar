@@ -11,6 +11,7 @@ import 'package:solar_v6/src/ui/models/team_stats_snapshot.dart';
 import 'package:solar_v6/src/ui/pages/calendar_screen.dart';
 import 'package:solar_v6/src/ui/pages/rankings_screen.dart';
 import 'package:solar_v6/src/ui/pages/search_screen.dart';
+import 'package:solar_v6/src/ui/widgets/solar_refresh_indicator.dart';
 import 'package:solar_v6/src/ui/pages/tools_screen.dart';
 import 'package:solar_v6/src/ui/pages/profile_screen.dart';
 import 'package:solar_v6/src/ui/widgets/solar_page_reveal.dart';
@@ -306,6 +307,87 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.textContaining('World Championships'), findsWidgets);
+  });
+
+  testWidgets('only a pull past the top offers to refresh', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SolarRefreshIndicator(
+          indicatorKey: GlobalKey<RefreshIndicatorState>(),
+          top: 40,
+          onRefresh: () async {},
+          child: ListView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            children: const <Widget>[SizedBox(height: 3000)],
+          ),
+        ),
+      ),
+    );
+    final down = await tester.startGesture(const Offset(200, 400));
+    await down.moveBy(const Offset(0, -40));
+    await down.moveBy(const Offset(0, -60));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Pull to refresh'), findsNothing);
+    await down.up();
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    final pull = await tester.startGesture(const Offset(200, 200));
+    await pull.moveBy(const Offset(0, 30));
+    await pull.moveBy(const Offset(0, 40));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Pull to refresh'), findsOneWidget);
+    await pull.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('search grows out of the bar on Events and folds back', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      SolarApp(controller: await _buildSignedInController()),
+    );
+    await tester.pump(const Duration(milliseconds: 1400));
+    await _pumpUntilVisible(
+      tester,
+      find.byKey(const ValueKey<String>('nav-calendar')),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('nav-calendar')));
+    await tester.pumpAndSettle();
+    final bar = find.byKey(const ValueKey<String>('events-search'));
+    final from = tester.getRect(bar);
+    final screen = tester.getRect(find.byType(MaterialApp));
+
+    Rect window() => tester
+        .widget<ClipPath>(find.byKey(const ValueKey<String>('unfold')))
+        .clipper!
+        .getClip(screen.size)
+        .getBounds();
+    await tester.tap(bar);
+    await tester.pump();
+    await tester.pump();
+    expect(window().height, closeTo(from.height, 1));
+    expect(window().top, closeTo(from.top, 1));
+    var last = window();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(window().height, greaterThan(last.height));
+      last = window();
+    }
+    await tester.pumpAndSettle();
+    expect(window(), screen);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.tap(find.byTooltip('Back').hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(window().height, lessThan(screen.height * .95));
+    await tester.pumpAndSettle();
+    expect(find.byType(SearchScreen), findsNothing);
+    expect(bar.hitTestable(), findsOneWidget);
   });
 
   testWidgets('profile, rankings and events open from the header and tabs', (

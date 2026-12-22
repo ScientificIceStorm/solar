@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -27,13 +28,26 @@ class RankingsScreen extends StatefulWidget {
 }
 
 class _RankingsScreenState extends State<RankingsScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   static const _allRegionsLabel = 'All Regions';
   static const _gradeOptions = <String>['High School', 'Middle School'];
 
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final _reloadIndicator = GlobalKey<RefreshIndicatorState>();
+
+  /// Both boards are one page, so switching keeps the header (and the pill
+  /// mid-glide) and only the rows change.
+  final GlobalKey _page = GlobalKey();
+  late final AnimationController _swap = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+    value: 1,
+  );
+
+  /// The last Solar rows shown, so coming back to them never flashes.
+  final Map<String, List<SkyloftRating>> _shownBoards =
+      <String, List<SkyloftRating>>{};
 
   AppSessionController? _sessionController;
   bool _isBootstrapping = true;
@@ -78,6 +92,7 @@ class _RankingsScreenState extends State<RankingsScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _retryTimer?.cancel();
+    _swap.dispose();
     _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -222,101 +237,21 @@ class _RankingsScreenState extends State<RankingsScreen>
   }
 
   Future<void> _showFilterSheet(AppSessionController controller) async {
+    final ink = SolarInk.of(context);
     final selected = await showModalBottomSheet<_RankingsFilterSelection>(
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) {
-        var tempGradeLevel =
-            _selectedGradeLevel ?? controller.defaultWorldSkillsGradeLevel;
-        var tempRegion = _selectedRegion;
-        final regionOptions = _regionOptions(_activeRankings);
-
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            final ink = SolarInk.of(context);
-            return Container(
-              decoration: BoxDecoration(
-                color: ink.bg,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Center(
-                          child: Container(
-                            width: 48,
-                            height: 5,
-                            decoration: BoxDecoration(
-                              color: ink.line,
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Text('Filters', style: solarTitleStyle(ink, size: 26)),
-                        const SizedBox(height: 18),
-                        const _FilterSectionTitle('Grade'),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: _gradeOptions
-                              .map((grade) {
-                                return SolarChip(
-                                  label: grade,
-                                  selected: tempGradeLevel == grade,
-                                  onTap: () {
-                                    setModalState(() {
-                                      tempGradeLevel = grade;
-                                    });
-                                  },
-                                );
-                              })
-                              .toList(growable: false),
-                        ),
-                        const SizedBox(height: 20),
-                        const _FilterSectionTitle('Region'),
-                        const SizedBox(height: 10),
-                        _StringDropdownField(
-                          values: regionOptions,
-                          selectedValue: tempRegion,
-                          hint: 'Region',
-                          onChanged: (region) {
-                            if (region == null) {
-                              return;
-                            }
-                            setModalState(() {
-                              tempRegion = region;
-                            });
-                          },
-                        ),
-                        const SizedBox(height: 24),
-                        SolarPillButton(
-                          label: 'Apply',
-                          onTap: () => Navigator.of(context).pop(
-                            _RankingsFilterSelection(
-                              gradeLevel: tempGradeLevel,
-                              region: tempRegion,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+      showDragHandle: true,
+      backgroundColor: ink.bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) => _FilterSheet(
+        grades: _gradeOptions,
+        grade: _selectedGradeLevel ?? controller.defaultWorldSkillsGradeLevel,
+        regions: _regionOptions(_activeRankings),
+        region: _selectedRegion,
+      ),
     );
 
     if (!mounted || selected == null) return;
@@ -403,6 +338,13 @@ class _RankingsScreenState extends State<RankingsScreen>
             _selectedGradeLevel ?? controller.defaultWorldSkillsGradeLevel;
         final mine = account.team.number.trim().toUpperCase();
         final solar = _board == 'Solar score';
+        final shownKey = '$_selectedSeasonId|$grade';
+        if (_selectedSeasonId != null && _shownBoards[shownKey] == null) {
+          // Ready before the pill is tapped.
+          _savedSolarBoard(grade).then((rows) {
+            if (rows.isNotEmpty) _shownBoards.putIfAbsent(shownKey, () => rows);
+          }, onError: (Object _) {});
+        }
 
         // Skills rows (World Skills) or Solar rows (skyloft.tech ratings).
         final skillsRows = _filterEntries(
@@ -469,10 +411,16 @@ class _RankingsScreenState extends State<RankingsScreen>
           SolarChipRow(
             labels: const <String>['Skills', 'Solar score'],
             selected: _board,
-            onSelected: (board) => setState(() {
-              if (_board != board) _solarBoards.clear();
-              _board = board;
-            }),
+            onSelected: (board) {
+              if (_board == board) return;
+              setState(() {
+                _solarBoards.clear();
+                _board = board;
+              });
+              if (!MediaQuery.disableAnimationsOf(context)) {
+                _swap.forward(from: 0);
+              }
+            },
           ),
         ];
 
@@ -506,11 +454,15 @@ class _RankingsScreenState extends State<RankingsScreen>
                       builder: (context, saved) => FutureBuilder<List<SkyloftRating>>(
                         future: _solarBoard(grade),
                         builder: (context, snapshot) {
+                          final shown = '$_selectedSeasonId|$grade';
                           final board =
                               snapshot.data ??
                               ((saved.data?.isNotEmpty ?? false)
                                   ? saved.data
-                                  : null);
+                                  : _shownBoards[shown]);
+                          if (board != null && board.isNotEmpty) {
+                            _shownBoards[shown] = board;
+                          }
                           final rows = (board ?? const <SkyloftRating>[])
                               .where(
                                 (r) =>
@@ -644,6 +596,7 @@ class _RankingsScreenState extends State<RankingsScreen>
   }) {
     final rows = count == 0 ? 1 : count;
     return SolarCollapsingHeader(
+      key: _page,
       title: 'Rankings',
       threshold: 120,
       pinned: pinned,
@@ -683,7 +636,10 @@ class _RankingsScreenState extends State<RankingsScreen>
           }
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: count == 0 ? empty : row(index - header.length),
+            child: FadeTransition(
+              opacity: _swap.drive(CurveTween(curve: Curves.easeOut)),
+              child: count == 0 ? empty : row(index - header.length),
+            ),
           );
         },
       ),
@@ -827,14 +783,18 @@ class _YouCard extends StatelessWidget {
                 ),
               )
             else
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: <Widget>[
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    child: Text(
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.centerRight,
+                  children: <Widget>[...previous, ?current],
+                ),
+                child: Column(
+                  key: ValueKey<String>('$value $detail'),
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Text(
                       value,
-                      key: ValueKey<String>(value),
                       style: TextStyle(
                         color: ink.ink,
                         fontSize: 22,
@@ -842,17 +802,17 @@ class _YouCard extends StatelessWidget {
                         letterSpacing: -0.5,
                       ),
                     ),
-                  ),
-                  Text(
-                    detail,
-                    style: TextStyle(color: ink.sub, fontSize: 11.5),
-                  ),
-                  if (detail2 != null)
                     Text(
-                      detail2!,
+                      detail,
                       style: TextStyle(color: ink.sub, fontSize: 11.5),
                     ),
-                ],
+                    if (detail2 != null)
+                      Text(
+                        detail2!,
+                        style: TextStyle(color: ink.sub, fontSize: 11.5),
+                      ),
+                  ],
+                ),
               ),
           ],
         ),
@@ -1293,54 +1253,270 @@ class _FilterSectionTitle extends StatelessWidget {
   }
 }
 
-class _StringDropdownField extends StatelessWidget {
-  const _StringDropdownField({
-    required this.values,
-    required this.selectedValue,
-    required this.hint,
-    required this.onChanged,
+/// Grade and region. Picking a region turns the same sheet into the list of
+/// them and back.
+class _FilterSheet extends StatefulWidget {
+  const _FilterSheet({
+    required this.grades,
+    required this.grade,
+    required this.regions,
+    required this.region,
   });
 
-  final List<String> values;
-  final String? selectedValue;
-  final String hint;
-  final ValueChanged<String?> onChanged;
+  final List<String> grades;
+  final String grade;
+  final List<String> regions;
+  final String region;
+
+  @override
+  State<_FilterSheet> createState() => _FilterSheetState();
+}
+
+class _FilterSheetState extends State<_FilterSheet> {
+  static const double _rowHeight = 52;
+
+  late String _grade = widget.grade;
+  late String _region = widget.region;
+  bool _choosing = false;
+  final TextEditingController _find = TextEditingController();
+  ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _find.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _openRegions() {
+    _find.clear();
+    // Opens with the chosen one in sight.
+    final at = widget.regions.indexOf(_region);
+    _scroll.dispose();
+    _scroll = ScrollController(
+      initialScrollOffset: math.max(0, (at - 3) * _rowHeight),
+    );
+    setState(() => _choosing = true);
+  }
+
+  Future<void> _choose(String region) async {
+    FocusScope.of(context).unfocus();
+    setState(() => _region = region);
+    // Long enough to see the tick move.
+    await Future<void>.delayed(const Duration(milliseconds: 160));
+    if (mounted) setState(() => _choosing = false);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final value = values.contains(selectedValue) ? selectedValue : null;
-
-    final ink = SolarInk.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      decoration: BoxDecoration(
-        color: ink.soft,
-        borderRadius: BorderRadius.circular(16),
+    final still = MediaQuery.disableAnimationsOf(context);
+    final duration = still ? Duration.zero : const Duration(milliseconds: 340);
+    return PopScope(
+      canPop: !_choosing,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) setState(() => _choosing = false);
+      },
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: AnimatedSize(
+            duration: duration,
+            curve: Curves.easeInOutCubicEmphasized,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: duration,
+              switchInCurve: const Interval(.3, 1, curve: Curves.easeOutCubic),
+              switchOutCurve: const Interval(.6, 1, curve: Curves.easeOut),
+              layoutBuilder: (current, previous) => Stack(
+                children: <Widget>[
+                  for (final child in previous)
+                    Positioned(top: 0, left: 0, right: 0, child: child),
+                  ?current,
+                ],
+              ),
+              transitionBuilder: (child, animation) {
+                final list = child.key == const ValueKey<bool>(true);
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: Offset(list ? .12 : -.12, 0),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                );
+              },
+              child: KeyedSubtree(
+                key: ValueKey<bool>(_choosing),
+                child: _choosing ? _regions(context) : _filters(context),
+              ),
+            ),
+          ),
+        ),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          isExpanded: true,
-          dropdownColor: ink.bg,
-          value: value,
-          hint: Text(hint),
-          items: values
-              .map(
-                (entry) => DropdownMenuItem<String>(
-                  value: entry,
-                  child: Text(
-                    entry,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: ink.ink,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+    );
+  }
+
+  Widget _filters(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text('Filters', style: solarTitleStyle(ink, size: 26)),
+          const SizedBox(height: 18),
+          const _FilterSectionTitle('Grade'),
+          const SizedBox(height: 10),
+          SolarChipRow(
+            padding: EdgeInsets.zero,
+            labels: widget.grades,
+            selected: _grade,
+            onSelected: (grade) => setState(() => _grade = grade),
+          ),
+          const SizedBox(height: 20),
+          const _FilterSectionTitle('Region'),
+          const SizedBox(height: 10),
+          SolarPressable(
+            key: const ValueKey<String>('filter-region'),
+            scale: .985,
+            onTap: _openRegions,
+            child: Container(
+              height: 52,
+              padding: const EdgeInsets.fromLTRB(18, 0, 14, 0),
+              decoration: BoxDecoration(
+                color: ink.chip,
+                borderRadius: BorderRadius.circular(26),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      _region,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: ink.ink,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
+                  Icon(
+                    CupertinoIcons.chevron_right,
+                    size: 16,
+                    color: ink.muted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          SolarPillButton(
+            label: 'Apply',
+            onTap: () => Navigator.of(context).pop(
+              _RankingsFilterSelection(gradeLevel: _grade, region: _region),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _regions(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final find = _find.text.trim().toLowerCase();
+    final shown = widget.regions
+        .where((region) => region.toLowerCase().contains(find))
+        .toList(growable: false);
+    final height = MediaQuery.sizeOf(context).height;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return SizedBox(
+      height: math.max(240, math.min(height * .72, height * .86 - keyboard)),
+      child: Column(
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 22, 0),
+            child: Row(
+              children: <Widget>[
+                SolarBackButton(
+                  onBack: () => setState(() => _choosing = false),
                 ),
-              )
-              .toList(growable: false),
-          onChanged: onChanged,
+                const SizedBox(width: 4),
+                Text('Region', style: solarTitleStyle(ink, size: 26)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 10, 22, 8),
+            child: SolarSearchPill(
+              hint: 'Find a region',
+              controller: _find,
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          Expanded(
+            child: shown.isEmpty
+                ? const SolarNote('No region by that name.')
+                : ListView.builder(
+                    controller: _scroll,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    itemExtent: _rowHeight,
+                    itemCount: shown.length,
+                    itemBuilder: (context, i) => _regionRow(ink, shown[i]),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _regionRow(SolarInk ink, String region) {
+    final on = region == _region;
+    return Semantics(
+      selected: on,
+      button: true,
+      child: SolarPressable(
+        scale: .985,
+        onTap: () => _choose(region),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          margin: const EdgeInsets.symmetric(vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: on ? ink.card : ink.card.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  region,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: ink.ink,
+                    fontSize: 15.5,
+                    fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              AnimatedScale(
+                scale: on ? 1 : 0,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                child: Icon(Icons.check_rounded, size: 20, color: ink.blue),
+              ),
+            ],
+          ),
         ),
       ),
     );
