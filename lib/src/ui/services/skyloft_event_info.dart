@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/solar_event_freshness.dart';
 import '../../services/solar_public_event_page.dart';
+import 'skyloft_stream_marks.dart';
 
 /// One block of the organizer's event page ("Agenda", "Travel information").
 class SkyloftInfoSection {
@@ -31,13 +32,23 @@ class SkyloftInfoLink {
 /// One stream for an event, with the organizer's label for it when there
 /// is one ("Day 2 · Monday, November 23").
 class SkyloftStream {
-  const SkyloftStream(this.url, {this.label = '', this.day});
+  const SkyloftStream(
+    this.url, {
+    this.label = '',
+    this.day,
+    this.start,
+    this.live = false,
+  });
 
   final String url;
   final String label;
 
   /// 1 for "Day 1", when the organizer numbered the days.
   final int? day;
+
+  /// When it went live, and whether it still is, when that's known.
+  final DateTime? start;
+  final bool live;
 
   bool get playable => youTubeId(url) != null;
 }
@@ -65,6 +76,19 @@ class SkyloftEventInfo {
   SkyloftStream? streamFor({DateTime? eventStart, DateTime? at}) {
     if (streams.isEmpty) return null;
     final playable = streams.where((s) => s.playable).toList();
+    if (at != null) {
+      // The broadcast that was on at that moment, when its time is known.
+      final on = playable
+          .where(
+            (s) =>
+                s.start != null &&
+                s.start!.isBefore(at.add(const Duration(minutes: 10))) &&
+                at.difference(s.start!) < const Duration(hours: 14),
+          )
+          .toList();
+      final pick = on.where((s) => s.live).lastOrNull ?? on.lastOrNull;
+      if (pick != null) return pick;
+    }
     final pool = playable.isEmpty ? streams : playable;
     if (eventStart != null && at != null) {
       final start = solarEventDay(eventStart), when = at.toLocal();
@@ -85,6 +109,38 @@ class SkyloftEventInfo {
       }
     }
     return pool.first;
+  }
+
+  /// Adds the broadcasts the stream indexer found. Organizers often post only
+  /// their channel, or nothing; a video plays in the app, so once one is known
+  /// a link to the channel it's on has nothing to add.
+  SkyloftEventInfo withVideos(List<StreamVideo> videos) {
+    if (videos.isEmpty) return this;
+    final listed = <String, SkyloftStream>{
+      for (final stream in streams) ?youTubeId(stream.url): stream,
+    };
+    final known = <String>{for (final video in videos) video.id};
+    return SkyloftEventInfo(
+      sections: sections,
+      webcasts: webcasts,
+      streams: <SkyloftStream>[
+        for (final video in videos)
+          SkyloftStream(
+            listed[video.id]?.url ??
+                'https://www.youtube.com/watch?v=${video.id}',
+            label: listed[video.id]?.label.isNotEmpty == true
+                ? listed[video.id]!.label
+                : video.title,
+            day: listed[video.id]?.day ?? _dayNumber(video.title),
+            start: video.start,
+            live: video.live,
+          ),
+        for (final stream in streams)
+          if (!known.contains(youTubeId(stream.url)) &&
+              !isYouTubeChannel(stream.url))
+            stream,
+      ],
+    );
   }
 
   SkyloftInfoSection? get agenda {
@@ -133,6 +189,17 @@ class SkyloftEvents {
   }
 
   Future<SkyloftEventInfo> _loadInfo(String sku) async {
+    final marks = SkyloftStreamMarks.instance
+        .forEvent(sku)
+        .timeout(
+          const Duration(seconds: 6),
+          onTimeout: () => EventStreamMarks.none,
+        );
+    return (await _loadListed(sku)).withVideos((await marks).videos);
+  }
+
+  /// What the event page and skyloft.tech's list say.
+  Future<SkyloftEventInfo> _loadListed(String sku) async {
     SkyloftEventInfo feed;
     try {
       feed = _parseInfo(
@@ -468,6 +535,37 @@ String? youTubeId(String url) {
     return _videoId(segments[1]);
   }
   return null;
+}
+
+/// A YouTube link to a channel rather than to one video.
+bool isYouTubeChannel(String url) {
+  final host = Uri.tryParse(url.trim())?.host.toLowerCase() ?? '';
+  return (host == 'youtube.com' || host.endsWith('.youtube.com')) &&
+      youTubeId(url) == null;
+}
+
+/// The page that shows what a channel is broadcasting now:
+/// "youtube.com/@club/streams" → "youtube.com/@club/live".
+Uri? youTubeLivePage(String url) {
+  if (!isYouTubeChannel(url)) return null;
+  final parts = Uri.parse(
+    url.trim(),
+  ).pathSegments.where((part) => part.isNotEmpty).toList();
+  if (parts.isEmpty) return null;
+  final named = const <String>{'channel', 'c', 'user'}.contains(parts.first);
+  if (named ? parts.length < 2 : !parts.first.startsWith('@')) return null;
+  return Uri.https(
+    'www.youtube.com',
+    '/${<String>[...parts.take(named ? 2 : 1), 'live'].join('/')}',
+  );
+}
+
+/// The video a channel's live page is about, or null when nothing is on.
+String? youTubeLiveVideo(String page) {
+  final link = RegExp(
+    r'<link rel="canonical" href="([^"]+)"',
+  ).firstMatch(page)?.group(1);
+  return link == null ? null : youTubeId(link);
 }
 
 /// Seconds into the video a link starts at (`start=`, `t=`), or 0.

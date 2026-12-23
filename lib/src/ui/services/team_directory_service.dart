@@ -44,12 +44,18 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     }
 
     try {
+      final missing = <TeamStatsPart>{};
       final allEventsFuture = team.id <= 0
           ? Future<List<EventSummary>>.value(const <EventSummary>[])
           : _safeFuture<List<EventSummary>>(
-              () => _loadAllEvents(team.id, season: preferredSeasonId),
+              () => _loadAllEvents(
+                team.id,
+                season: preferredSeasonId,
+                number: team.number,
+              ),
               fallback: const <EventSummary>[],
               timeout: _eventsTimeout,
+              onMissing: () => missing.add(TeamStatsPart.events),
             );
       var seasonId = preferredSeasonId;
       seasonId ??= await _resolveSeasonIdOrNull(await allEventsFuture);
@@ -69,14 +75,24 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
       final rankingsFuture = seasonId == null || team.id <= 0
           ? Future<List<RankingRecord>>.value(const <RankingRecord>[])
           : _safeFuture<List<RankingRecord>>(
-              () => _loadRankings(team.id, seasonId: seasonId),
+              () => _loadRankings(
+                team.id,
+                seasonId: seasonId,
+                number: team.number,
+              ),
               fallback: const <RankingRecord>[],
+              onMissing: () => missing.add(TeamStatsPart.rankings),
             );
       final matchHistoryFuture = seasonId == null || team.id <= 0
           ? Future<List<MatchSummary>>.value(const <MatchSummary>[])
           : _safeFuture<List<MatchSummary>>(
-              () => _loadMatchHistory(team.id, seasonId: seasonId),
+              () => _loadMatchHistory(
+                team.id,
+                seasonId: seasonId,
+                number: team.number,
+              ),
               fallback: const <MatchSummary>[],
+              onMissing: () => missing.add(TeamStatsPart.matches),
             );
       final worldSkillsFuture = seedWorldSkillsEntry != null || seasonId == null
           ? Future<WorldSkillsEntry?>.value(seedWorldSkillsEntry)
@@ -90,6 +106,12 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
       final openSkillFuture = Future<OpenSkillCacheEntry?>.value(
         seedOpenSkillEntry,
       );
+      if (seasonId == null && team.id > 0) {
+        missing.addAll(<TeamStatsPart>[
+          TeamStatsPart.rankings,
+          TeamStatsPart.matches,
+        ]);
+      }
       final results = await Future.wait<Object?>(<Future<Object?>>[
         rankingsFuture.then<Object?>((value) => value),
         matchHistoryFuture.then<Object?>((value) => value),
@@ -135,6 +157,7 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
         errorMessage: hasLiveStats
             ? null
             : 'This is taking a while. Pull down to try again.',
+        missing: missing,
       );
     } on SolarApiException catch (error) {
       return TeamStatsSnapshot(team: team, errorMessage: error.message);
@@ -164,6 +187,7 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     final matches = await _api.robotEvents.searchTeams(
       number: normalizedNumber,
       programIds: programIds,
+      season: preferredSeasonId,
     );
     final exactMatch = matches.where((team) {
       return team.number.trim().toUpperCase() == normalizedNumber;
@@ -211,10 +235,15 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     return scoredTeams.first.$1;
   }
 
-  Future<List<EventSummary>> _loadAllEvents(int teamId, {int? season}) async {
+  Future<List<EventSummary>> _loadAllEvents(
+    int teamId, {
+    int? season,
+    String? number,
+  }) async {
     final events = await _api.robotEvents.fetchEvents(
       teamId: teamId,
       season: season,
+      teamNumber: number,
     );
     events.sort((a, b) {
       final aStart = a.start ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -237,10 +266,15 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     return upcoming.take(6).toList(growable: false);
   }
 
-  Future<List<RankingRecord>> _loadRankings(int teamId, {int? seasonId}) async {
+  Future<List<RankingRecord>> _loadRankings(
+    int teamId, {
+    int? seasonId,
+    String? number,
+  }) async {
     final rankings = await _api.robotEvents.fetchTeamRankings(
       teamId,
       season: seasonId,
+      teamNumber: number,
     );
     rankings.sort((a, b) {
       final aRank = a.rank < 0 ? 9999 : a.rank;
@@ -253,10 +287,12 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
   Future<List<MatchSummary>> _loadMatchHistory(
     int teamId, {
     int? seasonId,
+    String? number,
   }) async {
     final matches = await _api.robotEvents.fetchTeamMatches(
       teamId,
       season: seasonId,
+      teamNumber: number,
     );
     matches.sort((a, b) {
       final aDate =
@@ -385,12 +421,14 @@ class SolarTeamDirectoryService implements TeamDirectoryService {
     required T fallback,
     Duration timeout = _statsTimeout,
     int attempts = 2,
+    void Function()? onMissing,
   }) async {
     for (var attempt = 0; attempt < attempts; attempt++) {
       try {
         return await loader().timeout(timeout);
       } catch (_) {
         if (attempt == attempts - 1) {
+          onMissing?.call();
           return fallback;
         }
       }

@@ -1,7 +1,12 @@
+import 'dart:async';
 import 'dart:ui' show PathMetric;
 
 import 'package:flutter/widgets.dart';
 
+import '../../core/solar_launch.dart';
+import '../../core/solar_motion.dart';
+
+/// The logo drawing itself over the app while it gets ready, then clearing.
 class SolarStartupAnimation extends StatefulWidget {
   const SolarStartupAnimation({super.key, required this.child});
 
@@ -16,24 +21,53 @@ class SolarStartupAnimation extends StatefulWidget {
 }
 
 class _SolarStartupAnimationState extends State<SolarStartupAnimation>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  /// Where the logo is complete and the screen starts to clear.
+  static const double _drawn = .81;
+
   late final AnimationController _animation = AnimationController(
-    vsync: this,
+    vsync: SolarSteadyClock(this),
     duration: const Duration(milliseconds: 1150),
   );
+
+  /// A slow breath while the app still needs a moment.
+  late final AnimationController _breath = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+  bool _started = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (_started) return;
+    _started = true;
+    unawaited(_run(still: MediaQuery.disableAnimationsOf(context)));
+  }
+
+  Future<void> _run({required bool still}) async {
+    final ready = SolarLaunch.hold();
+    if (still) {
+      _animation.value = _drawn;
+    } else {
+      await _animation.animateTo(_drawn).orCancel.catchError((Object _) {});
+      if (!mounted) return;
+      if (SolarLaunch.holding) unawaited(_breath.repeat(reverse: true));
+    }
+    SolarLaunch.logoDrawn();
+    await ready;
+    if (!mounted) return;
+    _breath.stop();
+    if (still) {
       _animation.value = 1;
-    } else if (_animation.isDismissed) {
-      _animation.forward();
+    } else {
+      unawaited(_animation.animateTo(1));
     }
   }
 
   @override
   void dispose() {
+    _breath.dispose();
     _animation.dispose();
     super.dispose();
   }
@@ -57,7 +91,17 @@ class _SolarStartupAnimationState extends State<SolarStartupAnimation>
                     opacity: 1 - const Interval(0.81, 1).transform(progress),
                     child: ColoredBox(
                       color: SolarOrbitMark.paper,
-                      child: Center(child: SolarOrbitMark(progress: progress)),
+                      child: Center(
+                        child: ScaleTransition(
+                          scale: _breath.drive(
+                            Tween<double>(
+                              begin: 1,
+                              end: .94,
+                            ).chain(CurveTween(curve: Curves.easeInOut)),
+                          ),
+                          child: SolarOrbitMark(progress: progress),
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -1,6 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../app/app_session_controller.dart';
+import '../../app/solar_app_scope.dart';
+import '../../core/solar_launch.dart';
+import '../../core/solar_motion.dart';
 import '../pages/calendar_screen.dart';
 import '../pages/home_screen.dart';
 import '../pages/rankings_screen.dart';
@@ -36,7 +42,7 @@ class _SolarShellState extends State<SolarShell>
   late SolarNavDestination _tab = widget.initialTab;
   late final Set<SolarNavDestination> _visited = <SolarNavDestination>{_tab};
   late final AnimationController _transition = AnimationController(
-    vsync: this,
+    vsync: SolarSteadyClock(this),
     duration: solarNavigationDuration,
     value: 1,
   )..addStatusListener(_onTransitionStatus);
@@ -50,6 +56,7 @@ class _SolarShellState extends State<SolarShell>
   @override
   void initState() {
     super.initState();
+    SolarMotion.follow(this, _transition);
     SolarShell.pendingTab.addListener(_takePending);
   }
 
@@ -57,7 +64,50 @@ class _SolarShellState extends State<SolarShell>
   void dispose() {
     SolarShell.pendingTab.removeListener(_takePending);
     _transition.dispose();
+    SolarMotion.stop(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_warmed || !SolarLaunch.holding) return;
+    _warmed = true;
+    unawaited(_warmUp(SolarAppScope.of(context)));
+  }
+
+  bool _warmed = false;
+
+  /// Behind the launch screen: wait for Home's numbers, then build the other
+  /// tabs, so opening one for the first time is as quick as the second.
+  Future<void> _warmUp(AppSessionController controller) async {
+    await _homeReady(controller);
+    await SolarLaunch.whenDrawn;
+    for (final tab in SolarShell.tabs) {
+      if (!mounted || !SolarLaunch.holding) break;
+      if (_visited.contains(tab)) continue;
+      setState(() => _visited.add(tab));
+      await SolarLaunch.frame();
+    }
+    if (mounted) await SolarLaunch.steady();
+    SolarLaunch.release();
+  }
+
+  Future<void> _homeReady(AppSessionController controller) async {
+    bool ready() =>
+        (controller.teamStats?.allEvents.isNotEmpty ?? false) ||
+        !controller.isRefreshingTeamStats;
+    // The first load starts just after launch.
+    await SolarLaunch.frame();
+    if (ready()) return;
+    final done = Completer<void>();
+    void check() {
+      if (ready() && !done.isCompleted) done.complete();
+    }
+
+    controller.addListener(check);
+    await Future.any(<Future<void>>[done.future, SolarLaunch.whenReleased]);
+    controller.removeListener(check);
   }
 
   void _takePending() {

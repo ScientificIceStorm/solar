@@ -1,10 +1,10 @@
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show Material, MaterialPageRoute;
+import 'package:flutter/material.dart' show MaterialPageRoute;
 import 'package:flutter/rendering.dart';
 
+import '../../core/solar_motion.dart';
 import '../theme/solar_ink.dart';
 
 /// Opens search out of whatever was tapped: [context] is the search bar or
@@ -192,10 +192,33 @@ class SolarUnfoldRoute<T> extends PageRoute<T>
   DelegatedTransitionBuilder? get delegatedTransition => null;
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 420);
+  Duration get transitionDuration => const Duration(milliseconds: 440);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 320);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 340);
+
+  @override
+  AnimationController createAnimationController() {
+    final controller = AnimationController(
+      duration: transitionDuration,
+      reverseDuration: reverseTransitionDuration,
+      debugLabel: debugLabel,
+      vsync: SolarSteadyClock(navigator!),
+    );
+    SolarMotion.follow(this, controller);
+    return controller;
+  }
+
+  @override
+  void dispose() {
+    SolarMotion.stop(this);
+    super.dispose();
+  }
+
+  /// This page is being pulled off by a finger, or finishing that move. The
+  /// navigator only knows that some page is, so a page closing by its button
+  /// would switch to sliding halfway.
+  bool _swiping = false;
 
   @override
   Widget buildTransitions(
@@ -204,14 +227,16 @@ class SolarUnfoldRoute<T> extends PageRoute<T>
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final swiping = popGestureInProgress;
+    _swiping = popGestureInProgress && (_swiping || isCurrent);
     return _Unfold(
-      animation: swiping ? kAlwaysCompleteAnimation : animation,
+      animation: animation,
       origin: origin,
+      sliding: _swiping,
       child: CupertinoRouteTransitionMixin.buildPageTransitions<T>(
         this,
         context,
-        swiping ? animation : kAlwaysCompleteAnimation,
+        // The page is moved here; this only adds the edge swipe.
+        kAlwaysCompleteAnimation,
         secondaryAnimation,
         child,
       ),
@@ -219,50 +244,84 @@ class SolarUnfoldRoute<T> extends PageRoute<T>
   }
 }
 
-class _Unfold extends StatelessWidget {
+/// Draws the page as a growing circle, or beside the finger pulling it off.
+/// Only clips and moves: no see-through layers, which slow phones are bad at.
+class _Unfold extends StatefulWidget {
   const _Unfold({
     required this.animation,
     required this.origin,
+    required this.sliding,
     required this.child,
   });
 
   final Animation<double> animation;
   final Rect origin;
+  final bool sliding;
   final Widget child;
+
+  @override
+  State<_Unfold> createState() => _UnfoldState();
+}
+
+class _UnfoldState extends State<_Unfold> {
+  /// The keyboard as it was before the page closed or another opened over it.
+  /// It drops meanwhile; following it would lay the page out again on every
+  /// frame.
+  EdgeInsets? _insets;
 
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
+    final media = MediaQuery.of(context);
+    final size = media.size;
+    final leaving =
+        widget.animation.status == AnimationStatus.reverse ||
+        !(ModalRoute.isCurrentOf(context) ?? true);
+    if (!leaving || _insets == null) _insets = media.viewInsets;
+    final center = widget.origin.center;
+    // Far enough to reach the corner furthest from the tap.
+    final reach = Offset(
+      math.max(center.dx, size.width - center.dx),
+      math.max(center.dy, size.height - center.dy),
+    ).distance;
+    final fromLeft = Directionality.of(context) == TextDirection.ltr;
     return AnimatedBuilder(
-      animation: animation,
-      child: RepaintBoundary(child: child),
+      animation: widget.animation,
+      child: MediaQuery(
+        data: media.copyWith(viewInsets: _insets),
+        child: RepaintBoundary(child: widget.child),
+      ),
       builder: (context, page) {
-        final value = animation.value;
-        final t = Curves.easeInOutCubic.transform(value);
-        final size = MediaQuery.sizeOf(context);
-        final center = origin.center;
-        // Far enough to reach the corner furthest from the tap.
-        final reach = Offset(
-          math.max(center.dx, size.width - center.dx),
-          math.max(center.dy, size.height - center.dy),
-        ).distance;
-        return ClipPath(
-          key: const ValueKey<String>('unfold'),
-          clipper: SolarCircleClip(
-            center,
-            lerpDouble(origin.shortestSide / 2, reach, t)!,
-          ),
-          clipBehavior: t < 1 ? Clip.antiAlias : Clip.none,
-          child: Material(
-            // Appears over what was tapped rather than covering it at once.
-            color: Color.lerp(
-              ink.chip,
-              ink.bg,
-              (t * 5).clamp(0, 1),
-            )!.withValues(alpha: (t * 16).clamp(0, 1)),
-            child: Opacity(
-              opacity: Curves.easeOut.transform(((t - .04) / .3).clamp(0, 1)),
-              child: page,
+        final value = widget.animation.value;
+        final sliding = widget.sliding;
+        final t = sliding ? 1.0 : Curves.easeInOut.transform(value);
+        final away = sliding ? (1 - value) * size.width : 0.0;
+        // The page's colour first, its content coming through as it grows.
+        final veil = (1 - t / .35).clamp(0.0, 1.0);
+        return Transform.translate(
+          offset: Offset(fromLeft ? away : -away, 0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              boxShadow: away > 0
+                  ? const <BoxShadow>[
+                      BoxShadow(color: Color(0x14000000), blurRadius: 16),
+                    ]
+                  : null,
+            ),
+            child: ClipPath(
+              key: const ValueKey<String>('unfold'),
+              clipper: SolarCircleClip(center, reach * t),
+              clipBehavior: t < 1 ? Clip.antiAlias : Clip.none,
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  page!,
+                  if (veil > 0)
+                    IgnorePointer(
+                      child: ColoredBox(color: ink.bg.withValues(alpha: veil)),
+                    ),
+                ],
+              ),
             ),
           ),
         );

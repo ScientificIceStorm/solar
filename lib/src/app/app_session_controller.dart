@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../config/solar_config.dart';
+import '../core/solar_motion.dart';
 import '../core/api_exception.dart';
 import '../core/solar_event_freshness.dart';
 import '../core/solar_competition_scope.dart';
 import '../models/open_skill_models.dart';
 import '../models/robot_events_models.dart';
 import '../models/world_skills_models.dart';
+import '../services/solar_server_client.dart';
 import '../solar_api.dart';
 import 'app_solar_config_loader.dart';
 import 'solar_ios_companion_service.dart';
@@ -62,7 +64,11 @@ class AppSessionController extends ChangeNotifier {
 
   @override
   void notifyListeners() {
-    if (!_disposed) super.notifyListeners();
+    if (_disposed) return;
+    // Every open page rebuilds on this, so it waits out a page transition.
+    SolarMotion.whenStill(this, () {
+      if (!_disposed) super.notifyListeners();
+    });
   }
 
   void _runInBackground(Future<dynamic> work) {
@@ -369,7 +375,7 @@ class AppSessionController extends ChangeNotifier {
   static Future<AppSessionController> bootstrap() async {
     final repository = await _openRepository();
     final config = await _loadConfig();
-    final api = SolarApi(config: config);
+    final api = SolarApi(config: config, server: SolarServerClient());
     final controller = AppSessionController(
       repository: repository,
       teamDirectory: SolarTeamDirectoryService(api: api),
@@ -1130,7 +1136,7 @@ class AppSessionController extends ChangeNotifier {
 
       final hydratedSnapshot = _applyKnownSignalsToTeamStats(
         scheduleHydratedSnapshot,
-      );
+      ).filledFrom(_teamStats);
       if (hydratedSnapshot.errorMessage == null ||
           _teamStats?.lastUpdated == null) {
         _teamStats = _withLocalScrimmage(hydratedSnapshot);
@@ -1167,10 +1173,12 @@ class AppSessionController extends ChangeNotifier {
         _teamStats = TeamStatsSnapshot(
           team: _currentAccount!.team,
           allEvents: _teamStats?.allEvents ?? [],
+          upcomingEvents: _teamStats?.upcomingEvents ?? [],
           rankings: _teamStats?.rankings ?? [],
           matchHistory: _teamStats?.matchHistory ?? [],
           worldSkillsEntry: _teamStats?.worldSkillsEntry,
           lastUpdated: _teamStats?.lastUpdated,
+          missing: TeamStatsPart.values.toSet(),
           errorMessage: error is FormatException
               ? error.message
               : "Saved. We'll load the rest once you're back online.",
@@ -1938,6 +1946,7 @@ class AppSessionController extends ChangeNotifier {
       worldSkillsEntry: snapshot.worldSkillsEntry,
       lastUpdated: snapshot.lastUpdated,
       errorMessage: snapshot.errorMessage,
+      missing: snapshot.missing,
     );
   }
 
@@ -1976,6 +1985,7 @@ class AppSessionController extends ChangeNotifier {
 
   bool _shouldCacheTeamStatsSnapshot(TeamStatsSnapshot snapshot) {
     return _hasRobotEventsCoverage(snapshot) &&
+        snapshot.missing.isEmpty &&
         !(snapshot.errorMessage?.trim().isNotEmpty ?? false);
   }
 
@@ -2161,7 +2171,9 @@ class AppSessionController extends ChangeNotifier {
     TeamStatsSnapshot snapshot,
   ) async {
     final cacheKey = _teamScheduleCacheKey(team);
-    final hasLiveSchedule = snapshot.allEvents.isNotEmpty;
+    final hasLiveSchedule =
+        snapshot.allEvents.isNotEmpty &&
+        !snapshot.missing.contains(TeamStatsPart.events);
 
     if (hasLiveSchedule) {
       await _diskCacheStore.writeList<EventSummary>(
@@ -2198,6 +2210,7 @@ class AppSessionController extends ChangeNotifier {
       worldSkillsEntry: snapshot.worldSkillsEntry,
       lastUpdated: snapshot.lastUpdated,
       errorMessage: mergedMessage,
+      missing: snapshot.missing,
     );
   }
 
@@ -2727,6 +2740,7 @@ class AppSessionController extends ChangeNotifier {
           final fetched = await api.robotEvents.fetchDivisionRankings(
             eventId: eventId,
             divisionId: divisionId,
+            event: event,
           );
           fetched.sort((a, b) => a.rank.compareTo(b.rank));
           return fetched;
@@ -2796,6 +2810,7 @@ class AppSessionController extends ChangeNotifier {
           final fetched = await api.robotEvents.fetchDivisionMatches(
             eventId: eventId,
             divisionId: divisionId,
+            event: event,
           );
           fetched.sort((a, b) {
             final aDate =
@@ -3067,7 +3082,9 @@ class AppSessionController extends ChangeNotifier {
             loader: () async {
               final fetched = await api.robotEvents.fetchTeamMatches(
                 account.team.id,
+                season: (event?.seasonId ?? 0) > 0 ? event!.seasonId : null,
                 eventId: eventId,
+                teamNumber: account.team.number,
               );
               fetched.sort((a, b) {
                 final aDate =
@@ -3138,6 +3155,7 @@ class AppSessionController extends ChangeNotifier {
             team.id,
             season: season,
             eventId: eventId,
+            teamNumber: team.number,
           );
           fetched.sort((a, b) {
             final aDate =
@@ -3606,6 +3624,7 @@ class AppSessionController extends ChangeNotifier {
       worldSkillsEntry: snapshot.worldSkillsEntry,
       lastUpdated: snapshot.lastUpdated,
       errorMessage: snapshot.errorMessage,
+      missing: snapshot.missing,
     );
   }
 
@@ -3631,6 +3650,7 @@ class AppSessionController extends ChangeNotifier {
       worldSkillsEntry: snapshot.worldSkillsEntry,
       lastUpdated: snapshot.lastUpdated,
       errorMessage: snapshot.errorMessage,
+      missing: snapshot.missing,
     );
   }
 
@@ -4137,6 +4157,7 @@ class AppSessionController extends ChangeNotifier {
       worldSkillsEntry: seededWorldSkillsEntry,
       lastUpdated: snapshot.lastUpdated,
       errorMessage: snapshot.errorMessage,
+      missing: snapshot.missing,
     );
   }
 
@@ -4526,6 +4547,7 @@ class AppSessionController extends ChangeNotifier {
 
   @override
   void dispose() {
+    SolarMotion.forget(this);
     _disposed = true;
     _offlineTimer?.cancel();
     _runInBackground(_authStateSubscription?.cancel() ?? Future<void>.value());

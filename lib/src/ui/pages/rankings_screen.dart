@@ -959,58 +959,32 @@ class _RankingsHeader extends StatelessWidget {
                     key: const ValueKey<String>('rankings-season'),
                     borderRadius: BorderRadius.circular(22),
                     onTap: solarHaptic(open),
-                    child: Row(
-                      children: <Widget>[
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: ink.chip,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.emoji_events_outlined,
-                            size: 20,
-                            color: ink.ink,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                'Season',
-                                style: TextStyle(
-                                  color: ink.muted,
-                                  fontSize: 12,
-                                ),
+                    child: Container(
+                      height: 44,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          children: <Widget>[
+                            Text(
+                              seasonLabel,
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: ink.ink,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: -.4,
                               ),
-                              Row(
-                                children: <Widget>[
-                                  Flexible(
-                                    child: Text(
-                                      seasonLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: ink.ink,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                    size: 18,
-                                    color: ink.muted,
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 22,
+                              color: ink.muted,
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

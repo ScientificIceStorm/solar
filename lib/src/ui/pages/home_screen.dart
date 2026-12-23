@@ -926,7 +926,11 @@ class _TeamPageState extends State<_TeamPage>
         children.add(_EventRow(event: event));
       }
     }
-    if (children.isEmpty && _chip == 'Upcoming') {
+    if (children.isEmpty && stats.missing.contains(TeamStatsPart.events)) {
+      children.add(
+        const SolarNote("Events didn't load. Pull down to try again."),
+      );
+    } else if (children.isEmpty && _chip == 'Upcoming') {
       children.add(
         SolarNote(
           widget.mine
@@ -944,9 +948,12 @@ class _TeamPageState extends State<_TeamPage>
           (m) => m.alliances.length > 1 && m.alliances.any((a) => a.score > 0),
         )
         .toList();
+    final missing = stats.missing.contains(TeamStatsPart.matches);
     if (played.isEmpty) {
       return <Widget>[
-        if (_chip == 'Results' || stats.upcomingEvents.isEmpty)
+        if (missing)
+          const SolarNote("Results didn't load. Pull down to try again.")
+        else if (_chip == 'Results' || stats.upcomingEvents.isEmpty)
           const SolarNote('No matches this season yet.'),
       ];
     }
@@ -961,6 +968,14 @@ class _TeamPageState extends State<_TeamPage>
     }
     return <Widget>[
       const SolarSectionTitle(title: 'Results'),
+      if (missing)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+          child: Text(
+            "Saved results. New ones didn't load yet.",
+            style: TextStyle(color: SolarInk.of(context).muted, fontSize: 12.5),
+          ),
+        ),
       FutureBuilder<Map<int, List<String>>>(
         future: _awards,
         builder: (context, awards) => SolarMatchesByEvent(

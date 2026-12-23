@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../core/solar_event_freshness.dart';
 import '../../models/robot_events_models.dart';
 import '../services/skyloft_event_info.dart';
 import '../theme/solar_ink.dart';
@@ -22,7 +24,15 @@ Future<void> openSolarVideo(
   EventSummary? event,
   MatchSummary? match,
 }) async {
-  final id = youTubeId(url);
+  var id = youTubeId(url);
+  // Only the channel is known: while the event is on, what it's broadcasting
+  // is the event.
+  if (id == null &&
+      event != null &&
+      solarEventIsUnderway(event, DateTime.now())) {
+    id = await _liveVideoOn(url);
+    if (!context.mounted) return;
+  }
   if (id == null) {
     final uri = Uri.tryParse(url.trim());
     if (uri == null) return;
@@ -38,7 +48,7 @@ Future<void> openSolarVideo(
     solarPageRoute<void>(
       context,
       (_) => SolarPlayerPage(
-        videoId: id,
+        videoId: id!,
         start: youTubeStart(url),
         title: title,
         event: event,
@@ -46,6 +56,18 @@ Future<void> openSolarVideo(
       ),
     ),
   );
+}
+
+/// The video a YouTube channel is broadcasting right now, if any.
+Future<String?> _liveVideoOn(String url) async {
+  final page = youTubeLivePage(url);
+  if (page == null) return null;
+  try {
+    final response = await http.get(page).timeout(const Duration(seconds: 5));
+    return response.statusCode == 200 ? youTubeLiveVideo(response.body) : null;
+  } on Exception {
+    return null;
+  }
 }
 
 /// Opens a link outside the app (YouTube app, Safari, Maps…).

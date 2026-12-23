@@ -122,6 +122,41 @@ void main() {
     expect(find.text('Q4'), findsOneWidget);
   });
 
+  testWidgets('the menu finds a match by its number or a team', (tester) async {
+    await open(tester);
+    await tester.tap(find.text('Q2'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey<String>('player-search'));
+    final list = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(ListView),
+    );
+    Finder row(String label) =>
+        find.descendant(of: list, matching: find.text(label));
+    for (final (typed, found) in <(String, String)>[
+      ('3', 'Q3'),
+      ('q4', 'Q4'),
+      ('100a', 'Q1'),
+    ]) {
+      await tester.enterText(field, typed);
+      await tester.pumpAndSettle();
+      expect(row(found), findsOneWidget, reason: typed);
+      expect(
+        tester.widget<ListView>(list).childrenDelegate.estimatedChildCount,
+        1,
+        reason: typed,
+      );
+    }
+    await tester.enterText(field, '9999');
+    await tester.pumpAndSettle();
+    expect(find.text('No match or team "9999" in this video.'), findsOneWidget);
+    await tester.enterText(field, 'Q3');
+    await tester.pumpAndSettle();
+    await tester.tap(row('Q3'));
+    await tester.pumpAndSettle();
+    expect(engine.seeks, <double>[650]);
+  });
+
   testWidgets('fits full screen on its side and on the smallest phone', (
     tester,
   ) async {

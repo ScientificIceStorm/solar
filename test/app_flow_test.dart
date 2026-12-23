@@ -427,6 +427,57 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('swiping back shows the page underneath the whole way', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      SolarApp(controller: await _buildSignedInController()),
+    );
+    await tester.pump(const Duration(milliseconds: 1400));
+    final button = find.byKey(const ValueKey<String>('home-menu-button'));
+    await _pumpUntilVisible(tester, button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    final page = find.byType(ProfileScreen);
+    final width = tester.getSize(page).width;
+
+    // Halfway: the page has moved with the finger and nothing it carries
+    // covers the space it left.
+    final finger = await tester.startGesture(const Offset(5, 300));
+    await finger.moveBy(const Offset(40, 0));
+    await tester.pump();
+    await finger.moveBy(Offset(width / 2, 0));
+    await tester.pump();
+    final left = tester.getTopLeft(page).dx;
+    expect(left, greaterThan(width * .4));
+    expect(find.byKey(const ValueKey<String>('home-greeting')), findsOneWidget);
+    final hit = tester.hitTestOnBinding(Offset(left / 2, 300));
+    expect(
+      hit.path.any(
+        (entry) =>
+            entry.target == tester.renderObject(find.byType(ProfileScreen)),
+      ),
+      isFalse,
+    );
+    for (final box in tester.renderObjectList<RenderBox>(
+      find.ancestor(of: page, matching: find.byType(ClipPath)),
+    )) {
+      expect(box.localToGlobal(Offset.zero).dx, closeTo(left, .1));
+    }
+
+    // Back to the left and let go: it stays open, still a full page.
+    await finger.moveBy(Offset(-width / 2, 0));
+    await tester.pump();
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(page).dx, 0);
+
+    await tester.flingFrom(const Offset(5, 300), Offset(width * .6, 0), 1500);
+    await tester.pumpAndSettle();
+    expect(page, findsNothing);
+  });
+
   testWidgets('only your own team page saves a team card', (tester) async {
     await tester.pumpWidget(
       SolarApp(controller: await _buildSignedInController()),

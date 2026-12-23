@@ -820,33 +820,70 @@ class _MatchTitle extends StatelessWidget {
   }
 }
 
-/// Red's teams, then blue's, each in its colour.
+String _plain(String text) =>
+    text.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
+
+/// The ids of [matches] that fit [query]: a match ("12", "Q12", "SF 1-1") or
+/// a team ("98601B", or how its number starts). The match asked for by
+/// number comes first; the rest stay in playing order.
+List<int> searchSolarMatches(List<MatchSummary> matches, String query) {
+  final wanted = _plain(query);
+  if (wanted.isEmpty) return <int>[for (final match in matches) match.id];
+  final exact = <int>[];
+  final others = <int>[];
+  for (final match in matches) {
+    final label = _plain(solarMatchScreenLabel(match));
+    final number = label.replaceFirst(RegExp('^Q(?=[0-9])'), '');
+    if (label == wanted || number == wanted) {
+      exact.add(match.id);
+    } else if (label.startsWith(wanted) ||
+        number.startsWith(wanted) ||
+        match.alliances.any(
+          (alliance) => alliance.teams.any(
+            (team) => _plain(team.number).startsWith(wanted),
+          ),
+        )) {
+      others.add(match.id);
+    }
+  }
+  return <int>[...exact, ...others];
+}
+
+/// Red's teams, then blue's, each in its colour. Teams that fit [query]
+/// stand out.
 class _Teams extends StatelessWidget {
-  const _Teams({required this.match, required this.size});
+  const _Teams({required this.match, required this.size, this.query = ''});
 
   final MatchSummary match;
   final double size;
+  final String query;
 
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    String side(String color) => match.alliances
-        .where((a) => a.color.toLowerCase().contains(color))
-        .expand((a) => a.teams)
-        .map((team) => team.number)
-        .join(' ');
+    final wanted = _plain(query);
+    List<InlineSpan> side(String color, Color shade) => <InlineSpan>[
+      for (final team
+          in match.alliances
+              .where((a) => a.color.toLowerCase().contains(color))
+              .expand((a) => a.teams))
+        TextSpan(
+          text: '${team.number} ',
+          style: TextStyle(
+            color: shade,
+            fontWeight:
+                wanted.isNotEmpty && _plain(team.number).startsWith(wanted)
+                ? FontWeight.w800
+                : null,
+          ),
+        ),
+    ];
     return Text.rich(
       TextSpan(
         children: <InlineSpan>[
-          TextSpan(
-            text: side('red'),
-            style: TextStyle(color: ink.red),
-          ),
-          const TextSpan(text: '   '),
-          TextSpan(
-            text: side('blue'),
-            style: TextStyle(color: ink.blue),
-          ),
+          ...side('red', ink.red),
+          const TextSpan(text: '  '),
+          ...side('blue', ink.blue),
         ],
       ),
       maxLines: 1,
@@ -917,13 +954,20 @@ class _MatchPicker extends StatefulWidget {
 }
 
 class _MatchPickerState extends State<_MatchPicker> {
+  final TextEditingController _search = TextEditingController();
   ScrollController? _scroll;
   int? _loading;
 
   @override
   void dispose() {
+    _search.dispose();
     _scroll?.dispose();
     super.dispose();
+  }
+
+  void _searched(String _) {
+    setState(() {});
+    if (_scroll!.hasClients) _scroll!.jumpTo(0);
   }
 
   Future<void> _choose(int division) async {
@@ -937,10 +981,16 @@ class _MatchPickerState extends State<_MatchPicker> {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final marks = widget.marks();
     final matches = <int, MatchSummary>{
       for (final match in widget.matches()) match.id: match,
     };
+    final query = _search.text;
+    final marks = query.trim().isEmpty
+        ? widget.marks()
+        : <_Mark>[
+            for (final id in searchSolarMatches(widget.matches(), query))
+              ...widget.marks().where((mark) => mark.matchId == id),
+          ];
     final row = math.max(54.0, MediaQuery.textScalerOf(context).scale(15) + 34);
     final at = marks.indexWhere((mark) => mark.matchId == widget.current);
     _scroll ??= ScrollController(
@@ -948,10 +998,25 @@ class _MatchPickerState extends State<_MatchPicker> {
     );
     final divisions = widget.divisions;
     final chosen = _loading ?? widget.division();
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * .7,
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final screen = MediaQuery.sizeOf(context).height;
+    return Container(
+      padding: EdgeInsets.only(bottom: keyboard),
+      height: math.min(screen * .7 + keyboard, screen * .88),
       child: Column(
         children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+            child: SizedBox(
+              height: 46,
+              child: SolarSearchPill(
+                key: const ValueKey<String>('player-search'),
+                hint: 'Match or team number',
+                controller: _search,
+                onChanged: _searched,
+              ),
+            ),
+          ),
           if (divisions.length > 1) ...<Widget>[
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -970,9 +1035,15 @@ class _MatchPickerState extends State<_MatchPicker> {
             child: _loading != null
                 ? const SolarNote('Loading the matches', loading: true)
                 : marks.isEmpty
-                ? const SolarNote("No matches found in this division's video.")
+                ? SolarNote(
+                    query.trim().isEmpty
+                        ? "No matches found in this division's video."
+                        : 'No match or team "${query.trim()}" in this video.',
+                  )
                 : ListView.builder(
                     controller: _scroll,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     itemExtent: row,
                     padding: EdgeInsets.fromLTRB(
                       12,
@@ -1013,7 +1084,13 @@ class _MatchPickerState extends State<_MatchPicker> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Expanded(child: _Teams(match: match, size: 14)),
+                                Expanded(
+                                  child: _Teams(
+                                    match: match,
+                                    size: 14,
+                                    query: query,
+                                  ),
+                                ),
                               ],
                             ),
                           ),

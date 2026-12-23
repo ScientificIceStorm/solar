@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html;
 import 'package:solar_v6/src/services/solar_public_event_page.dart';
 import 'package:solar_v6/src/ui/services/skyloft_event_info.dart';
+import 'package:solar_v6/src/ui/services/skyloft_stream_marks.dart';
 
 void main() {
   test('finds newer VE webcast codes and keeps all published providers', () {
@@ -118,6 +119,61 @@ void main() {
         info.streamFor(eventStart: start, at: DateTime(2026, 11, 22, 14))!.url,
       ),
       '6vnt5INpgP8',
+    );
+  });
+
+  test('known broadcasts play in the app instead of the channel page', () {
+    final first = DateTime(2026, 12, 18, 7, 5);
+    final info =
+        const SkyloftEventInfo(
+          streams: <SkyloftStream>[
+            SkyloftStream('https://www.youtube.com/@club/streams'),
+            SkyloftStream('https://www.twitch.tv/club'),
+          ],
+        ).withVideos(<StreamVideo>[
+          StreamVideo(id: 'S4fhxnXGcho', title: 'LAUNCH : Day 1', start: first),
+          StreamVideo(
+            id: 'Mf_JOqd4bDs',
+            title: 'LAUNCH : Day 2',
+            start: first.add(const Duration(days: 1)),
+          ),
+        ]);
+    expect(info.streams.map((s) => s.url), <String>[
+      'https://www.youtube.com/watch?v=S4fhxnXGcho',
+      'https://www.youtube.com/watch?v=Mf_JOqd4bDs',
+      'https://www.twitch.tv/club',
+    ]);
+    expect(info.streams.first.playable, isTrue);
+    expect(info.streams[1].day, 2);
+    expect(
+      info.streamFor(at: first.add(const Duration(days: 1, hours: 3)))?.day,
+      2,
+    );
+    expect(info.withVideos(const <StreamVideo>[]).streams, hasLength(3));
+  });
+
+  test('finds what a channel is broadcasting', () {
+    expect(
+      youTubeLivePage('https://www.youtube.com/@club/streams').toString(),
+      'https://www.youtube.com/@club/live',
+    );
+    expect(
+      youTubeLivePage('https://youtube.com/user/929HZR').toString(),
+      'https://www.youtube.com/user/929HZR/live',
+    );
+    expect(youTubeLivePage('https://youtu.be/S4fhxnXGcho'), isNull);
+    expect(youTubeLivePage('https://www.twitch.tv/club'), isNull);
+    expect(
+      youTubeLiveVideo(
+        '<link rel="canonical" href="https://www.youtube.com/watch?v=S4fhxnXGcho">',
+      ),
+      'S4fhxnXGcho',
+    );
+    expect(
+      youTubeLiveVideo(
+        '<link rel="canonical" href="https://www.youtube.com/channel/UCabc">',
+      ),
+      isNull,
     );
   });
 }

@@ -49,15 +49,39 @@ class StreamMark {
   }
 }
 
+/// One of an event's broadcasts, as the indexer found it.
+class StreamVideo {
+  const StreamVideo({
+    required this.id,
+    this.title = '',
+    this.start,
+    this.live = false,
+  });
+
+  final String id;
+  final String title;
+
+  /// When the broadcast began.
+  final DateTime? start;
+  final bool live;
+}
+
 /// An event's stream marks: per match, and the stream that is live now.
 class EventStreamMarks {
-  const EventStreamMarks({required this.matches, this.liveVideoId});
+  const EventStreamMarks({
+    required this.matches,
+    this.liveVideoId,
+    this.videos = const <StreamVideo>[],
+  });
 
   static const EventStreamMarks none = EventStreamMarks(
     matches: <int, StreamMark>{},
   );
 
   final Map<int, StreamMark> matches;
+
+  /// The event's broadcasts, earliest first.
+  final List<StreamVideo> videos;
 
   /// A stream of this event that is live right now, if any.
   final String? liveVideoId;
@@ -93,8 +117,32 @@ class EventStreamMarks {
         );
       }
     }
+    final broadcasts =
+        <StreamVideo>[
+          if (videos is Map)
+            for (final entry in videos.entries)
+              if ('${entry.key}'.length == 11 && entry.value is Map)
+                StreamVideo(
+                  id: '${entry.key}',
+                  title: '${(entry.value as Map)['title'] ?? ''}'.trim(),
+                  start: switch ((entry.value as Map)['broadcastStart']) {
+                    final num seconds => DateTime.fromMillisecondsSinceEpoch(
+                      seconds.round() * 1000,
+                    ),
+                    _ => null,
+                  },
+                  live: live.contains('${entry.key}'),
+                ),
+        ]..sort((a, b) {
+          final first = a.start, second = b.start;
+          if (first == null || second == null) {
+            return first == second ? 0 : (first == null ? 1 : -1);
+          }
+          return first.compareTo(second);
+        });
     return EventStreamMarks(
       matches: matches,
+      videos: broadcasts,
       liveVideoId: live.isEmpty ? null : live.first,
     );
   }
