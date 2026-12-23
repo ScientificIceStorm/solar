@@ -11,6 +11,7 @@ import '../services/solar_scouting.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/scout_notes_view.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_search_route.dart';
 import '../widgets/solar_match_row.dart';
 import '../widgets/solar_team_link.dart';
 import 'profile_screen.dart' show showSolarSheet;
@@ -34,9 +35,9 @@ class AllianceSelectionScreen extends StatefulWidget {
     required int divisionId,
   }) {
     return Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            AllianceSelectionScreen(event: event, divisionId: divisionId),
+      solarPageRoute<void>(
+        context,
+        (_) => AllianceSelectionScreen(event: event, divisionId: divisionId),
       ),
     );
   }
@@ -221,6 +222,7 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
                   child: Row(
                     children: <Widget>[
                       const SolarBackButton(),
+                      const SolarHomeButton(),
                       const Spacer(),
                       if (!_list && _history.isNotEmpty)
                         SolarChip(
@@ -306,69 +308,77 @@ class _AllianceSelectionScreenState extends State<AllianceSelectionScreen> {
                       style: TextStyle(color: ink.muted, fontSize: 13),
                     ),
                   ),
-                  Expanded(
-                    child: left.isEmpty
-                        ? Center(
-                            child: SolarPillButton(
+                  // A card's worth, with the buttons close under it even on a
+                  // tall screen.
+                  Flexible(
+                    child: Center(
+                      heightFactor: 1,
+                      child: left.isEmpty
+                          ? SolarPillButton(
                               label: 'See the list',
                               primary: false,
                               height: 48,
                               onTap: () => setState(() => _list = true),
-                            ),
-                          )
-                        : Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: <Widget>[
-                                // The next card waits just behind, so one
-                                // flows into the next.
-                                if (left.length > 1)
-                                  IgnorePointer(
-                                    child: Transform.translate(
-                                      offset: const Offset(0, 12),
-                                      child: Transform.scale(
-                                        scale: 0.94,
-                                        child: Opacity(
-                                          opacity: 0.55,
-                                          child: _TeamCard(
-                                            candidate: left[1],
-                                            myRank: myRank,
-                                            note: '',
+                            )
+                          : Container(
+                              // Card-sized on a wide screen too.
+                              constraints: const BoxConstraints(
+                                maxWidth: 560,
+                                maxHeight: 520,
+                              ),
+                              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: <Widget>[
+                                  // The next card waits just behind, so one
+                                  // flows into the next.
+                                  if (left.length > 1)
+                                    IgnorePointer(
+                                      child: Transform.translate(
+                                        offset: const Offset(0, 12),
+                                        child: Transform.scale(
+                                          scale: 0.94,
+                                          child: Opacity(
+                                            opacity: 0.55,
+                                            child: _TeamCard(
+                                              candidate: left[1],
+                                              myRank: myRank,
+                                              note: '',
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  _ComeForward(
+                                    key: ValueKey<String>(
+                                      'front-${left.first.number}',
+                                    ),
+                                    child: _SwipeCard(
+                                      key: ValueKey<String>(
+                                        'card-${left.first.number}',
+                                      ),
+                                      onSwipe: (yes) => setState(
+                                        () => _mark(
+                                          left.first.number,
+                                          yes ? PickMark.yes : PickMark.no,
+                                        ),
+                                      ),
+                                      child: _TeamCard(
+                                        candidate: left.first,
+                                        myRank: myRank,
+                                        note: scoutNoteSummary(
+                                          _scouting.note(
+                                            left.first.number,
+                                            widget.event.id,
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                _ComeForward(
-                                  key: ValueKey<String>(
-                                    'front-${left.first.number}',
-                                  ),
-                                  child: _SwipeCard(
-                                    key: ValueKey<String>(
-                                      'card-${left.first.number}',
-                                    ),
-                                    onSwipe: (yes) => setState(
-                                      () => _mark(
-                                        left.first.number,
-                                        yes ? PickMark.yes : PickMark.no,
-                                      ),
-                                    ),
-                                    child: _TeamCard(
-                                      candidate: left.first,
-                                      myRank: myRank,
-                                      note: scoutNoteSummary(
-                                        _scouting.note(
-                                          left.first.number,
-                                          widget.event.id,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
+                    ),
                   ),
                   if (left.isNotEmpty)
                     Padding(
@@ -619,9 +629,11 @@ class _TeamCard extends StatelessWidget {
             ),
           const SizedBox(height: 20),
           Expanded(
-            child: GridView.count(
-              crossAxisCount: 2,
-              childAspectRatio: 2.6,
+            child: GridView(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisExtent: MediaQuery.textScalerOf(context).scale(58),
+              ),
               physics: const NeverScrollableScrollPhysics(),
               padding: EdgeInsets.zero,
               children: <Widget>[

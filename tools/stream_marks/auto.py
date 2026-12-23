@@ -40,11 +40,14 @@ UA = "SolarScout stream marks/1.0"
 HOUR = 3600.0
 DAY = 24 * HOUR
 MAX_LIVE = 10  # streams followed at once
-MAX_VOD = 12  # finished streams indexed at once (they download together, then take GPU turns)
-SEARCH_THREADS = 6  # events searched at once (searches wait on YouTube, not this PC)
-SCOUT_EVERY = 10 * 60  # broad stream search while events run (hourly otherwise)
-SCOUT_PROBES = 48  # streams read per scout round
-SEASON_PROBES = 40  # past streams read per season round (while fewer than MAX_VOD jobs run)
+MAX_VOD = 3  # finished streams indexed at once
+SEARCH_THREADS = 2  # events searched at once (every lookup waits its turn anyway: video.youtube_turn)
+SEARCH_BATCH = 4  # events searched per round, so today's are looked at again in between
+SCOUT_EVERY = 30 * 60  # broad stream search while events run (every 3 hours otherwise)
+SCOUT_PROBES = 10  # streams read per scout round
+SEASON_EVERY = 2 * HOUR
+SEASON_PROBES = 8  # past streams read per season round (while fewer than MAX_VOD jobs run)
+CHANNEL_FRESH = 15 * 60  # several events share a channel: its page is read once
 STATUS_EVERY = 60  # seconds between status reports when nothing changes
 ACTIVE_SEARCH_EVERY = 20 * 60
 RECENT_SEARCH_EVERY = 12 * HOUR
@@ -52,7 +55,7 @@ LEAGUE_SEARCH_EVERY = 6 * HOUR
 LEAGUE_DAYS = 4  # longer events are leagues: a meet every week or so
 BACKFILL_DAYS = 3
 MIN_DURATION = 40 * 60  # shorter videos are not a day of matches
-BACKFILL_BATCH = 18  # past events searched per round while there is room
+BACKFILL_BATCH = 3  # past events searched per round while there is room
 BACKFILL_RETRY = 7 * DAY  # a past event's streams are searched again after a week
 
 
@@ -195,6 +198,30 @@ def backfill_order(events: list[dict], now: float, searched: dict[str, float]) -
     ))
 
 
+def settled(info: dict) -> bool:
+    """Whether a video's details can't change any more (a finished stream,
+    an ordinary upload, or one that can't be watched), so they are kept and
+    YouTube is never asked again."""
+    if info.get("unavailable"):
+        return True
+    return info.get("live_status") in ("was_live", "not_live") and bool(info.get("duration"))
+
+
+def too_short(entry: dict) -> bool:
+    """Whether a listing already shows a video is too short for a day of
+    matches, with no need to look it up."""
+    if entry.get("live_status") in ("is_live", "is_upcoming", "post_live"):
+        return False
+    return 0 < (entry.get("duration") or 0) < MIN_DURATION
+
+
+def unwatchable(error: object) -> bool:
+    """Private, removed, members-only and age-restricted videos stay so."""
+    text = str(error).lower()
+    return "try again later" not in text and any(
+        word in text for word in ("unavailable", "private", "members", "removed", "confirm your age"))
+
+
 def worth_indexing(info: dict, window: tuple[float, float]) -> bool:
     """A finished stream from the event's days that is long enough to hold matches."""
     if info.get("live_status") in ("is_live", "is_upcoming"):
@@ -287,21 +314,31 @@ def posted_links(event: dict) -> list[str]:
     return urls
 
 
+_pages: dict[tuple[str, int], tuple[float, list[dict]]] = {}
+
+
 def _flat(url: str, limit: int) -> list[dict]:
+    """The videos a channel page or search lists. Raises YouTubePaused when
+    YouTube is turning this PC away, so nothing counts as searched."""
     import yt_dlp
 
     import video
 
-    if video.youtube_paused():
-        return []
+    cached = _pages.get((url, limit))
+    if cached and time.time() - cached[0] < CHANNEL_FRESH:
+        return cached[1]
+    video.youtube_turn()
     options = {**video.YTDLP_BASE, "extract_flat": True, "playlistend": limit}
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=False)
     except Exception as error:  # noqa: BLE001
-        video.note_youtube_error(error)
+        if video.note_youtube_error(error):
+            raise video.YouTubePaused("YouTube lookups are paused (bot check)") from error
         return []
-    return [e for e in (info or {}).get("entries") or [] if e and len(e.get("id") or "") == 11]
+    rows = [e for e in (info or {}).get("entries") or [] if e and len(e.get("id") or "") == 11]
+    _pages[(url, limit)] = (time.time(), rows)
+    return rows
 
 
 def discover(event: dict, active: bool) -> dict[str, str]:
@@ -311,10 +348,9 @@ def discover(event: dict, active: bool) -> dict[str, str]:
     for video_id in videos:
         found.setdefault(video_id, "posted")
     for channel in channels[:3]:
+        # Lists the stream that is on now first, so /live isn't needed too.
         for entry in _flat(channel + "/streams", 12):
-            found.setdefault(entry["id"], "channel")
-        if active:
-            for entry in _flat(channel + "/live", 1):
+            if not too_short(entry):
                 found.setdefault(entry["id"], "channel")
     key = event_words(event["name"])
     if key:
@@ -325,7 +361,7 @@ def discover(event: dict, active: bool) -> dict[str, str]:
             searches.append(f"https://www.youtube.com/results?search_query={query}&sp=EgJAAQ%253D%253D")
         for search in searches:
             for entry in _flat(search, 10):
-                if title_matches(entry.get("title") or "", key):
+                if title_matches(entry.get("title") or "", key) and not too_short(entry):
                     found.setdefault(entry["id"], "search")
     return found
 
@@ -374,7 +410,9 @@ def blocked(sku: str, video_id: str) -> bool:
             tail = handle.read().decode("utf-8", "replace").lower()
     except OSError:
         return False
-    return "not a bot" in tail or "lookups are paused" in tail
+    import video
+
+    return video.refused(tail)
 
 
 def _python() -> str:
@@ -446,6 +484,7 @@ class Watcher:
         self.status_sent: tuple[float, str] = (0.0, "")
         self.last_search = 0.0
         self.state.setdefault("probed", {})
+        self.state.setdefault("facts", {})  # video id -> details that can't change any more
         # Jobs a stopped watcher left running carry on: watch them until they
         # end (their video's lock is free); the rest are queued again.
         self.adopted: dict[str, bool] = {}  # state key -> was live
@@ -465,6 +504,9 @@ class Watcher:
     def info(self, video_id: str, fresh: float) -> dict | None:
         import video
 
+        kept = self.state["facts"].get(video_id)
+        if kept:
+            return kept
         cached = self.infos.get(video_id)
         if cached and time.time() - cached[0] < fresh:
             return cached[1]
@@ -473,15 +515,15 @@ class Watcher:
         except video.YouTubePaused:
             return None
         except Exception as error:  # noqa: BLE001
-            text = str(error).lower()
-            if "not a bot" in text or "confirm you" in text:
-                return None
-            # Private, removed or members-only videos stay unusable.
-            if not any(word in text for word in ("unavailable", "private", "members", "removed")):
+            if video.refused(error) or not unwatchable(error):
                 return None
             info = {"unavailable": True}
         slim = {k: info.get(k) for k in ("live_status", "release_timestamp", "timestamp", "duration", "title", "unavailable")}
         self.infos[video_id] = (time.time(), slim)
+        if settled(slim):
+            self.state["facts"][video_id] = {k: v for k, v in slim.items() if v is not None}
+        if info.get("channel_url"):
+            self.channel_of.setdefault(video_id, info["channel_url"])
         return slim
 
     def refresh_events(self) -> None:
@@ -496,6 +538,8 @@ class Watcher:
     def search(self) -> None:
         from concurrent.futures import ThreadPoolExecutor, as_completed
 
+        import video
+
         now = time.time()
         due = []
         for event in self.events:
@@ -505,10 +549,12 @@ class Watcher:
             seen = self.state["events"].setdefault(event["sku"], {})
             every = {"active": ACTIVE_SEARCH_EVERY, "league": LEAGUE_SEARCH_EVERY}.get(kind, RECENT_SEARCH_EVERY)
             if now - seen.get("searched", 0) >= every:
-                seen["searched"] = now
                 due.append((event, kind))
         if not due:
             return
+        # Today's events first, a few at a time.
+        due.sort(key=lambda item: ("active", "league", "recent").index(item[1]))
+        due = due[:SEARCH_BATCH]
         with ThreadPoolExecutor(SEARCH_THREADS) as pool:
             jobs = {pool.submit(discover, event, kind != "recent"): event for event, kind in due}
             for job in as_completed(jobs):
@@ -516,8 +562,11 @@ class Watcher:
                 try:
                     found = job.result()
                 except Exception as error:  # noqa: BLE001
+                    if isinstance(error, video.YouTubePaused):
+                        continue  # not searched: its turn comes after the pause
                     log(f"{event['sku']}: search failed: {error}")
-                    continue
+                    found = {}
+                self.state["events"][event["sku"]]["searched"] = now
                 for video_id, source in found.items():
                     self.consider(event, video_id, source)
                 self.run_workers()  # keep jobs moving while the sweep runs
@@ -552,6 +601,8 @@ class Watcher:
         has room: this week's events always come first."""
         from concurrent.futures import ThreadPoolExecutor, as_completed
 
+        import video
+
         if not self.idle():
             return
         now = time.time()
@@ -566,12 +617,14 @@ class Watcher:
             jobs = {pool.submit(discover, event, False): event for event in batch}
             for job in as_completed(jobs):
                 event = jobs[job]
-                self.state["events"].setdefault(event["sku"], {})["backfilled"] = time.time()
                 try:
                     found = job.result()
                 except Exception as error:  # noqa: BLE001
+                    if isinstance(error, video.YouTubePaused):
+                        continue  # not searched: its turn comes after the pause
                     log(f"{event['sku']}: backfill search failed: {error}")
-                    continue
+                    found = {}
+                self.state["events"].setdefault(event["sku"], {})["backfilled"] = time.time()
                 for video_id, source in found.items():
                     added += self.consider(event, video_id, "past " + source, window=event_window(event))
                 self.run_workers()
@@ -593,10 +646,10 @@ class Watcher:
         active = any(phase(e, now) == "active" for e in events)
         known = {row["video"] for row in self.state["videos"].values()}
         probed = dict(self.state["probed"])
-        if events and now - self.scouted_at >= (SCOUT_EVERY if active else HOUR):
+        if events and now - self.scouted_at >= (SCOUT_EVERY if active else 3 * HOUR):
             self.scouted_at = now
             target, args = self._scout, (events, known, probed)
-        elif self.idle() and now - self.season_at >= 20 * 60:
+        elif self.idle() and now - self.season_at >= SEASON_EVERY:
             self.season_at = now
             done = [row["video"] for row in self.state["videos"].values() if row.get("status") == "done"]
             target, args = self._season, (known, probed, done)
@@ -622,8 +675,8 @@ class Watcher:
         try:
             if self.scout is None:
                 self.scout = scout.Scout(marks._robotevents, video.Reader)
-            for video_id in done:
-                if video_id not in self.channel_of:
+            for video_id in [v for v in done if v not in self.channel_of][:SEASON_PROBES]:
+                if not video.youtube_paused():
                     try:
                         info = video.video_info(video_id)
                         self.scouted.put(("channel", video_id, info.get("channel_url") or ""))
@@ -734,7 +787,7 @@ class Watcher:
     def finish(self, key: str, process: subprocess.Popen, was_live: bool) -> None:
         row = self.state["videos"][key]
         count = marks_in(row["sku"], row["video"])
-        info = self.info(row["video"], 0) or {}
+        info = (self.info(row["video"], 0) or {}) if was_live else {}
         if was_live and info.get("live_status") == "is_live":
             # The follower stopped while the stream goes on: start it again.
             row["tries"] = row.get("tries", 0) + 1
@@ -782,8 +835,15 @@ class Watcher:
         for key, row in sorted(self.state["videos"].items()):
             if row.get("status") != "queued" or row["video"] in busy:
                 continue
+            if len(self.vods) >= MAX_VOD and (len(self.live) >= MAX_LIVE or row["video"] in self.state["facts"]):
+                continue  # no room for it: nothing to ask YouTube yet
             info = self.info(row["video"], 5 * 60)
             if info is None:
+                if video.youtube_paused():
+                    break
+                continue
+            if info.get("unavailable"):
+                row["status"] = "rejected"
                 continue
             status = info.get("live_status")
             soon = (info.get("release_timestamp") or 0) - now < HOUR
@@ -876,7 +936,9 @@ class Watcher:
             log(f"Status report failed: {error}")
 
     def loop(self) -> None:
-        log("Stream marks watcher started.")
+        import yt_dlp.version
+
+        log(f"Stream marks watcher started (yt-dlp {yt_dlp.version.__version__}).")
         if not os.environ.get("STREAM_MARKS_TOKEN"):
             log("STREAM_MARKS_TOKEN is not set: marks are saved but not published.")
         while True:

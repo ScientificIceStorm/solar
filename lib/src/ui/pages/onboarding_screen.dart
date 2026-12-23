@@ -335,7 +335,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                               position: _position,
                               builder: (drift) => _Question(
                                 drift: drift,
-                                title: 'How do you like your match days?',
+                                title: 'High school or middle school?',
                                 child: _MatchDayOptions(
                                   grade: _grade ?? controller.gradeLevel,
                                   countMatches: _countMatches,
@@ -941,7 +941,7 @@ class _MatchDayOptions extends StatelessWidget {
           onSelected: onGrade,
         ),
         const SizedBox(height: 24),
-        Text('Count down by', style: solarLabelStyle(ink)),
+        Text('Next match countdown', style: solarLabelStyle(ink)),
         const SizedBox(height: 10),
         SolarSegments(
           key: const ValueKey<String>('onboarding-countdown'),

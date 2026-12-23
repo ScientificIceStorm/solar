@@ -14,6 +14,7 @@ import '../widgets/solar_kit.dart';
 import '../widgets/solar_links.dart';
 import '../widgets/solar_season_menu.dart';
 import '../widgets/solar_team_picker.dart';
+import 'field_notes.dart';
 import 'legal_screen.dart';
 import 'onboarding_screen.dart';
 import 'sign_in_screen.dart';
@@ -323,6 +324,7 @@ void _confirmDelete(BuildContext context, AppSessionController controller) {
               update(() => deleting = true);
               try {
                 await controller.deleteAccount();
+                clearFieldNotes();
                 unawaited(
                   navigator.pushNamedAndRemoveUntil(
                     OnboardingScreen.routeName,

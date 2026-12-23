@@ -3,11 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:solar_v6/src/app/app_session_controller.dart';
 import 'package:solar_v6/src/app/solar_app_scope.dart';
 import 'package:solar_v6/src/ui/models/skills_run.dart';
+import 'package:solar_v6/src/ui/pages/field_notes.dart';
 import 'package:solar_v6/src/ui/pages/match_timer.dart';
 import 'package:solar_v6/src/ui/pages/score_calculator.dart';
 import 'package:solar_v6/src/ui/services/in_memory_account_repository.dart';
 import 'package:solar_v6/src/ui/services/solar_disk_cache_store.dart';
-import 'package:solar_v6/src/ui/services/solar_sounds.dart';
 import 'package:solar_v6/src/ui/services/team_directory_service.dart';
 
 class _NoTeams implements TeamDirectoryService {
@@ -44,13 +44,6 @@ String _text(WidgetTester tester, String key) {
 }
 
 void main() {
-  late List<SolarSound> heard;
-  setUp(() {
-    heard = <SolarSound>[];
-    SolarSounds.debugOnPlay = heard.add;
-  });
-  tearDown(() => SolarSounds.debugOnPlay = null);
-
   Future<void> run(WidgetTester tester, int seconds) async {
     for (var i = 0; i < seconds * 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -64,21 +57,14 @@ void main() {
     expect(_text(tester, 'timer-clock'), '0:15.0');
     await tester.tap(_key('timer-action'));
     await run(tester, 4);
-    expect(heard, <SolarSound>[
-      SolarSound.tick,
-      SolarSound.tick,
-      SolarSound.tick,
-      SolarSound.start,
-    ]);
-    heard.clear();
+    expect(_text(tester, 'timer-status'), 'Auton');
     await run(tester, 16);
-    expect(heard, <SolarSound>[SolarSound.stop]);
+    expect(_text(tester, 'timer-status'), 'Auton is over');
     expect(find.text('Start driver'), findsOneWidget);
 
-    heard.clear();
     await tester.tap(_key('timer-action'));
     await run(tester, 70);
-    expect(heard, <SolarSound>[SolarSound.start]);
+    expect(_text(tester, 'timer-status'), 'Driver');
 
     // Pausing really stops the clock.
     await tester.tap(_key('timer-action'));
@@ -88,11 +74,7 @@ void main() {
     expect(_text(tester, 'timer-clock'), paused);
     await tester.tap(_key('timer-action'));
     await run(tester, 36);
-    expect(heard, <SolarSound>[
-      SolarSound.start,
-      SolarSound.warning,
-      SolarSound.end,
-    ]);
+    expect(_text(tester, 'timer-status'), "Time's up");
     expect(_text(tester, 'timer-clock'), '0:00.0');
   });
 
@@ -105,7 +87,7 @@ void main() {
     expect(find.text('What did you score?'), findsNothing);
     await tester.tap(_key('timer-action'));
     await run(tester, 65);
-    expect(heard.last, SolarSound.end);
+    expect(_text(tester, 'timer-status'), "Time's up");
     expect(find.text('What did you score?'), findsOneWidget);
     await tester.enterText(_key('skills-score'), '87');
     await tester.pump();
@@ -119,6 +101,55 @@ void main() {
     await tester.tap(find.byTooltip('Delete 87'));
     await tester.pumpAndSettle();
     expect(controller.skillsRuns, isEmpty);
+  });
+
+  testWidgets('field notes draw shapes, undo them and survive a tab change', (
+    tester,
+  ) async {
+    clearFieldNotes();
+    addTearDown(clearFieldNotes);
+    await _show(tester, const FieldNotes());
+    final field = _key('field-notes-canvas');
+    int drawn() => fieldNoteShapes().length;
+
+    Future<void> drag(Offset by) async {
+      final finger = await tester.startGesture(tester.getCenter(field));
+      await finger.moveBy(by / 2);
+      await finger.moveBy(by / 2);
+      await finger.up();
+      await tester.pump();
+    }
+
+    for (final tool in <String>['pen', 'line', 'arrow', 'circle', 'box']) {
+      await tester.tap(_key('tool-$tool'));
+      await tester.pumpAndSettle();
+      await drag(const Offset(40, -60));
+    }
+    // An X is put down with a tap; a shape too small to be meant is dropped.
+    await tester.tap(_key('tool-mark'));
+    await tester.tap(field);
+    await tester.tap(_key('tool-circle'));
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(fieldNoteShapes(), <String>[
+      'pen',
+      'line',
+      'arrow',
+      'circle',
+      'box',
+      'mark',
+    ]);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    expect(drawn(), 5);
+
+    await _show(tester, const SizedBox());
+    await _show(tester, const FieldNotes());
+    expect(drawn(), 5);
+    await tester.tap(find.text('Clear'));
+    await tester.pump();
+    expect(drawn(), 0);
   });
 
   testWidgets('yellow pins go to whoever owns the toggle', (tester) async {

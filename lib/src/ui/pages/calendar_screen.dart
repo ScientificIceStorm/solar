@@ -133,6 +133,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
                     child: SolarHeaderRow(
+                      // The search bar is right below.
+                      showSearch: false,
                       title: Text('Find events', style: solarTitleStyle(ink)),
                       trailing: SolarHeaderButton(
                         icon: CupertinoIcons.arrow_clockwise,

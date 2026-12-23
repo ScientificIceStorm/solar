@@ -1733,7 +1733,7 @@ class _WatchLive extends StatelessWidget {
             context,
             url: streams.first,
             title: 'Live stream',
-            subtitle: event.name,
+            event: event,
           ),
           child: Container(
             padding: const EdgeInsets.fromLTRB(10, 7, 14, 7),

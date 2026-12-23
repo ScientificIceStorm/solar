@@ -34,10 +34,12 @@ video is stored or shared. Downloads are kept in `cache/` only with
 ## Setup (once)
 
 ```
-pip install yt-dlp av rapidocr-onnxruntime "onnxruntime-gpu[cuda,cudnn]" imageio-ffmpeg numpy pillow
+pip install -U "yt-dlp[default]" av rapidocr-onnxruntime "onnxruntime-gpu[cuda,cudnn]" imageio-ffmpeg numpy pillow
 ```
 
-Node.js must be installed (yt-dlp needs it for YouTube). Without an NVIDIA
+Node.js must be installed (yt-dlp needs it for YouTube, with the solver that
+`[default]` brings). Run that line again when lookups start failing: YouTube
+changes often and an old yt-dlp stops working. Without an NVIDIA
 GPU, install `onnxruntime` instead of `onnxruntime-gpu`: it works, about five
 times slower. The RobotEvents key comes from `assets/config/solar.local.json`
 (or `ROBOEVENTS_API_KEY`).
@@ -62,6 +64,13 @@ it runs whenever you are signed in. It:
   once (YouTube limits each download, so parallel jobs are faster overall),
   and publishes to skyloft.tech as each finishes;
 - keeps Windows from sleeping while it follows a live stream.
+
+Every lookup takes a turn, 15 s apart across all jobs, and a finished video is
+only ever looked up once. If YouTube still answers "Sign in to confirm you're
+not a bot", everything leaves it alone for 30 minutes, doubling to 6 hours
+while that goes on; events due in the meantime are searched afterwards.
+After updating this code, end the running watcher (sign out, or end its
+Python process): Task Scheduler starts the new one within 15 minutes.
 
 `marks.py status` shows what it is doing; its log is `out/auto.log` (one log
 per job in `out/logs/`). `marks.py uninstall` stops Windows starting it.

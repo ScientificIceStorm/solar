@@ -174,6 +174,9 @@ class _SolarAppState extends State<SolarApp> with WidgetsBindingObserver {
             title: 'SolarScout',
             debugShowCheckedModeBanner: false,
             navigatorKey: _navigatorKey,
+            navigatorObservers: <NavigatorObserver>[SolarOpenPages.instance],
+            builder: (context, child) =>
+                SolarTapTracker(child: child ?? const SizedBox.shrink()),
             themeMode: _themeModeForPreference(controller.themeModePreference),
             theme: _buildTheme(
               colorScheme: colorScheme,
@@ -442,8 +445,13 @@ PageRoute<T> _buildPageRoute<T>({
   final entersTabs = routeName != null && _tabRouteNames.contains(routeName);
   final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
-  final origin = settings.arguments;
-  if (routeName == SearchScreen.routeName && origin is Rect && !reduceMotion) {
+  final given = settings.arguments;
+  final origin = entersTabs || reduceMotion
+      ? null
+      : given is Rect
+      ? given
+      : SolarTapTracker.take(context);
+  if (origin != null) {
     return SolarUnfoldRoute<T>(
       settings: settings,
       builder: builder,

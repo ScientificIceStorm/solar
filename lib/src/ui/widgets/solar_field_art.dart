@@ -126,6 +126,28 @@ List<Widget> solarPinStack({
     }(),
 ];
 
+/// A goal where it stands on the field, to go over anything painted on the
+/// floor around it.
+Widget solarGoalOnField({
+  required SolarGoalKind goal,
+  required double x,
+  required double z,
+  required double scale,
+}) {
+  final at = solarFieldPoint(x, z);
+  return Positioned(
+    left: (at.dx + _goalFrame.left) * scale,
+    top: (at.dy - _goalFrame.up) * scale,
+    child: IgnorePointer(
+      child: SolarFieldPicture(
+        asset: 'assets/field/goal_${goal.name}.webp',
+        frame: _goalFrame,
+        scale: scale,
+      ),
+    ),
+  );
+}
+
 /// Where a spot on the field lands in the field picture, in picture inches
 /// from its top left corner.
 Offset solarFieldPoint(double x, double z, {double y = 0}) =>

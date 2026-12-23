@@ -6,6 +6,8 @@ import '../../core/solar_event_freshness.dart';
 import '../../models/robot_events_models.dart';
 import '../services/skyloft_stream_marks.dart';
 import '../theme/solar_ink.dart';
+import 'solar_save.dart';
+import 'solar_search_route.dart';
 import 'solar_match_row.dart';
 import 'solar_skeleton.dart';
 
@@ -138,6 +140,24 @@ class SolarBackButton extends StatelessWidget {
   }
 }
 
+/// Straight back to the tabs, on pages two or more deep; nothing elsewhere.
+class SolarHomeButton extends StatelessWidget {
+  const SolarHomeButton({this.compact = false, super.key});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) =>
+      SolarOpenPages.instance.isDeep(ModalRoute.of(context))
+      ? SolarHeaderButton(
+          icon: CupertinoIcons.house,
+          tooltip: 'Home',
+          compact: compact,
+          onTap: () => SolarOpenPages.instance.goHome(context),
+        )
+      : const SizedBox.shrink();
+}
+
 /// Back button, a quiet caption and optional round buttons on the right.
 class SolarBackHeader extends StatelessWidget {
   const SolarBackHeader({
@@ -160,6 +180,7 @@ class SolarBackHeader extends StatelessWidget {
           key: const ValueKey<String>('subpage-back'),
           onBack: onBack,
         ),
+        const SolarHomeButton(),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
@@ -638,9 +659,13 @@ class SolarCollapsible extends StatefulWidget {
     this.subtitle,
     this.trailing,
     this.note,
+    this.action,
     this.initiallyOpen = false,
     super.key,
   });
+
+  /// A small button beside the title while open.
+  final Widget? action;
 
   final String title;
   final String? subtitle;
@@ -721,6 +746,7 @@ class _SolarCollapsibleState extends State<SolarCollapsible> {
                     ],
                   ),
                 ),
+                if (_open && widget.action != null) widget.action!,
                 if (widget.trailing != null) ...<Widget>[
                   const SizedBox(width: 12),
                   Text(
@@ -867,6 +893,25 @@ class SolarMatchesByEvent extends StatelessWidget {
       note: (awardsByEvent[eventId]?.isEmpty ?? true)
           ? null
           : awardsByEvent[eventId]!.map(solarAwardName).join(' · '),
+      action: Builder(
+        builder: (button) => SolarHeaderButton(
+          key: ValueKey<String>('save-schedule-$eventId'),
+          icon: SolarSave.icon,
+          tooltip: 'Save this schedule as an image',
+          compact: true,
+          onTap: () => SolarSave.card(
+            button,
+            name: '${highlightTeamNumber ?? ''} $name',
+            child: SolarScheduleCard(
+              team: highlightTeamNumber,
+              eventName: name,
+              detail: parts.join(' · '),
+              rank: standing == null ? null : '#${standing.rank}',
+              matches: list,
+            ),
+          ),
+        ),
+      ),
       initiallyOpen: open,
       children: <Widget>[
         for (final match in list)
@@ -1283,6 +1328,7 @@ class _SolarCollapsingHeaderState extends State<SolarCollapsingHeader> {
                                 children: <Widget>[
                                   if (widget.back) ...<Widget>[
                                     const SolarBackButton(size: 36),
+                                    const SolarHomeButton(compact: true),
                                     const SizedBox(width: 10),
                                   ],
                                   Expanded(

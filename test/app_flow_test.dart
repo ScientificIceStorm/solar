@@ -1,5 +1,6 @@
 import 'package:solar_v6/src/ui/services/solar_disk_cache_store.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:solar_v6/src/app/app_session_controller.dart';
 import 'package:solar_v6/src/models/open_skill_models.dart';
@@ -11,7 +12,9 @@ import 'package:solar_v6/src/ui/models/team_stats_snapshot.dart';
 import 'package:solar_v6/src/ui/pages/calendar_screen.dart';
 import 'package:solar_v6/src/ui/pages/rankings_screen.dart';
 import 'package:solar_v6/src/ui/pages/search_screen.dart';
+import 'package:solar_v6/src/ui/widgets/solar_navigation.dart';
 import 'package:solar_v6/src/ui/widgets/solar_refresh_indicator.dart';
+import 'package:solar_v6/src/ui/widgets/solar_team_link.dart';
 import 'package:solar_v6/src/ui/pages/tools_screen.dart';
 import 'package:solar_v6/src/ui/pages/profile_screen.dart';
 import 'package:solar_v6/src/ui/widgets/solar_page_reveal.dart';
@@ -212,7 +215,7 @@ void main() {
     expect(find.text('Following any other teams?'), findsOneWidget);
     await _tapVisible(tester, find.text('Skip'));
     await tester.pumpAndSettle();
-    expect(find.text('How do you like your match days?'), findsOneWidget);
+    expect(find.text('High school or middle school?'), findsOneWidget);
     await _tapVisible(
       tester,
       find.descendant(
@@ -309,6 +312,86 @@ void main() {
     expect(find.textContaining('World Championships'), findsWidgets);
   });
 
+  for (final (name, size) in const <(String, Size)>[
+    ('a small iPhone', Size(375, 667)),
+    ('an iPhone', Size(402, 874)),
+    ('an iPhone Duo', Size(669, 951)),
+    ('an iPad', Size(1032, 1376)),
+  ]) {
+    testWidgets('the tools fit on $name', (tester) async {
+      // The real letters: the test ones are twice as wide.
+      final manrope = FontLoader('Manrope');
+      for (final weight in const <int>[400, 500, 600, 700, 800]) {
+        manrope.addFont(rootBundle.load('assets/fonts/Manrope-$weight.ttf'));
+      }
+      await tester.runAsync(manrope.load);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        SolarApp(controller: await _buildSignedInController()),
+      );
+      await tester.pump(const Duration(milliseconds: 1400));
+      final tools = find.byKey(const ValueKey<String>('nav-tools'));
+      await _pumpUntilVisible(tester, tools);
+      await tester.tap(tools);
+      await tester.pumpAndSettle();
+      final bar = tester.getTopLeft(find.byType(SolarBottomNavBar).last).dy;
+
+      await tester.tap(find.text('Notes'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(find.byType(TextField).last).dy,
+        lessThanOrEqualTo(bar),
+        reason: 'the page does not scroll, so the notes must be in view',
+      );
+
+      await tester.tap(find.text('Score'));
+      await tester.pumpAndSettle();
+      final field = tester.getSize(find.bySemanticsLabel('Override field'));
+      expect(field.width / field.height, closeTo(148 / 110, .01));
+    });
+  }
+
+  testWidgets('pages open from the button and Home leaves deep ones', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      SolarApp(controller: await _buildSignedInController()),
+    );
+    await tester.pump(const Duration(milliseconds: 1400));
+    final button = find.byKey(const ValueKey<String>('home-menu-button'));
+    await _pumpUntilVisible(tester, button);
+    await tester.pumpAndSettle();
+    final from = tester.getRect(button);
+    final screen = tester.getRect(find.byType(MaterialApp));
+    Rect window() => tester
+        .widget<ClipPath>(find.byKey(const ValueKey<String>('unfold')).last)
+        .clipper!
+        .getClip(screen.size)
+        .getBounds();
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump();
+    expect(window().center.dx, closeTo(from.center.dx, 6));
+    expect(window().width, lessThan(80));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Home').hitTestable(), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.text('Privacy policy'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Privacy policy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Home').hitTestable());
+    await tester.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Back'), findsNothing);
+  });
+
   testWidgets('only a pull past the top offers to refresh', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -344,6 +427,27 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('only your own team page saves a team card', (tester) async {
+    await tester.pumpWidget(
+      SolarApp(controller: await _buildSignedInController()),
+    );
+    await tester.pump(const Duration(milliseconds: 1400));
+    final hello = find.byKey(const ValueKey<String>('home-greeting'));
+    await _pumpUntilVisible(tester, hello);
+    await tester.pumpAndSettle();
+    await tester.tap(hello);
+    // Numbers may still be loading, so nothing settles.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final save = find.byKey(const ValueKey<String>('save-team-card'));
+    expect(save, findsOneWidget);
+    openSolarTeamProfileForReference(tester.element(save), teamNumber: '1698Z');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('1698Z'), findsWidgets);
+    expect(save.hitTestable(), findsNothing);
+  });
+
   testWidgets('search grows out of the bar on Events and folds back', (
     tester,
   ) async {
@@ -369,8 +473,9 @@ void main() {
     await tester.tap(bar);
     await tester.pump();
     await tester.pump();
-    expect(window().height, closeTo(from.height, 1));
-    expect(window().top, closeTo(from.top, 1));
+    expect(from.contains(window().center), isTrue);
+    expect(window().height, lessThanOrEqualTo(from.height + 2));
+    expect(window().width, closeTo(window().height, .1), reason: 'a circle');
     var last = window();
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 50));
@@ -378,13 +483,24 @@ void main() {
       last = window();
     }
     await tester.pumpAndSettle();
-    expect(window(), screen);
+    final open = window();
+    for (final corner in <Offset>[
+      screen.topLeft,
+      screen.topRight,
+      screen.bottomLeft,
+      screen.bottomRight,
+    ]) {
+      expect(
+        (corner - open.center).distance,
+        lessThanOrEqualTo(open.width / 2 + .1),
+      );
+    }
     expect(tester.testTextInput.isVisible, isTrue);
 
     await tester.tap(find.byTooltip('Back').hitTestable());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 160));
-    expect(window().height, lessThan(screen.height * .95));
+    expect(window().height, lessThan(open.height * .95));
     await tester.pumpAndSettle();
     expect(find.byType(SearchScreen), findsNothing);
     expect(bar.hitTestable(), findsOneWidget);

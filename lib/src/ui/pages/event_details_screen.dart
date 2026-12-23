@@ -1223,7 +1223,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                     title: main.label.isNotEmpty
                         ? main.label
                         : (live ? 'Live stream' : 'Event stream'),
-                    subtitle: event.name,
+                    event: event,
                   ),
                 ),
               ),
@@ -1249,7 +1249,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                     title: stream.label.isNotEmpty
                         ? stream.label
                         : 'Event stream',
-                    subtitle: event.name,
+                    event: event,
                   ),
                 ),
             if (agendaLines.isNotEmpty) ...<Widget>[
@@ -1763,7 +1763,7 @@ class _EventWatchButton extends StatelessWidget {
                         context,
                         url: streams.first,
                         title: live ? 'Live stream' : 'Event stream',
-                        subtitle: event.name,
+                        event: event,
                       ),
                       child: Container(
                         padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),

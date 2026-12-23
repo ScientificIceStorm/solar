@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../../core/solar_event_freshness.dart';
@@ -152,7 +151,6 @@ class _MatchBodyState extends State<_MatchBody> {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 128),
           children: <Widget>[
             ...widget.header,
-            _WatchMatch(match: widget.match),
             AnimatedSize(
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
@@ -201,6 +199,17 @@ class _MatchVideoState extends State<_MatchVideo> {
     final sku = (widget.event?.sku ?? widget.match.event.sku).trim();
     if (sku.isEmpty) return null;
     final eventInfo = SkyloftEvents.instance.info(sku);
+    final marks = await SkyloftStreamMarks.instance
+        .forEvent(sku)
+        .timeout(
+          const Duration(seconds: 4),
+          onTimeout: () => EventStreamMarks.none,
+        );
+    final mark = marks.matches[widget.match.id];
+    if (mark != null) return (mark.url.toString(), false);
+    if (marks.liveVideoId != null && !widget.match.hasPostedResult) {
+      return ('https://www.youtube.com/watch?v=${marks.liveVideoId}', true);
+    }
     final division = widget.match.division.id;
     if (division > 0 && widget.match.hasPostedResult) {
       final replays = await SkyloftEvents.instance
@@ -249,7 +258,8 @@ class _MatchVideoState extends State<_MatchVideo> {
                       title: video.$2
                           ? (_live ? 'Live stream' : 'Event stream')
                           : solarMatchScreenLabel(widget.match),
-                      subtitle: widget.event?.name ?? widget.match.event.name,
+                      event: widget.event,
+                      match: widget.match,
                     ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -287,11 +297,6 @@ class _MatchVideoState extends State<_MatchVideo> {
                             ),
                           ),
                         ),
-                        Text(
-                          youTubeId(video.$1) != null ? 'YouTube' : 'Open link',
-                          style: TextStyle(color: ink.muted, fontSize: 12.5),
-                        ),
-                        const SizedBox(width: 4),
                         Icon(
                           Icons.chevron_right_rounded,
                           color: ink.muted,
@@ -450,123 +455,6 @@ class _ResultAndOdds extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-/// A way into the event's livestream at this match, when the stream indexer
-/// has found it (or the stream is live now). Nothing shows otherwise.
-class _WatchMatch extends StatefulWidget {
-  const _WatchMatch({required this.match});
-
-  final MatchSummary match;
-
-  @override
-  State<_WatchMatch> createState() => _WatchMatchState();
-}
-
-class _WatchMatchState extends State<_WatchMatch> {
-  late final Future<EventStreamMarks> _marks = widget.match.event.sku.isEmpty
-      ? Future<EventStreamMarks>.value(EventStreamMarks.none)
-      : SkyloftStreamMarks.instance.forEvent(widget.match.event.sku);
-
-  Future<void> _open(Uri url) async {
-    final opened = await launchUrl(url, mode: LaunchMode.externalApplication);
-    if (!opened && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text("Couldn't open YouTube.")));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = SolarInk.of(context);
-    return FutureBuilder<EventStreamMarks>(
-      future: _marks,
-      builder: (context, snapshot) {
-        final marks = snapshot.data ?? EventStreamMarks.none;
-        final mark = marks.matches[widget.match.id];
-        String? title;
-        String? detail;
-        Uri? url;
-        if (mark != null) {
-          title = 'Watch this match';
-          url = mark.url;
-          detail = mark.partial
-              ? 'The stream cuts in partway'
-              : mark.verified
-              ? 'Starts at ${mark.clock} in the stream'
-              : 'Around ${mark.clock} in the stream';
-        } else if (marks.liveVideoId != null && !widget.match.hasPostedResult) {
-          title = 'Watch the livestream';
-          detail = 'On YouTube now';
-          url = Uri.https('www.youtube.com', '/watch', {
-            'v': marks.liveVideoId!,
-          });
-        }
-        return AnimatedSize(
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: url == null
-              ? const SizedBox(width: double.infinity)
-              : Padding(
-                  padding: const EdgeInsets.only(top: 6, bottom: 10),
-                  child: SolarCard(
-                    onTap: () => _open(url!),
-                    padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
-                    radius: 18,
-                    child: Row(
-                      children: <Widget>[
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: ink.on,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.play_arrow_rounded,
-                            color: ink.onInk,
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                title!,
-                                style: TextStyle(
-                                  color: ink.ink,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                detail!,
-                                style: TextStyle(
-                                  color: ink.muted,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Icons.north_east_rounded,
-                          color: ink.muted,
-                          size: 18,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-        );
-      },
     );
   }
 }

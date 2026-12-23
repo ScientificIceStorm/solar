@@ -18,8 +18,8 @@ What the code already covers, and what has to be done by hand.
 
 1. Build on the Mac with a current Xcode: `flutter build ipa`. The Swift and
    Xcode project changes were written on Windows and have not been compiled.
-2. Try on a real iPhone: a reminder, a result alert, the Live Activity, the
-   timer with the ringer switched off, and the timer keeping the screen on.
+2. Try on a real iPhone: a reminder, a result alert, the Live Activity, and the
+   timer keeping the screen on.
 3. Raise the build number in `pubspec.yaml` for every upload.
 4. Deploy `site/privacy.html` and `site/terms.html` so the links match the app.
 5. If email accounts are turned on, run `deploy/supabase-delete-account.sql` in
@@ -56,8 +56,7 @@ because the app runs on iPad.
 > SolarScout shows public VEX V5 Robotics Competition schedules and results. No
 > account is needed: tap Get started and enter team 98601B. Notifications are
 > scheduled on the phone, 10 and 5 minutes before each of the team's matches,
-> so they only appear when the team has a match coming up. The match timer
-> plays sounds with the ringer off because it is used to run practice matches.
+> so they only appear when the team has a match coming up.
 > SolarScout isn't affiliated with VEX Robotics or the REC Foundation.
 
 ## How notifications work

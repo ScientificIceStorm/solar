@@ -9,6 +9,7 @@ import '../services/solar_opr.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/scout_notes_view.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_save.dart';
 import 'event_details_screen.dart';
 import 'match_details_screen.dart';
 
@@ -147,6 +148,9 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
       animation: controller,
       builder: (context, _) {
         final favorite = controller.isFavoriteTeam(team.number);
+        final mine =
+            controller.currentAccount?.team.number.trim().toUpperCase() ==
+            team.number.trim().toUpperCase();
         return SolarPage(
           collapsedTitle:
               team.teamName.trim().isEmpty ||
@@ -188,12 +192,59 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
               final place = solarPlace(team.location).isNotEmpty
                   ? solarPlace(team.location)
                   : solarPlace(stats.team.location);
+              final numbers = <(String, String)>[
+                ('Solar rank', _rank(_rating?.rank, !_ratingLoaded)),
+                ('Skills rank', _rank(stats.worldSkillsEntry?.rank, loading)),
+                (
+                  'Record',
+                  stats.totalMatches == 0 ? _dash(loading) : _record(stats),
+                ),
+                ('OPR', _fixed(_rating?.opr, !_ratingLoaded)),
+                if (_advanced) ...<(String, String)>[
+                  ('DPR', _fixed(_rating?.dpr, !_ratingLoaded)),
+                  ('CCWM', _fixed(_rating?.ccwm, !_ratingLoaded, signed: true)),
+                  (
+                    'Skills score',
+                    stats.skillsScoreLabel == '--'
+                        ? _dash(loading)
+                        : stats.skillsScoreLabel,
+                  ),
+                  (
+                    'Win rate',
+                    stats.winRate == null
+                        ? _dash(loading)
+                        : '${stats.winRate!.toStringAsFixed(0)}%',
+                  ),
+                ],
+              ];
               final children = <Widget>[
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: SolarBackHeader(
                     caption: widget.event?.name ?? '',
                     actions: <Widget>[
+                      if (mine)
+                        Builder(
+                          builder: (button) => SolarHeaderButton(
+                            key: const ValueKey<String>('save-team-card'),
+                            icon: SolarSave.icon,
+                            tooltip: 'Save your team card as an image',
+                            compact: true,
+                            onTap: () => SolarSave.card(
+                              button,
+                              name: '${team.number} card',
+                              child: SolarTeamCard(
+                                number: team.number,
+                                name: teamName,
+                                place: <String>[
+                                  organization,
+                                  place,
+                                ].where((p) => p.trim().isNotEmpty).join(' · '),
+                                stats: numbers,
+                              ),
+                            ),
+                          ),
+                        ),
                       SolarHeaderButton(
                         key: const ValueKey<String>('team-favorite'),
                         icon: favorite
@@ -244,41 +295,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                  child: _StatGrid(
-                    stats: <(String, String)>[
-                      ('Solar rank', _rank(_rating?.rank, !_ratingLoaded)),
-                      (
-                        'Skills rank',
-                        _rank(stats.worldSkillsEntry?.rank, loading),
-                      ),
-                      (
-                        'Record',
-                        stats.totalMatches == 0
-                            ? _dash(loading)
-                            : _record(stats),
-                      ),
-                      ('OPR', _fixed(_rating?.opr, !_ratingLoaded)),
-                      if (_advanced) ...<(String, String)>[
-                        ('DPR', _fixed(_rating?.dpr, !_ratingLoaded)),
-                        (
-                          'CCWM',
-                          _fixed(_rating?.ccwm, !_ratingLoaded, signed: true),
-                        ),
-                        (
-                          'Skills score',
-                          stats.skillsScoreLabel == '--'
-                              ? _dash(loading)
-                              : stats.skillsScoreLabel,
-                        ),
-                        (
-                          'Win rate',
-                          stats.winRate == null
-                              ? _dash(loading)
-                              : '${stats.winRate!.toStringAsFixed(0)}%',
-                        ),
-                      ],
-                    ],
-                  ),
+                  child: _StatGrid(stats: numbers),
                 ),
                 const SizedBox(height: 16),
                 SolarChipRow(

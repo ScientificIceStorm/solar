@@ -1,6 +1,3 @@
-import 'dart:math' as math;
-
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,6 +7,7 @@ import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_navigation.dart';
 import '../widgets/solar_video.dart';
+import 'field_notes.dart';
 import 'match_timer.dart';
 import 'score_calculator.dart';
 
@@ -23,8 +21,6 @@ class ToolsScreen extends StatefulWidget {
   @override
   State<ToolsScreen> createState() => _ToolsScreenState();
 }
-
-const String _fieldAsset = 'assets/images/override_field_top.jpg';
 
 class _ToolsScreenState extends State<ToolsScreen> {
   String _tool = 'Timer';
@@ -58,7 +54,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
               Expanded(
                 child: switch (_tool) {
                   'Score' => const ScoreCalculator(),
-                  'Notes' => const _FieldNotes(),
+                  'Notes' => const FieldNotes(),
                   'Manual' => const _Manual(),
                   _ => const MatchTimer(),
                 },
@@ -266,263 +262,4 @@ class _ManualState extends State<_Manual> {
       ],
     );
   }
-}
-
-// ---------------------------------------------------------------------------
-// Field notes
-
-class _Stroke {
-  _Stroke(this.color, this.points);
-
-  final Color color;
-
-  /// Points as fractions of the field's width and height.
-  final List<Offset> points;
-}
-
-class _FieldNotes extends StatefulWidget {
-  const _FieldNotes();
-
-  @override
-  State<_FieldNotes> createState() => _FieldNotesState();
-}
-
-class _FieldNotesState extends State<_FieldNotes> {
-  static const List<(Color, String)> _pens = <(Color, String)>[
-    (Color(0xFFE5484D), 'Red pen'),
-    (Color(0xFF3B82F6), 'Blue pen'),
-    (Color(0xFFF5C400), 'Yellow pen'),
-    (Color(0xFFFFFFFF), 'White pen'),
-  ];
-
-  final List<_Stroke> _strokes = <_Stroke>[];
-  Color _pen = _pens.first.$1;
-  final TextEditingController _notes = TextEditingController();
-
-  /// The finger drawing now.
-  int? _drawing;
-
-  @override
-  void dispose() {
-    _notes.dispose();
-    super.dispose();
-  }
-
-  /// The field's side, sized so the page fits without scrolling.
-  double? _side;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final typing = View.of(context).viewInsets.bottom > 0;
-      final below = MediaQuery.paddingOf(context).bottom;
-      if (_side == null || !typing) {
-        // Everything else on the page takes about this much.
-        const rest = 292.0;
-        _side = (box.maxHeight - below - rest).clamp(
-          200.0,
-          math.max(200.0, box.maxWidth - 40),
-        );
-      }
-      return _page(context, typing: typing, below: below);
-    },
-  );
-
-  Widget _page(
-    BuildContext context, {
-    required bool typing,
-    required double below,
-  }) {
-    final ink = SolarInk.of(context);
-    return ListView(
-      // Still while you draw; only typing needs room to move.
-      physics: typing
-          ? const ClampingScrollPhysics()
-          : const NeverScrollableScrollPhysics(),
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.fromLTRB(20, 20, 20, below + 12),
-      children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            Expanded(
-              child: Text('Field notes', style: solarTitleStyle(ink, size: 28)),
-            ),
-            Text(
-              'Draw with your finger',
-              style: TextStyle(color: ink.muted, fontSize: 12),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Center(
-          child: SizedBox.square(
-            dimension: _side,
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final size = box.biggest;
-                Offset toField(Offset local) =>
-                    Offset(local.dx / size.width, local.dy / size.height);
-                // The field keeps every finger that lands on it, so a stroke
-                // up or down draws instead of moving the page.
-                return RawGestureDetector(
-                  gestures: <Type, GestureRecognizerFactory>{
-                    EagerGestureRecognizer:
-                        GestureRecognizerFactoryWithHandlers<
-                          EagerGestureRecognizer
-                        >(EagerGestureRecognizer.new, (_) {}),
-                  },
-                  child: Listener(
-                    key: const ValueKey<String>('field-notes-canvas'),
-                    onPointerDown: (event) {
-                      if (_drawing != null) return;
-                      _drawing = event.pointer;
-                      FocusScope.of(context).unfocus();
-                      setState(
-                        () => _strokes.add(
-                          _Stroke(_pen, <Offset>[toField(event.localPosition)]),
-                        ),
-                      );
-                    },
-                    onPointerMove: (event) {
-                      if (event.pointer != _drawing || _strokes.isEmpty) return;
-                      setState(
-                        () => _strokes.last.points.add(
-                          toField(event.localPosition),
-                        ),
-                      );
-                    },
-                    onPointerUp: (event) {
-                      if (event.pointer == _drawing) _drawing = null;
-                    },
-                    onPointerCancel: (event) {
-                      if (event.pointer == _drawing) _drawing = null;
-                    },
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: <Widget>[
-                          Image.asset(
-                            _fieldAsset,
-                            fit: BoxFit.cover,
-                            semanticLabel: 'Override field from above',
-                          ),
-                          CustomPaint(painter: _StrokePainter(_strokes)),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: <Widget>[
-            for (final (color, label) in _pens)
-              Tooltip(
-                message: label,
-                child: InkResponse(
-                  onTap: () => setState(() => _pen = color),
-                  radius: 24,
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _pen == color ? ink.chip : Colors.transparent,
-                    ),
-                    child: Container(
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0x1F000000)),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            const Spacer(),
-            SolarChip(
-              label: 'Undo',
-              selected: false,
-              onTap: () => setState(() {
-                if (_strokes.isNotEmpty) _strokes.removeLast();
-              }),
-            ),
-            const SizedBox(width: 6),
-            SolarChip(
-              label: 'Clear',
-              selected: false,
-              onTap: () => setState(_strokes.clear),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'Notes',
-          style: TextStyle(
-            color: ink.sub,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: _notes,
-          minLines: 3,
-          maxLines: 6,
-          decoration: InputDecoration(
-            hintText: 'Auton plan, who plays defense, what to watch for',
-            filled: true,
-            fillColor: ink.soft,
-            contentPadding: const EdgeInsets.all(16),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(18),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StrokePainter extends CustomPainter {
-  _StrokePainter(this.strokes);
-
-  final List<_Stroke> strokes;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (final stroke in strokes) {
-      final paint = Paint()
-        ..color = stroke.color
-        ..strokeWidth = 3
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..style = PaintingStyle.stroke;
-      final points = stroke.points
-          .map((p) => Offset(p.dx * size.width, p.dy * size.height))
-          .toList(growable: false);
-      if (points.length == 1) {
-        canvas.drawCircle(points.first, 1.5, paint..style = PaintingStyle.fill);
-        continue;
-      }
-      final path = Path()..moveTo(points.first.dx, points.first.dy);
-      for (final point in points.skip(1)) {
-        path.lineTo(point.dx, point.dy);
-      }
-      canvas.drawPath(path, paint);
-    }
-  }
-
-  // Strokes are edited in place, so always repaint after a setState.
-  @override
-  bool shouldRepaint(_StrokePainter oldDelegate) => true;
 }

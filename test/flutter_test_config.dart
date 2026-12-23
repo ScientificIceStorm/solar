@@ -2,15 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solar_v6/src/ui/services/solar_field_photo.dart';
 import 'package:solar_v6/src/ui/services/solar_scouting.dart';
-import 'package:solar_v6/src/ui/services/solar_sounds.dart';
 
-/// Stands in for the phone: calls to the native side answer at once, and the
-/// timer's sounds stay quiet.
+/// Stands in for the phone: calls to the native side answer at once.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   setUp(() {
-    SolarSounds.debugOnPlay = (_) {};
     SolarScouting.instance.folder = () async => null;
+    SolarFieldPhoto.loader = () async => null;
     TestWidgetsFlutterBinding.ensureInitialized();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(

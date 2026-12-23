@@ -174,16 +174,27 @@ class _ScoreCalculatorState extends State<ScoreCalculator> {
           ],
         ),
         const SizedBox(height: 20),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 620),
-          child: AspectRatio(
-            aspectRatio: solarFieldFrame.width / solarFieldFrame.height,
-            child: _Field(
-              goals: _goals,
-              selected: _selected,
-              toggles: _toggles,
-              onGoal: (i) => setState(() => _selected = i),
-              onToggle: _flip,
+        // Leaves room for the pins under it, and is limited by width so a wide
+        // screen never squashes it.
+        Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              // About 620 goes to the tabs, the score and the pins.
+              maxWidth:
+                  ((MediaQuery.sizeOf(context).height - 620) *
+                          solarFieldFrame.width /
+                          solarFieldFrame.height)
+                      .clamp(362, 834),
+            ),
+            child: AspectRatio(
+              aspectRatio: solarFieldFrame.width / solarFieldFrame.height,
+              child: _Field(
+                goals: _goals,
+                selected: _selected,
+                toggles: _toggles,
+                onGoal: (i) => setState(() => _selected = i),
+                onToggle: _flip,
+              ),
             ),
           ),
         ),
@@ -301,8 +312,34 @@ class _Field extends StatelessWidget {
               semanticLabel: 'Override field',
             ),
           ),
+          // Toggles first: their pictures bring a little floor with them.
           for (final wall in _Wall.values)
             if (toggles[wall] != null) _toggle(wall, scale),
+          for (final wall in _Wall.values)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: TweenAnimationBuilder<Color?>(
+                  key: ValueKey<String>('region-${wall.name}'),
+                  tween: ColorTween(end: _tint(toggles[wall])),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, color, _) => CustomPaint(
+                    painter: _Region(wall: wall, color: color!, scale: scale),
+                  ),
+                ),
+              ),
+            ),
+          _nearBar(toggles[_Wall.near], scale),
+          for (final goal in goals)
+            if (toggles[goal.wall] != null)
+              solarGoalOnField(
+                goal: goal.kind,
+                x: goal.x,
+                z: goal.z,
+                scale: scale,
+              ),
           AnimatedPositioned(
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
@@ -368,6 +405,31 @@ class _Field extends StatelessWidget {
     );
   }
 
+  /// The near toggle again, all in its owner's colour. From this side the
+  /// real one mostly shows the face below, which is somebody else's.
+  Widget _nearBar(_Side? owner, double scale) {
+    final (top, front) = switch (owner) {
+      _Side.red => (const Color(0xFFC03A4B), const Color(0xFFA32B3B)),
+      _Side.blue => (const Color(0xFF3A8FC2), const Color(0xFF2874A6)),
+      null => (const Color(0xFFE8E63A), const Color(0xFFC9C72C)),
+    };
+    return Positioned(
+      left: 61.125 * scale,
+      top: 97 * scale,
+      width: 25.75 * scale,
+      height: 2.75 * scale,
+      child: IgnorePointer(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(flex: 1, child: ColoredBox(color: top)),
+            Expanded(flex: 3, child: ColoredBox(color: front)),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// A tap area, never smaller than a fingertip.
   Widget _target({
     required String key,
@@ -396,6 +458,49 @@ class _Field extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What a claimed part of the floor is multiplied by; white changes nothing.
+Color _tint(_Side? owner) => switch (owner) {
+  _Side.red => const Color(0xFFFF9AA0),
+  _Side.blue => const Color(0xFF92C2FF),
+  null => const Color(0xFFFFFFFF),
+};
+
+/// The part of the floor a wall's toggle owns, from the wall to the midfield.
+/// Multiplied in, so lines stay light and rails stay dark.
+class _Region extends CustomPainter {
+  const _Region({required this.wall, required this.color, required this.scale});
+
+  final _Wall wall;
+  final Color color;
+  final double scale;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (color == const Color(0xFFFFFFFF)) return;
+    const edge = 70.3, tip = 23.5, side = tip / 2;
+    // Out towards the wall, then along it.
+    final nx = wall.x.sign, nz = wall.z.sign;
+    Offset at(double out, double along) =>
+        solarFieldPoint(nx * out - nz * along, nz * out + nx * along) * scale;
+    canvas.drawPath(
+      Path()..addPolygon(<Offset>[
+        at(edge, -edge),
+        at(edge, edge),
+        at(side, side),
+        at(tip, 0),
+        at(side, -side),
+      ], true),
+      Paint()
+        ..color = color
+        ..blendMode = BlendMode.multiply,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Region old) =>
+      old.color != color || old.scale != scale || old.wall != wall;
 }
 
 /// A white ring on the floor around the chosen goal.

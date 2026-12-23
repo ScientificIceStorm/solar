@@ -36,16 +36,32 @@ FORMAT = "/".join(FORMATS)
 OCR_WIDTH = 854
 
 
-# --- YouTube's bot check ------------------------------------------------------
-# Too many requests and YouTube answers "Sign in to confirm you're not a bot"
-# for a while. Every process here then pauses new lookups (20 min, doubling
-# to 2 h while it goes on); downloads and live streams already open carry on.
+# --- Asking YouTube politely ---------------------------------------------------
+# Every lookup on this PC (a video's details, a channel, a search, the start
+# of a download) takes a turn, LOOKUP_GAP apart whichever process asks. Too
+# many requests and YouTube answers "Sign in to confirm you're not a bot".
+# That is a no: every process then leaves it alone (30 min, doubling to 6 h
+# while it goes on). Downloads and live streams already open carry on.
 
-PAUSE_FILE = Path(__file__).parent / "out" / "youtube-pause.json"
+OUT = Path(__file__).parent / "out"
+PAUSE_FILE = OUT / "youtube-pause.json"
+TURN_FILE = OUT / "youtube-turn.json"
+LOOKUP_GAP = 15.0  # seconds: 240 an hour at the very most
+PAUSE_MINUTES = 30
+PAUSE_MOST = 6 * 60
 
 
 class YouTubePaused(RuntimeError):
     pass
+
+
+def refused(error: object) -> bool:
+    """Whether YouTube turned this PC away, rather than one video being
+    unavailable. "Sign in to confirm your age" is about the video."""
+    text = str(error).lower().replace("\u2019", "'")
+    return any(sign in text for sign in (
+        "not a bot", "http error 429", "too many requests", "rate-limited", "lookups are paused",
+    ))
 
 
 def youtube_paused() -> float:
@@ -58,28 +74,55 @@ def youtube_paused() -> float:
 
 
 def note_youtube_error(error: Exception) -> bool:
-    """Starts (or lengthens) a pause if [error] is YouTube's bot check."""
-    text = str(error).lower()
-    if "not a bot" not in text and "confirm you" not in text and "429" not in text:
+    """Starts (or lengthens) a pause if [error] is YouTube turning us away."""
+    if isinstance(error, YouTubePaused):
+        return True
+    if not refused(error):
         return False
     if youtube_paused():
         return True
+    now = time.time()
     try:
-        level = json.loads(PAUSE_FILE.read_text(encoding="utf-8")).get("level", 0)
-    except (OSError, ValueError):
+        last = json.loads(PAUSE_FILE.read_text(encoding="utf-8"))
+        # Three quiet hours after a pause and the next one starts small again.
+        level = last.get("level", 0) if now - last["until"] < 3 * 3600 else 0
+    except (OSError, ValueError, KeyError):
         level = 0
-    # A pause that ended over two hours ago starts again from 20 minutes.
-    if PAUSE_FILE.exists() and time.time() - PAUSE_FILE.stat().st_mtime > 4 * 3600:
-        level = 0
-    minutes = min(120, 20 * 2 ** level)
+    minutes = min(PAUSE_MOST, PAUSE_MINUTES * 2 ** level)
     PAUSE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    PAUSE_FILE.write_text(json.dumps({"until": time.time() + minutes * 60, "level": level + 1}), encoding="utf-8")
+    PAUSE_FILE.write_text(json.dumps({"until": now + minutes * 60, "level": level + 1}), encoding="utf-8")
     return True
 
 
+def youtube_turn() -> None:
+    """Waits for this PC's next turn to ask YouTube something. Raises
+    YouTubePaused as soon as YouTube has turned anyone here away."""
+    from auto import file_lock
+
+    TURN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    while True:
+        if youtube_paused():
+            raise YouTubePaused("YouTube lookups are paused (bot check)")
+        lock = file_lock(TURN_FILE.with_suffix(".lock"))
+        wait = 0.5
+        if lock is not None:
+            try:
+                try:
+                    last = json.loads(TURN_FILE.read_text(encoding="utf-8"))["at"]
+                except (OSError, ValueError, KeyError):
+                    last = 0.0
+                now = time.time()
+                wait = last + LOOKUP_GAP - now
+                if wait <= 0 or wait > LOOKUP_GAP:  # (the clock was set back)
+                    TURN_FILE.write_text(json.dumps({"at": now}), encoding="utf-8")
+                    return
+            finally:
+                lock.close()
+        time.sleep(min(wait, 2.0))
+
+
 def video_info(video_id: str) -> dict:
-    if youtube_paused():
-        raise YouTubePaused("YouTube lookups are paused (bot check)")
+    youtube_turn()
     try:
         with yt_dlp.YoutubeDL({**YTDLP_BASE, "format": FORMAT}) as ydl:
             return ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
@@ -137,9 +180,10 @@ def download(video_id: str, folder: Path) -> Path:
         ffmpeg = None
     error: Exception | None = None
     for fmt in FORMATS:
-        # Eight parallel fragments is fast; on Windows a fragment file is
+        # Parallel fragments are faster; on Windows a fragment file is
         # sometimes gone when yt-dlp merges it, so the retry uses one.
-        for workers in (8, 1):
+        for workers in (4, 1):
+            youtube_turn()
             options = {
                 **YTDLP_BASE,
                 "skip_download": False,
@@ -159,6 +203,10 @@ def download(video_id: str, folder: Path) -> Path:
                     return done[0]
             except Exception as failed:  # noqa: BLE001
                 error = failed
+                if note_youtube_error(failed):
+                    # Turned away: asking again would only make it longer.
+                    _remove_parts(folder, video_id)
+                    raise
             _remove_parts(folder, video_id)
     raise RuntimeError(f"Could not download {video_id}: {error}")
 

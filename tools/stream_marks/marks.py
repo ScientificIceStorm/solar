@@ -434,8 +434,10 @@ def cmd_live(args) -> None:
     with cache.open("a", encoding="utf-8") as handle:
         while True:
             try:
-                if time.time() - last_refresh > 3 * 3600:
-                    playlist.refresh()  # the playlist URL expires after about 6 h
+                # The playlist URL expires after about 6 h. During a pause the
+                # one in hand carries on.
+                if time.time() - last_refresh > 3 * 3600 and not video.youtube_paused():
+                    playlist.refresh()
                     last_refresh = time.time()
                 segments = playlist.segments()
                 misses = 0

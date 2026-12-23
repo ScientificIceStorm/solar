@@ -12,9 +12,13 @@ class StreamMark {
     required this.verified,
     this.partial = false,
     this.live = false,
+    this.division = 0,
   });
 
   final String videoId;
+
+  /// The match's division, or 0 when the feed doesn't say.
+  final int division;
 
   /// Seconds into the video: a few seconds before autonomous begins.
   final int seconds;
@@ -85,6 +89,7 @@ class EventStreamMarks {
           verified: row['verified'] == true,
           partial: row['partial'] == true,
           live: live.contains(video),
+          division: row['division'] is int ? row['division'] as int : 0,
         );
       }
     }
@@ -153,6 +158,10 @@ class SkyloftStreamMarks {
         if (entry.value is Map) '${entry.key}',
     };
   }
+
+  @visibleForTesting
+  void remember(String sku, EventStreamMarks marks) =>
+      _events[sku] = (DateTime.now(), Future<EventStreamMarks>.value(marks));
 
   Future<EventStreamMarks> forEvent(String sku) {
     final cached = _events[sku];

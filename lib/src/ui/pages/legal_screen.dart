@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_search_route.dart';
 import '../widgets/solar_video.dart';
 
 /// The app's privacy policy and terms of service, readable without a
@@ -19,7 +20,7 @@ class LegalScreen extends StatelessWidget {
   static Future<void> open(BuildContext context, SolarLegalPage page) {
     return Navigator.of(
       context,
-    ).push(MaterialPageRoute<void>(builder: (_) => LegalScreen(page: page)));
+    ).push(solarPageRoute<void>(context, (_) => LegalScreen(page: page)));
   }
 
   @override
@@ -38,7 +39,9 @@ class LegalScreen extends StatelessWidget {
         children: <Widget>[
           const Align(
             alignment: Alignment.centerLeft,
-            child: SolarBackButton(),
+            child: Row(
+              children: <Widget>[SolarBackButton(), SolarHomeButton()],
+            ),
           ),
           const SizedBox(height: 22),
           Text(title, style: solarTitleStyle(ink)),
@@ -132,15 +135,15 @@ const List<(String, List<String>)> _privacy = <(String, List<String>)>[
       'YouTube broadcasts play in the app in YouTube\'s privacy-enhanced mode '
           '(youtube-nocookie.com), and only when you open one. YouTube then '
           'sees your IP address and the video you watch, under Google\'s '
-          'privacy policy. Twitch, Vimeo and other streams open in their own '
-          'app or in Safari.',
+          'privacy policy. Twitch, Vimeo and other streams open in a '
+          'browser inside the app, under their own policies.',
     ],
   ),
   (
     'Other pages',
     <String>[
       'The game manual and Q&A load from VEX or RobotEvents in an in-app '
-          'browser.',
+          'browser. The field picture in Notes comes from VEX\'s manual too.',
     ],
   ),
   (
