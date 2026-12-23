@@ -2,7 +2,7 @@ import ActivityKit
 
 struct SolarMatchActivityAttributes: ActivityAttributes {
   public struct ContentState: Codable, Hashable {
-    /// "upcoming" before the match, "recent" for a few minutes after it.
+    /// "upcoming" before a match, "recent" while showing the final score.
     var mode: String
     var eventName: String
     var matchName: String
@@ -30,6 +30,14 @@ struct SolarMatchActivityAttributes: ActivityAttributes {
     var blueScore: Int?
     var nextMatchLabel: String?
     var nextScheduledAt: Int64?
+    // The match after this one, shown once this one's time has passed so the
+    // activity moves on even when the app isn't open.
+    var nextFieldName: String?
+    var nextRedAlliance: String?
+    var nextBlueAlliance: String?
+    var recentMatchLabel: String?
+    var resultDisplayUntil: Int64?
+    var nextEventName: String?
   }
 
   var teamNumber: String

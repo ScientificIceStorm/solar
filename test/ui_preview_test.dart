@@ -72,7 +72,8 @@ MatchSummary _match(
   int blueScore, {
   EventSummary? event,
 }) {
-  TeamReference ref(String n) => TeamReference(id: n.hashCode, number: n, name: '');
+  TeamReference ref(String n) =>
+      TeamReference(id: n.hashCode, number: n, name: '');
   return MatchSummary(
     id: id,
     event: event == null
@@ -91,8 +92,16 @@ MatchSummary _match(
     matchNumber: number,
     name: 'Match $number',
     alliances: <MatchAlliance>[
-      MatchAlliance(color: 'red', score: redScore, teams: red.map(ref).toList()),
-      MatchAlliance(color: 'blue', score: blueScore, teams: blue.map(ref).toList()),
+      MatchAlliance(
+        color: 'red',
+        score: redScore,
+        teams: red.map(ref).toList(),
+      ),
+      MatchAlliance(
+        color: 'blue',
+        score: blueScore,
+        teams: blue.map(ref).toList(),
+      ),
     ],
   );
 }
@@ -189,7 +198,11 @@ Future<AppSessionController> _controller({bool signedIn = true}) async {
           rankings: <RankingRecord>[
             RankingRecord(
               id: 9,
-              team: const TeamReference(id: 18, number: '1698Z', name: 'Zenith'),
+              team: const TeamReference(
+                id: 18,
+                number: '1698Z',
+                name: 'Zenith',
+              ),
               event: EventReference(
                 id: today.id,
                 sku: today.sku,
@@ -214,14 +227,50 @@ Future<AppSessionController> _controller({bool signedIn = true}) async {
           allEvents: <EventSummary>[past, next],
           upcomingEvents: <EventSummary>[next],
           matchHistory: <MatchSummary>[
-            _match(1, MatchRound.quarterfinals, 1, 'Mind Flayer', at(16, 21),
-                <String>['15442X', '98601Y'], 117, <String>['687G', '98601B'], 0),
-            _match(2, MatchRound.round16, 1, 'Demogorgan', at(15, 27),
-                <String>['687G', '98601B'], 44, <String>['687B', '98601X'], 26),
-            _match(3, MatchRound.qualification, 50, 'Demogorgan', at(14, 33),
-                <String>['98601B', '8737H'], 86, <String>['90262A', '3588T'], 85),
-            _match(4, MatchRound.qualification, 38, 'Demogorgan', at(13, 15),
-                <String>['687C', '90262B'], 0, <String>['98601B', '92821A'], 172),
+            _match(
+              1,
+              MatchRound.quarterfinals,
+              1,
+              'Mind Flayer',
+              at(16, 21),
+              <String>['15442X', '98601Y'],
+              117,
+              <String>['687G', '98601B'],
+              0,
+            ),
+            _match(
+              2,
+              MatchRound.round16,
+              1,
+              'Demogorgan',
+              at(15, 27),
+              <String>['687G', '98601B'],
+              44,
+              <String>['687B', '98601X'],
+              26,
+            ),
+            _match(
+              3,
+              MatchRound.qualification,
+              50,
+              'Demogorgan',
+              at(14, 33),
+              <String>['98601B', '8737H'],
+              86,
+              <String>['90262A', '3588T'],
+              85,
+            ),
+            _match(
+              4,
+              MatchRound.qualification,
+              38,
+              'Demogorgan',
+              at(13, 15),
+              <String>['687C', '90262B'],
+              0,
+              <String>['98601B', '92821A'],
+              172,
+            ),
           ],
         ),
       },
@@ -242,14 +291,11 @@ Future<AppSessionController> _controller({bool signedIn = true}) async {
   return controller;
 }
 
-Future<void> _shot(
-  WidgetTester tester,
-  String name, {
-  bool wait = true,
-}) async {
+Future<void> _shot(WidgetTester tester, String name, {bool wait = true}) async {
   if (wait) await tester.pump(const Duration(milliseconds: 500));
   final element = tester.element(find.byType(MaterialApp).first);
-  final boundary = element.findAncestorRenderObjectOfType<RenderRepaintBoundary>() ??
+  final boundary =
+      element.findAncestorRenderObjectOfType<RenderRepaintBoundary>() ??
       tester.renderObject<RenderRepaintBoundary>(
         find.byType(RepaintBoundary).first,
       );
@@ -272,8 +318,9 @@ void main() {
       await tester.runAsync(_loadFonts);
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
-      tester.platformDispatcher.platformBrightnessTestValue =
-          dark ? Brightness.dark : Brightness.light;
+      tester.platformDispatcher.platformBrightnessTestValue = dark
+          ? Brightness.dark
+          : Brightness.light;
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
 
@@ -325,7 +372,9 @@ void main() {
       await tester.tap(find.byType(SolarMatchRow).at(2));
       await _settle(tester);
       await _shot(tester, 'match$suffix');
-      await tester.tap(find.byKey(const ValueKey<String>('match-advanced-stats')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('match-advanced-stats')),
+      );
       await _settle(tester);
       await _shot(tester, 'match-advanced$suffix');
       await tester.tap(find.byKey(const ValueKey<String>('subpage-back')));
@@ -373,24 +422,22 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('toggle-far')));
       await _settle(tester);
       // Images only decode in widget tests when loaded outside the fake clock.
-      await tester.runAsync(
-        () async {
-          final at = tester.element(find.byType(Scaffold).first);
-          for (final file in Directory('assets/field').listSync()) {
-            await precacheImage(
-              AssetImage('assets/field/${file.uri.pathSegments.last}'),
-              at,
-            );
-          }
+      await tester.runAsync(() async {
+        final at = tester.element(find.byType(Scaffold).first);
+        for (final file in Directory('assets/field').listSync()) {
           await precacheImage(
-            const AssetImage('assets/images/override_field_top.jpg'),
+            AssetImage('assets/field/${file.uri.pathSegments.last}'),
             at,
           );
-        },
-      );
+        }
+        await precacheImage(
+          const AssetImage('assets/images/override_field_top.jpg'),
+          at,
+        );
+      });
       await _settle(tester);
       await _shot(tester, 'tools-score$suffix');
-      await tester.tap(find.text('Field notes'));
+      await tester.tap(find.text('Notes'));
       await _settle(tester);
       await _shot(tester, 'tools-notes$suffix');
     }, skip: _outDir.isEmpty);

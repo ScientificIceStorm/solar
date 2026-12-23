@@ -27,6 +27,7 @@ import '../ui/pages/notifications_screen.dart';
 import '../ui/shell/solar_shell.dart';
 import '../ui/widgets/solar_navigation.dart';
 import '../ui/widgets/solar_page_reveal.dart';
+import '../ui/widgets/solar_search_route.dart';
 import '../ui/pages/verification_screen.dart';
 import '../ui/pages/team_profile_screen.dart';
 import '../ui/pages/tools_screen.dart';
@@ -90,26 +91,8 @@ class _SolarAppState extends State<SolarApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    const surface = Color(0xFFFFFFFF);
-    const primary = Color(0xFF111827);
-    const textPrimary = Color(0xFF111827);
-    const accent = Color(0xFF2F5FD8);
-
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: primary,
-      brightness: Brightness.light,
-      surface: surface,
-      primary: primary,
-    );
-
     if (widget.controller != null) {
-      return _buildApp(
-        controller: widget.controller!,
-        colorScheme: colorScheme,
-        surface: surface,
-        textPrimary: textPrimary,
-        accent: accent,
-      );
+      return _buildApp(controller: widget.controller!);
     }
 
     return FutureBuilder<AppSessionController>(
@@ -137,24 +120,12 @@ class _SolarAppState extends State<SolarApp> with WidgetsBindingObserver {
           );
         }
 
-        return _buildApp(
-          controller: snapshot.data!,
-          colorScheme: colorScheme,
-          surface: surface,
-          textPrimary: textPrimary,
-          accent: accent,
-        );
+        return _buildApp(controller: snapshot.data!);
       },
     );
   }
 
-  Widget _buildApp({
-    required AppSessionController controller,
-    required ColorScheme colorScheme,
-    required Color surface,
-    required Color textPrimary,
-    required Color accent,
-  }) {
+  Widget _buildApp({required AppSessionController controller}) {
     _attachCompanionRouteHandler(controller);
     if (_pendingCompanionRoute != null && !_isHandlingCompanionRoute) {
       final queuedRoute = _pendingCompanionRoute!;
@@ -173,26 +144,12 @@ class _SolarAppState extends State<SolarApp> with WidgetsBindingObserver {
             title: 'SolarScout',
             debugShowCheckedModeBanner: false,
             navigatorKey: _navigatorKey,
+            navigatorObservers: <NavigatorObserver>[SolarOpenPages.instance],
+            builder: (context, child) =>
+                SolarTapTracker(child: child ?? const SizedBox.shrink()),
             themeMode: _themeModeForPreference(controller.themeModePreference),
-            theme: _buildTheme(
-              colorScheme: colorScheme,
-              surface: surface,
-              textPrimary: textPrimary,
-              accent: accent,
-              dark: false,
-            ),
-            darkTheme: _buildTheme(
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFF8AABFF),
-                brightness: Brightness.dark,
-                surface: const Color(0xFF0F1217),
-                primary: const Color(0xFFEEF0F4),
-              ),
-              surface: const Color(0xFF0F1217),
-              textPrimary: const Color(0xFFEEF0F4),
-              accent: const Color(0xFF8AABFF),
-              dark: true,
-            ),
+            theme: _lightTheme,
+            darkTheme: _darkTheme,
             home: const SplashScreen(),
             onGenerateRoute: (settings) {
               final builder = switch (settings.name) {
@@ -441,6 +398,20 @@ PageRoute<T> _buildPageRoute<T>({
   final entersTabs = routeName != null && _tabRouteNames.contains(routeName);
   final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
+  final given = settings.arguments;
+  final origin = entersTabs || reduceMotion
+      ? null
+      : given is Rect
+      ? given
+      : SolarTapTracker.take(context);
+  if (origin != null) {
+    return SolarUnfoldRoute<T>(
+      settings: settings,
+      builder: builder,
+      origin: origin,
+    );
+  }
+
   // Keep the native interactive back swipe on iOS.
   if (!entersTabs &&
       !reduceMotion &&
@@ -470,6 +441,32 @@ PageRoute<T> _buildPageRoute<T>({
 
 /// Bundled with the app (assets/fonts), so nothing is fetched to draw text.
 const String _fontFamily = 'Manrope';
+
+// Built once: working a theme out takes long enough to drop frames, and the
+// app rebuilds whenever its data changes.
+final ThemeData _lightTheme = _buildTheme(
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: const Color(0xFF111827),
+    surface: const Color(0xFFFFFFFF),
+    primary: const Color(0xFF111827),
+  ),
+  surface: const Color(0xFFFFFFFF),
+  textPrimary: const Color(0xFF111827),
+  accent: const Color(0xFF2F5FD8),
+  dark: false,
+);
+final ThemeData _darkTheme = _buildTheme(
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: const Color(0xFF8AABFF),
+    brightness: Brightness.dark,
+    surface: const Color(0xFF0F1217),
+    primary: const Color(0xFFEEF0F4),
+  ),
+  surface: const Color(0xFF0F1217),
+  textPrimary: const Color(0xFFEEF0F4),
+  accent: const Color(0xFF8AABFF),
+  dark: true,
+);
 
 ThemeData _buildTheme({
   required ColorScheme colorScheme,

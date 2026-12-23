@@ -92,6 +92,11 @@ class AppSettings {
     this.favoriteTeamNumbers = const <String>[],
     this.bookmarkedEventIds = const <int>[],
     this.developerScrimmageEnabled = false,
+    this.adjustForDelays = false,
+    this.countMatchesUntilNext = false,
+    this.offlineMode = false,
+    this.liveActivities = true,
+    this.gradeLevel,
     this.developerScrimmageStartAtMillis,
     this.teamRatings = const <String, int>{},
   });
@@ -111,6 +116,22 @@ class AppSettings {
   final List<String> favoriteTeamNumbers;
   final List<int> bookmarkedEventIds;
   final bool developerScrimmageEnabled;
+
+  /// Move upcoming match times back when an event is running late.
+  final bool adjustForDelays;
+
+  /// The next-match card counts matches until yours instead of minutes.
+  final bool countMatchesUntilNext;
+
+  /// Save your events on the phone and keep them fresh while online.
+  final bool offlineMode;
+
+  /// Show the next match on the lock screen and Dynamic Island (iOS).
+  final bool liveActivities;
+
+  /// "High School" or "Middle School", picked in onboarding; null follows
+  /// the team's grade on RobotEvents.
+  final String? gradeLevel;
   final int? developerScrimmageStartAtMillis;
   final Map<String, int> teamRatings;
 
@@ -128,6 +149,11 @@ class AppSettings {
     List<String>? favoriteTeamNumbers,
     List<int>? bookmarkedEventIds,
     bool? developerScrimmageEnabled,
+    bool? adjustForDelays,
+    bool? countMatchesUntilNext,
+    bool? offlineMode,
+    bool? liveActivities,
+    String? gradeLevel,
     int? developerScrimmageStartAtMillis,
     Map<String, int>? teamRatings,
     bool clearCurrentUserEmail = false,
@@ -168,6 +194,12 @@ class AppSettings {
       bookmarkedEventIds: bookmarkedEventIds ?? this.bookmarkedEventIds,
       developerScrimmageEnabled:
           developerScrimmageEnabled ?? this.developerScrimmageEnabled,
+      adjustForDelays: adjustForDelays ?? this.adjustForDelays,
+      countMatchesUntilNext:
+          countMatchesUntilNext ?? this.countMatchesUntilNext,
+      offlineMode: offlineMode ?? this.offlineMode,
+      liveActivities: liveActivities ?? this.liveActivities,
+      gradeLevel: gradeLevel ?? this.gradeLevel,
       developerScrimmageStartAtMillis: clearDeveloperScrimmageStartAtMillis
           ? null
           : developerScrimmageStartAtMillis ??
@@ -233,6 +265,11 @@ class AppSettings {
               .toList(growable: false),
       developerScrimmageEnabled:
           (json['developerScrimmageEnabled'] as bool?) ?? false,
+      adjustForDelays: (json['adjustForDelays'] as bool?) ?? false,
+      countMatchesUntilNext: (json['countMatchesUntilNext'] as bool?) ?? false,
+      offlineMode: (json['offlineMode'] as bool?) ?? false,
+      liveActivities: (json['liveActivities'] as bool?) ?? true,
+      gradeLevel: json['gradeLevel'] as String?,
       developerScrimmageStartAtMillis:
           json['developerScrimmageStartAtMillis'] is num
           ? (json['developerScrimmageStartAtMillis'] as num).toInt()
@@ -266,6 +303,11 @@ class AppSettings {
       'favoriteTeamNumbers': favoriteTeamNumbers,
       'bookmarkedEventIds': bookmarkedEventIds,
       'developerScrimmageEnabled': developerScrimmageEnabled,
+      'adjustForDelays': adjustForDelays,
+      'countMatchesUntilNext': countMatchesUntilNext,
+      'offlineMode': offlineMode,
+      'liveActivities': liveActivities,
+      'gradeLevel': gradeLevel,
       'developerScrimmageStartAtMillis': developerScrimmageStartAtMillis,
       'teamRatings': teamRatings,
     };

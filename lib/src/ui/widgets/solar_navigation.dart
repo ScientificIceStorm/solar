@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -71,6 +73,11 @@ const Set<String> _shellRouteNames = <String>{
 /// The bottom tab bar. The selected tab's pill slides between tabs.
 /// Inside the shell only the shell's own bar draws; pages that still pass a
 /// bar of their own get nothing.
+/// How much of the bottom of the screen the tab bar covers.
+double solarNavBarHeight(BuildContext context) =>
+    69 +
+    math.max(8, MediaQueryData.fromView(View.of(context)).viewPadding.bottom);
+
 class SolarBottomNavBar extends StatelessWidget {
   const SolarBottomNavBar({
     required this.current,

@@ -1,14 +1,17 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../app/app_session_controller.dart';
 import '../../app/solar_app_scope.dart';
+import '../../core/solar_event_freshness.dart';
 import '../../models/robot_events_models.dart';
 import '../models/team_stats_snapshot.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_refresh_indicator.dart';
+import '../widgets/solar_search_route.dart';
 import '../widgets/solar_navigation.dart';
 import '../widgets/solar_page_scaffold.dart';
 import 'event_details_screen.dart';
@@ -72,11 +75,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
               controller.teamStats ?? TeamStatsSnapshot(team: account.team);
           final all = controller.preloadedSearchEvents;
           final loadingAll = controller.isPreloadingSearchEvents && all.isEmpty;
-          final events = _eventsFor(
-            _chip,
-            stats,
-            all,
-          ).where((e) => solarEventMatchesStatus(e, _status)).toList();
+          // "This week" and "Signature" cover every event in the season, so
+          // they wait for the full list instead of showing only yours.
+          final needsAll = _chip == 'This week' || _chip == 'Signature';
+          final waitingForAll = needsAll && !controller.hasSeasonEvents;
+          final events = waitingForAll
+              ? const <EventSummary>[]
+              : _eventsFor(
+                  _chip,
+                  stats,
+                  all,
+                ).where((e) => solarEventMatchesStatus(e, _status)).toList();
           final registered = <int>{for (final e in stats.upcomingEvents) e.id};
           final finishes = <int, String>{
             for (final r in stats.rankings) r.event.id: '#${r.rank}',
@@ -85,23 +94,24 @@ class _CalendarScreenState extends State<CalendarScreen> {
           return SolarCollapsingHeader(
             title: 'Find events',
             actions: <Widget>[
-              SolarRoundButton(
-                icon: Icons.refresh_rounded,
+              SolarHeaderButton(
+                icon: CupertinoIcons.arrow_clockwise,
                 tooltip: 'Reload events',
-                size: 36,
+                compact: true,
                 onTap: () => _reloadIndicator.currentState?.show(),
               ),
-              SolarRoundButton(
-                icon: Icons.search_rounded,
-                tooltip: 'Search',
-                size: 36,
-                onTap: () => Navigator.of(context).pushNamed('/search'),
+              Builder(
+                builder: (button) => SolarHeaderButton(
+                  icon: CupertinoIcons.search,
+                  tooltip: 'Search',
+                  compact: true,
+                  onTap: () => openSolarSearch(button),
+                ),
               ),
-              SolarRoundButton(
-                icon: Icons.person_outline_rounded,
+              SolarHeaderButton(
+                icon: CupertinoIcons.person,
                 tooltip: 'Profile',
-                size: 36,
-                style: SolarRoundButtonStyle.solid,
+                compact: true,
                 onTap: () => Navigator.of(context).pushNamed('/profile'),
               ),
             ],
@@ -123,21 +133,24 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
                     child: SolarHeaderRow(
+                      // The search bar is right below.
+                      showSearch: false,
                       title: Text('Find events', style: solarTitleStyle(ink)),
-                      trailing: SolarRoundButton(
-                        icon: Icons.refresh_rounded,
+                      trailing: SolarHeaderButton(
+                        icon: CupertinoIcons.arrow_clockwise,
                         tooltip: 'Reload events',
-                        size: 36,
                         onTap: () => _reloadIndicator.currentState?.show(),
                       ),
                     ),
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: SolarSearchPill(
-                      key: const ValueKey<String>('events-search'),
-                      hint: 'Event name, city or code',
-                      onTap: () => Navigator.of(context).pushNamed('/search'),
+                    child: Builder(
+                      builder: (bar) => SolarSearchPill(
+                        key: const ValueKey<String>('events-search'),
+                        hint: 'Event name, city or code',
+                        onTap: () => openSolarSearch(bar),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -170,7 +183,28 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     child: Column(
                       key: ValueKey<String>('$_chip-$_status'),
                       children: <Widget>[
-                        if (events.isEmpty)
+                        if (waitingForAll &&
+                            controller.seasonEventsFailed &&
+                            !controller.isPreloadingSearchEvents) ...<Widget>[
+                          const SolarNote(
+                            'Every event this season couldn’t load.',
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                            child: SolarPillButton(
+                              label: 'Try again',
+                              primary: false,
+                              height: 46,
+                              onTap: () =>
+                                  controller.preloadSearchEvents(force: true),
+                            ),
+                          ),
+                        ] else if (waitingForAll)
+                          const SolarNote(
+                            'Loading every event this season…',
+                            loading: true,
+                          )
+                        else if (events.isEmpty)
                           SolarNote(
                             loadingAll &&
                                     (_chip == 'This week' ||
@@ -217,7 +251,7 @@ String _emptyMessage(String chip) => switch (chip) {
   _ => 'No signature events this season.',
 };
 
-DateTime _startOf(EventSummary e) => (e.start ?? DateTime(2100)).toLocal();
+DateTime _startOf(EventSummary e) => solarEventDay(e.start ?? DateTime(2100));
 
 DateTime _today() {
   final now = DateTime.now();
@@ -244,18 +278,37 @@ List<EventSummary> _eventsFor(
       return List<EventSummary>.of(stats.upcomingEvents)
         ..sort((a, b) => _startOf(a).compareTo(_startOf(b)));
     case 'This week':
-      final weekStart = today.subtract(Duration(days: today.weekday - 1));
-      final weekEnd = weekStart.add(const Duration(days: 7));
-      return all.where((e) {
-        final start = e.start?.toLocal();
-        final end = (e.end ?? e.start)?.toLocal();
-        if (start == null || end == null) return false;
-        return !end.isBefore(weekStart) && start.isBefore(weekEnd);
-      }).toList()..sort((a, b) => _startOf(a).compareTo(_startOf(b)));
+      final weekStart = DateTime(
+        today.year,
+        today.month,
+        today.day - today.weekday + 1,
+      );
+      final weekEnd = DateTime(
+        weekStart.year,
+        weekStart.month,
+        weekStart.day + 7,
+      );
+      final week = all.where((e) {
+        final start = e.start;
+        if (start == null) return false;
+        return !solarEventDay(e.end ?? start).isBefore(weekStart) &&
+            solarEventDay(start).isBefore(weekEnd);
+      });
+      // Tournaments that start this week first, by day; season-long leagues
+      // that are merely still running go after them.
+      bool startsThisWeek(EventSummary e) => !_startOf(e).isBefore(weekStart);
+      return week.toList()..sort((a, b) {
+        final first = (startsThisWeek(a) ? 0 : 1).compareTo(
+          startsThisWeek(b) ? 0 : 1,
+        );
+        return first != 0 ? first : _startOf(a).compareTo(_startOf(b));
+      });
     case 'Signature':
       return _upcomingThenPast(
         all.where(
-          (e) => '${e.name} ${e.eventType}'.toLowerCase().contains('signature'),
+          (e) =>
+              e.level.toLowerCase() == 'signature' ||
+              '${e.name} ${e.eventType}'.toLowerCase().contains('signature'),
         ),
       );
     default:

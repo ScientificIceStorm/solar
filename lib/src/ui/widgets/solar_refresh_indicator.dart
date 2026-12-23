@@ -26,11 +26,25 @@ class SolarRefreshIndicator extends StatefulWidget {
 class _SolarRefreshIndicatorState extends State<SolarRefreshIndicator> {
   RefreshIndicatorStatus? _status;
 
+  /// Pulled past the top. Flutter calls any drag from the top a refresh drag,
+  /// scrolling down included.
+  bool _pulled = false;
+
+  bool _onScroll(ScrollNotification note) {
+    if (note.depth != 0 || note.metrics.axis != Axis.vertical) return false;
+    final pulled = note.metrics.pixels < note.metrics.minScrollExtent - 4;
+    if (pulled != _pulled) setState(() => _pulled = pulled);
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final (String? label, IconData? icon) = switch (_status) {
-      RefreshIndicatorStatus.drag => ('Pull to refresh', Icons.south_rounded),
+      RefreshIndicatorStatus.drag when _pulled => (
+        'Pull to refresh',
+        Icons.south_rounded,
+      ),
       RefreshIndicatorStatus.armed => (
         'Release to refresh',
         Icons.refresh_rounded,
@@ -48,7 +62,10 @@ class _SolarRefreshIndicatorState extends State<SolarRefreshIndicator> {
           key: widget.indicatorKey,
           onRefresh: widget.onRefresh,
           onStatusChange: (status) => setState(() => _status = status),
-          child: widget.child,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: widget.child,
+          ),
         ),
         Positioned(
           top: widget.top,

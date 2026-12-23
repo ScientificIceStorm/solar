@@ -34,7 +34,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   static const int _teamPage = 1;
   static const int _namePage = 2;
   static const int _followPage = 3;
-  static const int _lookPage = 4;
+  static const int _dayPage = 4;
+  static const int _lookPage = 5;
 
   late final AnimationController _position = AnimationController.unbounded(
     vsync: this,
@@ -48,6 +49,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   final FocusNode _followFocus = FocusNode();
   List<String> _following = const <String>[];
   AppThemeModePreference? _pickedTheme;
+
+  /// Null until picked: then the team's grade on RobotEvents is used.
+  String? _grade;
+  bool _countMatches = false;
+  bool _adjustForDelays = false;
+  bool _offline = false;
   int _page = _welcome;
   bool _finishing = false;
 
@@ -187,7 +194,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         await controller.setFollowMode(AppFollowMode.multi);
         await controller.setFavoriteTeamNumbers(_following);
       }
-      await controller.completeOnboarding(themeModePreference: _pickedTheme);
+      await controller.completeOnboarding(
+        themeModePreference: _pickedTheme,
+        gradeLevel: _grade,
+        countMatchesUntilNext: _countMatches,
+        adjustForDelays: _adjustForDelays,
+        offlineMode: _offline,
+      );
       if (!mounted) return;
       Navigator.of(
         context,
@@ -314,6 +327,27 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                         .where((t) => t != _teamNumber)
                                         .toList(),
                                   ),
+                                ),
+                              ),
+                            ),
+                            _Layer(
+                              index: _dayPage,
+                              position: _position,
+                              builder: (drift) => _Question(
+                                drift: drift,
+                                title: 'High school or middle school?',
+                                child: _MatchDayOptions(
+                                  grade: _grade ?? controller.gradeLevel,
+                                  countMatches: _countMatches,
+                                  adjustForDelays: _adjustForDelays,
+                                  offline: _offline,
+                                  onGrade: (v) => setState(() => _grade = v),
+                                  onCountMatches: (v) =>
+                                      setState(() => _countMatches = v),
+                                  onAdjust: (v) =>
+                                      setState(() => _adjustForDelays = v),
+                                  onOffline: (v) =>
+                                      setState(() => _offline = v),
                                 ),
                               ),
                             ),
@@ -867,6 +901,79 @@ class _SampleCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Division, how the next match is counted down, and what to do when an
+/// event runs late or the Wi-Fi drops. All of it is also in Profile.
+class _MatchDayOptions extends StatelessWidget {
+  const _MatchDayOptions({
+    required this.grade,
+    required this.countMatches,
+    required this.adjustForDelays,
+    required this.offline,
+    required this.onGrade,
+    required this.onCountMatches,
+    required this.onAdjust,
+    required this.onOffline,
+  });
+
+  final String grade;
+  final bool countMatches;
+  final bool adjustForDelays;
+  final bool offline;
+  final ValueChanged<String> onGrade;
+  final ValueChanged<bool> onCountMatches;
+  final ValueChanged<bool> onAdjust;
+  final ValueChanged<bool> onOffline;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SolarSegments(
+          key: const ValueKey<String>('onboarding-grade'),
+          labels: const <String>['High School', 'Middle School'],
+          selected: grade,
+          onSelected: onGrade,
+        ),
+        const SizedBox(height: 24),
+        Text('Next match countdown', style: solarLabelStyle(ink)),
+        const SizedBox(height: 10),
+        SolarSegments(
+          key: const ValueKey<String>('onboarding-countdown'),
+          labels: const <String>['Time', 'Matches away'],
+          selected: countMatches ? 'Matches away' : 'Time',
+          onSelected: (v) => onCountMatches(v != 'Time'),
+        ),
+        const SizedBox(height: 16),
+        SolarRow(
+          key: const ValueKey<String>('onboarding-delays'),
+          padding: EdgeInsets.zero,
+          title: 'Adjust for delays',
+          subtitle: 'Move times and alerts when an event runs late',
+          trailing: Switch.adaptive(
+            value: adjustForDelays,
+            activeTrackColor: ink.on,
+            onChanged: solarHapticValue(onAdjust),
+          ),
+        ),
+        SolarRow(
+          key: const ValueKey<String>('onboarding-offline'),
+          padding: EdgeInsets.zero,
+          divider: false,
+          title: 'Offline mode',
+          subtitle: 'Keep your events on this phone',
+          trailing: Switch.adaptive(
+            value: offline,
+            activeTrackColor: ink.on,
+            onChanged: solarHapticValue(onOffline),
+          ),
+        ),
+      ],
     );
   }
 }

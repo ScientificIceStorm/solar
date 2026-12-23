@@ -6,6 +6,8 @@ import '../../core/solar_event_freshness.dart';
 import '../../models/robot_events_models.dart';
 import '../services/skyloft_stream_marks.dart';
 import '../theme/solar_ink.dart';
+import 'solar_save.dart';
+import 'solar_search_route.dart';
 import 'solar_match_row.dart';
 import 'solar_skeleton.dart';
 
@@ -18,7 +20,7 @@ class SolarPressable extends StatefulWidget {
     required this.child,
     required this.onTap,
     this.scale = 0.97,
-    this.haptic = false,
+    this.haptic = true,
     super.key,
   });
 
@@ -58,13 +60,11 @@ class _SolarPressableState extends State<SolarPressable> {
           : null,
       child: AnimatedScale(
         scale: _down ? widget.scale : 1,
-        duration: const Duration(milliseconds: 140),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 130),
         curve: Curves.easeOutCubic,
-        child: AnimatedOpacity(
-          opacity: _down ? 0.86 : 1,
-          duration: const Duration(milliseconds: 140),
-          child: widget.child,
-        ),
+        child: widget.child,
       ),
     );
   }
@@ -118,9 +118,12 @@ class SolarBackButton extends StatelessWidget {
       type: MaterialType.transparency,
       child: IconButton(
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+        onPressed: solarHaptic(
+          onBack ?? () => Navigator.of(context).maybePop(),
+        ),
         style: IconButton.styleFrom(
           foregroundColor: ink.ink,
+          enableFeedback: false,
           overlayColor: ink.ink,
           minimumSize: Size.square(size),
           maximumSize: Size.square(size),
@@ -135,6 +138,24 @@ class SolarBackButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Straight back to the tabs, on pages two or more deep; nothing elsewhere.
+class SolarHomeButton extends StatelessWidget {
+  const SolarHomeButton({this.compact = false, super.key});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) =>
+      SolarOpenPages.instance.isDeep(ModalRoute.of(context))
+      ? SolarHeaderButton(
+          icon: CupertinoIcons.house,
+          tooltip: 'Home',
+          compact: compact,
+          onTap: () => SolarOpenPages.instance.goHome(context),
+        )
+      : const SizedBox.shrink();
 }
 
 /// Back button, a quiet caption and optional round buttons on the right.
@@ -159,6 +180,7 @@ class SolarBackHeader extends StatelessWidget {
           key: const ValueKey<String>('subpage-back'),
           onBack: onBack,
         ),
+        const SolarHomeButton(),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
@@ -168,10 +190,8 @@ class SolarBackHeader extends StatelessWidget {
             style: TextStyle(color: ink.muted, fontSize: 13),
           ),
         ),
-        for (final action in actions) ...<Widget>[
-          const SizedBox(width: 10),
-          action,
-        ],
+        if (actions.isNotEmpty) const SizedBox(width: 8),
+        ...actions,
       ],
     );
   }
@@ -532,10 +552,11 @@ class SolarSearchPill extends StatelessWidget {
             : IconButton(
                 tooltip: 'Clear',
                 icon: Icon(Icons.close_rounded, color: ink.muted, size: 18),
-                onPressed: () {
+                onPressed: solarHaptic(() {
                   controller!.clear();
                   onChanged?.call('');
-                },
+                }),
+                enableFeedback: false,
               ),
         filled: true,
         fillColor: ink.chip,
@@ -637,13 +658,21 @@ class SolarCollapsible extends StatefulWidget {
     required this.children,
     this.subtitle,
     this.trailing,
+    this.note,
+    this.action,
     this.initiallyOpen = false,
     super.key,
   });
 
+  /// A small button beside the title while open.
+  final Widget? action;
+
   final String title;
   final String? subtitle;
   final String? trailing;
+
+  /// A highlighted line under the subtitle (awards won at an event).
+  final String? note;
   final List<Widget> children;
   final bool initiallyOpen;
 
@@ -687,10 +716,39 @@ class _SolarCollapsibleState extends State<SolarCollapsible> {
                           widget.subtitle!,
                           style: TextStyle(color: ink.muted, fontSize: 12.5),
                         ),
+                      if (widget.note != null) ...<Widget>[
+                        const SizedBox(height: 4),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Padding(
+                              padding: const EdgeInsets.only(top: 1),
+                              child: Icon(
+                                Icons.emoji_events_outlined,
+                                size: 14,
+                                color: ink.ink,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                widget.note!,
+                                style: TextStyle(
+                                  color: ink.ink,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
+                if (_open && widget.action != null) widget.action!,
                 if (widget.trailing != null) ...<Widget>[
+                  const SizedBox(width: 12),
                   Text(
                     widget.trailing!,
                     style: TextStyle(
@@ -739,6 +797,7 @@ class SolarMatchesByEvent extends StatelessWidget {
     this.highlightTeamNumber,
     this.eventsById = const <int, EventSummary>{},
     this.standingsByEvent = const <int, RankingRecord>{},
+    this.awardsByEvent = const <int, List<String>>{},
     this.playedOnly = true,
     super.key,
   });
@@ -747,6 +806,9 @@ class SolarMatchesByEvent extends StatelessWidget {
   final String? highlightTeamNumber;
   final Map<int, EventSummary> eventsById;
   final Map<int, RankingRecord> standingsByEvent;
+
+  /// Awards the highlighted team won, by event id.
+  final Map<int, List<String>> awardsByEvent;
   final bool playedOnly;
   final void Function(MatchSummary match) onTapMatch;
 
@@ -787,7 +849,8 @@ class SolarMatchesByEvent extends StatelessWidget {
   ) {
     final event = eventsById[eventId];
     final name = event?.name ?? list.first.event.name;
-    final date = event?.start ?? list.first.started ?? list.first.scheduled;
+    final eventDate = event?.start;
+    final matchDate = list.first.started ?? list.first.scheduled;
     final standing = standingsByEvent[eventId];
     var wins = 0;
     var losses = 0;
@@ -815,7 +878,10 @@ class SolarMatchesByEvent extends StatelessWidget {
       }
     }
     final parts = <String>[
-      if (date != null) solarShortDate(date),
+      if (eventDate != null)
+        solarEventShortDate(eventDate)
+      else if (matchDate != null)
+        solarShortDate(matchDate),
       '${list.length} match${list.length == 1 ? '' : 'es'}',
       if (mine != null && wins + losses + ties > 0) '$wins–$losses–$ties',
     ];
@@ -824,6 +890,28 @@ class SolarMatchesByEvent extends StatelessWidget {
       title: name,
       subtitle: parts.join(' · '),
       trailing: standing == null ? null : '#${standing.rank}',
+      note: (awardsByEvent[eventId]?.isEmpty ?? true)
+          ? null
+          : awardsByEvent[eventId]!.map(solarAwardName).join(' · '),
+      action: Builder(
+        builder: (button) => SolarHeaderButton(
+          key: ValueKey<String>('save-schedule-$eventId'),
+          icon: SolarSave.icon,
+          tooltip: 'Save this schedule as an image',
+          compact: true,
+          onTap: () => SolarSave.card(
+            button,
+            name: '${highlightTeamNumber ?? ''} $name',
+            child: SolarScheduleCard(
+              team: highlightTeamNumber,
+              eventName: name,
+              detail: parts.join(' · '),
+              rank: standing == null ? null : '#${standing.rank}',
+              matches: list,
+            ),
+          ),
+        ),
+      ),
       initiallyOpen: open,
       children: <Widget>[
         for (final match in list)
@@ -839,6 +927,11 @@ class SolarMatchesByEvent extends StatelessWidget {
     );
   }
 }
+
+/// An award title without RobotEvents' program suffix:
+/// "Tournament Champions (VRC/VEXU/VAIRC)" → "Tournament Champions".
+String solarAwardName(String title) =>
+    title.replaceAll(RegExp(r'\s*\([^)]*\)\s*$'), '').trim();
 
 const List<String> solarMonths = <String>[
   'Jan',
@@ -863,19 +956,26 @@ String solarShortDate(DateTime? date) {
   return '${solarMonths[local.month - 1]} ${local.day}';
 }
 
+String solarEventShortDate(DateTime? date) =>
+    solarShortDate(date == null ? null : solarEventDay(date));
+
 String solarDateRange(DateTime? start, DateTime? end) {
   if (start == null) {
     return 'Date TBD';
   }
-  final s = start.toLocal();
-  final e = (end ?? start).toLocal();
+  final s = solarEventDay(start);
+  final e = solarEventDay(end ?? start);
   if (s.year == e.year && s.month == e.month && s.day == e.day) {
     return '${solarShortDate(s)}, ${s.year}';
   }
   if (s.year == e.year && s.month == e.month) {
     return '${solarMonths[s.month - 1]} ${s.day}–${e.day}, ${s.year}';
   }
-  return '${solarShortDate(s)} – ${solarShortDate(e)}, ${e.year}';
+  final first = solarShortDate(s);
+  final last = solarShortDate(e);
+  return s.year == e.year
+      ? '$first – $last, ${e.year}'
+      : '$first, ${s.year} – $last, ${e.year}';
 }
 
 String solarPlace(LocationSummary location) {
@@ -894,7 +994,7 @@ class SolarDateTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = SolarInk.of(context);
-    final d = date?.toLocal();
+    final d = date == null ? null : solarEventDay(date!);
     return SizedBox(
       width: 52,
       child: Column(
@@ -1119,7 +1219,7 @@ String solarEventStatusNote(EventSummary event) =>
       SolarEventStatus.ongoing =>
         event.end == null
             ? 'Ongoing'
-            : 'Ongoing until ${solarShortDate(event.end)}',
+            : 'Ongoing until ${solarEventShortDate(event.end)}',
       SolarEventStatus.finished => 'Finished',
       SolarEventStatus.upcoming => '',
     };
@@ -1228,6 +1328,7 @@ class _SolarCollapsingHeaderState extends State<SolarCollapsingHeader> {
                                 children: <Widget>[
                                   if (widget.back) ...<Widget>[
                                     const SolarBackButton(size: 36),
+                                    const SolarHomeButton(compact: true),
                                     const SizedBox(width: 10),
                                   ],
                                   Expanded(
@@ -1243,11 +1344,9 @@ class _SolarCollapsingHeaderState extends State<SolarCollapsingHeader> {
                                       ),
                                     ),
                                   ),
-                                  for (final action
-                                      in widget.actions) ...<Widget>[
+                                  if (widget.actions.isNotEmpty)
                                     const SizedBox(width: 8),
-                                    action,
-                                  ],
+                                  ...widget.actions,
                                 ],
                               ),
                             ),

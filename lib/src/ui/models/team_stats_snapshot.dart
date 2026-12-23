@@ -3,6 +3,9 @@ import '../../models/robot_events_models.dart';
 import '../../models/open_skill_models.dart';
 import '../../models/world_skills_models.dart';
 
+/// The parts of a team's season that load on their own.
+enum TeamStatsPart { events, rankings, matches }
+
 class TeamStatsSnapshot {
   const TeamStatsSnapshot({
     required this.team,
@@ -14,6 +17,7 @@ class TeamStatsSnapshot {
     this.worldSkillsEntry,
     this.lastUpdated,
     this.errorMessage,
+    this.missing = const <TeamStatsPart>{},
   });
 
   final TeamSummary team;
@@ -26,6 +30,47 @@ class TeamStatsSnapshot {
   final DateTime? lastUpdated;
   final String? errorMessage;
 
+  /// Parts that couldn't be loaded. They are not known to be empty, so they
+  /// must never be shown or saved as if the team had none.
+  final Set<TeamStatsPart> missing;
+
+  /// This snapshot with the parts it's missing taken from [known], the last
+  /// good one.
+  TeamStatsSnapshot filledFrom(TeamStatsSnapshot? known) {
+    if (known == null ||
+        known.team.number.trim().toUpperCase() !=
+            team.number.trim().toUpperCase()) {
+      return this;
+    }
+    // The server's events don't say what type they are (a league, say).
+    final types = <int, EventSummary>{
+      for (final event in known.allEvents)
+        if (event.eventType.isNotEmpty) event.id: event,
+    };
+    List<EventSummary> typed(List<EventSummary> events) => <EventSummary>[
+      for (final event in events)
+        event.eventType.isEmpty ? types[event.id] ?? event : event,
+    ];
+    final noEvents =
+        missing.contains(TeamStatsPart.events) && allEvents.isEmpty;
+    final noRankings =
+        missing.contains(TeamStatsPart.rankings) && rankings.isEmpty;
+    final noMatches =
+        missing.contains(TeamStatsPart.matches) && matchHistory.isEmpty;
+    return TeamStatsSnapshot(
+      team: team,
+      allEvents: noEvents ? known.allEvents : typed(allEvents),
+      upcomingEvents: noEvents ? known.upcomingEvents : typed(upcomingEvents),
+      rankings: noRankings ? known.rankings : rankings,
+      matchHistory: noMatches ? known.matchHistory : matchHistory,
+      openSkillEntry: openSkillEntry ?? known.openSkillEntry,
+      worldSkillsEntry: worldSkillsEntry ?? known.worldSkillsEntry,
+      lastUpdated: missing.isEmpty ? lastUpdated : known.lastUpdated,
+      errorMessage: errorMessage,
+      missing: missing,
+    );
+  }
+
   TeamStatsSnapshot withWorldSkillsEntry(WorldSkillsEntry entry) {
     return TeamStatsSnapshot(
       team: team,
@@ -37,6 +82,7 @@ class TeamStatsSnapshot {
       worldSkillsEntry: entry,
       lastUpdated: lastUpdated,
       errorMessage: errorMessage,
+      missing: missing,
     );
   }
 

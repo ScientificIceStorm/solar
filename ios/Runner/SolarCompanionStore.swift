@@ -33,6 +33,10 @@ struct SolarScheduledMatchPayload: Codable {
   let fieldName: String
   let scheduledAt: Int64?
   let allianceColor: String?
+  /// The user's alliance partners, e.g. "8737H" (alerts only).
+  let partners: String?
+  var redAlliance: String? = nil
+  var blueAlliance: String? = nil
 }
 
 struct SolarCompanionPayload: Codable {
@@ -56,6 +60,8 @@ struct SolarCompanionPayload: Codable {
   let schedule: [SolarScheduledMatchPayload]?
   let recentResults: [SolarRecentResultPayload]
   let updatedAt: Int64?
+  /// False when the user turned Live Activities off in the app.
+  var liveActivities: Bool? = nil
   /// Reminders for the matches to come, and the result to announce now.
   var reminders: [SolarAlertPayload]? = nil
   var result: SolarAlertPayload? = nil
@@ -73,6 +79,7 @@ struct SolarAlertPayload: Codable {
 enum SolarCompanionStore {
   static let appGroupIdentifier = "group.dev.minzhang.solarV6.shared"
   static let payloadKey = "solar_companion_payload"
+  static let resultPresentationKey = "solar_companion_result_presentation"
 
   static func sharedDefaults() -> UserDefaults {
     UserDefaults(suiteName: appGroupIdentifier) ?? .standard

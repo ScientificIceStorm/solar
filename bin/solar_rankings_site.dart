@@ -1683,20 +1683,23 @@ Future<Map<String, dynamic>> _eventInformation(
   String sku, {
   EventSummary? event,
 }) async {
-  final key = 'event-information-v4-$sku';
+  final key = 'event-information-v5-$sku';
   final saved = await _readSiteSnapshot(key);
-  return _siteSnapshot(key, saved?['unavailable'] == true
-      ? const Duration(minutes: 1)
-      : const Duration(minutes: 15), () async {
+  final hasWebcasts = (saved?['webcasts'] as List?)?.isNotEmpty == true;
+  return _siteSnapshot(key, hasWebcasts
+      ? const Duration(minutes: 2)
+      : const Duration(seconds: 30), () async {
     final information = await solarEventInformation(sku);
     // A page that failed to load must not replace details already saved.
     if (information['unavailable'] == true &&
         (saved?['sections'] as List?)?.isNotEmpty == true) {
       throw SolarApiException('Event page unavailable');
     }
-    final webcasts = (information['webcasts'] as List? ?? [])
-        .whereType<String>()
-        .toList();
+    final webcasts = <String>{
+      if (event != null && event.livestreamLink.trim().isNotEmpty)
+        event.livestreamLink.trim(),
+      ...(information['webcasts'] as List? ?? []).whereType<String>(),
+    }.toList();
     return {
       ...information,
       // Only streams that were live around this event's dates.

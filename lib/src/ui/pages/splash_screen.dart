@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
+import '../../core/solar_launch.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_skeleton.dart';
 import 'home_screen.dart';
@@ -39,6 +40,12 @@ class _SplashScreenState extends State<SplashScreen> {
           ? HomeScreen.routeName
           : OnboardingScreen.routeName;
       Navigator.of(context).pushReplacementNamed(next);
+      // Home has more to get ready, and says when.
+      if (next != HomeScreen.routeName) {
+        SolarLaunch.whenDrawn
+            .then((_) => SolarLaunch.steady())
+            .whenComplete(SolarLaunch.release);
+      }
     });
   }
 

@@ -1,11 +1,15 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../../models/robot_events_models.dart';
 import '../models/team_stats_snapshot.dart';
 import '../services/skyloft_ratings.dart';
+import '../services/solar_opr.dart';
 import '../theme/solar_ink.dart';
+import '../widgets/scout_notes_view.dart';
 import '../widgets/solar_kit.dart';
+import '../widgets/solar_save.dart';
 import 'event_details_screen.dart';
 import 'match_details_screen.dart';
 
@@ -31,15 +35,61 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   SkyloftRating? _rating;
   bool _ratingLoaded = false;
 
+  /// Awards the team won, by event id, and which events they were looked
+  /// up for.
+  Map<int, List<String>> _awards = const <int, List<String>>{};
+  String _awardsKey = '';
+
+  void _loadAwards(String teamNumber, TeamStatsSnapshot stats) {
+    final ids = <int>{
+      for (final m in stats.matchHistory) m.event.id,
+      for (final e in stats.allEvents)
+        if (e.start != null && e.start!.isBefore(DateTime.now())) e.id,
+    }.toList()..sort();
+    final key = '$teamNumber:${ids.join(',')}';
+    if (ids.isEmpty || key == _awardsKey) return;
+    _awardsKey = key;
+    SolarAppScope.of(context).fetchTeamAwardsByEvent(teamNumber, ids).then((
+      awards,
+    ) {
+      if (mounted && _awardsKey == key) setState(() => _awards = awards);
+    }, onError: (_) {});
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_stats == null) {
       final controller = SolarAppScope.of(context);
       _stats = controller.fetchTeamStatsSnapshot(widget.team);
+      final stats = _stats!;
       SkyloftRatings.instance
           .forTeam(controller, widget.team.number, grade: widget.team.grade)
-          .then((rating) {
+          .then((rating) async {
+            // skyloft.tech only rates teams on its skills leaderboard. For
+            // anyone else, work OPR/DPR out from their events' matches so a
+            // single event is enough.
+            if (rating?.opr == null) {
+              final own = await _oprFromMatches(
+                stats,
+                (eventId, divisionId) => controller.fetchDivisionMatches(
+                  eventId: eventId,
+                  divisionId: divisionId,
+                ),
+              );
+              if (own != null) {
+                rating = SkyloftRating(
+                  teamNumber: widget.team.number,
+                  teamName: rating?.teamName ?? '',
+                  organization: rating?.organization ?? '',
+                  rank: rating?.rank,
+                  opr: own.opr,
+                  dpr: own.dpr,
+                  ccwm: own.ccwm,
+                  score: rating?.score,
+                );
+              }
+            }
             if (mounted) {
               setState(() {
                 _rating = rating;
@@ -48,6 +98,45 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
             }
           });
     }
+  }
+
+  Future<SolarOprRow?> _oprFromMatches(
+    Future<TeamStatsSnapshot> statsFuture,
+    Future<List<MatchSummary>> Function(int eventId, int divisionId) load,
+  ) async {
+    try {
+      final stats = await statsFuture;
+      final key = widget.team.number.trim().toUpperCase();
+      final divisions = <(int, int)>{
+        for (final match in stats.matchHistory)
+          if (match.round == MatchRound.qualification)
+            (match.event.id, match.division.id),
+      };
+      final perEvent = await Future.wait(
+        divisions.map((d) async {
+          try {
+            return computeOpr(await load(d.$1, d.$2))[key];
+          } catch (_) {
+            return null;
+          }
+        }),
+      );
+      return combineOpr(perEvent.whereType<SolarOprRow>());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Without an event to go on, notes go on the team's event that's on now,
+  /// else its latest one.
+  EventSummary? _noteEvent(TeamStatsSnapshot stats) {
+    final now = DateTime.now();
+    final started =
+        stats.allEvents
+            .where((e) => e.start != null && !e.start!.isAfter(now))
+            .toList()
+          ..sort((a, b) => b.start!.compareTo(a.start!));
+    return started.isEmpty ? null : started.first;
   }
 
   @override
@@ -59,15 +148,21 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
       animation: controller,
       builder: (context, _) {
         final favorite = controller.isFavoriteTeam(team.number);
+        final mine =
+            controller.currentAccount?.team.number.trim().toUpperCase() ==
+            team.number.trim().toUpperCase();
         return SolarPage(
-          collapsedTitle: team.teamName.trim().isEmpty
+          collapsedTitle:
+              team.teamName.trim().isEmpty ||
+                  team.teamName.trim().toUpperCase() ==
+                      team.number.trim().toUpperCase()
               ? team.number
               : '${team.number} · ${team.teamName}',
           collapsedActions: <Widget>[
-            SolarRoundButton(
-              icon: favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+            SolarHeaderButton(
+              icon: favorite ? CupertinoIcons.star_fill : CupertinoIcons.star,
               tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',
-              size: 36,
+              compact: true,
               onTap: () => controller.toggleFavoriteTeam(team),
             ),
           ],
@@ -77,18 +172,84 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
             builder: (context, snapshot) {
               final stats = snapshot.data ?? TeamStatsSnapshot(team: team);
               final loading = snapshot.connectionState != ConnectionState.done;
-              final place = solarPlace(team.location);
+              // Opened from a match or standings row the team may only carry
+              // its number; use the loaded team (or skyloft.tech) for the
+              // rest.
+              bool real(String value) =>
+                  value.trim().isNotEmpty &&
+                  value.trim().toUpperCase() !=
+                      team.number.trim().toUpperCase();
+              final teamName = <String>[
+                team.teamName,
+                stats.team.teamName,
+                _rating?.teamName ?? '',
+              ].firstWhere(real, orElse: () => '');
+              final organization = <String>[
+                team.organization,
+                stats.team.organization,
+                _rating?.organization ?? '',
+              ].firstWhere(real, orElse: () => '');
+              final place = solarPlace(team.location).isNotEmpty
+                  ? solarPlace(team.location)
+                  : solarPlace(stats.team.location);
+              final numbers = <(String, String)>[
+                ('Solar rank', _rank(_rating?.rank, !_ratingLoaded)),
+                ('Skills rank', _rank(stats.worldSkillsEntry?.rank, loading)),
+                (
+                  'Record',
+                  stats.totalMatches == 0 ? _dash(loading) : _record(stats),
+                ),
+                ('OPR', _fixed(_rating?.opr, !_ratingLoaded)),
+                if (_advanced) ...<(String, String)>[
+                  ('DPR', _fixed(_rating?.dpr, !_ratingLoaded)),
+                  ('CCWM', _fixed(_rating?.ccwm, !_ratingLoaded, signed: true)),
+                  (
+                    'Skills score',
+                    stats.skillsScoreLabel == '--'
+                        ? _dash(loading)
+                        : stats.skillsScoreLabel,
+                  ),
+                  (
+                    'Win rate',
+                    stats.winRate == null
+                        ? _dash(loading)
+                        : '${stats.winRate!.toStringAsFixed(0)}%',
+                  ),
+                ],
+              ];
               final children = <Widget>[
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: SolarBackHeader(
                     caption: widget.event?.name ?? '',
                     actions: <Widget>[
-                      SolarRoundButton(
+                      if (mine)
+                        Builder(
+                          builder: (button) => SolarHeaderButton(
+                            key: const ValueKey<String>('save-team-card'),
+                            icon: SolarSave.icon,
+                            tooltip: 'Save your team card as an image',
+                            compact: true,
+                            onTap: () => SolarSave.card(
+                              button,
+                              name: '${team.number} card',
+                              child: SolarTeamCard(
+                                number: team.number,
+                                name: teamName,
+                                place: <String>[
+                                  organization,
+                                  place,
+                                ].where((p) => p.trim().isNotEmpty).join(' · '),
+                                stats: numbers,
+                              ),
+                            ),
+                          ),
+                        ),
+                      SolarHeaderButton(
                         key: const ValueKey<String>('team-favorite'),
                         icon: favorite
-                            ? Icons.star_rounded
-                            : Icons.star_outline_rounded,
+                            ? CupertinoIcons.star_fill
+                            : CupertinoIcons.star,
                         tooltip: favorite
                             ? 'Remove from favorites'
                             : 'Add to favorites',
@@ -109,9 +270,9 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                   child: Text.rich(
                     TextSpan(
                       children: <InlineSpan>[
-                        if (team.teamName.trim().isNotEmpty)
+                        if (teamName.isNotEmpty)
                           TextSpan(
-                            text: '${team.teamName}\n',
+                            text: '$teamName\n',
                             style: TextStyle(
                               color: ink.ink,
                               fontWeight: FontWeight.w600,
@@ -119,7 +280,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                           ),
                         TextSpan(
                           text: <String>[
-                            team.organization,
+                            organization,
                             place,
                           ].where((p) => p.trim().isNotEmpty).join(' · '),
                         ),
@@ -134,45 +295,11 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                  child: _StatGrid(
-                    stats: <(String, String)>[
-                      ('Solar rank', _rank(_rating?.rank, !_ratingLoaded)),
-                      (
-                        'Skills rank',
-                        _rank(stats.worldSkillsEntry?.rank, loading),
-                      ),
-                      (
-                        'Record',
-                        stats.totalMatches == 0
-                            ? _dash(loading)
-                            : _record(stats),
-                      ),
-                      ('OPR', _fixed(_rating?.opr, !_ratingLoaded)),
-                      if (_advanced) ...<(String, String)>[
-                        ('DPR', _fixed(_rating?.dpr, !_ratingLoaded)),
-                        (
-                          'CCWM',
-                          _fixed(_rating?.ccwm, !_ratingLoaded, signed: true),
-                        ),
-                        (
-                          'Skills score',
-                          stats.skillsScoreLabel == '--'
-                              ? _dash(loading)
-                              : stats.skillsScoreLabel,
-                        ),
-                        (
-                          'Win rate',
-                          stats.winRate == null
-                              ? _dash(loading)
-                              : '${stats.winRate!.toStringAsFixed(0)}%',
-                        ),
-                      ],
-                    ],
-                  ),
+                  child: _StatGrid(stats: numbers),
                 ),
                 const SizedBox(height: 16),
                 SolarChipRow(
-                  labels: const <String>['Matches', 'Events'],
+                  labels: const <String>['Matches', 'Events', 'Notes'],
                   selected: _tab,
                   onSelected: (tab) => setState(() => _tab = tab),
                   trailing: SolarChip(
@@ -185,6 +312,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                 const SizedBox(height: 4),
               ];
 
+              _loadAwards(team.number, stats);
               final eventsById = <int, EventSummary>{
                 for (final e in stats.allEvents) e.id: e,
                 if (widget.event != null) widget.event!.id: widget.event!,
@@ -192,7 +320,15 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
               final standings = <int, RankingRecord>{
                 for (final r in stats.rankings) r.event.id: r,
               };
-              if (_tab == 'Matches') {
+              if (_tab == 'Notes') {
+                children.add(
+                  ScoutNotesView(
+                    key: ValueKey<String>('notes-${team.number}'),
+                    team: team.number,
+                    event: widget.event ?? _noteEvent(stats),
+                  ),
+                );
+              } else if (_tab == 'Matches') {
                 var matches = stats.matchHistory;
                 if (widget.event != null) {
                   // The event this page was opened from comes first.
@@ -219,6 +355,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                       highlightTeamNumber: team.number,
                       eventsById: eventsById,
                       standingsByEvent: standings,
+                      awardsByEvent: _awards,
                       onTapMatch: (match) => Navigator.of(context).pushNamed(
                         MatchDetailsScreen.routeName,
                         arguments: MatchDetailsScreenArgs(
@@ -260,6 +397,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                         if (standing != null)
                           '${standing.wins}–${standing.losses}–${standing.ties}',
                         if (upcomingIds.contains(event.id)) 'Registered',
+                        ...?_awards[event.id]?.map(solarAwardName),
                       ].where((p) => p.isNotEmpty).join(' · '),
                       trailing: standing == null ? null : '#${standing.rank}',
                       onTap: () => Navigator.of(context).pushNamed(

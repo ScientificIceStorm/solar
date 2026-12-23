@@ -135,4 +135,39 @@ void main() {
     );
     expect(plan.reminders.length, lessThan(64));
   });
+
+  test(
+    'two matches away gets a nudge, unless the reminder is right behind',
+    () {
+      List<String> titles(int twoAwayAt) => <String>[
+        for (final alert in SolarMatchAlerts.reminders(
+          teamNumber: '98601Y',
+          pending: [_match(9, at: 60)],
+          results: const [],
+          now: _at(0),
+          twoAway: {9: _at(twoAwayAt)},
+        ))
+          alert.title,
+      ];
+      expect(titles(44), [
+        'Q9 is 2 matches away',
+        'Q9 in 10 minutes',
+        'Q9 in 5 minutes',
+      ]);
+      expect(titles(50), ['Q9 in 10 minutes', 'Q9 in 5 minutes']);
+    },
+  );
+
+  test('times only move for a late event when asked to', () {
+    final late = [_result(_match(1, at: 0, started: 20))];
+    DateTime? start(Duration Function(MatchSummary)? delayOf) =>
+        SolarMatchAlerts.expectedStart(
+          _match(9, at: 60),
+          late,
+          _at(20),
+          delayOf: delayOf,
+        );
+    expect(start((_) => Duration.zero), _at(60));
+    expect(start((_) => const Duration(minutes: 20)), _at(80));
+  });
 }

@@ -47,6 +47,8 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Allow SolarScout to connect to Flutter tools on your Mac for debugging.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Saves schedules and cards to your photos when you choose Save Image.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

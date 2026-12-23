@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../widgets/solar_skeleton.dart';
 
@@ -231,8 +235,57 @@ class SolarRoundButton extends StatelessWidget {
 
 enum SolarRoundButtonStyle { filled, solid }
 
+/// An unfilled action in a page header or its compact toolbar.
+class SolarHeaderButton extends StatelessWidget {
+  const SolarHeaderButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.compact = false,
+    this.badge = false,
+    super.key,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final bool compact;
+  final bool badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final size = compact ? 36.0 : 44.0;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: solarHaptic(onTap),
+      icon: Badge(
+        isLabelVisible: badge,
+        backgroundColor: ink.blue,
+        smallSize: 6,
+        alignment: AlignmentDirectional.topEnd,
+        offset: const Offset(2, -2),
+        child: Icon(icon, size: compact ? 17 : 19),
+      ),
+      style: IconButton.styleFrom(
+        foregroundColor: ink.sub,
+        enableFeedback: false,
+        overlayColor: ink.ink.withValues(alpha: 0.12),
+        fixedSize: Size.square(size),
+        minimumSize: Size.square(size),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        splashFactory: MediaQuery.disableAnimationsOf(context)
+            ? NoSplash.splashFactory
+            : InkRipple.splashFactory,
+        shape: const CircleBorder(),
+      ),
+    );
+  }
+}
+
 /// A row of pill chips, one selected (dark) and the rest grey.
-class SolarChipRow extends StatelessWidget {
+class SolarChipRow extends StatefulWidget {
   const SolarChipRow({
     required this.labels,
     required this.selected,
@@ -249,23 +302,139 @@ class SolarChipRow extends StatelessWidget {
   final EdgeInsetsGeometry padding;
 
   @override
+  State<SolarChipRow> createState() => _SolarChipRowState();
+}
+
+class _SolarChipRowState extends State<SolarChipRow> {
+  static const double _gap = 8;
+  final GlobalKey _on = GlobalKey();
+
+  @override
+  void didUpdateWidget(SolarChipRow old) {
+    super.didUpdateWidget(old);
+    if (old.selected == widget.selected) return;
+    // A pill that's half off the edge slides into view.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _on.currentContext;
+      if (chip == null || !chip.mounted) return;
+      final row = Scrollable.maybeOf(chip, axis: Axis.horizontal);
+      final box = chip.findRenderObject();
+      if (row == null || box == null) return;
+      row.position.ensureVisible(
+        box,
+        alignment: .5,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final ink = SolarInk.of(context);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 320);
+    final style = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+    );
+    final scaler = MediaQuery.textScalerOf(context);
+    final height = math.max(40.0, scaler.scale(13) * 1.4 + 12);
+    final lefts = <double>[], widths = <double>[];
+    var end = 0.0;
+    for (final label in widget.labels) {
+      final text = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      lefts.add(end);
+      widths.add(text.width.ceilToDouble() + 32);
+      end += widths.last + _gap;
+      text.dispose();
+    }
+    final at = widget.labels.indexOf(widget.selected);
+    Widget pill(Color color) => DecoratedBox(
+      decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
+    );
+
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: padding,
+      padding: widget.padding,
       child: Row(
         children: <Widget>[
-          for (final label in labels) ...<Widget>[
-            SolarChip(
-              label: label,
-              selected: label == selected,
-              onTap: () => onSelected(label),
+          SizedBox(
+            width: math.max(0, end - _gap),
+            height: height,
+            child: Stack(
+              children: <Widget>[
+                for (var i = 0; i < widget.labels.length; i++)
+                  PositionedDirectional(
+                    start: lefts[i],
+                    width: widths[i],
+                    top: 0,
+                    bottom: 0,
+                    child: pill(ink.chip),
+                  ),
+                for (final (i, label) in widget.labels.indexed)
+                  PositionedDirectional(
+                    key: i == at ? _on : null,
+                    start: lefts[i],
+                    width: widths[i],
+                    top: 0,
+                    bottom: 0,
+                    child: Semantics(
+                      selected: i == at,
+                      button: true,
+                      child: _Pressed(
+                        onTap: () => widget.onSelected(label),
+                        child: Center(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            style: style.copyWith(color: ink.chipInk),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                // One dark pill that glides to whichever is chosen, turning
+                // the words it passes over light.
+                if (at >= 0)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: TweenAnimationBuilder<Rect?>(
+                        duration: duration,
+                        curve: Curves.easeOutCubic,
+                        tween: RectTween(
+                          end: Rect.fromLTWH(lefts[at], 0, widths[at], height),
+                        ),
+                        builder: (context, rect, _) => CustomPaint(
+                          painter: _GlidingPill(
+                            rect: rect!,
+                            labels: widget.labels,
+                            lefts: lefts,
+                            widths: widths,
+                            style: style.copyWith(color: ink.onInk),
+                            color: ink.on,
+                            scaler: scaler,
+                            direction: Directionality.of(context),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
-            if (label != labels.last) const SizedBox(width: 8),
-          ],
-          if (trailing != null) ...<Widget>[
-            const SizedBox(width: 8),
-            trailing!,
+          ),
+          if (widget.trailing != null) ...<Widget>[
+            const SizedBox(width: _gap),
+            widget.trailing!,
           ],
         ],
       ),
@@ -273,17 +442,85 @@ class SolarChipRow extends StatelessWidget {
   }
 }
 
+class _GlidingPill extends CustomPainter {
+  const _GlidingPill({
+    required this.rect,
+    required this.labels,
+    required this.lefts,
+    required this.widths,
+    required this.style,
+    required this.color,
+    required this.scaler,
+    required this.direction,
+  });
+
+  final Rect rect;
+  final List<String> labels;
+  final List<double> lefts;
+  final List<double> widths;
+  final TextStyle style;
+  final Color color;
+  final TextScaler scaler;
+  final TextDirection direction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    double place(double start, double width) =>
+        direction == TextDirection.ltr ? start : size.width - start - width;
+    final pill = RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        place(rect.left, rect.width),
+        rect.top,
+        rect.width,
+        rect.height,
+      ),
+      Radius.circular(rect.height / 2),
+    );
+    canvas
+      ..drawRRect(pill, Paint()..color = color)
+      ..save()
+      ..clipRRect(pill);
+    for (final (i, label) in labels.indexed) {
+      if (lefts[i] > rect.right || lefts[i] + widths[i] < rect.left) continue;
+      final text = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      text.paint(
+        canvas,
+        Offset(
+          place(lefts[i], widths[i]) + (widths[i] - text.width) / 2,
+          (size.height - text.height) / 2,
+        ),
+      );
+      text.dispose();
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_GlidingPill old) =>
+      old.rect != rect ||
+      old.color != color ||
+      old.style != style ||
+      !listEquals(old.labels, labels);
+}
+
 class SolarChip extends StatelessWidget {
   const SolarChip({
     required this.label,
     required this.selected,
     required this.onTap,
+    this.height = 40,
     super.key,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -298,8 +535,8 @@ class SolarChip extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          constraints: BoxConstraints(minHeight: height),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           decoration: ShapeDecoration(
             color: fill,
             shape: const StadiumBorder(),
@@ -312,7 +549,7 @@ class SolarChip extends StatelessWidget {
               fontWeight: FontWeight.w600,
               fontFamily: DefaultTextStyle.of(context).style.fontFamily,
             ),
-            child: Center(widthFactor: 1, child: Text(label)),
+            child: Center(widthFactor: 1, heightFactor: 1, child: Text(label)),
           ),
         ),
       ),
@@ -341,7 +578,7 @@ class _PressedState extends State<_Pressed> {
       onTapDown: (_) => setState(() => _down = true),
       onTapUp: (_) => setState(() => _down = false),
       onTapCancel: () => setState(() => _down = false),
-      onTap: widget.onTap,
+      onTap: solarHaptic(widget.onTap),
       child: AnimatedScale(
         scale: _down ? 0.95 : 1,
         duration: const Duration(milliseconds: 130),
@@ -462,9 +699,12 @@ class SolarSegments extends StatelessWidget {
                             customBorder: const StadiumBorder(),
                             splashFactory: NoSplash.splashFactory,
                             highlightColor: ink.ink.withValues(alpha: 0.05),
-                            onTap: () {
-                              if (label != selected) onSelected(label);
-                            },
+                            enableFeedback: false,
+                            onTap: solarHaptic(
+                              label == selected
+                                  ? null
+                                  : () => onSelected(label),
+                            ),
                             child: Center(
                               child: AnimatedDefaultTextStyle(
                                 duration: textDuration,
@@ -539,3 +779,21 @@ class SolarStat extends StatelessWidget {
     );
   }
 }
+
+/// A tap handler with a light haptic tick, for taps built on InkWell or
+/// GestureDetector (SolarPressable already does this).
+VoidCallback? solarHaptic(VoidCallback? onTap) => onTap == null
+    ? null
+    : () {
+        HapticFeedback.selectionClick();
+        onTap();
+      };
+
+/// The same for switches and other value changes.
+ValueChanged<T>? solarHapticValue<T>(ValueChanged<T>? onChanged) =>
+    onChanged == null
+    ? null
+    : (value) {
+        HapticFeedback.selectionClick();
+        onChanged(value);
+      };

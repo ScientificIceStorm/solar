@@ -5,6 +5,19 @@ DateTime solarEventDay(DateTime value) {
   return DateTime(value.year, value.month, value.day);
 }
 
+/// Calendar days from today to the event's first day; null without a date.
+int? solarDaysUntilEvent(EventSummary event, DateTime now) {
+  if (event.start == null) return null;
+  final start = solarEventDay(event.start!);
+  final today = now.toLocal();
+  // Counted in UTC so a clock change in between doesn't lose a day.
+  return DateTime.utc(
+    start.year,
+    start.month,
+    start.day,
+  ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+}
+
 bool solarEventIsUnderway(EventSummary event, DateTime now) {
   final start = event.start;
   if (start == null) return false;

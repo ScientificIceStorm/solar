@@ -81,9 +81,11 @@ class _SignInScreenState extends State<SignInScreen> {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
-                onPressed: () => Navigator.of(
-                  context,
-                ).pushNamed(ResetPasswordScreen.routeName),
+                onPressed: solarHaptic(
+                  () => Navigator.of(
+                    context,
+                  ).pushNamed(ResetPasswordScreen.routeName),
+                ),
                 style: TextButton.styleFrom(foregroundColor: ink.blue),
                 child: const Text('Forgot it?'),
               ),
@@ -105,9 +107,11 @@ class _SignInScreenState extends State<SignInScreen> {
                     style: TextStyle(color: ink.muted, fontSize: 14),
                   ),
                   TextButton(
-                    onPressed: () => Navigator.of(
-                      context,
-                    ).pushReplacementNamed(SignUpScreen.routeName),
+                    onPressed: solarHaptic(
+                      () => Navigator.of(
+                        context,
+                      ).pushReplacementNamed(SignUpScreen.routeName),
+                    ),
                     style: TextButton.styleFrom(foregroundColor: ink.ink),
                     child: const Text('Sign up'),
                   ),

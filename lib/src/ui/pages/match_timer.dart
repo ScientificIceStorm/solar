@@ -8,7 +8,6 @@ import '../../app/app_session_controller.dart';
 import '../../app/solar_app_scope.dart';
 import '../../app/solar_ios_companion_service.dart';
 import '../models/skills_run.dart';
-import '../services/solar_sounds.dart';
 import '../theme/solar_ink.dart';
 import '../widgets/solar_kit.dart';
 import '../widgets/solar_team_picker.dart';
@@ -20,7 +19,7 @@ class _Period {
   final String name;
   final int seconds;
 
-  /// Seconds left when the warning chirps.
+  /// Seconds left when the phone buzzes a warning.
   final int? warnAt;
 
   Duration get length => Duration(seconds: seconds);
@@ -52,7 +51,7 @@ enum _Mode {
 
 enum _State { ready, countdown, running, paused, between, done }
 
-/// Match and skills timer with field sounds, and the skills scores you save.
+/// Match and skills timer, and the skills scores you save.
 class MatchTimer extends StatefulWidget {
   const MatchTimer({super.key});
 
@@ -68,7 +67,6 @@ class _MatchTimerState extends State<MatchTimer>
   _Mode _mode = _Mode.match;
   _State _state = _State.ready;
   int _index = 0;
-  bool _muted = false;
 
   /// What the clock had left when it last started, and has left now.
   Duration _from = Duration.zero;
@@ -86,7 +84,6 @@ class _MatchTimerState extends State<MatchTimer>
   void initState() {
     super.initState();
     _ticker = createTicker(_tick);
-    SolarSounds.instance.prepare();
   }
 
   @override
@@ -95,12 +92,7 @@ class _MatchTimerState extends State<MatchTimer>
     _left.dispose();
     _score.dispose();
     unawaited(_device.keepAwake(false));
-    unawaited(SolarSounds.instance.release());
     super.dispose();
-  }
-
-  void _play(SolarSound sound) {
-    if (!_muted) unawaited(SolarSounds.instance.play(sound));
   }
 
   void _runClock(_State state, Duration from) {
@@ -129,10 +121,8 @@ class _MatchTimerState extends State<MatchTimer>
     }
 
     if (_state == _State.countdown) {
-      if (crossed(2) || crossed(1)) _play(SolarSound.tick);
       _left.value = left;
       if (left == Duration.zero) {
-        _play(SolarSound.start);
         HapticFeedback.heavyImpact();
         setState(() => _runClock(_State.running, _period.length));
       }
@@ -141,7 +131,6 @@ class _MatchTimerState extends State<MatchTimer>
 
     final warnAt = _period.warnAt;
     if (warnAt != null && crossed(warnAt)) {
-      _play(SolarSound.warning);
       HapticFeedback.mediumImpact();
     }
     _left.value = left;
@@ -149,10 +138,8 @@ class _MatchTimerState extends State<MatchTimer>
     HapticFeedback.heavyImpact();
     setState(() {
       if (_index + 1 < _mode.periods.length) {
-        _play(SolarSound.stop);
         _stopClock(_State.between);
       } else {
-        _play(SolarSound.end);
         _stopClock(_State.done);
         _entering = _mode.kind != null;
       }
@@ -162,7 +149,6 @@ class _MatchTimerState extends State<MatchTimer>
   void _press() => setState(() {
     switch (_state) {
       case _State.ready:
-        _play(SolarSound.tick);
         _runClock(_State.countdown, _countdown);
       case _State.countdown:
         _stopClock(_State.ready);
@@ -173,7 +159,6 @@ class _MatchTimerState extends State<MatchTimer>
         _runClock(_State.running, _left.value);
       case _State.between:
         _index++;
-        _play(SolarSound.start);
         HapticFeedback.heavyImpact();
         _runClock(_State.running, _period.length);
       case _State.done:
@@ -251,14 +236,6 @@ class _MatchTimerState extends State<MatchTimer>
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Row(
             children: <Widget>[
-              SolarRoundButton(
-                icon: _muted
-                    ? Icons.volume_off_rounded
-                    : Icons.volume_up_rounded,
-                tooltip: _muted ? 'Turn sound on' : 'Turn sound off',
-                onTap: () => setState(() => _muted = !_muted),
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: SolarPillButton(
                   key: const ValueKey<String>('timer-action'),

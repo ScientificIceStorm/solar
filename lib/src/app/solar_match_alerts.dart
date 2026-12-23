@@ -87,8 +87,10 @@ abstract final class SolarMatchAlerts {
   /// How long after a match starts its result is still news.
   static const Duration fresh = Duration(minutes: 30);
 
-  /// iOS keeps 64 waiting notifications; leave room.
-  static const int _mostMatches = 28;
+  /// iOS keeps 64 waiting notifications: 24 matches with two reminders each,
+  /// plus a few "2 matches away" nudges, leaves room.
+  static const int _mostMatches = 24;
+  static const int _mostNudges = 8;
 
   static DateTime? _playedAt(MatchSummary match) =>
       match.started ?? match.scheduled;
@@ -114,17 +116,23 @@ abstract final class SolarMatchAlerts {
 
   /// When a match will probably start. A delay only carries over to matches
   /// coming up soon; breaks soak it up after that.
+  ///
+  /// [delayOf] says how late a match's division is running, when the app knows
+  /// better than the team's own results (or was told not to adjust at all).
   static DateTime? expectedStart(
     MatchSummary match,
     List<SolarRecentMatchResult> results,
-    DateTime now,
-  ) {
+    DateTime now, {
+    Duration Function(MatchSummary match)? delayOf,
+  }) {
     final scheduled = match.scheduled ?? match.started;
     if (scheduled == null) return null;
     if (scheduled.difference(now) > const Duration(minutes: 90)) {
       return scheduled;
     }
-    return scheduled.add(delayAt(match.event.id, results));
+    return scheduled.add(
+      delayOf?.call(match) ?? delayAt(match.event.id, results),
+    );
   }
 
   static List<SolarAlert> reminders({
@@ -133,11 +141,34 @@ abstract final class SolarMatchAlerts {
     required List<SolarRecentMatchResult> results,
     required DateTime now,
     Set<String> alreadyWentOff = const <String>{},
+    Map<int, DateTime> twoAway = const <int, DateTime>{},
+    Duration Function(MatchSummary match)? delayOf,
   }) {
     final alerts = <SolarAlert>[];
+    var nudged = 0;
     for (final match in pending.take(_mostMatches)) {
-      final start = expectedStart(match, results, now);
+      final start = expectedStart(match, results, now, delayOf: delayOf);
       if (start == null) continue;
+      final scheduled = match.scheduled ?? match.started!;
+      // When the match two before this one starts: time to head over. Not
+      // worth it right on top of the 10 minute reminder.
+      final nudge = twoAway[match.id]?.add(start.difference(scheduled));
+      final nudgeId = 'solar.upcoming.${match.id}.nudge';
+      if (nudge != null &&
+          nudged < _mostNudges &&
+          nudge.isAfter(now) &&
+          start.difference(nudge) > const Duration(minutes: 11) &&
+          !alreadyWentOff.contains(nudgeId)) {
+        nudged += 1;
+        alerts.add(
+          SolarAlert(
+            id: nudgeId,
+            title: '${solarMatchScreenLabel(match)} is 2 matches away',
+            body: _who(match, teamNumber),
+            at: nudge,
+          ),
+        );
+      }
       for (final minutes in minutesBefore) {
         final at = start.subtract(Duration(minutes: minutes));
         final id = 'solar.upcoming.${match.id}.$minutes';
@@ -229,6 +260,8 @@ abstract final class SolarMatchAlerts {
     required List<SolarRecentMatchResult> results,
     required SolarAlertLog log,
     required DateTime now,
+    Map<int, DateTime> twoAway = const <int, DateTime>{},
+    Duration Function(MatchSummary match)? delayOf,
   }) {
     final wentOff = log.wentOff(now);
     final next = reminders(
@@ -237,6 +270,8 @@ abstract final class SolarMatchAlerts {
       results: results,
       now: now,
       alreadyWentOff: wentOff,
+      twoAway: twoAway,
+      delayOf: delayOf,
     );
     final newest = newestResult(results, now);
     final before = log.announcedUpTo;

@@ -1,8 +1,10 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/solar_app_scope.dart';
 import '../theme/solar_ink.dart';
+import 'solar_search_route.dart';
 import 'solar_navigation.dart';
 import 'solar_scaffold_metrics.dart';
 import 'solar_screen_background.dart';
@@ -77,7 +79,7 @@ class SolarPageScaffold extends StatelessWidget {
   }
 }
 
-/// Title (or any leading widget) with the round search and profile buttons.
+/// Title (or any leading widget) with search and profile actions.
 class SolarHeaderRow extends StatelessWidget {
   const SolarHeaderRow({
     required this.title,
@@ -93,7 +95,7 @@ class SolarHeaderRow extends StatelessWidget {
   final bool showSearch;
   final bool showProfile;
 
-  /// More round buttons placed before search (for example notifications).
+  /// More actions placed before search (for example notifications).
   final List<Widget> extra;
 
   @override
@@ -102,28 +104,27 @@ class SolarHeaderRow extends StatelessWidget {
       ?trailing,
       ...extra,
       if (showSearch)
-        SolarRoundButton(
-          key: const ValueKey<String>('header-search'),
-          icon: Icons.search_rounded,
-          tooltip: 'Search',
-          onTap: () => Navigator.of(context).pushNamed('/search'),
+        Builder(
+          builder: (button) => SolarHeaderButton(
+            key: const ValueKey<String>('header-search'),
+            icon: CupertinoIcons.search,
+            tooltip: 'Search',
+            onTap: () => openSolarSearch(button),
+          ),
         ),
       if (showProfile)
-        SolarRoundButton(
+        SolarHeaderButton(
           key: const ValueKey<String>('header-profile'),
-          icon: Icons.person_outline_rounded,
+          icon: CupertinoIcons.person,
           tooltip: 'Profile',
-          style: SolarRoundButtonStyle.solid,
           onTap: () => Navigator.of(context).pushNamed('/profile'),
         ),
     ];
     return Row(
       children: <Widget>[
         Expanded(child: title),
-        for (final button in buttons) ...<Widget>[
-          const SizedBox(width: 10),
-          button,
-        ],
+        if (buttons.isNotEmpty) const SizedBox(width: 8),
+        ...buttons,
       ],
     );
   }
