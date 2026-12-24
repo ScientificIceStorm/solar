@@ -19,6 +19,33 @@
   }, {threshold: .15, rootMargin: "0px 0px -6% 0px"});
   document.querySelectorAll(".reveal").forEach((el) => seen.observe(el));
 
+  // ---- The video: tall cut on phones, plays while on screen, stays paused once you pause it ----
+  const film = $("filmVideo"), filmToggle = $("filmToggle");
+  if (innerWidth <= 700) {
+    film.closest(".film-frame").classList.add("tall");
+    film.poster = film.dataset.tall + ".webp";
+    film.src = film.dataset.tall + ".mp4";
+  }
+  film.muted = true;
+  film.controls = false;
+  filmToggle.hidden = false;
+  let filmStopped = still;
+  const labelFilm = () => { filmToggle.textContent = film.paused ? "Play" : "Pause"; };
+  // A browser may refuse to autoplay (Low Power Mode does); the button then says Play.
+  const playFilm = () => film.play().catch(labelFilm);
+  film.addEventListener("play", labelFilm);
+  film.addEventListener("pause", labelFilm);
+  filmToggle.addEventListener("click", () => {
+    filmStopped = !film.paused;
+    if (filmStopped) film.pause(); else playFilm();
+  });
+  new IntersectionObserver((entries) => {
+    // Quick scrolls can deliver several entries at once; only the newest one counts.
+    if (entries.at(-1).intersectionRatio < .3) film.pause();
+    else if (!filmStopped) playFilm();
+  }, {threshold: [0, .3]}).observe(film);
+  labelFilm();
+
   // ---- A real countdown to "Q50", eight minutes from when the page opened ------------------
   const target = Date.now() + 8 * 60 * 1000;
   const tick = () => {

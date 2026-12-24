@@ -8,11 +8,11 @@
   <title>SolarScout app · Solar</title>
   <link rel="stylesheet" href="/styles.css?v=refresh-14-live">
   <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-  <link rel="stylesheet" href="/chrome.css?v=9">
+  <link rel="stylesheet" href="/chrome.css?v=10">
   <script src="/theme.js?v=8" defer></script>
   <script src="/profile.js?v=account-5" defer></script>
   <script src="/newsletter.js?v=1" defer></script>
-  <script src="/app/solar-app.js?v=1" defer></script>
+  <script src="/app/solar-app.js?v=2" defer></script>
   <style>
     /* ---- Page palette: Apple-quiet light and dark, alliance red and blue kept for data ---- */
     :root{--bg:#f5f5f7;--panel:#fff;--ink:#1d1d1f;--sub:#424245;--quiet:#6e6e73;--hair:#d2d2d7;--soft:#e8e8ed;
@@ -109,6 +109,14 @@
     .di{display:flex;align-items:center;justify-content:space-between;background:#000;color:#fff;border-radius:99px;font-family:Manrope,system-ui,sans-serif;
       font-weight:600;box-shadow:0 18px 40px -12px #0008}
     .di-c{width:250px;height:37px;padding:0 16px;font-size:14px}.di-c em{font-style:normal;color:#ff95a2;font-variant-numeric:tabular-nums}
+
+    /* ---- The video -------------------------------------------------------------------------- */
+    .film{padding:12vh 22px 10vh;text-align:center;scroll-margin-top:40px}
+    .film-frame{position:relative;width:min(1180px,100%,max(320px,(100svh - 316px)*16/9));aspect-ratio:16/9;margin:5vh auto 0;border-radius:clamp(18px,2.4vw,32px);overflow:hidden;background:var(--soft);box-shadow:0 40px 90px -40px #00000066}
+    .film-frame video{display:block;width:100%;height:100%;object-fit:cover}
+    .film-frame.tall{width:min(420px,100%,max(240px,(100svh - 250px)*9/16));aspect-ratio:9/16}
+    .film-toggle{position:absolute;right:14px;bottom:14px;padding:9px 15px;border:0;border-radius:99px;background:#000000a6;color:#fff;font-family:inherit;font-size:13px;font-weight:700;line-height:1;cursor:pointer}
+    .film-toggle:hover{background:#000000d9}
 
     /* ---- Sticky tour ------------------------------------------------------------------------ */
     .tour{height:640vh}
@@ -226,7 +234,9 @@
     @media(max-width:600px){.specs div{grid-template-columns:1fr;gap:4px;padding:16px 0}.specs dt,.specs dd{font-size:16px}}
     .outro{text-align:center;padding:14vh 22px 16vh}
     .outro .title{font-size:clamp(48px,8vw,104px);letter-spacing:-.06em}
-    .outro .newsletter-form{margin-top:34px;border-color:var(--hair);background:var(--panel);box-shadow:none}
+    .outro-news{margin:64px 0 0;color:var(--quiet);font-size:15px}
+    :root[data-minimal] .outro-news{display:none}
+    .outro .newsletter-form{margin-top:16px;border-color:var(--hair);background:var(--panel);box-shadow:none}
     .outro .newsletter-form input[type=email]{color:var(--ink)}
     .outro .newsletter-form input::placeholder{color:var(--quiet)}
     .outro .newsletter-form button{background:var(--ink);color:var(--bg)}
@@ -265,7 +275,7 @@
     <div class="platforms-menu" id="platformsMenu" hidden>
       <a href="/vision-ui/">Vision UI <span class="coming-soon">Coming soon</span></a>
       <a href="/scoutvision/">ScoutVision <span class="scoutvision-beta">Beta</span></a>
-      <a href="/app/" aria-current="page">App <span class="coming-soon">Coming soon</span></a>
+      <a href="/app/" aria-current="page">App <span class="out-now">Out now</span></a>
     </div>
     <div class="header-actions">
       <button id="profileToggle" type="button" aria-expanded="false" aria-controls="profilePanel" aria-label="Profile" title="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg></button>
@@ -287,10 +297,10 @@
   <main>
     <!-- Hero: the phone flies in and settles; widgets drift around it. -->
     <section class="hero" aria-labelledby="appTitle">
-      <span class="eyebrow">SolarScout for iPhone · Coming early December</span>
+      <span class="eyebrow">SolarScout for iPhone and iPad · Out now</span>
       <h1 class="title" id="appTitle"><span>SolarScout.</span></h1>
       <p class="lede">Your whole VEX season, calm and quick. The next match, its win chance, your standing and the tools you need in the pits, with the same numbers as Solar.</p>
-      <div class="hero-cta"><a class="pill" href="#updates">Get notified at launch</a><a class="pill ghost" href="#tour">Take the tour ›</a></div>
+      <div class="hero-cta"><a class="pill" href="https://apps.apple.com/app/solarscout/id6762175806">Get it on the App Store</a><a class="pill ghost" href="#film">Watch the video ›</a></div>
       <div class="hero-stage" id="heroStage" aria-hidden="true">
         <div class="phone" id="heroPhone">
           <div class="screen">
@@ -312,6 +322,17 @@
         <div class="float" data-x="240" data-y="470" data-r="-5" data-speed=".42" data-bob="3.8">
           <div class="w" style="width:250px;padding:16px 18px;background:#16191f;color:#f5f5f7"><small style="color:#9ea3ad">Q50 · Final</small><div style="font-size:34px;font-weight:500;letter-spacing:-.03em;margin:6px 0 4px"><span style="color:#ff95a2">86</span> <span style="color:#9ea3ad">–</span> <span style="color:#a3bcff">85</span> <b style="font-size:16px;margin-left:6px">Won</b></div><small style="color:#9ea3ad">Now #7 of 36 · 5-1-0 · 10 WP</small></div>
         </div>
+      </div>
+    </section>
+
+    <!-- The app video. Without JavaScript it is a normal player; solar-app.js swaps in the tall cut on
+         phones, plays it (muted) while it is on screen and adds the pause button. -->
+    <section class="film" id="film" aria-labelledby="filmTitle">
+      <h2 class="title reveal" id="filmTitle">See it in action.</h2>
+      <div class="film-frame reveal">
+        <video id="filmVideo" src="/app/film-wide.mp4" poster="/app/film-wide.webp" data-tall="/app/film-tall" controls muted loop playsinline preload="none"
+          aria-label="A 30 second tour of SolarScout: switching teams, tournament mode, win chances, Live Activities, widgets, match video, the 3D score calculator, the game manual and pick lists."></video>
+        <button type="button" class="film-toggle" id="filmToggle" hidden>Pause</button>
       </div>
     </section>
 
@@ -449,12 +470,14 @@
 
     <section class="outro" id="updates" aria-labelledby="outroTitle">
       <h2 class="title reveal" id="outroTitle">SolarScout.</h2>
-      <p class="lede reveal" style="margin-left:auto;margin-right:auto">Coming to iPhone in early December. Leave your email and we'll tell you the day it's out.</p>
+      <p class="lede reveal" style="margin-left:auto;margin-right:auto">Free for iPhone and iPad.</p>
+      <div class="hero-cta reveal"><a class="pill" href="https://apps.apple.com/app/solarscout/id6762175806">Get it on the App Store</a></div>
+      <p class="outro-news reveal">Want to know when there's something new? Leave your email.</p>
       <form class="newsletter-form reveal" data-source="app" novalidate>
         <label class="visually-hidden" for="newsEmail">Email</label>
         <input id="newsEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
         <input class="news-trap" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <button type="submit">Notify me</button>
+        <button type="submit">Sign up</button>
       </form>
       <p class="newsletter-note reveal" role="status">We'll only email you about the app. <a href="/privacy#newsletter">Privacy</a></p>
     </section>
