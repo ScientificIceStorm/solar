@@ -11,7 +11,7 @@ footer.site-footer[hidden]{display:none}
 .site-footer strong{font-weight:650}
 /* The same yellow as the dot in the "solar." logo. */
 .site-footer .made-by{white-space:nowrap}
-.site-footer .made-by a{color:#ffe693}
+.site-footer .made-by .makers{color:#ffe693}
 
 .footer-links{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}
 .site-footer .footer-links a{margin:0;padding:0}
