@@ -622,7 +622,7 @@ tbody tr:hover,[data-row-link]:hover{background:#e3edffb8}
 #profilePanel .profile-consent{margin:2px 0 0;text-align:center;line-height:1.5;font-size:11px}
 
 /* Footer credit. */
-.made-by a{font-weight:750;color:#ffe693}
+.made-by .makers{font-weight:750;color:#ffe693}
 .legal-footer{width:min(820px,calc(100% - 28px));margin:-40px auto 0;padding:0 0 28px}
 
 /* ==== Dark mode ==== */
