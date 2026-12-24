@@ -232,7 +232,7 @@ class ProfileScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
                 child: Text(
-                  'Made by 98601B. Results come from VEX Events. SolarScout '
+                  'Made by SolarScout Dev Team. Results come from VEX Events. SolarScout '
                   "isn't affiliated with VEX Robotics or the REC Foundation.",
                   style: TextStyle(color: ink.muted, fontSize: 12, height: 1.5),
                 ),
