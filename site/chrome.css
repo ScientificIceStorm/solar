@@ -17,7 +17,7 @@
 .top-nav>.platforms-toggle[aria-expanded="true"]{background:#f5f9ffd9}
 .platforms-toggle svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s ease}
 .platforms-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
-.scoutvision-beta,.coming-soon{border-radius:4px;background:#e9dbab;color:#4a3610;padding:2px 4px;font-size:9px;line-height:1;font-weight:750}
+.scoutvision-beta,.coming-soon,.out-now{border-radius:4px;background:#e9dbab;color:#4a3610;padding:2px 4px;font-size:9px;line-height:1;font-weight:750}
 .nav-indicator{position:absolute;z-index:0;top:3px;bottom:3px;left:0;width:0;border-radius:22px;background:#f5f9fff2;opacity:0;pointer-events:none;
   transition:transform .28s cubic-bezier(.22,.8,.25,1),width .28s cubic-bezier(.22,.8,.25,1),opacity .17s ease}
 .nav-indicator.shown{opacity:1}
@@ -89,7 +89,7 @@
 [data-theme=dark] .nav-indicator{background:#ffffff1f}
 [data-theme=dark] #profileToggle{color:#dbe6ff}
 [data-theme=dark] #profileToggle:hover,[data-theme=dark] #profileToggle[aria-expanded="true"]{background:#ffffff20}
-[data-theme=dark] .scoutvision-beta,[data-theme=dark] .coming-soon{background:#5c4a17;color:#ffe9a8}
+[data-theme=dark] .scoutvision-beta,[data-theme=dark] .coming-soon,[data-theme=dark] .out-now{background:#5c4a17;color:#ffe9a8}
 [data-theme=dark] #profilePanel{background:#0b1630f0;border-color:#ffffff24;color:#e4ecff}
 [data-theme=dark] #profilePanel input,[data-theme=dark] #profilePanel button{background:#0f1d3d;border-color:#ffffff26;color:#e4ecff}
 [data-theme=dark] #profilePanel #profileGoogle{background:#fff;color:#1f1f1f}
@@ -156,7 +156,7 @@
 :root[data-minimal]{--minimal-bg:#10295c;background:var(--minimal-bg)!important;background-image:none!important}
 :root[data-minimal][data-theme=dark]{--minimal-bg:#080c15}
 :root[data-minimal]::before,[data-minimal] body::before,[data-minimal] .grain,[data-minimal] .progress-rail,
-[data-minimal] .scoutvision-beta,[data-minimal] .coming-soon,[data-minimal] .beta-tag,[data-minimal] .sv-news,[data-minimal] .newsletter-form,[data-minimal] .newsletter-note,
+[data-minimal] .scoutvision-beta,[data-minimal] .coming-soon,[data-minimal] .out-now,[data-minimal] .beta-tag,[data-minimal] .sv-news,[data-minimal] .newsletter-form,[data-minimal] .newsletter-note,
 [data-minimal] .sv-intro,[data-minimal] #fluid{display:none!important}
 /* Vision UI: content that normally fades in on scroll is simply there. */
 [data-minimal] .reveal{opacity:1!important;transform:none!important;filter:none!important}
