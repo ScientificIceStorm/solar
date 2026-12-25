@@ -334,9 +334,11 @@ function table(columns, body) {
 }
 
 function eventRow(event) {
-  const name = escape(event.name);
-  const link = event.sku ? eventLink(event.sku, event.name, event.seasonId) : name;
-  return '<tr data-row-link><td>' + link + '<span data-webcast-sku="' + escape(event.sku) + '"></span></td><td class="event-detail">' + escape(locationText(event.location)) +
+  // RobotEvents marks a cancelled event only in its title; show that as a tag instead.
+  const title = String(event.name || '').replace(/^\s*cancell?ed\s*[:-]\s*/i, '');
+  const link = event.sku ? eventLink(event.sku, title, event.seasonId) : escape(title);
+  const tag = title !== String(event.name || '') ? '<span class="event-canceled">Canceled</span> ' : '';
+  return '<tr data-row-link><td>' + tag + link + '<span data-webcast-sku="' + escape(event.sku) + '"></span></td><td class="event-detail">' + escape(locationText(event.location)) +
     '</td><td class="event-detail event-dates numeric">' + escape(dateRange(event)) + '</td></tr>';
 }
 

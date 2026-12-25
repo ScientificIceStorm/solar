@@ -54,3 +54,25 @@ body:has(>.page-footer){display:flow-root}
   .footer-links{justify-content:center;column-gap:18px;row-gap:0}
   .site-footer .footer-links a{padding:6px 0}
 }
+
+/* Light mode: the footer is the same pale glass as the data tables (styles.css .browse-body).
+   The App page keeps its own colours. */
+:root:not([data-theme=dark]) body:not(.app-page) footer.site-footer,:root:not([data-theme=dark]) body:not(.app-page) .solar-footer{--chrome-line:#ffffffa8;--chrome-ink:#152443;background:#f4f7ffc2;-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);box-shadow:0 16px 44px #061f7428;color:#152443}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer footer.site-footer{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+:root:not([data-theme=dark]) body:not(.app-page) .site-footer a,:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .newsletter-note a{color:#152443}
+:root:not([data-theme=dark]) body:not(.app-page) .site-footer a:hover{color:#1649a7}
+:root:not([data-theme=dark]) body:not(.app-page) .site-footer a:focus-visible{outline-color:#173d9b}
+:root:not([data-theme=dark]) body:not(.app-page) .site-footer .made-by .makers{color:#1649a7}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .footer-news{border-bottom-color:#d3deef}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .footer-news h2{color:#152443}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .footer-news p:not([data-tone]){color:#53637e}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .footer-news .newsletter-note[data-tone=ok]{color:#0f7a55}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .footer-news .newsletter-note[data-tone=error]{color:#b42f40}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .newsletter-form{border-color:#cfddf0;background:#fff}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .newsletter-form:focus-within{border-color:#173d9b;box-shadow:0 0 0 3px #173d9b33}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .newsletter-form input[type=email]{color:#152443;-webkit-text-fill-color:#152443;caret-color:#152443}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .newsletter-form input::placeholder{color:#6b7a96;-webkit-text-fill-color:#6b7a96}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .newsletter-form button{background:#173d9b;color:#fff}
+/* The sign-up footers sit over bright art, so they are more solid with darker small print. */
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer{background:#f4f7ffeb}
+:root:not([data-theme=dark]) body:not(.app-page) .solar-footer .footer-news p:not([data-tone]){color:#3b4a68}
