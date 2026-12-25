@@ -28,6 +28,18 @@
   addEventListener("resize", onScroll);
   onScroll();
 
+  // ---- The brain follows the site's light or dark mode ----------------------------------------
+  const shots = [...document.querySelectorAll(".device img")];
+  const showTheme = () => {
+    const light = document.documentElement.dataset.theme !== "dark";
+    for (const img of shots) {
+      const src = img.getAttribute("src").replace(/(-light)?\.png/, light ? "-light.png" : ".png");
+      if (src !== img.getAttribute("src")) img.setAttribute("src", src);
+    }
+  };
+  new MutationObserver(showTheme).observe(document.documentElement, {attributeFilter: ["data-theme"]});
+  showTheme();
+
   // ---- PID tab: scroll (or tap a run) to compare the turn test before and after tuning -------
   const pid = $("pid"), pidShots = [...document.querySelectorAll("#pidDevice img")], pidTabs = [...document.querySelectorAll("#pidTabs li")];
   const showRun = index => {

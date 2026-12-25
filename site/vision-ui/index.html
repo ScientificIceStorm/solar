@@ -8,7 +8,7 @@
   <title>Vision UI · Solar</title>
   <link rel="stylesheet" href="/styles.css?v=app-look-3">
   <script src="/profile.js?v=account-5" defer></script>
-  <script src="/vision-ui/vision.js?v=app-look-1" defer></script>
+  <script src="/vision-ui/vision.js?v=theme-1" defer></script>
   <script src="/newsletter.js?v=1" defer></script>
   <style>
     .vision main{width:100%;max-width:none;margin:0}
@@ -28,8 +28,8 @@
 
     /* The brain flattens as it scrolls in. */
     .stage{display:grid;place-items:center;padding:0 22px 12vh;perspective:1400px}
-    .device{width:min(900px,92vw);padding:clamp(8px,1.4vw,16px);border-radius:clamp(14px,2.2vw,28px);background:#111827;will-change:transform}
-    [data-theme=dark] .device{background:var(--s-chip)}
+    .device{width:min(900px,92vw);padding:clamp(8px,1.4vw,16px);border-radius:clamp(14px,2.2vw,28px);background:#111827;box-shadow:0 0 0 1px #11182733;will-change:transform}
+    [data-theme=dark] .device{background:var(--s-chip);box-shadow:0 0 0 1px #4b5362}
     .device img{display:block;width:100%;height:auto;aspect-ratio:480/272;border-radius:clamp(6px,1vw,14px);background:#070d22}
     .stage-caption{margin-top:26px;color:var(--s-muted);text-align:center}
 
@@ -122,7 +122,7 @@
 
     <section class="stage" id="stage" aria-label="The Vision UI brain screen">
       <div>
-        <div class="device" id="tiltDevice"><img src="/vision-ui/auto.png?v=2" width="480" height="272" alt="Vision UI on the V5 brain: the autonomous screen running Far side 2, step 11 of 13, driving to waypoint 7 on the field map, with route choices, position, speed and step controls."></div>
+        <div class="device" id="tiltDevice"><img src="/vision-ui/auto.png?v=3" width="480" height="272" alt="Vision UI on the V5 brain: the autonomous screen running Far side 2, step 11 of 13, driving to waypoint 7 on the field map, with route choices, position, speed and step controls."></div>
         <p class="stage-caption reveal">Autonomous, stats and PID: everything a match needs, one tap from the brain's home screen.</p>
       </div>
     </section>
@@ -132,7 +132,7 @@
         <h2 class="section-title" id="stats-title">Know your robot before it breaks.</h2>
         <p>The <b>Stats</b> tab checks drive, lift, odometry, IMU and battery, and flags whatever needs a look.</p>
       </div>
-      <div class="device reveal"><img src="/vision-ui/stats-battery.png?v=2" width="480" height="272" loading="lazy" alt="Battery stats warning that the robot battery is low: robot charge 19%, 12.8 V, battery 21°C, controller online at 100%."></div>
+      <div class="device reveal"><img src="/vision-ui/stats-battery.png?v=3" width="480" height="272" loading="lazy" alt="Battery stats warning that the robot battery is low: robot charge 19%, 12.8 V, battery 21°C, controller online at 100%."></div>
     </section>
 
     <section class="play pid" id="pid" aria-label="PID tuning on the brain">
@@ -143,8 +143,8 @@
             <p>The <b>PID</b> tab runs a test move, plots it against the target and the previous run, and scores it. Change kP, kI or kD from the controller and go again, without re-uploading.</p>
           </div>
           <div class="device stats-device" id="pidDevice">
-            <img src="/vision-ui/pid-turn-before.png?v=2" width="480" height="272" class="on" loading="lazy" alt="PID turn test with kP 12.8, kI 0, kD 41: the response overshoots the 90° target by 22%, settles in 0.88 s with 0.18° final error.">
-            <img src="/vision-ui/pid-turn-after.png?v=2" width="480" height="272" loading="lazy" alt="PID turn test with kP 6.8, kI 0, kD 41, drawn over the previous run: overshoot 3%, settles in 0.50 s with −0.76° final error.">
+            <img src="/vision-ui/pid-turn-before.png?v=3" width="480" height="272" class="on" loading="lazy" alt="PID turn test with kP 12.8, kI 0, kD 41: the response overshoots the 90° target by 22%, settles in 0.88 s with 0.18° final error.">
+            <img src="/vision-ui/pid-turn-after.png?v=3" width="480" height="272" loading="lazy" alt="PID turn test with kP 6.8, kI 0, kD 41, drawn over the previous run: overshoot 3%, settles in 0.50 s with −0.76° final error.">
           </div>
         </div>
         <ol class="steps stat-tabs" id="pidTabs" aria-label="Turn test runs">
