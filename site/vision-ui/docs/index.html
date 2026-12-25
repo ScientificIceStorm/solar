@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0f1217">
-  <meta name="description" content="Download Vision UI and set it up on your V5 brain: ports, uploading, writing autos, tuning PID and fixing problems.">
+  <meta name="description" content="Download Vision UI and set it up on your V5 brain: ports, drive styles, autos with LemLib, PID tuning and fixing problems.">
   <title>Vision UI guide · Solar</title>
   <link rel="stylesheet" href="/styles.css?v=app-look-3">
   <script src="/profile.js?v=account-5" defer></script>
@@ -18,17 +18,18 @@
     .doc p,.doc li,.doc td{color:var(--s-sub);font-size:16px;line-height:1.6}
     .doc b{color:var(--s-ink);font-weight:600}
     .doc-top p{margin:0}
-    .get{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0 14px}
+    .get{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0 0}
     .get a{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:999px;background:var(--s-on);color:var(--s-on-ink);font-weight:600;text-decoration:none}
     .get a:hover{opacity:.88}
     .get a.ghost{background:var(--s-chip);color:var(--s-chip-ink)}
     .get a.ghost:hover{background:var(--s-chip-hover);opacity:1}
     .get span{font-weight:500;opacity:.65}
-    .doc-top .note{color:var(--s-muted);font-size:14px}
     .doc-body{display:grid;grid-template-columns:200px minmax(0,680px);gap:72px;align-items:start}
     .toc{position:sticky;top:96px;max-height:calc(100vh - 120px);overflow:auto}
     .toc ul{margin:0;padding:0;list-style:none}
-    .toc a{display:block;padding:6px 0;color:var(--s-muted);font-size:14.5px;line-height:1.4;text-decoration:none}
+    .toc .part+.part{margin-top:18px}
+    .toc .part>span{display:block;padding:0 0 4px;color:var(--s-ink);font-size:13px;font-weight:600}
+    .toc a{display:block;padding:5px 0;color:var(--s-muted);font-size:14.5px;line-height:1.4;text-decoration:none}
     .toc a:hover,.toc a[aria-current]{color:var(--s-ink)}
     .toc a[aria-current]{font-weight:600}
     .doc section+section{margin-top:64px}
@@ -50,7 +51,10 @@
     .doc table{width:100%;border-collapse:collapse}
     .doc th{padding:0 20px 8px 0;color:var(--s-muted);font-size:13.5px;font-weight:500;text-align:left}
     .doc td{padding:11px 20px 11px 0;border-top:1px solid var(--s-line);vertical-align:top}
-    .doc td:first-child{width:34%;color:var(--s-ink)}
+    .doc td:first-child{color:var(--s-ink)}
+    .doc .two td:first-child{width:34%}
+    .doc .codes td:first-child{width:50%}
+    .doc td code{overflow-wrap:break-word;-webkit-box-decoration-break:clone;box-decoration-break:clone}
     .shot{display:block;width:100%;height:auto;margin:6px 0 20px;border-radius:14px}
     :root:not([data-theme=dark]) .shot{box-shadow:0 0 0 1px var(--s-line)}
     @media(max-width:900px){
@@ -58,11 +62,20 @@
       .doc-top{margin-bottom:36px}
       .doc-body{grid-template-columns:minmax(0,1fr);gap:40px}
       .toc{position:static;max-height:none;padding:16px 20px;border-radius:16px;background:var(--s-soft)}
-      .toc ul{columns:2;column-gap:20px}
+      .toc nav>ul,.toc>ul{columns:2;column-gap:20px}
+      .toc .part{break-inside:avoid;margin:0 0 16px}
+      .toc .part+.part{margin-top:0}
       .toc a{padding:7px 0;break-inside:avoid}
       .toc a[aria-current]{color:var(--s-muted);font-weight:400}
     }
     @media(max-width:560px){
+      .doc .two thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+      .doc .two :is(table,tbody,tr){display:block}
+      .doc .two tr{padding:12px 0;border-top:1px solid var(--s-line)}
+      .doc .two td,.doc .two td:first-child{display:block;width:auto;padding:0;border:0}
+      .doc .two td:first-child{margin-bottom:4px;font-weight:600}
+      .doc .table:not(.two) td,.doc .table:not(.two) th{min-width:92px}
+      .doc .table:not(.two) td{font-size:15px}
       .copy{position:static;display:block;margin:8px 0 0 auto}
       .doc pre{padding:16px}
       .doc pre code{font-size:12.5px}
@@ -105,51 +118,90 @@
   <main>
     <div class="doc-top">
       <h1>Vision UI guide</h1>
-      <p>Download it, set it up on your robot and write your first auto.</p>
+      <p>Everything from installing it to your first match: setup, driving, autos with LemLib, and PID tuning.</p>
       <div class="get"><a href="/vision-ui/Vision-UI.zip" download>Download <span>12.7 MB zip</span></a><a class="ghost" href="https://github.com/shreyasrawat/Vision-UI">GitHub</a></div>
-      <p class="note">This version has been tested on a computer but not on a real brain yet. Try every screen before you use it in a match.</p>
     </div>
     <div class="doc-body">
       <nav class="toc" aria-label="On this page"><ul>
-        <li><a href="#need">What you need</a></li>
-        <li><a href="#open">Open the project</a></li>
-        <li><a href="#ports">Set your ports</a></li>
-        <li><a href="#robot">Describe your robot</a></li>
-        <li><a href="#upload">Put it on the brain</a></li>
-        <li><a href="#check">Check it works</a></li>
-        <li><a href="#sd">Add an SD card</a></li>
-        <li><a href="#controls">Drive it</a></li>
-        <li><a href="#auto">Write an auto</a></li>
-        <li><a href="#pid">Tune the PID</a></li>
-        <li><a href="#screens">What’s on the screen</a></li>
-        <li><a href="#different">If your robot is different</a></li>
-        <li><a href="#existing">Add it to your own project</a></li>
-        <li><a href="#problems">Fix a problem</a></li>
+        <li class="part"><span>Set up</span><ul>
+          <li><a href="#inside">What’s inside</a></li>
+          <li><a href="#need">What you need</a></li>
+          <li><a href="#install">Install VS Code and PROS</a></li>
+          <li><a href="#open">Open the project</a></li>
+          <li><a href="#ports">Set your ports</a></li>
+          <li><a href="#robot">Describe your robot</a></li>
+          <li><a href="#upload">Put it on the brain</a></li>
+          <li><a href="#check">Check it works</a></li>
+          <li><a href="#sd">Add an SD card</a></li>
+        </ul></li>
+        <li class="part"><span>Drive</span><ul>
+          <li><a href="#style">Pick how you drive</a></li>
+          <li><a href="#controls">Buttons</a></li>
+        </ul></li>
+        <li class="part"><span>Autos</span><ul>
+          <li><a href="#auto">Write an auto</a></li>
+          <li><a href="#lemlib">Do more with LemLib</a></li>
+          <li><a href="#pid">Tune the PID</a></li>
+        </ul></li>
+        <li class="part"><span>On the brain</span><ul>
+          <li><a href="#screens">What’s on each screen</a></li>
+          <li><a href="#match">Match day</a></li>
+        </ul></li>
+        <li class="part"><span>Change it</span><ul>
+          <li><a href="#different">If your robot is different</a></li>
+          <li><a href="#existing">Add it to your own project</a></li>
+          <li><a href="#update">Get a newer version</a></li>
+        </ul></li>
+        <li class="part"><span>Help</span><ul>
+          <li><a href="#problems">Fix a problem</a></li>
+        </ul></li>
+
       </ul></nav>
       <div class="doc-text">
+      <section id="inside" aria-labelledby="inside-title">
+<h2 id="inside-title">What’s inside</h2>
+<p>Vision UI is a full robot project for the V5 brain, not just a screen. You get driver control, autos, odometry and PID tuning, all connected to the screen. It’s built on three free tools, and all of them come in the download:</p>
+<div class="table two"><table><thead><tr><th>Tool</th><th>What it does here</th></tr></thead><tbody><tr><td><a href="https://pros.cs.purdue.edu/v5/index.html">PROS</a></td><td>Runs your C++ code on the brain and talks to the motors, sensors and controller.</td></tr><tr><td><a href="https://lemlib.readthedocs.io/en/stable/">LemLib</a></td><td>Moves the robot. It tracks where the robot is on the field, drives it to a point and turns it to a direction. You can use anything in LemLib in this project.</td></tr><tr><td>LVGL</td><td>Draws the screen. You don’t need to touch it.</td></tr></tbody></table></div>
+<h3>The files you’ll use</h3>
+<div class="table two"><table><thead><tr><th>File</th><th>What’s in it</th></tr></thead><tbody><tr><td><code>src/main.cpp</code></td><td>Ports, robot measurements, PID numbers, drive style and what the controller buttons do. You’ll spend the most time here.</td></tr><tr><td><code>src/autons.cpp</code></td><td>Your autos.</td></tr><tr><td><code>sdcard/</code></td><td>Pictures to copy to an SD card.</td></tr><tr><td><code>src/ui/</code>, <code>src/robot.cpp</code>, <code>src/pid_tuner.cpp</code></td><td>The screen and the tuner. You can leave these alone.</td></tr></tbody></table></div>
+      </section>
       <section id="need" aria-labelledby="need-title">
 <h2 id="need-title">What you need</h2>
 <ul>
-<li>A V5 brain, a controller and a USB cable.</li>
-<li>A computer with <a href="https://code.visualstudio.com/">VS Code</a>, which is free.</li>
-<li>The <a href="https://marketplace.visualstudio.com/items?itemName=sigbots.pros">PROS extension</a> for VS Code. It builds the code and sends it to the brain.</li>
-<li>On the robot: an inertial sensor (IMU), and a rotation sensor on a tracking wheel that rolls forward and back.</li>
+<li>A V5 brain, a charged battery and a controller that’s paired with the brain.</li>
+<li>A USB cable that carries data. Some cheap cables only charge.</li>
+<li>A computer with Windows, macOS or Linux.</li>
+<li>An inertial sensor (IMU) on the robot, mounted flat and away from motors if you can.</li>
+<li>A rotation sensor on a tracking wheel that rolls forward and back. You can <a href="#different">go without one</a>, but autos will be less accurate.</li>
 <li>Optional: an SD card, for the field picture, your match picture and remembering light or dark mode.</li>
 </ul>
-<p>This is a C++ project. It doesn’t work with VEXcode or Python.</p>
+<p>This is a C++ project made with PROS. It doesn’t work with VEXcode or Python.</p>
+      </section>
+      <section id="install" aria-labelledby="install-title">
+<h2 id="install-title">Install VS Code and PROS</h2>
+<p>You only do this once. Skip it if you already use PROS.</p>
+<ol>
+<li>Install <a href="https://code.visualstudio.com/">VS Code</a> and open it.</li>
+<li>Click the <b>Extensions</b> icon on the left, the one with four squares.</li>
+<li>Search for <b>PROS</b> and install the <a href="https://marketplace.visualstudio.com/items?itemName=sigbots.pros">one by sigbots</a>.</li>
+<li>A PROS icon shows up on the left. Click it. If it asks to install the PROS tools, say yes and wait for it to finish. It can take a few minutes.</li>
+<li>Close VS Code and open it again.</li>
+</ol>
       </section>
       <section id="open" aria-labelledby="open-title">
 <h2 id="open-title">Open the project</h2>
 <ol>
-<li><a href="/vision-ui/Vision-UI.zip" download>Download the zip</a> and unzip it. On Windows, right-click it and choose <b>Extract All</b>.</li>
-<li>In VS Code, choose <b>File → Open Folder</b> and pick the <code>Vision-UI</code> folder with <code>project.pros</code> inside.</li>
-<li>If the PROS extension asks to install its tools, let it finish.</li>
+<li><a href="/vision-ui/Vision-UI.zip" download>Download the zip</a>.</li>
+<li>Unzip it. On Windows, right-click it and choose <b>Extract All</b>. Don’t open files from inside the zip, or your changes won’t save.</li>
+<li>Move the <code>Vision-UI</code> folder somewhere easy to find. A folder that isn’t synced to OneDrive or iCloud works best, since syncing can break builds.</li>
+<li>In VS Code, choose <b>File → Open Folder</b> and pick the folder with <code>project.pros</code> right inside it.</li>
 </ol>
-<p>PROS, LemLib and the screen library are already in the folder, so you don’t need to add them.</p>
+<p>PROS, LemLib and the screen library are already in there, so you don’t need to add them.</p>
+<p>The first time, build it before you change anything. Click the PROS icon and choose <b>Build</b>. If that works, everything is installed right.</p>
       </section>
       <section id="ports" aria-labelledby="ports-title">
 <h2 id="ports-title">Set your ports</h2>
-<p>Open <code>src/main.cpp</code>. Every port starts at <code>0</code>, so <b>nothing works until you change them</b>. This is what it looks like filled in. Use your own numbers.</p>
+<p>Open <code>src/main.cpp</code> and find <b>STEP 1</b>. Every port starts at <code>0</code>, so <b>nothing works until you change them</b>. This is what it looks like filled in. Use your own numbers.</p>
 <pre tabindex="0"><code>constexpr std::int8_t LEFT_FRONT = 1;     // left side of the drivetrain
 constexpr std::int8_t LEFT_MIDDLE = 2;
 constexpr std::int8_t LEFT_BACK = 3;
@@ -161,91 +213,159 @@ constexpr std::int8_t LIFT_B = -9;
 constexpr std::uint8_t ODOM_ROTATION = 6; // rotation sensor on the tracking wheel
 constexpr std::uint8_t IMU_PORT = 7;      // inertial sensor
 constexpr char CLAW_PISTON = 'A';         // three-wire port letter</code></pre>
+<h3>Find your numbers</h3>
 <ul>
-<li>Motor and sensor ports are numbers from 1 to 21.</li>
-<li>Put a minus sign in front of a motor that spins the wrong way.</li>
-<li>The claw piston uses a three-wire port, a letter from <code>'A'</code> to <code>'H'</code>. Keep the quote marks.</li>
+<li>Follow each cable to the brain. The number is printed next to the port, from 1 to 21.</li>
+<li>Left and right are from the driver’s view, standing behind the robot.</li>
+<li>Two things can’t share a port.</li>
+<li>The claw piston plugs into a three-wire port, a letter from <code>'A'</code> to <code>'H'</code>. Keep the quote marks.</li>
 </ul>
-<p>Just below the ports, set the colour of your motor cartridges: <code>blue</code> (600 rpm), <code>green</code> (200 rpm) or <code>red</code> (100 rpm).</p>
+<h3>Motors that spin backwards</h3>
+<p>A minus sign flips a motor. Motors on the right side usually face the other way from the left, so they often need one. If your gears flip the direction, it can be the left side instead. Take a guess for now. You’ll <a href="#check">test it</a> with the wheels off the ground.</p>
+<h3>Motor cartridges</h3>
+<p>Just below the ports, set the colour of the cartridges inside your motors:</p>
+<pre tabindex="0"><code>pros::MotorGroup leftMotors({LEFT_FRONT, LEFT_MIDDLE, LEFT_BACK}, pros::MotorGearset::blue);
+pros::MotorGroup rightMotors({RIGHT_FRONT, RIGHT_MIDDLE, RIGHT_BACK}, pros::MotorGearset::blue);
+pros::MotorGroup liftMotors({LIFT_A, LIFT_B}, pros::MotorGearset::blue);</code></pre>
+<div class="table"><table><thead><tr><th>Cartridge</th><th>Speed</th><th>Write</th></tr></thead><tbody><tr><td>Blue</td><td>600 rpm</td><td><code>pros::MotorGearset::blue</code></td></tr><tr><td>Green</td><td>200 rpm</td><td><code>pros::MotorGearset::green</code></td></tr><tr><td>Red</td><td>100 rpm</td><td><code>pros::MotorGearset::red</code></td></tr></tbody></table></div>
       </section>
       <section id="robot" aria-labelledby="robot-title">
 <h2 id="robot-title">Describe your robot</h2>
-<p>In the same file, change these to match your robot. They decide how far “24 inches” really is, so measure them.</p>
+<p>LemLib uses these numbers to work out how far the robot has gone. If they’re wrong, “24 inches” won’t be 24 inches. Measure your robot instead of keeping ours. They’re under <b>STEP 2</b> in <code>src/main.cpp</code>.</p>
+<h3>The drivetrain</h3>
 <pre tabindex="0"><code>lemlib::Drivetrain drivetrain(
     &amp;leftMotors,
     &amp;rightMotors,
-    11,                         // inches between the left and right wheels
+    11,                         // track width, in inches
     lemlib::Omniwheel::NEW_275, // drive wheel size
-    450,                        // wheel rpm after gearing
-    2
+    450,                        // wheel rpm
+    2                           // horizontal drift
 );</code></pre>
-<p>Then set the tracking wheel: its size, and how many inches it sits left (negative) or right (positive) of the middle of the robot.</p>
+<ul>
+<li><b>Track width:</b> the distance between the middle of the left wheels and the middle of the right wheels, in inches.</li>
+<li><b>Drive wheel size:</b> <code>NEW_275</code>, <code>NEW_325</code> or <code>NEW_4</code> for 2.75, 3.25 and 4 inch wheels. If you have the older 4 inch omni wheels, use <code>OLD_4</code>.</li>
+<li><b>Wheel rpm:</b> how fast the wheels spin, not the motors. Use cartridge rpm × teeth on the motor’s gear ÷ teeth on the wheel’s gear.</li>
+<li><b>Horizontal drift:</b> use 2 if all your drive wheels are omnis. LemLib uses 8 if you have traction wheels.</li>
+</ul>
+<div class="table"><table><thead><tr><th>Cartridge</th><th>Motor gear</th><th>Wheel gear</th><th>Wheel rpm</th></tr></thead><tbody><tr><td>Blue, 600</td><td>36</td><td>48</td><td>450</td></tr><tr><td>Blue, 600</td><td>36</td><td>60</td><td>360</td></tr><tr><td>Blue, 600</td><td>48</td><td>60</td><td>480</td></tr><tr><td>Green, 200</td><td>No gears</td><td>No gears</td><td>200</td></tr></tbody></table></div>
+<h3>The tracking wheel</h3>
 <pre tabindex="0"><code>lemlib::TrackingWheel verticalOdom(&amp;vertical, lemlib::Omniwheel::NEW_325, 0);</code></pre>
-<p>Wheel sizes are written like <code>NEW_275</code>, <code>NEW_325</code> or <code>NEW_4</code>, for 2.75, 3.25 and 4 inch wheels.</p>
-<p>Wheel rpm is the cartridge rpm × the motor gear’s teeth ÷ the wheel gear’s teeth. For example, 600 × 36 ÷ 48 = 450.</p>
+<p>The last number is how many inches the wheel sits to the side of the robot’s centre. Left is negative and right is positive, so a wheel 2 inches to the left is <code>-2</code>. Use 0 if it’s in the middle.</p>
+<h3>A second tracking wheel</h3>
+<p>A sideways wheel lets the robot notice when it gets pushed or slides. It’s optional. Add this above <code>sensors</code>, with your own port, size and distance. For this wheel, behind the centre is negative and in front is positive.</p>
+<pre tabindex="0"><code>pros::Rotation horizontal(10);
+lemlib::TrackingWheel horizontalOdom(&amp;horizontal, lemlib::Omniwheel::NEW_275, -3);</code></pre>
+<p>Then put it third in <code>sensors</code>:</p>
+<pre tabindex="0"><code>lemlib::OdomSensors sensors(
+    &amp;verticalOdom,    // forward and back wheel
+    nullptr,          // second forward and back wheel, if you have one
+    &amp;horizontalOdom,  // sideways wheel
+    nullptr,          // second sideways wheel, if you have one
+    &amp;imu
+);</code></pre>
+<p>The Stats screen only shows the forward and back wheel, but LemLib uses both. LemLib’s own guide has <a href="https://lemlib.readthedocs.io/en/stable/tutorials/2_configuration.html">more about setting up a robot</a>.</p>
       </section>
       <section id="upload" aria-labelledby="upload-title">
 <h2 id="upload-title">Put it on the brain</h2>
 <ol>
-<li>Plug the brain into your computer and turn it on.</li>
-<li>Click the PROS icon in VS Code and choose <b>Build &amp; Upload</b>, or type this in the PROS terminal:</li>
+<li>Plug the brain into your computer with the USB cable and turn it on. You can also plug into the controller if it’s paired, but that’s slower.</li>
+<li>Click the PROS icon in VS Code and choose <b>Build &amp; Upload</b>. Or open the PROS terminal and type:</li>
 </ol>
 <pre tabindex="0"><code>pros mu</code></pre>
 <ol start="3">
-<li>Put the robot on the ground and run the program from the brain.</li>
-<li><b>Keep the robot still for a few seconds</b> while the inertial sensor calibrates. The screen says “Calibrating” until it’s done.</li>
+<li>Wait for it to finish. The first build takes the longest.</li>
+<li>Unplug the cable and put the robot flat on the ground.</li>
+<li>On the brain, open the program and tap <b>Run</b>. You can also run it from the controller.</li>
+<li><b>Don’t touch the robot for a few seconds.</b> The inertial sensor is calibrating, and moving it makes every turn wrong. The screen says “Calibrating” until it’s done.</li>
 </ol>
+<p>Every time you change the code, upload it again.</p>
       </section>
       <section id="check" aria-labelledby="check-title">
 <h2 id="check-title">Check it works</h2>
-<p>Do this before you drive, and again after you change any wiring.</p>
+<p>Do this before you drive, and again any time you change wiring.</p>
 <img class="shot" src="/vision-ui/stats-battery.png?v=4" width="480" height="272" loading="lazy" alt="The Battery tab on the Stats screen, warning that the robot battery is at 19%.">
+<h3>With the wheels off the ground</h3>
 <ol>
+<li>Prop the robot up so no wheels touch anything.</li>
 <li>Tap <b>Stats</b>. A dot on a tab means something there needs a look.</li>
-<li>Open each tab. Anything that says “Unplugged” has a loose cable or the wrong port number.</li>
-<li>Drive forward slowly. If a side goes backwards, flip the minus sign on its ports.</li>
-<li>Open <b>Odom</b> and push the robot forward by hand. The vertical pod number should go up. If it goes down, put a minus sign in front of <code>ODOM_ROTATION</code> where it’s used: <code>pros::Rotation vertical(-ODOM_ROTATION);</code></li>
-<li>Tap every other screen once.</li>
+<li>Open <b>Drive</b> and <b>Lift</b>. Anything that says “Unplugged” has a loose cable or the wrong port number.</li>
+<li>Gently push the stick forward. Every wheel should roll the robot forward. If one goes the other way, add or remove the minus sign on that motor’s port and upload again. Don’t skip this: motors fighting each other get hot and can break gears.</li>
+<li>Push the turn stick right. The left wheels should go forward and the right wheels backward.</li>
 </ol>
+<h3>On the ground</h3>
+<ol>
+<li>Open <b>Odom</b> and push the robot forward by hand. The <b>Vertical pod</b> number should go up. If it goes down, flip the sensor: <code>pros::Rotation vertical(-ODOM_ROTATION);</code></li>
+<li>Restart the program, then push the robot straight forward exactly 24 inches. <b>Y</b> should go up by about 24. If it’s off, check the tracking wheel size.</li>
+<li>Turn the robot to the right by hand. <b>Heading</b> should go up, and a quarter turn should add about 90.</li>
+<li>Tap through every other screen once.</li>
+</ol>
+<p>If all of that works, you’re ready to drive.</p>
       </section>
       <section id="sd" aria-labelledby="sd-title">
 <h2 id="sd-title">Add an SD card</h2>
 <p>You can skip this. Everything still works without a card.</p>
 <ol>
-<li>Format the card as FAT32.</li>
+<li>Format the card as FAT32. This erases it, so copy anything you need off it first.</li>
 <li>Copy these two files from the <code>sdcard</code> folder onto it. Don’t put them inside another folder.</li>
-<li>Put the card in the brain and restart the program.</li>
+<li>Turn the brain off, put the card in and turn it back on.</li>
 </ol>
-<div class="table"><table><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody><tr><td><code>override.bmp</code></td><td>The field picture on the Auto screen. Without it you get a plain grid.</td></tr><tr><td><code>brainscreen.png</code></td><td>The picture shown during driver control in a match. Swap in your own PNG with the same name, up to 1024 × 600.</td></tr></tbody></table></div>
+<div class="table two"><table><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody><tr><td><code>override.bmp</code></td><td>The field picture on the Auto screen. Without it you get a plain grid.</td></tr><tr><td><code>brainscreen.png</code></td><td>The picture shown during driver control in a match. Swap in your team’s own, with the same name. It has to be a PNG, up to 1024 × 600, and it’s shrunk to fit.</td></tr><tr><td><code>theme.txt</code></td><td>The brain makes this one by itself, to remember light or dark mode.</td></tr></tbody></table></div>
+      </section>
+      <section id="style" aria-labelledby="style-title">
+<h2 id="style-title">Pick how you drive</h2>
+<p>Find <b>STEP 4</b> in <code>src/main.cpp</code> and change the last word:</p>
+<pre tabindex="0"><code>constexpr DriveStyle DRIVE_STYLE = DriveStyle::SplitArcade;</code></pre>
+<div class="table"><table><thead><tr><th>Write this</th><th>Left stick</th><th>Right stick</th><th>Good for</th></tr></thead><tbody><tr><td><code>SplitArcade</code></td><td>Forward and back</td><td>Turn</td><td>Most drivers. This is what it starts on.</td></tr><tr><td><code>LeftArcade</code></td><td>Forward, back and turn</td><td>Nothing</td><td>Driving with one thumb.</td></tr><tr><td><code>RightArcade</code></td><td>Nothing</td><td>Forward, back and turn</td><td>The same, with your right thumb.</td></tr><tr><td><code>Tank</code></td><td>Left wheels</td><td>Right wheels</td><td>Feeling each side of the robot. Push both to go straight.</td></tr><tr><td><code>Curvature</code></td><td>Forward and back</td><td>How tight the curve is</td><td>Smooth turns at speed. When you’re stopped it turns like arcade.</td></tr></tbody></table></div>
+<p>For example, for tank drive:</p>
+<pre tabindex="0"><code>constexpr DriveStyle DRIVE_STYLE = DriveStyle::Tank;</code></pre>
+<p>Upload again and try it. Give a new style a few practice runs before you decide, and let your driver pick.</p>
+<h3>Change how the sticks feel</h3>
+<p>These are LemLib’s drive curves. They make small stick moves gentler, so it’s easier to line up. The first is for driving and the second is for turning. In tank drive, the first one is used for both sides.</p>
+<pre tabindex="0"><code>lemlib::ExpoDriveCurve throttleCurve(
+    3,    // deadband
+    20,   // minimum output
+    1.02  // curve
+);</code></pre>
+<ul>
+<li><b>Deadband:</b> how far you push the stick, out of 127, before anything happens. Raise it if the robot creeps when you let go.</li>
+<li><b>Minimum output:</b> the least power the motors get once you’re past the deadband. Raise it if the robot hums but doesn’t move. Lower it if it jumps.</li>
+<li><b>Curve:</b> 1 is a straight line. Higher numbers, like 1.03, make slow moves gentler. Go up a little at a time. Full stick is always full speed.</li>
+</ul>
+<h3>Stop hard or roll</h3>
+<p>To choose what the robot does when you let go, add one of these to the end of <code>initialize()</code>:</p>
+<pre tabindex="0"><code>chassis.setBrakeMode(pros::E_MOTOR_BRAKE_COAST); // rolls to a stop, easiest on the motors</code></pre>
+<pre tabindex="0"><code>chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE); // stops quickly</code></pre>
+<pre tabindex="0"><code>chassis.setBrakeMode(pros::E_MOTOR_BRAKE_HOLD);  // stops and fights being pushed, but heats up motors</code></pre>
+<p>LemLib’s guide has <a href="https://lemlib.readthedocs.io/en/stable/tutorials/3_driver_control.html">more about driver control</a>.</p>
       </section>
       <section id="controls" aria-labelledby="controls-title">
-<h2 id="controls-title">Drive it</h2>
-<div class="table"><table><thead><tr><th>Controller</th><th>What it does</th></tr></thead><tbody><tr><td>Left stick</td><td>Drive forward and back</td></tr><tr><td>Right stick</td><td>Turn</td></tr><tr><td>R1 / R2</td><td>Lift up / down</td></tr><tr><td>L1 / L2</td><td>Claw in / out</td></tr><tr><td>A</td><td>Run the auto you picked, for practice</td></tr></tbody></table></div>
-<p><b>Before a match, take out the A button.</b> It also works during driver control, so a wrong press would start your auto. In <code>opcontrol()</code> in <code>src/main.cpp</code>, replace this:</p>
+<h2 id="controls-title">Buttons</h2>
+<div class="table two"><table><thead><tr><th>Button</th><th>What it does</th></tr></thead><tbody><tr><td>Sticks</td><td>Drive, in the <a href="#style">style you picked</a></td></tr><tr><td>R1 / R2</td><td>Lift up / down while held</td></tr><tr><td>L1 / L2</td><td>Claw in / out</td></tr><tr><td>A</td><td>Run the auto you picked, for practice</td></tr></tbody></table></div>
+<p>To change a button, find it in <code>opcontrol()</code> in <code>src/main.cpp</code>. The end of its name is the button, like <code>DIGITAL_R1</code>, <code>DIGITAL_UP</code> or <code>DIGITAL_X</code>.</p>
+<h3>Turn off the A button before a match</h3>
+<p><b>A also works during driver control in a match</b>, so one wrong press would start your auto. Replace this:</p>
 <pre tabindex="0"><code>if (Master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_A)) {
     robot::runSelectedAutonomous();
 } else {
-    int leftY = Master.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
-    int rightX = Master.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
-    chassis.arcade(leftY, rightX);
+    driveWithJoysticks();
 }</code></pre>
-<p>with this:</p>
-<pre tabindex="0"><code>int leftY = Master.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
-int rightX = Master.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
-chassis.arcade(leftY, rightX);</code></pre>
+<p>with just this:</p>
+<pre tabindex="0"><code>driveWithJoysticks();</code></pre>
       </section>
       <section id="auto" aria-labelledby="auto-title">
 <h2 id="auto-title">Write an auto</h2>
-<p>Autos go in <code>src/autons.cpp</code>. Each one is a list of places and a list of steps. The two that come with it are only examples for our robot.</p>
+<p>Autos go in <code>src/autons.cpp</code>. Each one is a list of places and a list of steps. The brain draws the route from the same lists, so what you see is what the robot will try to do. The two that come with it are only examples for our robot.</p>
 <h3>How the field is measured</h3>
-<p>Positions are in inches from the middle of the field. <code>x</code> goes right and <code>y</code> goes up on the brain’s field picture, both from −72 to 72. Directions are in degrees, clockwise: 0 faces up, 90 right, 180 down and −90 left.</p>
+<p>Positions are in inches from the middle of the field. <code>x</code> goes right and <code>y</code> goes up on the brain’s field picture. Both go from −72 to 72, and one field tile is 24 inches.</p>
+<div class="table two"><table><thead><tr><th>Direction</th><th>Faces</th></tr></thead><tbody><tr><td>0</td><td>Up, towards +y</td></tr><tr><td>90</td><td>Right, towards +x</td></tr><tr><td>180</td><td>Down, towards −y</td></tr><tr><td>−90 or 270</td><td>Left, towards −x</td></tr></tbody></table></div>
 <h3>1. List the places</h3>
-<p>The first one is where the robot starts. Add this above the line <code>constexpr Routine routines[]</code>.</p>
+<p>The first one is where the robot starts, measured to the <b>centre of the robot</b>, not its front. Add this above the line that starts with <code>constexpr Routine routines[]</code>.</p>
 <pre tabindex="0"><code>constexpr Waypoint myWaypoints[] = {
     {0, -60},   // 0: start
     {0, -36},   // 1
     {24, -36},  // 2
 };</code></pre>
+<p>Counting starts at 0, so the second place in the list is place 1.</p>
 <h3>2. List the steps</h3>
 <pre tabindex="0"><code>constexpr Step mySteps[] = {
     move(1, 1500, 80),         // drive to place 1
@@ -253,56 +373,151 @@ chassis.arcade(leftY, rightX);</code></pre>
     move(2, 1500, 80),         // drive to place 2
     move(1, 1500, 60, false),  // back up to place 1
 };</code></pre>
-<div class="table"><table><thead><tr><th>Step</th><th>What goes inside</th></tr></thead><tbody><tr><td><code>move(place, time, speed)</code></td><td>Which place, the most time it can take in milliseconds, and a speed from 0 to 127. Add <code>false</code> at the end to drive backwards.</td></tr><tr><td><code>turn(direction, time)</code></td><td>The direction to face, not how much to turn, and the most time it can take.</td></tr></tbody></table></div>
-<p>If the robot gets stuck, it gives up when the time runs out and goes to the next step.</p>
+<div class="table two"><table><thead><tr><th>Step</th><th>What goes inside</th></tr></thead><tbody><tr><td><code>move(place, time, speed)</code></td><td>Which place, the most time it can take in milliseconds, and the top speed from 0 to 127. Add <code>false</code> at the end to drive backwards.</td></tr><tr><td><code>turn(direction, time)</code></td><td>The direction to face, and the most time it can take. It’s a direction on the field, not how much to turn. It takes the shorter way round.</td></tr></tbody></table></div>
+<ul>
+<li>1000 milliseconds is 1 second.</li>
+<li>If the robot gets stuck, it gives up when the time runs out and goes on to the next step.</li>
+<li>Turn to face a place before you drive to it. The robot can correct on the way, but it’ll swing wide.</li>
+<li>Your whole auto has to fit in the autonomous period. Anything after that gets cut off.</li>
+</ul>
 <h3>3. Put it on the brain</h3>
 <p>Add one line to the <code>routines</code> list:</p>
 <pre tabindex="0"><code>constexpr Routine routines[] = {
     // name, places, how many places, start direction, steps, how many steps
     {"MY AUTO", myWaypoints, 3, 0, mySteps, 4},
 };</code></pre>
-<p><b>The two counts must match your lists.</b> Here that’s 3 places and 4 steps. You can have up to 4 autos, each with up to 24 places and 48 steps.</p>
-<h3>4. Test it</h3>
+<p><b>The two counts must match your lists.</b> Here that’s 3 places and 4 steps. If you add a step and forget the count, the new step won’t run. If the count is too big, the build can fail or the robot can do something random.</p>
+<p>You can have up to 4 autos, each with up to 24 places and 48 steps. Short names fit best.</p>
+<h3>4. Watch it on the brain</h3>
 <img class="shot" src="/vision-ui/auto.png?v=4" width="480" height="272" loading="lazy" alt="The Auto screen showing the Far side 2 route on the field map, at step 11 of 13.">
+<p>Upload, tap <b>Auto</b> and tap your auto’s name. The brain plays the route on the field map. Blue is forward, white is backward and purple is a turn. Use the buttons to restart, pause or go one step at a time.</p>
+<p>The map only shows the plan. It doesn’t know about walls, other robots or wheels slipping.</p>
+<h3>5. Run it for real</h3>
 <ol>
-<li>Upload, tap <b>Auto</b> and tap your auto’s name. The brain plays the route on the field map.</li>
-<li>Put the robot on its starting place, facing its start direction. If it’s off, every move after it is off too.</li>
-<li>Press A to run it. Use a low speed the first few times and keep the area clear.</li>
+<li>Clear the area, and keep a hand on the controller. To stop, end the program from the controller or the brain.</li>
+<li>Put the robot on its starting place, facing its start direction. If it starts 1 inch off, it stays about 1 inch off.</li>
+<li>Press A to run it. Use speeds around 40 to 60 the first few times.</li>
+<li>Fix one step at a time, starting from the first one that’s wrong.</li>
+<li>When it works, raise the speed a little at a time, then run it at least 5 times in a row.</li>
 </ol>
-<p>The map shows the plan, not what the robot will really do, so always test on a real field. In a match, the auto you tapped last runs by itself.</p>
-<p>Autos can only drive and turn for now. Moving a lift or claw during an auto means adding a new kind of step to the code.</p>
+<p>In a match, the auto you tapped last runs by itself. It goes back to the first one when the program restarts, so <b>check it before every match</b>.</p>
+      </section>
+      <section id="lemlib" aria-labelledby="lemlib-title">
+<h2 id="lemlib-title">Do more with LemLib</h2>
+<p>The lists above can drive and turn. For anything else, like moving a lift or claw during the auto, write the auto in LemLib code. You can use every LemLib function in this project.</p>
+<h3>Moves you can use</h3>
+<div class="table two codes"><table><thead><tr><th>LemLib code</th><th>What it does</th></tr></thead><tbody><tr><td><code>chassis.moveToPoint(24, -36, 1500);</code></td><td>Drives to x 24, y −36, with up to 1.5 seconds.</td></tr><tr><td><code>chassis.moveToPose(24, 24, 90, 3000);</code></td><td>Drives in a curve and ends up facing 90°.</td></tr><tr><td><code>chassis.turnToHeading(90, 1000);</code></td><td>Turns on the spot to face 90°.</td></tr><tr><td><code>chassis.turnToPoint(24, 24, 1000);</code></td><td>Turns on the spot to face a place.</td></tr><tr><td><code>chassis.swingToHeading(45, lemlib::DriveSide::LEFT, 1000);</code></td><td>Turns with the left side locked, so only the right side moves.</td></tr><tr><td><code>chassis.follow(path_txt, 10, 4000);</code></td><td>Follows a path you draw. See <a href="{L}7_pure_pursuit.html">LemLib’s path guide</a> and the <a href="https://path.jerryio.com/">path drawing tool</a>.</td></tr><tr><td><code>chassis.setPose(0, -60, 0);</code></td><td>Tells the robot where it is: x, y and direction. Do this first.</td></tr><tr><td><code>chassis.waitUntil(12);</code></td><td>Waits until the robot has gone 12 inches (or 12 degrees, in a turn).</td></tr><tr><td><code>chassis.waitUntilDone();</code></td><td>Waits until the move is finished.</td></tr></tbody></table></div>
+<h3>Extra settings</h3>
+<p>Add them in curly brackets at the end. Keep them in this order, and leave out the ones you don’t need:</p>
+<pre tabindex="0"><code>chassis.moveToPoint(0, -36, 1500, {.forwards = false, .maxSpeed = 80});</code></pre>
+<div class="table two"><table><thead><tr><th>Setting</th><th>What it does</th></tr></thead><tbody><tr><td><code>.forwards = false</code></td><td>Drives backwards.</td></tr><tr><td><code>.lead = 0.4</code></td><td>Only for <code>moveToPose</code>. From 0 to 1. Bigger numbers make a wider curve. It starts at 0.6.</td></tr><tr><td><code>.maxSpeed = 80</code></td><td>Top speed, up to 127.</td></tr><tr><td><code>.minSpeed = 40</code></td><td>Doesn’t slow down below this, for flowing into the next move.</td></tr><tr><td><code>.earlyExitRange = 4</code></td><td>Goes to the next move when it’s this many inches away. Use it with <code>minSpeed</code>.</td></tr></tbody></table></div>
+<h3>An auto that uses the lift and claw</h3>
+<p>In <code>src/main.cpp</code>, replace <code>autonomous()</code> with your own:</p>
+<pre tabindex="0"><code>void autonomous() {
+    chassis.setPose(0, -60, 0);         // where the robot starts, and which way it faces
+
+    chassis.moveToPoint(0, -36, 1500);  // start driving
+    chassis.waitUntil(12);              // wait until it has gone 12 inches
+    liftMotors.move(127);               // lift goes up while it's still driving
+    chassis.waitUntilDone();            // wait until the drive finishes
+    liftMotors.move(0);
+
+    chassis.turnToHeading(90, 1000);
+    chassis.waitUntilDone();
+    claw.extend();
+    pros::delay(200);                   // give the piston time to move
+
+    chassis.moveToPoint(-12, -36, 1500, {.forwards = false, .maxSpeed = 80});
+}</code></pre>
+<p><b>LemLib moves run in the background.</b> The code keeps going while the robot drives, which is how the lift can go up on the way. If something has to wait for the move to end, put <code>chassis.waitUntilDone();</code> before it.</p>
+<p>An auto written like this runs in matches, but it doesn’t show on the Auto screen, the buttons there won’t change it, and the A button still runs the one picked on the brain. LemLib’s guides cover <a href="https://lemlib.readthedocs.io/en/stable/tutorials/5_angular_motion.html">turning</a>, <a href="https://lemlib.readthedocs.io/en/stable/tutorials/6_lateral_motion.html">driving</a> and <a href="https://lemlib.readthedocs.io/en/stable/tutorials/8_motion_chaining.html">joining moves together</a>.</p>
       </section>
       <section id="pid" aria-labelledby="pid-title">
 <h2 id="pid-title">Tune the PID</h2>
-<p>PID decides how the robot speeds up, slows down and stops. Tuning it makes your autos more accurate.</p>
+<p>PID decides how the robot speeds up, slows down and stops. It’s different for every robot, so ours won’t be right for yours. Tune it after the robot is built, and again if its weight changes a lot.</p>
 <img class="shot" src="/vision-ui/pid-turn-after.png?v=4" width="480" height="272" loading="lazy" alt="The PID screen after a turn test, with 3% overshoot and a 0.50 second settle time.">
-<ol>
-<li>Unplug field control. Put the robot down with <b>at least 3 feet clear</b> in front and behind.</li>
-<li>Tap <b>PID</b>, choose <b>Drive</b> or <b>Turn</b>, then tap <b>Start tuner</b>.</li>
-<li>Press <b>A</b> on the controller. Drive moves 24 inches and Turn spins 90°. The next test goes back the other way.</li>
-<li>Look at the graph, change a number and test again.</li>
-</ol>
-<div class="table"><table><thead><tr><th>Controller</th><th>What it does</th></tr></thead><tbody><tr><td>Up / Down</td><td>Pick kP, kI or kD</td></tr><tr><td>Left / Right</td><td>Lower or raise it. Hold to keep going.</td></tr><tr><td>L1 / R1</td><td>Smaller or bigger steps</td></tr><tr><td>X</td><td>Switch between Drive and Turn</td></tr><tr><td>Y</td><td>Go back to the numbers in your code</td></tr><tr><td>A</td><td>Run a test</td></tr><tr><td>B, or move a stick</td><td>Stop the test</td></tr></tbody></table></div>
-<h3>What to change</h3>
+<h3>What the numbers do</h3>
 <ul>
-<li>Too slow, or stops short: raise kP.</li>
-<li>Goes past the target or wobbles: raise kD, or lower kP.</li>
-<li>Leave kI at 0 unless it always stops a little short.</li>
+<li><b>kP</b> is how hard it pushes towards the target. Too low and it’s slow or stops short. Too high and it goes past and wobbles.</li>
+<li><b>kD</b> is the brakes. It slows the robot as it gets close. Too low and it goes past. Too high and it gets jerky or slow.</li>
+<li><b>kI</b> adds a push if it stays a little short. Most robots don’t need it, so leave it at 0.</li>
 </ul>
-<p><b>The brain doesn’t save these numbers.</b> Copy the good ones into <code>lateralPID</code> (Drive) and <code>angularPID</code> (Turn) in <code>src/main.cpp</code>, then upload again.</p>
+<h3>Run a test</h3>
+<ol>
+<li>Unplug field control. Use a charged battery and real field tiles.</li>
+<li>Put the robot down with <b>at least 3 feet clear</b> in front and behind.</li>
+<li>Tap <b>PID</b>, choose <b>Turn</b>, then tap <b>Start tuner</b>. Do Turn first, since driving straight depends on it.</li>
+<li>Let go of the sticks and press <b>A</b> on the controller. Turn spins 90° and Drive moves 24 inches. The next test goes back the other way.</li>
+<li>Look at the graph, change one number and press A again.</li>
+</ol>
+<div class="table two"><table><thead><tr><th>Button</th><th>What it does with the tuner on</th></tr></thead><tbody><tr><td>Up / Down</td><td>Pick kP, kI or kD</td></tr><tr><td>Left / Right</td><td>Lower or raise it. Hold to keep going.</td></tr><tr><td>L1 / R1</td><td>Smaller or bigger steps, from 0.001 to 10</td></tr><tr><td>X</td><td>Switch between Drive and Turn</td></tr><tr><td>Y</td><td>Go back to the numbers in your code</td></tr><tr><td>A</td><td>Run a test</td></tr><tr><td>B, or move a stick</td><td>Stop the test</td></tr></tbody></table></div>
+<p><b>Keep hands clear.</b> L1 and R1 still move the claw and lift while the tuner is on.</p>
+<h3>How to find good numbers</h3>
+<ol>
+<li>Set kI and kD to 0.</li>
+<li>Raise kP until the robot goes a bit past the target and wobbles back.</li>
+<li>Raise kD until the wobble stops.</li>
+<li>Try raising kP again, then kD again. Stop when it gets worse, and go back one step.</li>
+<li>Do the same for the other one, Drive or Turn.</li>
+</ol>
+<h3>Read the graph</h3>
+<p>The blue line is what the robot did, the dashed line is the target and the grey line is your last test, so you can compare. The small number next to each result is how much it changed.</p>
+<div class="table"><table><thead><tr><th>Result</th><th>What it means</th><th>Aim for</th></tr></thead><tbody><tr><td>Overshoot</td><td>How far it went past the target</td><td>Under 5%</td></tr><tr><td>Settle time</td><td>How long until it stayed within 1 inch or 2°</td><td>As low as you can get</td></tr><tr><td>Final error</td><td>How far off it ended</td><td>Under 0.5 inch or 1°</td></tr></tbody></table></div>
+<h3>Save them</h3>
+<p><b>The brain forgets these numbers when the program restarts.</b> Write down the good ones and put them in <b>STEP 3</b> of <code>src/main.cpp</code>. Drive goes in <code>lateralPID</code> and Turn goes in <code>angularPID</code>. Then upload again.</p>
+<h3>The other PID settings</h3>
+<p>These tell LemLib when a move counts as finished:</p>
+<pre tabindex="0"><code>lemlib::ControllerSettings lateralPID(
+    5,    // kP
+    0,    // kI
+    4,    // kD
+    3,    // anti windup
+    1,    // small error range, in inches
+    100,  // small error time, in milliseconds
+    3,    // large error range, in inches
+    500,  // large error time, in milliseconds
+    20    // slew
+);</code></pre>
+<ul>
+<li><b>Small error:</b> the move ends once it’s been within 1 inch for 100 milliseconds.</li>
+<li><b>Large error:</b> it also ends once it’s been within 3 inches for 500 milliseconds, in case it can’t get closer.</li>
+<li><b>Slew:</b> how fast it’s allowed to speed up. Lower is gentler, which helps if the wheels slip or the robot tips. 0 turns it off.</li>
+<li><b>Anti windup:</b> only matters if you use kI.</li>
+</ul>
+<p>In the download, most of these are 0 for driving, so <b>a drive step can use all of its time</b> even after it gets there. The numbers above are a good place to start if you want it to move on sooner. For <code>angularPID</code>, the ranges are in degrees. LemLib has a <a href="https://lemlib.readthedocs.io/en/stable/tutorials/4_pid_tuning.html">full tuning guide</a> too.</p>
       </section>
       <section id="screens" aria-labelledby="screens-title">
-<h2 id="screens-title">What’s on the screen</h2>
+<h2 id="screens-title">What’s on each screen</h2>
 <p>Tap a button on the right, or swipe up and down.</p>
-<div class="table"><table><thead><tr><th>Screen</th><th>What it’s for</th></tr></thead><tbody><tr><td>Auto</td><td>Pick your auto and watch the route. The buttons restart it, pause it or skip to the next step.</td></tr><tr><td>Stats</td><td>Heat, current and speed of each motor, robot position, sensors and batteries.</td></tr><tr><td>PID</td><td>Test and tune driving and turning.</td></tr><tr><td>Theme</td><td>Switch between light and dark. It’s remembered if there’s an SD card.</td></tr></tbody></table></div>
-<h3>Colours on Stats</h3>
+<h3>Auto</h3>
+<p>Pick your auto and watch the route. The top right says “Ready” and the battery charge, or what’s wrong.</p>
+<h3>Stats</h3>
+<div class="table two"><table><thead><tr><th>Tab</th><th>What it shows</th></tr></thead><tbody><tr><td>Drive</td><td>Heat, current and speed of each drive motor, with its port.</td></tr><tr><td>Lift</td><td>The same for up to 6 lift motors.</td></tr><tr><td>Odom</td><td>Where the robot thinks it is: x, y and heading. Also the tracking wheel.</td></tr><tr><td>IMU</td><td>If the inertial sensor is ready, plus heading, total turning and tilt.</td></tr><tr><td>Battery</td><td>Robot battery charge, heat and voltage, and the controller’s connection and battery.</td></tr></tbody></table></div>
+<p>The colour on the side of each box tells you if it’s OK:</p>
+<div class="table"><table><thead><tr><th></th><th>Green</th><th>Yellow</th><th>Red</th></tr></thead><tbody><tr><td>Motor or battery heat</td><td>Under 45°C</td><td>45°C or more</td><td>55°C or more. Motors get weaker from here, so let them cool.</td></tr><tr><td>Battery charge</td><td>60% or more</td><td>Under 60%</td><td>Under 30%. Charge it now.</td></tr><tr><td>Plugged in</td><td>Connected</td><td></td><td>“Unplugged”. Check the cable and port.</td></tr></tbody></table></div>
+<p>A number like <b>+10°</b> next to a motor means it got that much hotter in the last couple of minutes. If one motor heats up faster than the others, look for something rubbing.</p>
+<h3>PID</h3>
+<p>Test and <a href="#pid">tune</a> driving and turning.</p>
+<h3>Theme</h3>
+<p>Switches between light and dark. Light is easier to read outside or under bright lights. It’s remembered if there’s an SD card.</p>
+      </section>
+      <section id="match" aria-labelledby="match-title">
+<h2 id="match-title">Match day</h2>
+<h3>Before you leave the pits</h3>
 <ul>
-<li><b>Motor and battery heat:</b> green is under 45°C, yellow is 45°C or more, and red is 55°C or more. Motors get weaker from 55°C.</li>
-<li><b>Battery charge:</b> green is 60% or more, and yellow is under 60%. Red is under 30%, so charge it.</li>
-<li><b>Red “Unplugged”:</b> check the cable and port.</li>
+<li>Robot battery is 60% or more, and so is the controller.</li>
+<li>No red or yellow dots on Stats.</li>
+<li>Motors have cooled down.</li>
+<li>The A button is <a href="#controls">turned off</a>.</li>
 </ul>
-<h3>During a match</h3>
-<p>Your auto choice locks while the auto runs. In driver control the screen shows your match picture and ignores taps. The normal screens come back when the robot is disabled.</p>
+<h3>At the field</h3>
+<ol>
+<li>Put the robot on its starting place, start the program and don’t touch it until “Calibrating” goes away.</li>
+<li>Tap <b>Auto</b> and tap the auto you want. The picked one is the solid button.</li>
+<li>Check the top right says “Ready”.</li>
+</ol>
+<h3>What the screen does during the match</h3>
+<div class="table two"><table><thead><tr><th>Part of the match</th><th>The screen</th></tr></thead><tbody><tr><td>Waiting to start</td><td>Everything works. You can still change your auto.</td></tr><tr><td>Autonomous</td><td>Says “Locked”. You can’t change the auto while it runs.</td></tr><tr><td>Driver control</td><td>Shows your match picture and ignores taps, so it can’t be bumped.</td></tr><tr><td>After the match</td><td>The normal screens come back.</td></tr></tbody></table></div>
       </section>
       <section id="different" aria-labelledby="different-title">
 <h2 id="different-title">If your robot is different</h2>
@@ -312,17 +527,22 @@ chassis.arcade(leftY, rightX);</code></pre>
                        Master, lateralPID, angularPID});</code></pre>
 <h3>No claw</h3>
 <p>Delete the <code>CLAW_PISTON</code> and <code>claw</code> lines, and the L1/L2 part of <code>opcontrol()</code>.</p>
+<h3>Something else, like an intake</h3>
+<p>If you don’t have a lift, the easy way is to use the lift code for it. Put your intake’s ports in <code>LIFT_A</code> and <code>LIFT_B</code>, and R1 and R2 will spin it in and out. The Stats tab will still say Lift. For one motor, delete <code>LIFT_B</code> and take it out of <code>liftMotors</code>.</p>
 <h3>Not six drive motors</h3>
-<p>Add or remove motors inside <code>leftMotors({...})</code> and <code>rightMotors({...})</code>. The screen always shows three per side. With two, the third says “Unplugged”. With four, the fourth isn’t shown.</p>
+<p>Add or remove motors inside <code>leftMotors({...})</code> and <code>rightMotors({...})</code>. The screen always shows three per side. With two, the third says “Unplugged” and Stats keeps a red dot. With four, the fourth isn’t shown, but it still drives.</p>
 <h3>No tracking wheel</h3>
-<p>Your autos can use the drive motors to measure distance instead. Change <code>&amp;verticalOdom</code> to <code>nullptr</code> in <code>sensors</code>. It’s less accurate, Odom will say “Unplugged”, and the PID tuner won’t run without the rotation sensor.</p>
+<p>LemLib can measure distance with the drive motors instead. Change <code>&amp;verticalOdom</code> to <code>nullptr</code> in <code>sensors</code>. It’s less accurate because drive wheels slip. Odom will say “Unplugged”, and the PID tuner won’t run without the rotation sensor.</p>
+<h3>No inertial sensor</h3>
+<p>We don’t recommend it. Turns won’t be accurate, the PID tuner won’t run and the screen will always say “No IMU”.</p>
       </section>
       <section id="existing" aria-labelledby="existing-title">
 <h2 id="existing-title">Add it to your own project</h2>
-<p>If you’re new to PROS, start from the download instead. Your project needs PROS 4.2.3, LVGL 9.2.0 and LemLib 0.5.6.</p>
+<p>If you’re new to PROS, start from the download instead. Your project needs PROS 4.2.3, LVGL 9.2.0 and LemLib 0.5.6. You can see your versions in <code>project.pros</code>.</p>
 <ol>
+<li>Make a copy of your project first, in case something goes wrong.</li>
 <li>Copy these into the same places in your project: <code>src/ui/</code>, <code>src/robot.cpp</code>, <code>src/pid_tuner.cpp</code>, <code>src/autons.cpp</code>, <code>include/ui/</code>, <code>include/robot.hpp</code>, <code>include/pid_tuner.hpp</code> and <code>include/autons.hpp</code>.</li>
-<li>Remove any other code that draws on the brain, like <code>pros::lcd</code>.</li>
+<li>Remove any other code that draws on the brain, like <code>pros::lcd</code> or another auto picker.</li>
 <li>Add <code>#include "robot.hpp"</code> to your <code>main.cpp</code> and connect it:</li>
 </ol>
 <pre tabindex="0"><code>void initialize() {
@@ -344,12 +564,29 @@ void opcontrol() {
         pros::delay(10);
     }
 }</code></pre>
-<p>Use your own names for the chassis, motors, sensors and controller.</p>
+<p>Use your own names for the chassis, motors, sensors and controller. Keep <code>startInterface</code> before <code>calibrate</code>, so the screen shows up right away.</p>
+      </section>
+      <section id="update" aria-labelledby="update-title">
+<h2 id="update-title">Get a newer version</h2>
+<ol>
+<li>Keep your old folder. Don’t unzip the new one on top of it.</li>
+<li>Download and unzip the new version.</li>
+<li>Copy your <code>src/autons.cpp</code> into it.</li>
+<li>Copy your ports, robot numbers, PID and drive style into the new <code>src/main.cpp</code> by hand, since that file may have changed.</li>
+<li>Upload and <a href="#check">check it</a> again. Don’t update right before a competition.</li>
+</ol>
       </section>
       <section id="problems" aria-labelledby="problems-title">
 <h2 id="problems-title">Fix a problem</h2>
-<div class="table"><table><thead><tr><th>Problem</th><th>Try this</th></tr></thead><tbody><tr><td>It won’t build</td><td>Read the first error, not the last. It’s usually a missing comma, or a count in <code>routines</code> that’s too big.</td></tr><tr><td>It won’t upload</td><td>Check the USB cable and that the brain is on. Close other programs using the brain, like VEXcode.</td></tr><tr><td>Everything says “Unplugged”</td><td>Your ports are still 0. See <a href="#ports">Set your ports</a>.</td></tr><tr><td>“No IMU”</td><td>Check the inertial sensor’s cable and <code>IMU_PORT</code>.</td></tr><tr><td>The robot drives the wrong way</td><td>Flip the minus sign on that motor’s port.</td></tr><tr><td>It drives too far or not far enough</td><td>Check the tracking wheel size, and that its number goes up when you push the robot forward.</td></tr><tr><td>Turns are off</td><td>Keep the robot still while it calibrates. Then tune Turn PID.</td></tr><tr><td>An auto stops early</td><td>Give that step more time.</td></tr><tr><td>No field picture</td><td>Check the file is named <code>override.bmp</code>, isn’t in a folder, and the card is FAT32.</td></tr><tr><td>The tuner won’t start</td><td>Unplug field control, let go of the sticks, and check the inertial and rotation sensors on Stats.</td></tr><tr><td>Light or dark mode resets</td><td>It needs an SD card in the brain to remember.</td></tr></tbody></table></div>
-<p>Still stuck? <a href="https://github.com/shreyasrawat/Vision-UI/issues">Ask on GitHub</a>. Say what you did and copy in the error.</p>
+<h3>Building and uploading</h3>
+<div class="table two"><table><thead><tr><th>Problem</th><th>Try this</th></tr></thead><tbody><tr><td>It won’t build</td><td>Read the first error, not the last. It says the file and line. It’s usually a missing comma, semicolon or bracket.</td></tr><tr><td>It says a file or command isn’t found</td><td>Make sure you opened the folder with <code>project.pros</code> right inside it. Then restart VS Code.</td></tr><tr><td>“too many initializers” or a <code>routines</code> error</td><td>Check each line in <code>routines</code> has all six parts, with commas between them.</td></tr><tr><td>It can’t find the brain</td><td>Try another USB cable or port, and check the brain is on. Close other programs using the brain, like VEXcode.</td></tr><tr><td>It builds, but nothing changed</td><td>Use <b>Build &amp; Upload</b>, not just Build, and run the new program on the brain.</td></tr></tbody></table></div>
+<h3>On the robot</h3>
+<div class="table two"><table><thead><tr><th>Problem</th><th>Try this</th></tr></thead><tbody><tr><td>Everything says “Unplugged”</td><td>Your ports are still 0. See <a href="#ports">Set your ports</a>.</td></tr><tr><td>One motor says “Unplugged”</td><td>Check both ends of the cable, then the port number. Try another cable.</td></tr><tr><td>“No IMU”</td><td>Check the inertial sensor’s cable and <code>IMU_PORT</code>.</td></tr><tr><td>It stays on “Calibrating”</td><td>Keep the robot still. If it never ends, unplug the sensor, plug it back in and restart the program.</td></tr><tr><td>“No remote”</td><td>Turn the controller on and pair it with the brain.</td></tr><tr><td>The robot spins when you push forward</td><td>One side is backwards. Flip the minus signs on that whole side.</td></tr><tr><td>The robot is slow and motors get hot</td><td>One motor may be fighting the others. Check each wheel <a href="#check">off the ground</a>.</td></tr><tr><td>The robot creeps when you let go</td><td>Raise the deadband in <a href="#style">how the sticks feel</a>.</td></tr></tbody></table></div>
+<h3>Autos and PID</h3>
+<div class="table two"><table><thead><tr><th>Problem</th><th>Try this</th></tr></thead><tbody><tr><td>It drives too far or not far enough</td><td>Check the tracking wheel size, and that its number goes up when you push the robot forward.</td></tr><tr><td>Turns are off</td><td>Keep the robot still while it calibrates. Then tune Turn PID.</td></tr><tr><td>It goes the wrong way from the start</td><td>Check the start direction in <code>routines</code>, and that the robot is really facing that way.</td></tr><tr><td>The last step never runs</td><td>The step count in <code>routines</code> is too small.</td></tr><tr><td>A step stops early</td><td>Give it more time.</td></tr><tr><td>It waits too long after each step</td><td>Give it less time, or change the <a href="#pid">other PID settings</a>.</td></tr><tr><td>It’s different every run</td><td>Check for a loose tracking wheel, a low battery, or the robot not starting in the same spot.</td></tr><tr><td>The tuner won’t start</td><td>Unplug field control, let go of the sticks, and check the inertial and rotation sensors on Stats.</td></tr><tr><td>PID numbers went back</td><td>The brain doesn’t save them. Put them in <code>src/main.cpp</code>.</td></tr></tbody></table></div>
+<h3>SD card</h3>
+<div class="table two"><table><thead><tr><th>Problem</th><th>Try this</th></tr></thead><tbody><tr><td>No field picture</td><td>Check the file is named <code>override.bmp</code>, isn’t in a folder, and the card is FAT32. Then restart the brain.</td></tr><tr><td>No match picture</td><td>It has to be a PNG named <code>brainscreen.png</code>, up to 1024 × 600.</td></tr><tr><td>Light or dark mode resets</td><td>It needs an SD card in the brain to remember.</td></tr></tbody></table></div>
+<p>Still stuck? <a href="https://github.com/shreyasrawat/Vision-UI/issues">Ask on GitHub</a>. Say what you did, what happened, and copy in the first error.</p>
       </section>
       </div>
     </div>
