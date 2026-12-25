@@ -12,7 +12,7 @@ These need repository admin access.
 2. **Settings → General → Social preview:** upload `docs/images/banner.png`.
 3. **Settings → Code security:** enable private vulnerability reporting (used by
    `SECURITY.md`), secret scanning and push protection.
-4. **Settings → Branches:** protect `main` and require the CI checks.
+4. **Settings → Branches:** protect `main` and require pull request reviews.
 5. Discussions are optional. If you turn them on, add a link to
    `.github/ISSUE_TEMPLATE/config.yml`.
 
