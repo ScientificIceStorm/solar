@@ -3,7 +3,7 @@
 <title>Match studio · ScoutVision</title>
 <link rel="stylesheet" href="/scoutvision/dashboard.css">
 <link rel="stylesheet" href="/scoutvision/import/studio.css?v=load11">
-<script type="module" src="/scoutvision/import/studio.js?v=fitted3"></script><link rel="stylesheet" href="/scoutvision/solar-shell.css?v=solar1">
+<script type="module" src="/scoutvision/import/studio.js?v=reader1"></script><link rel="stylesheet" href="/scoutvision/solar-shell.css?v=solar1">
 <link rel="stylesheet" href="/scoutvision/solar-theme.css?v=solar8">
 <script src="/profile.js?v=account-5" defer></script>
 <script src="/scoutvision/sv-nav.js?v=1" defer></script>
@@ -42,7 +42,7 @@
 <div class="sv-shell">
 <aside class="sv-sidebar">
 <a class="sv-brand" href="/scoutvision/"><span>ScoutVision<small>by SolarScout</small></span></a>
-<nav class="sv-nav" aria-label="ScoutVision"><a href="/scoutvision/">Home</a><a href="/scoutvision/matches/">Matches</a><a aria-current="page" href="/scoutvision/import/">Match studio</a><a href="/scoutvision/import/?mode=train">Review &amp; train</a></nav>
+<nav class="sv-nav" aria-label="ScoutVision"><a href="/scoutvision/">Home</a><a href="/scoutvision/matches/">Matches</a><a href="/scoutvision/live/">Live match</a><a aria-current="page" href="/scoutvision/import/">Match studio</a><a href="/scoutvision/import/?mode=train">Review &amp; train</a></nav>
 <div class="sv-foot"><a href="/">← Solar</a></div>
 </aside>
 <main class="sv-main">
@@ -72,6 +72,7 @@
 <div class="studio-metadata"><label class="studio-field">Event name <input id="event" required maxlength="180"></label><label class="studio-field">Match label <input id="round" required maxlength="100" placeholder="Qualifier 17"></label></div>
 <div class="studio-metadata"><label class="studio-field">Red team 1 <input id="team-0" required maxlength="9"></label><label class="studio-field">Red team 2 <input id="team-1" required maxlength="9"></label>
 <label class="studio-field">Blue team 1 <input id="team-2" required maxlength="9"></label><label class="studio-field">Blue team 2 <input id="team-3" required maxlength="9"></label></div>
+<label class="studio-field"><span><input type="checkbox" id="find-times" checked> Find driver control by itself</span> <span class="hint">Driver control starts when the robots move again after the pause and lasts 1:45. Untick to set the times yourself.</span></label>
 <div class="studio-metadata studio-times">
 <label class="studio-field">Auton start (sec) <input id="start" type="number" value="0" min="0" step="any" required></label>
 <label class="studio-field">Driver start (sec) <input id="driver" type="number" value="15" min="0" step="any" required></label>
@@ -97,7 +98,7 @@
 </div>
 <section class="sv-card workspace-card" id="mark-card">
 <h2>Calibrate the starting frame</h2>
-<p class="hint">Pick a fixed wide camera view. Click the four inside floor corners clockwise from top-left, then the base of each robot.</p>
+<p class="hint">Pick a frame that shows the whole field. ScoutVision marks the floor corners and the four robots itself. Check which robot is which: click one to swap it with its partner. If the marks are off, clear them and click the four corners clockwise from top-left, then the base of each robot.</p>
 <div class="tool-row"><button type="button" class="sv-secondary" id="load-frame" disabled>Load starting frame</button><button type="button" class="sv-secondary" id="undo" disabled>Undo</button><button type="button" class="sv-secondary" id="reset-marks" disabled>Clear marks</button></div>
 <p id="mark-status" class="status" role="status"></p>
 <div class="empty-frame" id="mark-placeholder">Choose a video to mark its starting frame.</div>

@@ -10,7 +10,7 @@
 // base model already knows. Every fourth frame (or the last video) is held out; the head is
 // only saved if it beats the base model on those frames.
 
-import {detect, loadScript, modelManifest, overlap, suppress} from "./detector.js?v=load11";
+import {detect, loadScript, modelManifest, overlap, suppress} from "./detector.js?v=reader1";
 import {access} from "./storage.js?v=load11";
 
 // Tunable from the console for experiments; defaults chosen on held-out Mall of America frames.

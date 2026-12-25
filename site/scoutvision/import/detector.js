@@ -103,8 +103,9 @@ async function runtime(name, bytes) {
 }
 
 let webgpuLibrary;
-export async function webgpuRuntime(bytes, size) {
-  webgpuLibrary ||= (async () => {
+/** The WebGPU runtime, or null where the browser has none. */
+export function gpuLibrary() {
+  return webgpuLibrary ||= (async () => {
     const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
     if (!adapter) return null;
     const library = await import("/scoutvision/assets/ort.webgpu.min.mjs");
@@ -113,11 +114,13 @@ export async function webgpuRuntime(bytes, size) {
     library.env.webgpu.adapter = adapter;
     return library;
   })();
+}
+export async function webgpuRuntime(bytes, size) {
   let session, input;
   try {
     report("Starting the detector on your GPU (WebGPU, up to 30 s the first time)…");
     return await withTimeout((async () => {
-      const ort = await webgpuLibrary;
+      const ort = await gpuLibrary();
       if (!ort) return null;
       session = await ort.InferenceSession.create(bytes, {executionProviders:["webgpu","wasm"]});
       input = new ort.Tensor("float32",new Float32Array(3 * size * size),[1,3,size,size]);

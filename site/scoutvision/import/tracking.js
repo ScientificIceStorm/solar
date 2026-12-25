@@ -1,7 +1,11 @@
-import {detect, isYolo, report, suppress} from "./detector.js?v=load11";
-import {loadHead} from "./finetune.js?v=load11";
-import {buildScoring} from "./scoring.js?v=fitted3";
+import {detect, isYolo, overlap, report, suppress} from "./detector.js?v=reader1";
+import {loadHead} from "./finetune.js?v=reader1";
+import {buildScoring, readerSettings} from "./scoring.js?v=reader1";
+import {floorPoint} from "./camera.js?v=reader1";
+import {buildMatchScoring} from "./match-scoring.js?v=reader1";
+import {loadReader, MatchReader} from "./reader.js?v=reader1";
 import {scoringReferences} from "./scoring-model.js?v=load11";
+import {driverStart, identify, tracksFrom} from "./identify.js?v=reader1";
 import {access} from "./storage.js?v=load11";
 
 const square = [[0,0], [144,0], [144,144], [0,144]];
@@ -193,6 +197,30 @@ export function robotPlacement(meta) {
   return {problem, notes, seeds:points.map(([x, y]) => [clamp(x, 0, 144), clamp(y, 0, 144)])};
 }
 
+/**
+ * Loads the match reader and lets it learn the camera from frames spread over the match. Null
+ * when it can not run here or never sees the field; the older corner-based scoring is used then.
+ */
+async function startReader(video, meta, frame, signal) {
+  if (!readerSettings.fitted) return null;
+  try {
+    const reader = new MatchReader(await loadReader());
+    report("Finding the field…");
+    let found = 0;
+    for (const share of [0,.02,.15,.3,.45,.6,.75,.9,.98]) {
+      await seekFrame(video, meta.start + share * (meta.end - meta.start), frame, signal);
+      if (await reader.look(video)) found++;
+    }
+    reader.current = null;
+    if (found >= 3) return reader;
+    console.info("ScoutVision reader could not find the field", found);
+  } catch (error) {
+    if (signal.aborted) throw error;
+    console.info("ScoutVision reader unavailable", error.message);
+  }
+  return null;
+}
+
 export async function analyze(video, meta, update, signal) {
   report("Loading the scoring references…");
   const scoringModel = await scoringReferences();
@@ -205,7 +233,7 @@ export async function analyze(video, meta, update, signal) {
   if (placement.problem) throw new Error(placement.problem);
   const seeds = placement.seeds;
   const duration = meta.end - meta.start, fps = 20;
-  const last = Math.round(duration * fps);
+  let last = Math.round(duration * fps), resumed = null;
   // "Check the scoring" answers for this video become fixed points in the scoring timeline.
   const anchors = meta.clip ? (await access("scoring", "getAll").catch(() => []))
     .filter(label => label.clip === meta.clip && label.at >= meta.start && label.at <= meta.end)
@@ -216,18 +244,29 @@ export async function analyze(video, meta, update, signal) {
   const pointsSeen = slots.map(() => 0);
   const yolo = isYolo(meta.detector);
   const head = meta.adapted && yolo ? await loadHead(meta.detector) : null;
-  const insideField = box => project([box.x + box.w / 2, box.y + box.h * .94])
+  const insideField = box => place([box.x + box.w / 2, box.y + box.h * .94])
     .every(value => value >= -12 && value <= 156);
+  const reader = await startReader(video, meta, frame, signal);
+  const timeline = reader && buildMatchScoring(meta.teams, fps, anchors);
+  // Where a picture point is on the floor: from the camera the reader found, else the marked corners.
+  let camera = null;
+  const place = point => camera ? floorPoint(camera, [point[0] * 1280, point[1] * 720]) : project(point);
+  const sightings = [];
   let scoring, provider, observed = 0, previousFrame = 0, step = fps / 2;
   for (let indexFrame = 0; ; indexFrame = Math.min(last, indexFrame + step)) {
     if (signal.aborted) throw signal.reason;
     await seekFrame(video, meta.start + indexFrame / fps, frame, signal);
-    if (!observed) {
+    const reads = indexFrame % (fps / 2) === 0 || indexFrame === last;
+    if (reader && reads) {
+      camera = await reader.read(video, indexFrame / fps);
+      timeline.add(indexFrame, reader.frames.at(-1));
+    }
+    if (!observed && !reader) {
       report("Setting up goal and toggle reading…");
       scoring = buildScoring(frame, image, meta.teams, fps, scoringModel, anchors);
-      report("Loading the robot detector…");
     }
-    const cameraClear = !observed || scoring.cameraMatches(frame);
+    if (!observed) report("Loading the robot detector…");
+    const cameraClear = !observed || (reader ? Boolean(camera) : scoring.cameraMatches(frame));
     let boxes = [];
     if (cameraClear) {
       const inference = await detect(frame, .18, meta.detector, {head});
@@ -241,9 +280,20 @@ export async function analyze(video, meta, update, signal) {
       }
     }
     const candidates = boxes.map(box => ({
-      xy: project([box.x + box.w / 2, box.y + box.h * .94]),
+      xy: place([box.x + box.w / 2, box.y + box.h * .94]),
       appearance: appearance(frame, box), score:box.score,
     })).filter(point => point.xy.every(value => value >= -12 && value <= 156)).slice(0,8);
+    if (reader?.models.robots) {
+      if (!reads) reader.take(video);
+      const near = cameraClear ? boxes.filter(insideField).slice(0, 8) : [], looks = near.length ? await reader.robots(near) : [];
+      sightings.push({frame:indexFrame, t:indexFrame / fps, boxes:near.map((box, i) => ({...looks[i], score:box.score,
+        xy:place([box.x + box.w / 2, box.y + box.h * .94]), crowded:near.some(other => other !== box && overlap(box, other) > .12)}))});
+      // Driver control lasts 1:45 from when the robots move again, however long the pause was.
+      if (meta.findTimes && resumed === null && reads) {
+        resumed = driverStart(sightings);
+        if (resumed !== null) last = Math.max(indexFrame, Math.min(last, Math.round((resumed + 107) * fps)));
+      }
+    }
     const span = indexFrame - previousFrame;
     const found = assign(slots, candidates, (span || step) / fps)
       .map(point=>cameraClear?point:[point[0],point[1],0]);
@@ -259,7 +309,7 @@ export async function analyze(video, meta, update, signal) {
           : frameNo === indexFrame ? position : [...position.slice(0, 2), 0];
       }
     });
-    if (indexFrame % (fps / 2) === 0 || indexFrame === last) {
+    if (reads && !reader) {
       scoring.read(frame, indexFrame, boxes, found, cameraClear);
     }
     observed++;
@@ -269,15 +319,28 @@ export async function analyze(video, meta, update, signal) {
     // Let the page repaint; the timer keeps analysis going when the window is hidden or minimised.
     if (observed % 4 === 0) await new Promise(resolve => { requestAnimationFrame(resolve); setTimeout(resolve, 50); });
   }
+  if (meta.findTimes) {
+    if (resumed === null) throw new Error("Could not tell when driver control started. Untick \u201cFind driver control by itself\u201d and set the times.");
+    meta.driver = meta.start + resumed; meta.end = meta.start + last / fps;
+  }
+  // With the whole match seen, decide which robot is which all at once.
+  if (sightings.length) {
+    report("Working out which robot is which…");
+    const picks = identify(sightings, seeds, meta.teams.map(entry => entry.alliance));
+    tracksFrom(sightings, picks, slots.length, last).forEach((rows, i) => {
+      tracks[meta.teams[i].team] = rows;
+      pointsSeen[i] = picks.filter(pick => pick[i] >= 0).length;
+    });
+  }
   const trackCoverage = pointsSeen.map(count => Math.round(100 * count / observed));
   if (trackCoverage.filter(coverage => coverage >= 12).length < 3) {
     throw new Error(`The detector found too few team tracks (${trackCoverage.join("%, ")}%). Try Test model on this frame or check the team marks on a clear wide shot.`);
   }
-  Object.values(tracks).forEach(rows=>bridgeBriefGaps(rows,fps));
-  const replay = scoring.finish(meta, tracks, fps, last, provider);
+  if (!sightings.length) Object.values(tracks).forEach(rows=>bridgeBriefGaps(rows,fps));
+  const replay = (timeline || scoring).finish(meta, tracks, fps, last, provider);
   replay.robotDetector = meta.detector || "override";
   replay.robotDetectorTrained = Boolean(head);
-  replay.robotTrackingVersion = 2;
+  replay.robotTrackingVersion = sightings.length ? 3 : 2;
   replay.trackCoverage = trackCoverage;
   return replay;
 }
