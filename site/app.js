@@ -34,7 +34,6 @@ let webcastIndex = {};
 let ratingIndexUpdating = false;
 let ratingDataThrough = null;
 let insightMetric = 'score';
-const comparedTeams = new Set();
 const pendingApi = new Map();
 const isRatingView = () => view === 'teams' || view === 'insights';
 
@@ -109,7 +108,7 @@ async function fetchApi(path, query, quick) {
 const skeletonColumns = {
   skills: ['', 'Team', 'Region', 'Set at', 'Driver', 'Autonomous', 'Score'],
   teams: ['', 'Team', 'Region', 'Matches', 'OpenSkill', 'Solar score'],
-  insights: ['', '', 'Team', 'Record', 'Solar score', 'OpenSkill', 'Win %'],
+  insights: ['', 'Team', 'Record', 'Solar score', 'OpenSkill', 'Win %'],
   events: ['', 'Event', 'Dates'],
 };
 function skeletonTable(columns, rows = 9) {
@@ -124,6 +123,12 @@ function skeletonTable(columns, rows = 9) {
 function scrollListToTop() {
   ui.results.scrollTo(0, 0);
 }
+// The ranking tables scroll inside the page; the wheel works over the title and filters too.
+addEventListener('wheel', (event) => {
+  if (event.ctrlKey || !document.body.classList.contains('list-view') ||
+      event.target.closest?.('#results, .select-list, dialog, #profilePanel, .platforms-menu')) return;
+  ui.results.scrollBy({top: event.deltaY * (event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? innerHeight : 1), behavior: 'instant'});
+}, {passive: true});
 function showListSkeleton() {
   ui.status.textContent = '';
   ui.pagination.hidden = true;
@@ -154,8 +159,9 @@ function switchView() {
   ui.home.hidden = Boolean(detail) || map || account || Object.hasOwn(views, route);
   ui.browse.hidden = Boolean(detail) || !Object.hasOwn(views, route);
   ui.detail.hidden = !detail;
-  // List pages hold the header still and scroll only their data (see styles.css).
-  document.body.classList.toggle('list-view', !ui.browse.hidden);
+  // The ranking tables hold the header still and scroll only their data (see styles.css); Events is
+  // a normal page, so its sections can open as far down as they need.
+  document.body.classList.toggle('list-view', !ui.browse.hidden && route !== 'events');
   ui.browsePanel.dataset.view = route;
   if (!detail) {
     detailId++;
@@ -452,7 +458,7 @@ function renderCalendar(events) {
   $('eventSearchFallback').hidden = true;
   ui.results.innerHTML = '<div class="split-layout events-layout"><div class="calendar-rail">' +
     '<button type="button" class="event-search-trigger" data-event-search aria-haspopup="dialog">Search events</button>' +
-    jumpList('Events', links) + '</div><div class="split-content" tabindex="0" role="region" aria-label="Event list">' +
+    jumpList('Events', links) + '</div><div class="split-content">' +
     '<section class="panel week-card" tabindex="-1" id="events-this-week"><div class="section-heading"><div>' +
     '<h2>This week</h2><p>' + escape(weekName(now)) + '</p></div><span>' + eventCount(current.length) + '</span></div>' +
     (current.length ? eventTable(byWeek(current)[0][1]) : '<p class="status">No events this week.</p>') + '</section>' +
@@ -594,6 +600,7 @@ function switchViewSmoothly() {
   setTimeout(() => {
     if (token !== viewSwap) return;
     switchView();
+    scrollTo({top: 0, behavior: 'instant'});
     out.cancel();
     main.animate([{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}],
       {duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)'});
@@ -1245,7 +1252,7 @@ function renderEvent(data, loadExtras) {
   const content = $('eventContent');
   const tabs = ui.detail.querySelector('.detail-tabs');
   disconnectEventIndicator?.();
-  const indicator = wireSlidingIndicator(tabs, 'button', '[aria-pressed="true"]');
+  const indicator = wireSlidingIndicator(tabs, 'button', '[aria-pressed="true"]', false);
   disconnectEventIndicator = indicator.disconnect;
   const renderRoster = () => {
     const ratings = new Map(standings.filter((row) => row.skill?.matches).map((row) => [row.team.number, row.skill.rating]));
@@ -1531,38 +1538,20 @@ function insightValue(row, key) {
   return Number.isFinite(row[key]) ? row[key] : null;
 }
 
-function comparisonBars(title, entries) {
-  const values = entries.filter(({value}) => Number.isFinite(value));
-  if (!values.length) return '';
-  const max = Math.max(1, ...values.map(({value}) => Math.abs(value)));
-  return '<section class="scout-chart"><h3>' + escape(title) + '</h3>' +
-    values.map(({label, value}) => '<div class="scout-bar"><span>' + escape(label) +
-      '</span><span class="scout-track"><i class="' + (value < 0 ? 'negative' : '') +
-      '" style="width:' + 100 * Math.abs(value) / max + '%"></i></span><b>' +
-      oneDecimal(value) + '</b></div>').join('') + '</section>';
-}
-
 function renderInsights(visible, filtered) {
-  const label = insightColumns.find(([key]) => key === insightMetric)[1];
   const value = (row, key) => {
     const number = insightValue(row, key);
     if (!Number.isFinite(number)) return '—';
     return ['score', 'rating', 'averagePoints', 'averageConceded', 'opr', 'dpr', 'ccwm'].includes(key) ?
       oneDecimal(number) : shown(Math.round(number)) + (key === 'winRate' ? '%' : '');
   };
-  const compared = rows.filter((row) => comparedTeams.has(row.teamNumber));
-  ui.results.innerHTML = '<div class="insights-top"><div><p>Tick up to four teams to compare them.</p>' +
-    '<details><summary>How these numbers work</summary><p>Points are alliance averages; OPR, DPR and CCWM average available division estimates.</p><p>Solar ranks teams by OpenSkill: a rating learned from every match each team played this season, across all events, where beating a highly rated alliance counts for more than beating a weak one. Solar score is that rating as a percentile (0–100). Results from only one event are pulled toward the middle, since one run through a single field says less than results across several events.</p></details></div>' +
+  ui.results.innerHTML = '<div class="insights-top">' +
     '<label>Sort by <select id="insightMetric">' +
     insightColumns.map(([key, name]) => '<option value="' + key + '"' +
       (key === insightMetric ? ' selected' : '') + '>' + name + '</option>').join('') +
     '</select></label></div>' +
-    (compared.length ? comparisonBars(label + ' · selected teams', compared.map((row) =>
-      ({label: row.teamNumber, value: insightValue(row, insightMetric)}))) : '') +
-    table([['<span class="visually-hidden">Compare</span>'], ['', 'rank'], ['Team'], ['Record'], ...insightColumns.map(([, name]) => [name, 'numeric'])],
-      visible.map((row) => '<tr data-row-link><td><input type="checkbox" data-compare="' + escape(row.teamNumber) +
-        '" aria-label="Compare ' + escape(row.teamNumber) + '"' + (comparedTeams.has(row.teamNumber) ? ' checked' :
-          compared.length >= 4 ? ' disabled' : '') + '></td><td class="rank">' + shown(row.rank) + '</td>' + teamCell(row) + '<td class="record">' +
+    table([['', 'rank'], ['Team'], ['Record'], ...insightColumns.map(([, name]) => [name, 'numeric'])],
+      visible.map((row) => '<tr data-row-link><td class="rank">' + shown(row.rank) + '</td>' + teamCell(row) + '<td class="record">' +
         [row.skill?.wins, row.skill?.losses, row.skill?.draws].map(shown).join('–') +
         '</td>' + insightColumns.map(([key]) => '<td class="numeric">' + value(row, key) + '</td>').join('') + '</tr>'));
   $('insightMetric').onchange = (event) => {
@@ -1571,13 +1560,6 @@ function renderInsights(visible, filtered) {
     render();
     scrollListToTop();
     $('insightMetric')?.focus();
-  };
-  for (const checkbox of ui.results.querySelectorAll('[data-compare]')) checkbox.onchange = () => {
-    const number = checkbox.dataset.compare;
-    if (checkbox.checked) comparedTeams.add(number);
-    else comparedTeams.delete(number);
-    render();
-    [...ui.results.querySelectorAll('[data-compare]')].find((item) => item.dataset.compare === number)?.focus();
   };
 }
 
@@ -2018,22 +2000,23 @@ replayDialog.addEventListener('close', () => {
     disposal?.catch?.(() => {});
   } catch {}
 });
-function wireSlidingIndicator(group, control, selected) {
+function wireSlidingIndicator(group, control, selected, hover = true) {
   const indicator = group.querySelector('.nav-indicator');
   function sync(target = group.querySelector(selected)) {
     if (target) {
       indicator.style.transform = 'translateX(' + target.offsetLeft + 'px)';
       indicator.style.width = target.offsetWidth + 'px';
+      if (!hover) Object.assign(indicator.style, {top: target.offsetTop + 'px', height: target.offsetHeight + 'px', bottom: 'auto'});
     }
     indicator.classList.toggle('shown', Boolean(target));
   }
-  group.addEventListener('pointerover', (event) => {
+  if (hover) group.addEventListener('pointerover', (event) => {
     if (event.pointerType === 'touch') return;
     const target = event.target.closest(control);
     if (target) sync(target);
   });
   group.addEventListener('pointerleave', () => sync());
-  group.addEventListener('focusin', (event) => sync(event.target));
+  if (hover) group.addEventListener('focusin', (event) => sync(event.target));
   group.addEventListener('focusout', (event) => {
     if (!group.contains(event.relatedTarget)) sync();
   });

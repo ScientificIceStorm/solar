@@ -11,7 +11,7 @@ html{overflow-x:clip}
   --s-card:#dfe9ff;--s-soft:#f6f7f9;--s-raised:#fff;--s-pill:#e4ecfd;
   --s-red:#c8364a;--s-blue:#2f5fd8;--s-red-card:#ffe8e8;--s-blue-card:#dfe9ff;
   --s-rule:#11182726;--s-bone:#edeff2;--s-bone-light:#f8f9fa;--s-shadow:0 12px 40px #1118271f;
-  --s-font:Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;--s-width:1160px;--s-gutter:24px;
+  --s-font:Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;--s-width:1160px;--s-gutter:24px;--s-ease:cubic-bezier(.2,.8,.2,1);
   color-scheme:light}
 :root[data-theme=dark]{
   --s-bg:#0f1217;--s-ink:#eef0f4;--s-sub:#b9bfca;--s-muted:#9ba2ae;--s-line:#252a33;
@@ -48,7 +48,8 @@ html{overflow-x:clip}
 
 /* Platforms menu: sits outside the nav; theme.js places it. */
 .platforms-menu{position:absolute;z-index:30;top:100%;left:0;display:grid;min-width:210px;padding:8px;border:1px solid var(--s-line);border-radius:20px;background:var(--s-bg);
-  box-shadow:var(--s-shadow);font:500 14.5px/1.2 var(--s-font);letter-spacing:normal}
+  box-shadow:var(--s-shadow);font:500 14.5px/1.2 var(--s-font);letter-spacing:normal;transform-origin:top center;animation:menu-open .22s var(--s-ease)}
+@keyframes menu-open{from{opacity:0;transform:translateY(-8px) scale(.95)}}
 .platforms-menu[hidden]{display:none}
 :root body .masthead .platforms-menu a{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0;padding:12px;border-radius:12px;color:var(--s-ink);text-decoration:none;white-space:nowrap}
 :root body .masthead .platforms-menu a:hover,:root body .masthead .platforms-menu a[aria-current]{background:var(--s-chip)}
@@ -68,7 +69,8 @@ html{overflow-x:clip}
 
 /* ---- Profile panel (theme.js moves it into the bar) ---- */
 #profilePanel{position:absolute;top:100%;right:var(--s-gutter);z-index:30;box-sizing:border-box;width:min(320px,calc(100vw - 2*var(--s-gutter)));padding:20px;border:1px solid var(--s-line);border-radius:24px;
-  background:var(--s-bg);box-shadow:var(--s-shadow);color:var(--s-ink);font:500 14px/1.45 var(--s-font);letter-spacing:normal;text-align:left}
+  background:var(--s-bg);box-shadow:var(--s-shadow);color:var(--s-ink);font:500 14px/1.45 var(--s-font);letter-spacing:normal;text-align:left;
+  transform-origin:top right;animation:menu-open .22s var(--s-ease)}
 #profilePanel[hidden]{display:none}
 #profilePanel form:not([hidden]){display:grid;gap:10px;margin-top:14px}
 #profilePanel label{display:grid;gap:6px;color:var(--s-muted);font-size:13px;font-weight:500}
@@ -125,7 +127,7 @@ html{overflow-x:clip}
   /* Room for the bar under the last line of every page. */
   body:has(.top-nav:not(.legal-nav)){padding-bottom:calc(64px + env(safe-area-inset-bottom))!important}
 }
-@media(prefers-reduced-motion:reduce){.nav-indicator,.platforms-toggle svg,.top-nav>*::after{transition:none!important}}
+@media(prefers-reduced-motion:reduce){.platforms-menu,#profilePanel{animation:none!important}.nav-indicator,.platforms-toggle svg,.top-nav>*::after{transition:none!important}}
 
 /* Theme switch (theme.js): the page cross-fades as a whole, so nothing eases on its own underneath. */
 .theme-shift,.theme-shift *,.theme-shift::before,.theme-shift ::before,.theme-shift ::after{transition:none!important}
