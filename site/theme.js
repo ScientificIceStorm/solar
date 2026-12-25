@@ -1,5 +1,5 @@
-// Solar page chrome shared by the main pages: light/dark theme toggle, the masthead fade once the
-// page scrolls, the Platforms menu, custom filter dropdowns, and the circle ripple on nav items, filters and buttons.
+// Solar page chrome shared by the main pages: light/dark theme toggle, the masthead's hairline once the
+// page scrolls, the Platforms menu, and custom filter dropdowns.
 (() => {
   const root = document.documentElement;
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -9,7 +9,7 @@
   // first paint; this wires the toggle and keeps the browser chrome colour in step.
   const apply = (theme) => {
     root.dataset.theme = theme;
-    if (meta) meta.content = theme === 'dark' ? '#050b1c' : '#103cbb';
+    if (meta) meta.content = theme === 'dark' ? '#0f1217' : '#ffffff';
     document.querySelectorAll('.theme-toggle').forEach((button) => {
       button.setAttribute('aria-pressed', String(theme === 'dark'));
       button.title = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
@@ -23,34 +23,6 @@
     root.classList.add('theme-shift');
     apply(next);
     setTimeout(() => root.classList.remove('theme-shift'), 450);
-  });
-
-  // ---- Minimal mode ------------------------------------------------------------------------------
-  // A switch in the profile panel: a flat page with no photo, glass, glow, motion or extras. Saved
-  // in this browser; the <head> snippet applies it before first paint, like the theme.
-  const minimal = () => root.hasAttribute('data-minimal');
-  const profile = document.getElementById('profilePanel');
-  if (profile && !profile.querySelector('.minimal-switch')) {
-    const row = document.createElement('div');
-    row.className = 'profile-setting';
-    row.innerHTML = '<span id="minimalLabel">Minimal mode<small>Plain background, no effects or extras</small></span>' +
-      '<button type="button" class="minimal-switch" role="switch" aria-labelledby="minimalLabel"></button>';
-    profile.append(row);
-  }
-  const syncMinimal = () => document.querySelectorAll('.minimal-switch')
-    .forEach((button) => button.setAttribute('aria-checked', String(minimal())));
-  syncMinimal();
-  document.addEventListener('click', (event) => {
-    if (!event.target.closest('.minimal-switch')) return;
-    root.toggleAttribute('data-minimal', !minimal());
-    try { localStorage.setItem('solarMinimal', minimal() ? '1' : '0'); } catch {}
-    syncMinimal();
-  });
-  // Another tab changed it: follow along.
-  addEventListener('storage', (event) => {
-    if (event.key !== 'solarMinimal') return;
-    root.toggleAttribute('data-minimal', event.newValue === '1');
-    syncMinimal();
   });
 
   // ---- Masthead: its height for sticky bars below it, and a fade once content slides under it --
@@ -169,7 +141,7 @@
   // ---- Dropdowns -----------------------------------------------------------------------------------
   // Filter selects get a custom button and list. The real <select> stays in the page (hidden), so
   // app.js keeps reading .value and listening for 'change' exactly as before.
-  const SELECTS = '.toolbar select, .detail-toolbar select, #mapFilter';
+  const SELECTS = '.toolbar select, .detail-toolbar select, #mapFilter, #insightMetric';
   let open = null;
   const labelOf = (select) => select.selectedOptions[0]?.textContent || select.options[0]?.textContent || '';
   function setLabel(dropdown, animate) {
@@ -327,19 +299,4 @@
   const enhanceAll = () => document.querySelectorAll(SELECTS).forEach(enhance);
   enhanceAll();
   new MutationObserver(enhanceAll).observe(document.body, {childList: true, subtree: true});
-
-  // ---- Ripple ------------------------------------------------------------------------------------
-  const RIPPLE = '.top-nav > a, .platforms-toggle, #profileToggle, .theme-toggle, .select-button, .toolbar button, .table-footer button, .detail-tabs button, #profilePanel button, .home-search button, .event-search-trigger';
-  document.addEventListener('pointerdown', (event) => {
-    const host = event.target.closest(RIPPLE);
-    if (!host || host.disabled || minimal() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const box = host.getBoundingClientRect();
-    const size = Math.hypot(box.width, box.height) * 2;
-    const ripple = document.createElement('span');
-    ripple.className = 'ripple';
-    ripple.style.cssText = `width:${size}px;height:${size}px;left:${event.clientX - box.left - size / 2}px;top:${event.clientY - box.top - size / 2}px`;
-    host.classList.add('ripple-host');
-    host.append(ripple);
-    ripple.addEventListener('animationend', () => ripple.remove());
-  });
 })();

@@ -107,13 +107,13 @@ async function fetchApi(path, query, quick) {
 
 // Shimmering placeholder rows while a list loads, shaped like the table that's coming.
 const skeletonColumns = {
-  skills: ['Rank', 'Team', 'Name', 'Region', 'Skills', 'Driver', 'Autonomous', 'Set at'],
-  teams: ['Rank', 'Team', 'Name', 'Region', 'Solar score', 'OpenSkill', 'Rated'],
-  insights: ['Rank', 'Team', 'Name', 'Region', 'Solar score', 'OpenSkill', 'Rated'],
-  events: ['Event', 'Location', 'Dates'],
+  skills: ['', 'Team', 'Region', 'Set at', 'Driver', 'Autonomous', 'Score'],
+  teams: ['', 'Team', 'Region', 'Matches', 'OpenSkill', 'Solar score'],
+  insights: ['', '', 'Team', 'Record', 'Solar score', 'OpenSkill', 'Win %'],
+  events: ['', 'Event', 'Dates'],
 };
 function skeletonTable(columns, rows = 9) {
-  const widths = [28, 52, 140, 96, 44, 50, 60, 150];
+  const widths = [24, 130, 90, 150, 40, 40, 48];
   const cell = (k, r) => '<td><span class="sk" style="width:' + Math.round(widths[k % widths.length] * (0.75 + ((r * 7 + k * 3) % 5) / 10)) + 'px"></span></td>';
   return '<div class="table-wrap skeleton" role="status" aria-label="Loading"><table><thead><tr>' +
     columns.map((label) => '<th scope="col">' + escape(label) + '</th>').join('') + '</tr></thead><tbody>' +
@@ -190,10 +190,7 @@ function switchView() {
   }
   view = route;
   const [title, placeholder] = views[view];
-  ui.title.replaceChildren(title);
-  const dot = document.createElement('span');
-  dot.textContent = '.';
-  ui.title.append(dot);
+  ui.title.textContent = title;
   ui.search.placeholder = placeholder;
   ui.search.setAttribute('aria-label', placeholder.replace('…', ''));
   ui.search.value = '';
@@ -336,8 +333,13 @@ function table(columns, body) {
 function eventRow(event) {
   const name = escape(event.name);
   const link = event.sku ? eventLink(event.sku, event.name, event.seasonId) : name;
-  return '<tr data-row-link><td>' + link + '<span data-webcast-sku="' + escape(event.sku) + '"></span></td><td class="event-detail">' + escape(locationText(event.location)) +
-    '</td><td class="event-detail event-dates numeric">' + escape(dateRange(event)) + '</td></tr>';
+  const start = new Date(event.start);
+  const known = event.start && !Number.isNaN(start.valueOf());
+  const part = (options) => escape(start.toLocaleDateString(undefined, {...options, timeZone: 'UTC'}));
+  return '<tr data-row-link><td class="event-day">' + (known ? '<small>' + part({month: 'short'}) + '</small><b>' +
+    part({day: 'numeric'}) + '</b>' : '<small>TBD</small>') + '</td><td class="event-name">' + link +
+    '<small>' + escape(locationText(event.location)) + '</small></td><td class="event-dates numeric"><span data-webcast-sku="' +
+    escape(event.sku) + '"></span><span class="event-range">' + escape(dateRange(event)) + '</span></td></tr>';
 }
 
 function updateWebcastBadge(element) {
@@ -380,7 +382,7 @@ function eventCount(count) {
 }
 
 function eventTable(events) {
-  return table([['Event'], ['Location'], ['Dates', 'numeric']], events.map(eventRow));
+  return table([['Date'], ['Event'], ['Dates', 'numeric']], events.map(eventRow));
 }
 
 function weekName(start) {
@@ -510,19 +512,19 @@ function render() {
       return;
     }
     ui.results.innerHTML = table(
-      [['Rank'], ['Team'], ['Name'], ['Region', 'hide-small'], ['Solar score', 'numeric'], ['OpenSkill', 'numeric'], ['Rated', 'numeric']],
-      visible.map((row) => '<tr data-row-link><td>' + shown(row.rank) + '</td><td>' +
-        teamLink(row.teamNumber, ui.season.value) + '</td><td>' + escape(row.teamName || row.organization || '—') +
-        '</td><td class="hide-small">' + escape(row.eventRegion || row.region || '—') +
+      [['', 'rank'], ['Team'], ['Region', 'hide-small'], ['Matches', 'numeric hide-small'], ['OpenSkill', 'numeric hide-small'], ['Solar score', 'numeric']],
+      visible.map((row) => '<tr data-row-link><td class="rank">' + shown(row.rank) + '</td>' + teamCell(row) +
+        '<td class="muted hide-small">' + escape(row.eventRegion || row.region || '—') +
+        '</td><td class="numeric muted hide-small">' + shown(row.skill.matches) +
+        '</td><td class="numeric hide-small">' + oneDecimal(row.skill.rating) +
         '</td><td class="numeric"><span class="score">' + oneDecimal(row.score ?? row.skill.rating) +
-        '</span></td><td class="numeric">' + oneDecimal(row.skill.rating) +
-        '</td><td class="numeric">' + shown(row.skill.matches) + '</td></tr>')
+        '</span><small class="show-phone">' + oneDecimal(row.skill.rating) + ' OpenSkill</small></td></tr>')
     );
     return;
   }
   ui.results.innerHTML = table(
-      [['Rank'], ['Team'], ['Name'], ['Region', 'hide-small'], ['Skills', 'numeric'], ['Driver', 'numeric'],
-        ['Autonomous', 'numeric'], ['Set at', 'hide-small']],
+      [['', 'rank'], ['Team'], ['Region', 'hide-small'], ['Set at', 'hide-small'], ['Driver', 'numeric hide-small'],
+        ['Autonomous', 'numeric hide-small'], ['Score', 'numeric']],
       visible.map(skillsRow)
     );
 }
@@ -535,30 +537,34 @@ function skillsTime(value) {
   return month + ' ' + Number(match[3]) + ', ' + match[4] + ':' + match[5];
 }
 
+// Stop time, best run and time of day are details of one run: they show on hover.
 function skillsRun(score, best, stop, scoredAt) {
   const notes = [];
-  if (stop !== undefined) notes.push('stop ' + stop + 's');
+  if (stop !== undefined) notes.push('Stopped at ' + stop + 's');
   if (best > score) notes.push('best ' + best);
   const when = skillsTime(scoredAt);
-  return '<span class="skills-run"><b>' + escape(score) + '</b><small>' + escape(notes.join(' · ')) + '</small>' +
-    (when ? '<small>' + escape(when) + '</small>' : '') + '</span>';
+  if (when) notes.push(when);
+  return '<span title="' + escape(notes.join(' · ')) + '">' + escape(score) + '</span>';
+}
+
+// Number first, name under it, as in the app.
+function teamCell(row) {
+  const name = row.teamName || row.organization || '';
+  return '<td class="team-cell">' + teamLink(row.teamNumber, ui.season.value) + '<small' +
+    (row.organization && row.organization !== name ? ' title="' + escape(row.organization) + '"' : '') + '>' + escape(name) + '</small></td>';
 }
 
 function skillsRow(row) {
   const event = skillsEvents.get(row.eventSku);
   const date = row.eventStartDate || event?.start?.slice(0, 10) || '';
-  const place = event ? locationText(event.location) : '';
-  return '<tr><td class="muted">' + (row.rank > 0 ? escape(row.rank) : '—') + '</td>' +
-    '<td>' + teamLink(row.teamNumber, ui.season.value) + '</td>' +
-    '<td class="skills-name">' + escape(row.teamName || '—') + (row.organization && row.organization !== row.teamName ?
-      '<small>' + escape(row.organization) + '</small>' : '') + '</td>' +
+  return '<tr data-row-link><td class="rank">' + (row.rank > 0 ? escape(row.rank) : '—') + '</td>' + teamCell(row) +
     '<td class="muted hide-small">' + escape(row.eventRegion || row.region || row.country || '—') + '</td>' +
-    '<td class="numeric"><span class="skills-run"><span class="score">' + escape(row.combinedScore) + '</span>' +
-      (row.combinedStopTime !== undefined ? '<small>stop ' + escape(row.combinedStopTime) + 's</small>' : '') + '</span></td>' +
-    '<td class="numeric">' + skillsRun(row.driverScore, row.maxDriverScore, row.driverStopTime, row.driverScoredAt) + '</td>' +
-    '<td class="numeric">' + skillsRun(row.programmingScore, row.maxProgrammingScore, row.programmingStopTime, row.programmingScoredAt) + '</td>' +
     '<td class="hide-small skills-event">' + (row.eventSku ? eventLink(row.eventSku, event?.name || row.eventSku, ui.season.value) : '—') +
-      '<small>' + escape([date && dateLabelSafe(date), place].filter(Boolean).join(' · ')) + '</small></td></tr>';
+      '<small>' + escape(date && dateLabelSafe(date)) + '</small></td>' +
+    '<td class="numeric hide-small">' + skillsRun(row.driverScore, row.maxDriverScore, row.driverStopTime, row.driverScoredAt) + '</td>' +
+    '<td class="numeric hide-small">' + skillsRun(row.programmingScore, row.maxProgrammingScore, row.programmingStopTime, row.programmingScoredAt) + '</td>' +
+    '<td class="numeric"><span class="score"' + (row.combinedStopTime !== undefined ? ' title="Stopped at ' + escape(row.combinedStopTime) + 's"' : '') + '>' +
+      escape(row.combinedScore) + '</span><small class="show-phone">' + escape(row.driverScore) + ' driver · ' + escape(row.programmingScore) + ' auto</small></td></tr>';
 }
 
 function dateLabelSafe(day) {
@@ -620,10 +626,20 @@ function teamLink(number, season) {
     ? '<a class="team-link" href="' + teamPath(number, season) + '">' + text + '</a>' : text;
 }
 
+// "Harbor Havoc: VEX V5 Robotics Competition Override (HS)" → "Harbor Havoc · HS". The part every event
+// shares goes; a tail that names one grade level stays as a tag, since both grades often share a name.
+function shortEvent(name) {
+  const full = String(name || '');
+  const cut = full.search(/\s*[:\-–|]\s*(?:VEX\s+)?(?:V5RC|V5|VEX|VRC|Robotics)\b|\s+VEX V5 Robotics Competition\s*:/i);
+  if (cut < 4) return full;
+  const tail = full.slice(cut), high = /\bHS\b|high|高中/i.test(tail), middle = /\bMS\b|middle|初中/i.test(tail);
+  return full.slice(0, cut) + (high !== middle ? high ? ' · HS' : ' · MS' : '');
+}
+
 function eventLink(sku, name, season) {
   return /^(RE|VE)-[A-Z0-9-]+$/i.test(sku || '')
     ? '<a class="event-link" href="/event/' + encodeURIComponent(sku) +
-      (season ? '?season=' + encodeURIComponent(season) : '') + '">' + escape(name || sku) + '</a>'
+      (season ? '?season=' + encodeURIComponent(season) : '') + '" title="' + escape(name || sku) + '">' + escape(shortEvent(name) || sku) + '</a>'
     : escape(name || 'Event');
 }
 
@@ -754,21 +770,24 @@ function odds(match) {
   if (!redCount || redCount !== blueCount) return '<span class="muted">—</span>';
   const estimate = match.forecast;
   if (!estimate) return '<span class="muted" title="No earlier match data">—</span>';
-  const width = (value) => Math.max(0, Math.min(100, 100 * Number(value)));
   const label = percent(estimate.red) + ' red, ' + percent(estimate.blue) + ' blue';
-  return '<span class="odds" title="' + escape(label) +
-    '"><span class="odds-label"><b class="red">' + percent(estimate.red) + '</b><b class="blue">' +
-    percent(estimate.blue) + '</b></span><span class="odds-track" role="img" aria-label="' + escape(label) + '">' +
-    '<i style="width:' + width(estimate.red) + '%"></i><i style="width:' + width(estimate.blue) + '%"></i></span></span>';
+  return '<span class="odds" title="Predicted: ' + escape(label) + '"><b class="red">' + percent(estimate.red).slice(0, -1) +
+    '</b> / <b class="blue">' + percent(estimate.blue).slice(0, -1) + '</b></span>';
 }
 
 function score(match) {
   if (!match.completed) return '<span class="muted">—</span>';
   const red = alliance(match, 'red')?.score;
   const blue = alliance(match, 'blue')?.score;
-  return '<span class="final-score"><span class="' + (red > blue ? 'winner red-winner' : '') + '">' + shown(red) +
-    '</span><span class="score-separator">–</span><span class="' + (blue > red ? 'winner blue-winner' : '') + '">' +
-    shown(blue) + '</span></span>';
+  return '<span class="final-score"><span class="red' + (red < blue ? ' lost' : '') + '">' + shown(red) +
+    '</span><span class="score-separator">–</span><span class="blue' + (blue < red ? ' lost' : '') + '">' + shown(blue) + '</span></span>';
+}
+
+// "Qualifier #12" → "Q12", "R16 #1-1" → "R16 1-1", "Final #1-2" → "F 1-2", as the app writes them.
+function shortMatch(match) {
+  const name = String(match.name || match.round || '');
+  return name.replace(/^Qualif\w*\s*#?\s*/i, 'Q').replace(/^Practice\s*#?\s*/i, 'P').replace(/^Finals?\b/i, 'F')
+    .replace(/^Semi-?finals?\b/i, 'SF').replace(/^Quarter-?finals?\b/i, 'QF').replace(/^Round of /i, 'R').replace(/\s*#\s*/, ' ');
 }
 
 // Published ScoutVision analyses (3D replays) by RobotEvents match id, loaded per event or team.
@@ -787,14 +806,14 @@ async function loadAnalyses(query) {
 function markAnalyses(root) {
   for (const row of root.querySelectorAll('tr[data-match]')) {
     const id = analysisLinks.get(Number(row.dataset.match));
-    const label = row.querySelector('.match-label');
-    if (!id || !label || label.querySelector('.analysis-link')) continue;
+    const actions = row.querySelector('.match-actions');
+    if (!id || !actions || actions.querySelector('.analysis-link')) continue;
     const link = document.createElement('a');
     link.className = 'analysis-link';
     link.href = '/scoutvision/replay/?match=' + encodeURIComponent(id);
     link.textContent = '3D';
     link.title = 'ScoutVision 3D analysis: who scored, toggles, cycle times';
-    label.prepend(link);
+    actions.prepend(link);
   }
 }
 
@@ -836,8 +855,8 @@ function matchTable(matches, season, showOdds = true, focusTeam) {
     ['Other matches', matches.filter((match) => ['practice', 'none'].includes(match.round))],
   ];
   return '<div class="match-tables">' + phases.filter(([, rows]) => rows.length).map(([label, rows]) => {
-    const columns = [[label], ['Red alliance'], ['Score / time', 'match-score'], ['Blue alliance'], ['Field']];
-    if (showOdds) columns.push(['Win probability']);
+    const columns = [[label], ['Red'], ['Blue'], ['Score', 'numeric'], ['', 'match-result']];
+    if (showOdds) columns.splice(1, 0, ['Predicted']);
     return table(columns, rows.map((match) => {
       const red = alliance(match, 'red');
       const blue = alliance(match, 'blue');
@@ -850,17 +869,18 @@ function matchTable(matches, season, showOdds = true, focusTeam) {
         (difference > 0 ? 'win' : difference < 0 ? 'loss' : 'tie') : '';
       const redWon = match.completed && red?.score > blue?.score;
       const blueWon = match.completed && blue?.score > red?.score;
-      const mark = {win: 'WIN', loss: 'LOSS', tie: 'TIE', dq: 'DQ'}[outcome] || '';
-      return '<tr data-match="' + escape(match.id) + '" class="match-row ' + outcome + '"><td class="match-cell"' +
-        (mark ? ' data-outcome="' + mark + '"' : '') + '><span class="match-label">' +
-        replayButton(match) + (mark ? '<span class="visually-hidden">' + mark.toLowerCase() + ', </span>' : '') +
-        escape(match.name || match.round) + '</span></td><td class="red alliance-cell' + (redWon ? ' won-alliance' : '') + '">' +
-        allianceTeams(red, season, focusTeam) + '</td><td class="match-score">' + (!match.completed && match.scheduled &&
+      const mark = {win: 'W', loss: 'L', tie: 'T', dq: 'DQ'}[outcome] || '';
+      const spoken = {win: 'Won', loss: 'Lost', tie: 'Tied', dq: 'Disqualified'}[outcome] || '';
+      return '<tr data-match="' + escape(match.id) + '" class="match-row ' + outcome + '"><td class="match-cell"><span class="match-label" title="' +
+        escape(match.name || match.round) + '">' + escape(shortMatch(match)) + '</span><span class="match-actions">' + replayButton(match) + '</span></td>' +
+        (showOdds ? '<td class="match-odds">' + odds(match) + (match.field ? '<small>' + escape(match.field) + '</small>' : '') + '</td>' : '') +
+        '<td class="red alliance-cell' + (blueWon ? ' lost' : '') + '">' + allianceTeams(red, season, focusTeam) +
+        '</td><td class="blue alliance-cell' + (redWon ? ' lost' : '') + '">' + allianceTeams(blue, season, focusTeam) +
+        '</td><td class="match-score numeric">' + (!match.completed && match.scheduled &&
           Number.isFinite(Date.parse(match.scheduled)) ? '<time datetime="' + escape(match.scheduled) +
           '">' + escape(new Date(match.scheduled).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})) +
-          '</time>' : score(match)) + '</td><td class="blue alliance-cell' + (blueWon ? ' won-alliance' : '') + '">' +
-        allianceTeams(blue, season, focusTeam) + '</td><td class="match-field">' + escape(match.field || '—') + '</td>' +
-        (showOdds ? '<td class="match-odds">' + odds(match) + '</td>' : '') + '</tr>';
+          '</time>' : score(match)) + '</td><td class="match-result">' +
+        (mark ? '<span aria-hidden="true">' + mark + '</span><span class="visually-hidden">' + spoken + '</span>' : '') + '</td></tr>';
     }));
   }).join('') + '</div>';
 }
@@ -937,7 +957,7 @@ function bracket(matches, season) {
           (points.length ? points.map(shown).join(' · ') : '—') + '</b></div>';
       };
       return '<article class="bracket-node" style="left:' + index * roundWidth + 'px;top:' +
-        (series.y - 39) + 'px"><header><span>' + escape(series.first.name || series.first.matchNumber) +
+        (series.y - 39) + 'px"><header><span>' + escape(shortMatch(series.first) || series.first.matchNumber) +
         '</span>' + series.games.map(replayButton).join('') + '</header>' +
         row(series.red, 'red', 0) + row(series.blue, 'blue', 1) + '</article>';
     }).join('')).join('') + '</div></div>';
@@ -1083,8 +1103,9 @@ async function loadTeamDetail(code, season, id) {
       const row = leaderboard?.rows.find((item) => item.teamNumber === data.team.number);
       if (!row) return;
       const ranks = row.componentRanks || {};
-      stats.insertAdjacentHTML('beforeend', [
-        ['Solar rank', row.rank], ['OpenSkill rank', ranks.openskill],
+      if (row.rank) stats.querySelector('[data-stat=solar] b').textContent = '#' + row.rank.toLocaleString();
+      stats.querySelector('.more-stats .stats').insertAdjacentHTML('beforeend', [
+        ['OpenSkill rank', ranks.openskill],
         ['Teamwork rank', ranks.teamwork], ['Programming rank', ranks.programming],
         ['Overall Skills rank', ranks.skills], ['Awards rank', ranks.awards],
       ].filter(([, rank]) => rank).map(([label, rank]) => metric(label, '#' + rank)).join(''));
@@ -1094,8 +1115,9 @@ async function loadTeamDetail(code, season, id) {
     skillsRequest.then((rankings) => {
       if (id !== detailId || !stats.isConnected) return;
       const skills = rankings.find((row) => row.teamId === data.team.id);
-      if (skills) stats.insertAdjacentHTML('beforeend',
-        metric('World Skills', skills.combinedScore) + metric('Skills rank', '#' + skills.rank));
+      if (!skills) return;
+      stats.querySelector('[data-stat=skills] b').textContent = '#' + skills.rank.toLocaleString();
+      stats.querySelector('.more-stats .stats').insertAdjacentHTML('beforeend', metric('Skills score', skills.combinedScore));
     });
   };
   let summaryRequest;
@@ -1189,9 +1211,9 @@ function renderEvent(data, loadExtras) {
     event.divisions.map((item) => '<option value="' + escape(item.id) + '"' +
       (item.id === division?.id ? ' selected' : '') + '>' + escape(item.name) + '</option>').join('') +
     '</select></label>' : '';
-  ui.detail.innerHTML = '<div class="detail-intro"><a href="/#events">← Events</a><h1>' + escape(event.name) + '</h1>' +
-    '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-event="' + escape(event.sku) + '" data-name="' + escape(event.name) + '">☆ Favorite</button><p>' +
-    escape([dateRange(event), locationText(event.location)].filter(Boolean).join(' · ')) + '</p></div>' +
+  ui.detail.innerHTML = '<div class="detail-intro"><a class="back-link" href="/#events">← Events</a><h1 title="' + escape(event.name) + '">' + escape(shortEvent(event.name)) + '</h1><p>' +
+    escape([dateRange(event), locationText(event.location)].filter(Boolean).join(' · ')) + '</p>' +
+    '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-event="' + escape(event.sku) + '" data-name="' + escape(event.name) + '">☆ Favorite</button></div>' +
     '<div class="detail-toolbar event-toolbar"><div class="detail-tabs" role="group" aria-label="Event sections">' +
     '<span class="nav-indicator" aria-hidden="true"></span>' +
     sections.map(([key, label]) => '<button type="button" data-section="' + key + '" aria-pressed="' +
@@ -1202,9 +1224,9 @@ function renderEvent(data, loadExtras) {
   const decimalCell = (value) => '<td class="numeric">' + (Number.isFinite(value) ? oneDecimal(value) : '—') + '</td>';
   const standingsTable = () => standings.length ? (data.standingsSource === 'previous'
     ? '<p class="status" role="status">Showing the last posted standings while RobotEvents updates them.</p>' : '') + table(
-    [['Rank'], ['Team'], ['W–L–T'], ['WP', 'numeric'], ['AP', 'numeric'], ['SP', 'numeric'],
+    [['', 'rank'], ['Team'], ['W–L–T'], ['WP', 'numeric'], ['AP', 'numeric'], ['SP', 'numeric'],
       ['OpenSkill', 'numeric'], ['Rated', 'numeric'], ['OPR', 'numeric'], ['DPR', 'numeric'], ['CCWM', 'numeric']],
-    standings.map((row) => '<tr data-team-report="' + escape(row.team.id) + '"><td>' + shown(row.rank) + '</td><td>' +
+    standings.map((row) => '<tr data-team-report="' + escape(row.team.id) + '"><td class="rank">' + shown(row.rank) + '</td><td>' +
       '<button type="button" class="scout-report-link" data-report-team="' + escape(row.team.id) +
       '">' + escape(row.team.number) + '</button></td><td>' +
       [row.wins, row.losses, row.ties].map(shown).join('–') +
@@ -1214,7 +1236,7 @@ function renderEvent(data, loadExtras) {
       '</td><td class="numeric">' + (row.skill?.matches || '—') + '</td>' +
       decimalCell(row.opr) + decimalCell(row.dpr) + decimalCell(row.ccwm) + '</tr>')
   )
-    : data.standingsSource === 'retrying' ? skeletonTable(['Rank', 'Team', 'W–L–T', 'WP', 'AP', 'SP'], 8)
+    : data.standingsSource === 'retrying' ? skeletonTable(['', 'Team', 'W–L–T', 'WP', 'AP', 'SP'], 8)
     : '<p class="status">' + (data.standingsSource === 'missing'
       ? 'Matches have been scored but RobotEvents hasn’t posted standings yet. Solar checks again every minute.'
       : 'Standings have not been posted.') + '</p>';
@@ -1280,7 +1302,7 @@ function renderEvent(data, loadExtras) {
   const renderSkills = () => {
     if (!skills) {
       return awardsError ? '<p class="status" role="status">Could not load skills. ' +
-        '<button type="button" id="retryAwards">Retry</button></p>' : skeletonTable(['Rank', 'Team', 'Skills', 'Driver', 'Autonomous'], 8);
+        '<button type="button" id="retryAwards">Retry</button></p>' : skeletonTable(['', 'Team', 'Score', 'Driver', 'Autonomous'], 8);
     }
     if (!skills.length) {
       return '<p class="status" role="status">' +
@@ -1300,8 +1322,8 @@ function renderEvent(data, loadExtras) {
     const rows = [...teams.values()].sort((a, b) => a.rank - b.rank || total(b) - total(a));
     const run = (entry) => entry ? '<span class="skills-run"><b>' + escape(entry.score) + '</b><small>' +
       escape(entry.attempts) + (entry.attempts === 1 ? ' attempt' : ' attempts') + '</small></span>' : '—';
-    return table([['Rank'], ['Team'], ['Skills', 'numeric'], ['Driver', 'numeric'], ['Autonomous', 'numeric']],
-      rows.map((row) => '<tr data-row-link><td>' + (Number.isFinite(row.rank) ? row.rank : '—') + '</td><td>' +
+    return table([['', 'rank'], ['Team'], ['Score', 'numeric'], ['Driver', 'numeric'], ['Autonomous', 'numeric']],
+      rows.map((row) => '<tr data-row-link><td class="rank">' + (Number.isFinite(row.rank) ? row.rank : '—') + '</td><td>' +
         teamLink(row.team.number, event.seasonId) + '</td><td class="numeric"><span class="score">' + total(row) +
         '</span></td><td class="numeric">' + run(row.driver) + '</td><td class="numeric">' + run(row.programming) + '</td></tr>'));
   };
@@ -1316,7 +1338,7 @@ function renderEvent(data, loadExtras) {
       section === 'roster' ? renderRoster() :
       section === 'standings' ? standingsTable() :
       section === 'matches' ? (webcastLinks.length ?
-        '<div class="event-webcasts">' + webcastLinks.join(' · ') + '</div>' : '') +
+        '<div class="event-webcasts">' + webcastLinks.join('') + '</div>' : '') +
         matchTable(matchRows, event.seasonId) : bracket(matches, event.seasonId);
     const waiting = data.partial && ['standings', 'matches', 'bracket'].includes(section);
     // Until the full results arrive, an empty list means "not loaded", not "nothing posted".
@@ -1527,20 +1549,18 @@ function renderInsights(visible, filtered) {
       oneDecimal(number) : shown(Math.round(number)) + (key === 'winRate' ? '%' : '');
   };
   const compared = rows.filter((row) => comparedTeams.has(row.teamNumber));
-  ui.results.innerHTML = '<div class="insights-top"><div><h2>Season scouting</h2><p>Select up to four teams to compare. Points are alliance averages; OPR, DPR and CCWM average available division estimates.</p>' +
-    '<details><summary>How Solar ranks teams</summary><p>Solar ranks teams by OpenSkill: a rating learned from every match each team played this season, across all events, where beating a highly rated alliance counts for more than beating a weak one. Solar score is that rating as a percentile (0–100). Results from only one event are pulled toward the middle, since one run through a single field says less than results across several events.</p></details></div>' +
+  ui.results.innerHTML = '<div class="insights-top"><div><p>Tick up to four teams to compare them.</p>' +
+    '<details><summary>How these numbers work</summary><p>Points are alliance averages; OPR, DPR and CCWM average available division estimates.</p><p>Solar ranks teams by OpenSkill: a rating learned from every match each team played this season, across all events, where beating a highly rated alliance counts for more than beating a weak one. Solar score is that rating as a percentile (0–100). Results from only one event are pulled toward the middle, since one run through a single field says less than results across several events.</p></details></div>' +
     '<label>Sort by <select id="insightMetric">' +
     insightColumns.map(([key, name]) => '<option value="' + key + '"' +
       (key === insightMetric ? ' selected' : '') + '>' + name + '</option>').join('') +
     '</select></label></div>' +
     (compared.length ? comparisonBars(label + ' · selected teams', compared.map((row) =>
       ({label: row.teamNumber, value: insightValue(row, insightMetric)}))) : '') +
-    table([['Compare'], ['Rank'], ['Team'], ['Record'], ...insightColumns.map(([, name]) => [name, 'numeric'])],
+    table([['<span class="visually-hidden">Compare</span>'], ['', 'rank'], ['Team'], ['Record'], ...insightColumns.map(([, name]) => [name, 'numeric'])],
       visible.map((row) => '<tr data-row-link><td><input type="checkbox" data-compare="' + escape(row.teamNumber) +
         '" aria-label="Compare ' + escape(row.teamNumber) + '"' + (comparedTeams.has(row.teamNumber) ? ' checked' :
-          compared.length >= 4 ? ' disabled' : '') + '></td><td>' + shown(row.rank) + '</td><td>' +
-        teamLink(row.teamNumber, ui.season.value) + '<small class="insight-team-name">' +
-        escape(row.teamName || row.organization) + '</small></td><td>' +
+          compared.length >= 4 ? ' disabled' : '') + '></td><td class="rank">' + shown(row.rank) + '</td>' + teamCell(row) + '<td class="record">' +
         [row.skill?.wins, row.skill?.losses, row.skill?.draws].map(shown).join('–') +
         '</td>' + insightColumns.map(([key]) => '<td class="numeric">' + value(row, key) + '</td>').join('') + '</tr>'));
   $('insightMetric').onchange = (event) => {
@@ -1588,7 +1608,7 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
     const heading = $('teamEventTitle');
     heading.replaceChildren(document.createTextNode(team.number + (name ? ' ' : '')));
     if (name) heading.append(Object.assign(document.createElement('span'), {className: 'team-event-name', textContent: name}));
-    heading.append(' · ' + (event.name || event.sku));
+    heading.append(' · ' + (shortEvent(event.name) || event.sku));
   };
   title('');
   teamNameOf(team, season).then((name) => { if (token === reportRequest && name) title(name); });
@@ -1669,11 +1689,12 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   const {team, events = [], skill, matches = []} = data;
   const stat = metric;
   document.title = [team.number, team.teamName, 'solarscout.'].filter(Boolean).join(' · ');
-  const ratings = skill?.matches
-    ? stat('OpenSkill', oneDecimal(skill.rating)) + stat('Skill mean', oneDecimal(skill.mean)) +
-      stat('Uncertainty', '±' + oneDecimal(skill.uncertainty)) +
-      stat('Record', [skill.wins, skill.losses, skill.draws].join('–')) + stat('Rated matches', skill.matches)
-    : partial ? '' : stat('OpenSkill', 'Unrated');
+  // Two ranks arrive a moment later (loadTeamDetail fills these in by name).
+  const slot = (key, label) => '<span data-stat="' + key + '"><small>' + label + '</small><b>—</b></span>';
+  const headline = stat('OpenSkill', skill?.matches ? oneDecimal(skill.rating) : partial ? '—' : 'Unrated') +
+    stat('Record', skill?.matches ? [skill.wins, skill.losses, skill.draws].join('–') : '—');
+  const ratings = skill?.matches ? stat('Skill mean', oneDecimal(skill.mean)) +
+    stat('Uncertainty', '±' + oneDecimal(skill.uncertainty)) + stat('Rated matches', skill.matches) : '';
   const byEvent = new Map();
   for (const match of matches) {
     if (!byEvent.has(match.event.id)) byEvent.set(match.event.id, []);
@@ -1694,24 +1715,25 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
       id: 'team-event-' + Number(event.id),
       sku: event.sku,
       played,
-      name: event.name || event.sku,
+      name: shortEvent(event.name) || event.sku,
       caption,
       html: '<div class="section-heading team-event-heading"><div><h2><button type="button" class="scout-report-link" data-event-report="' +
-        escape(event.id) + '">' + escape(event.name || event.sku) + '</button></h2><p>' +
+        escape(event.id) + '">' + escape(shortEvent(event.name) || event.sku) + '</button></h2><p>' +
         escape([caption, place].filter(Boolean).join(' · ')) + '</p></div>' +
-        '<span class="scout-report-arrow" aria-hidden="true">↗</span></div>' +
+        '<span class="scout-report-arrow" aria-hidden="true">→</span></div>' +
         matchTable(played, season, true, team.id),
     };
   });
-  ui.detail.innerHTML = '<div class="detail-intro"><a href="/#teams">← Teams</a><p class="eyebrow">TEAM ' +
-    escape(team.number) + '</p><h1>' + escape(team.teamName || team.number) + '</h1>' +
-    '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button><p>' +
-    escape([team.organization, locationText(team.location)].filter(Boolean).join(' · ')) + '</p></div>' +
-    '<section class="panel"><div class="detail-toolbar"><h2>Season overview</h2><label>Season <select id="teamSeason"></select>' +
-    '</label></div><div class="stats season-stats" id="officialStats">' + ratings +
+  ui.detail.innerHTML = '<div class="detail-intro"><a class="back-link" href="/#teams">← Teams</a><h1>' + escape(team.number) + '</h1>' +
+    (team.teamName ? '<p class="team-name">' + escape(team.teamName) + '</p>' : '') + '<p>' +
+    escape([team.organization, locationText(team.location)].filter(Boolean).join(' · ')) + '</p>' +
+    '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button></div>' +
+    '<section class="panel" id="officialStats"><div class="detail-toolbar"><h2>Season</h2><select id="teamSeason" aria-label="Season"></select></div>' +
+    '<div class="stats season-stats">' + slot('solar', 'Solar rank') + slot('skills', 'Skills rank') + headline + '</div>' +
+    '<details class="more-stats"><summary>More stats</summary><div class="stats">' + ratings +
     '<span data-season-awp title="Autonomous Win Points"><small><abbr title="Autonomous Win Points">AWP</abbr></small><b>—</b></span>' +
-    '</div>' + (partial ? '' : '<p class="status">Open a season event for its scouting report.</p>') + '</section>' +
-    '<section class="panel upcoming-panel"><div class="detail-toolbar"><h2>Upcoming competitions</h2></div>' +
+    '</div></details></section>' +
+    '<section class="panel upcoming-panel"><div class="detail-toolbar"><h2>Upcoming events</h2></div>' +
     '<div id="teamUpcomingList" aria-live="polite"></div></section>' +
     (eventCards.length ? '<div class="split-layout">' + jumpList('Season events', eventCards) +
       '<div class="split-content">' + eventCards.map((event) =>
@@ -1744,10 +1766,10 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
       const findRow = (match) => entry.target.querySelector('tr[data-match="' + Number(match.id) + '"]');
       const addVideos = () => {
         for (const match of card.played) {
-          const label = findRow(match)?.querySelector('.match-label');
-          if (!label) continue;
-          label.querySelector('.play-match,.webcast-fallback')?.remove();
-          label.insertAdjacentHTML('afterbegin', replayButton(match));
+          const actions = findRow(match)?.querySelector('.match-actions');
+          if (!actions) continue;
+          actions.querySelector('.play-match,.webcast-fallback')?.remove();
+          actions.insertAdjacentHTML('beforeend', replayButton(match));
           markAnalyses(entry.target);
         }
       };
@@ -1785,9 +1807,9 @@ function renderTeamUpcoming(container, events, failed, loading = false) {
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   if (upcoming.length) {
     container.innerHTML = '<ul class="upcoming-list">' + upcoming.map(event =>
-      '<li><a href="/event/' + encodeURIComponent(event.sku) + '"><span><strong>' + escape(event.name || event.sku) +
+      '<li><a href="/event/' + encodeURIComponent(event.sku) + '"><span><strong>' + escape(shortEvent(event.name) || event.sku) +
       '</strong><small>' + escape([dateRange(event), locationText(event.location)].filter(Boolean).join(' · ')) +
-      '</small></span><span aria-hidden="true">↗</span></a></li>').join('') + '</ul>';
+      '</small></span><span aria-hidden="true">→</span></a></li>').join('') + '</ul>';
   } else {
     container.innerHTML = '<p class="status">' + (loading ? 'Checking registrations…' :
       failed ? 'Upcoming registrations are temporarily unavailable.' : 'No upcoming competitions listed for this season.') + '</p>';

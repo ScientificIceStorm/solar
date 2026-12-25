@@ -3,91 +3,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ScoutVision Beta · Solar</title>
 <link rel="stylesheet" href="/scoutvision/dashboard.css">
-<style>
-:root{color-scheme:dark;--bg:#0c1119;--panel:#121b27;--line:#293748;--fg:#edf3f9;
---quiet:#a1b1c3;--accent:#a4e3fb;--red:#ff807d;--blue:#76c9ff;--gold:#f4cb73}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);
-font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;line-height:1.5}
-main{max-width:1180px;margin:0 auto;padding:0 20px 72px}
-header.masthead{display:flex;justify-content:space-between;align-items:center;
-gap:16px;padding:18px 20px;border-bottom:1px solid var(--line);max-width:1180px;margin:0 auto}
-.brand{font-weight:700;letter-spacing:.02em;text-decoration:none;color:var(--fg)}
-.brand span{display:inline-grid;place-items:center;width:26px;height:26px;margin-right:6px;
-border-radius:7px;background:var(--accent);color:#06121b;font-weight:800}
-.masthead a{color:var(--accent);text-decoration:none;font-size:.9rem;margin-left:16px}
-h1{font-size:1.9rem;margin:28px 0 6px}
-h2{font-size:1.15rem;margin:0}
-.lede{color:var(--quiet);max-width:70ch;margin:0 0 26px}
-.events{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin-bottom:34px}
-.event{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;
-text-decoration:none;color:inherit;display:block;transition:border-color .15s}
-.event:hover{border-color:var(--accent)}
-.event .round{color:var(--quiet);font-size:.82rem;text-transform:uppercase;letter-spacing:.06em}
-.event .score{font-size:1.5rem;font-weight:700;margin:6px 0 2px}
-.event .score .r{color:var(--red)}.event .score .b{color:var(--blue)}
-.event .meta{color:var(--quiet);font-size:.84rem}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;
-padding:16px 18px;margin-bottom:20px}
-.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:4px}
-.panel .why{color:var(--quiet);font-size:.86rem;margin:2px 0 12px;max-width:80ch}
-.panel>div[id^="board-"]{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);font-size:.92rem}
-th:first-child,td:first-child{text-align:left}
-th{color:var(--quiet);font-weight:600;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;
-cursor:pointer;user-select:none}
-th[aria-sort]{color:var(--accent)}
-tbody tr:last-child td{border-bottom:none}
-.team{font-weight:700}
-.red{color:var(--red)}.blue{color:var(--blue)}
-.ev{color:var(--quiet);font-size:.84rem}
-.lead{color:var(--gold);font-weight:700}
-.na{color:var(--quiet);font-style:italic}
-.badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:.72rem;
-border:1px solid var(--line);color:var(--quiet);margin-left:6px}
-.badge.ok{color:var(--accent);border-color:var(--accent)}
-.note{color:var(--quiet);font-size:.86rem}
-details{margin-top:8px}summary{cursor:pointer;color:var(--accent);font-size:.9rem}
-
-.solar-back{font-size:14px;font-weight:650;color:inherit;text-decoration:none}
-.solar-back:hover{text-decoration:underline}
-.beta-tag{display:inline-block;border-radius:5px;background:#f3df9f;color:#413210;padding:4px 7px;vertical-align:middle;font-size:12px;font-weight:700;letter-spacing:0}
-.hub-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.hub-actions .sv-secondary{text-decoration:none}
-.sv-main .event,.sv-main .panel{background:linear-gradient(145deg,#0b0e12,#171c25);border-color:#303a47}
-.sv-main .event:hover{border-color:var(--mint)}
-.sv-main .events{margin-bottom:23px}
-.sv-main .sv-hero h1{display:flex;align-items:center;gap:9px}
-.sv-main .event h2{font-size:17px}
-.sv-main .panel>div[id^="board-"] table{min-width:460px}
-.sv-main .section-title{margin:22px 0 2px;font-size:21px}
-body.sv-body .sv-main .section-title{color:#fff;text-shadow:0 1px 12px #0819368a}
-.sv-main>.why{font-size:.9rem;margin:2px 0 16px;color:#eef4ffe6;text-shadow:0 1px 10px #08193699}
-.group-title{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;
-font-size:16px;margin:0 0 10px;color:#fff;text-shadow:0 1px 10px #08193699}
-body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-decoration:none;opacity:.92}
-.group-title a:hover{text-decoration:underline}
-.event .round{display:flex;justify-content:space-between;gap:8px}
-.event .round time{text-transform:none;letter-spacing:0}
-</style><link rel="stylesheet" href="/scoutvision/solar-shell.css?v=solar1">
-<link rel="stylesheet" href="/scoutvision/solar-theme.css?v=solar8">
+<style>*{box-sizing:border-box}</style><link rel="stylesheet" href="/scoutvision/solar-theme.css?v=9">
 <script src="/profile.js?v=account-5" defer></script>
-<link rel="stylesheet" href="/scoutvision/intro/intro.css?v=6">
+<link rel="stylesheet" href="/scoutvision/intro/intro.css?v=7">
 <script src="/scoutvision/intro/intro.js?v=7" type="module"></script>
 <script src="/scoutvision/sv-nav.js?v=1" defer></script>
 <script src="/newsletter.js?v=1" defer></script>
-<script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-<link rel="stylesheet" href="/chrome.css?v=11">
-<link rel="stylesheet" href="/footer.css?v=7">
-<style>
-  body.sv-body .sv-menu{display:flex;flex-direction:column;align-items:center;min-height:calc(100svh - var(--mast-h,75px));box-sizing:border-box;padding-bottom:14px}
-  .sv-menu-grid{margin-bottom:28px}
-  :root body.sv-body .sv-nav{background:var(--chrome-glass);border-color:var(--chrome-line);box-shadow:none}
-  :root body.sv-body .sv-nav a{color:var(--chrome-ink)}
-  :root body.sv-body .sv-nav a:hover,:root body.sv-body .sv-nav a[aria-current]{background:var(--chrome-active);color:#fff;box-shadow:none}
-</style>
-<script src="/theme.js?v=8" defer></script>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
+<link rel="stylesheet" href="/chrome.css?v=12">
+<link rel="stylesheet" href="/footer.css?v=8">
+<script src="/theme.js?v=9" defer></script>
 </head>
 <body class="sv-body">
 <header class="masthead">
