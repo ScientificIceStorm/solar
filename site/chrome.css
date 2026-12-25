@@ -126,3 +126,6 @@ html{overflow-x:clip}
   body:has(.top-nav:not(.legal-nav)){padding-bottom:calc(64px + env(safe-area-inset-bottom))!important}
 }
 @media(prefers-reduced-motion:reduce){.nav-indicator,.platforms-toggle svg,.top-nav>*::after{transition:none!important}}
+
+/* Theme switch (theme.js): the page cross-fades as a whole, so nothing eases on its own underneath. */
+.theme-shift,.theme-shift *,.theme-shift::before,.theme-shift ::before,.theme-shift ::after{transition:none!important}
