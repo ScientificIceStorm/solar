@@ -1,0 +1,25 @@
+# Keeps GitHub's language bar and diffs focused on code written for Solar.
+*.sh text eol=lf
+
+# Third-party code checked in as-is
+site/scoutvision/assets/*.js    linguist-vendored
+site/scoutvision/assets/*.mjs   linguist-vendored
+
+# Generated data
+deploy/seed/**                  linguist-generated
+package-lock.json               linguist-generated
+pubspec.lock                    linguist-generated
+
+# Design references and docs
+docs/**                         linguist-documentation
+
+# Binary assets
+*.bin   binary
+*.wasm  binary
+*.png   binary
+*.jpg   binary
+*.webp  binary
+*.mp4   binary
+*.ttf   binary
+*.woff2 binary
+*.wav   binary

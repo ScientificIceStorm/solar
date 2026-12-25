@@ -32,16 +32,21 @@ Future<void> _loadFonts() async {
     );
   }
   await manrope.load();
+  final environment = Platform.environment;
   final iconsPath =
-      '${Platform.environment['FLUTTER_ROOT'] ?? r'C:\Users\Dabao\develop\flutter'}'
-      r'\bin\cache\artifacts\material_fonts\MaterialIcons-Regular.otf';
+      '${environment['FLUTTER_ROOT']}'
+      '/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
   final icons = FontLoader('MaterialIcons')
     ..addFont(
       Future.value(ByteData.view(File(iconsPath).readAsBytesSync().buffer)),
     );
   await icons.load();
-  final packages =
-      '${Platform.environment['LOCALAPPDATA']}/Pub/Cache/hosted/pub.dev';
+  final pubCache =
+      environment['PUB_CACHE'] ??
+      (Platform.isWindows
+          ? '${environment['LOCALAPPDATA']}/Pub/Cache'
+          : '${environment['HOME']}/.pub-cache');
+  final packages = '$pubCache/hosted/pub.dev';
   final cupertino = Directory(packages)
       .listSync()
       .whereType<Directory>()

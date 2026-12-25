@@ -1,0 +1,18 @@
+# Local settings for `wrangler pages dev site`. Copy to .dev.vars (git-ignored).
+# Every value is optional; the matching feature is disabled when it is empty.
+
+# Where the website forwards data requests (a local Dart API)
+SOLAR_API_ORIGIN=http://127.0.0.1:8787
+# Shared secret between the website and the API. Leave empty locally.
+SOLAR_ORIGIN_TOKEN=
+
+# Event map: a public Mapbox token (starts with "pk.")
+MAPBOX_PUBLIC_TOKEN=
+
+# Accounts
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=
+
+# Write access for ScoutVision publishing and stream marks
+SCOUTVISION_ADMIN_TOKEN=
+STREAM_MARKS_TOKEN=
