@@ -3,7 +3,7 @@ import Foundation
 
 /// Debug builds only: launch with `-SolarCompanionDemo upcoming` (or
 /// `recent`) to fill the widgets and Live Activity with the sample data from
-/// design/screens/03-widgets-and-live-activities, without signing in.
+/// docs/design/screens/03-widgets-and-live-activities, without signing in.
 enum SolarCompanionDemo {
   static var requestedMode: String? {
     UserDefaults.standard.string(forKey: "SolarCompanionDemo")

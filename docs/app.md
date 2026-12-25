@@ -1,28 +1,26 @@
-# SolarScout app redesign: handoff
+# The SolarScout app
 
-Notes for whoever (or whichever Claude) picks this up next, for example on a
-Mac where the iOS side can finally be built. Everything here is on the branch
-`app-minimal-ui` of `ScientificIceStorm/solar`.
+Notes for working on the Flutter app in `lib/`. Setup is in the
+[README](../README.md#getting-started).
 
-## What this branch is
+## Design
 
-The Flutter app (`lib/`) was rebuilt screen by screen to match the "minimal"
-design: white or near-black pages, Manrope, one soft card colour, plain
-lists, red and blue only for alliances, smooth motion everywhere. The old
-pages, side menu, photo services and onboarding art were deleted.
+The app follows a "minimal" design: white or near-black pages, Manrope, one
+soft card colour, plain lists, red and blue only for alliances, and smooth
+transitions. Predictions always show a number, and numbers must match
+skyloft.tech.
 
-The design itself lives in two places:
+- `design/screens/`: artboards rendered at 2x (light, dark, widgets and Live
+  Activities). These are design references, not screenshots of the app.
+- `design/canvas-source/`: the canvas files (`*.dc.html` and `canvas.json`).
+  `render-support.js` is a small stand-in runtime: serve the folder, rename it
+  to `support.js` and open a `.dc.html` file in a browser.
 
-- `design/screens/`: every artboard rendered to PNG at 2x (light, dark,
-  widgets and Live Activities, and the earlier first draft). This is the
-  reference for "what should it look like".
-- `design/canvas-source/`: the canvas files (`*.dc.html` + `canvas.json`).
-  They come from the Claude design canvas "SolarScout app redesign
-  concept". `render-support.js` is a small stand-in runtime that renders them
-  outside the canvas (serve the folder, rename it to `support.js`, open a
-  `.dc.html` in a browser).
+To see the real screens, run
+`flutter test test/ui_preview_test.dart --dart-define=PREVIEW_DIR=<folder>`
+with an existing folder.
 
-## How the app is put together now
+## Code layout
 
 - `lib/src/ui/theme/solar_ink.dart`: colour tokens for light and dark
   (`SolarInk.of(context)`), title styles, round buttons, chips, the sliding
@@ -55,21 +53,7 @@ The design itself lives in two places:
     fitted to 194 site forecasts; unrated teams count as the median 60.8,
     so all-unrated is 50/50). Every match shows a number.
 
-## Building on a Mac
-
-1. Xcode (App Store), Flutter (flutter.dev), then `sudo gem install cocoapods`.
-2. `git clone https://github.com/ScientificIceStorm/solar.git`, then
-   `git checkout app-minimal-ui`.
-3. Copy `assets/config/solar.local.json` across by hand (AirDrop or USB). It
-   holds the RobotEvents key and is git-ignored on purpose. Never commit it.
-4. `flutter pub get`, then `cd ios && pod install`.
-5. Open `ios/Runner.xcworkspace`, set the signing team for both `Runner`
-   and `SolarCompanionWidgetExtension`, run.
-
-Checks that should pass: `flutter analyze` (one existing info in a test),
-`flutter test` (37 pass, 2 preview tests skip unless given `PREVIEW_DIR`).
-
-## iOS widgets and Live Activity (done on the Mac)
+## iOS widgets and Live Activity
 
 - Built and checked in the iOS 27.2 simulator (Xcode 27.2) against
   `design/screens/03-widgets-and-live-activities/`, light and dark:
@@ -94,18 +78,6 @@ Checks that should pass: `flutter analyze` (one existing info in a test),
   data and ignores the app's own sync while it runs. Debug builds only
   (`ios/Runner/SolarCompanionDemo.swift`, behind `#if DEBUG`).
 
-## Mac setup notes
-
-- Xcode is `/Applications/Xcode-27.2.0.app` (selected with `xcode-select`).
-- Flutter stable lives in `~/Developer/flutter` (not on the PATH by default).
-  It moved the app_links, shared_preferences and url_launcher plugins from
-  CocoaPods to Swift Package Manager and raised the iOS minimum to 15.0.
-- Homebrew here belongs to another user, so CocoaPods 1.15.2 is installed
-  with `gem install --user-install` on the system Ruby 2.6, with older
-  dependencies pinned (ffi 1.16.3, activesupport 6.1.7.10, zeitwerk 2.6.18,
-  concurrent-ruby 1.3.4). Run it as `~/.gem/ruby/2.6.0/bin/pod` with
-  `LANG=en_US.UTF-8`.
-
 ## Not done or not verified
 
 - Widgets use the system font; the canvas uses Manrope. Bundling Manrope in
@@ -116,12 +88,3 @@ Checks that should pass: `flutter analyze` (one existing info in a test),
   for `Runner` and `SolarCompanionWidgetExtension` still to set). Look at the
   compact top bar under the notch and the bottom bar above the home indicator.
 - Android was only run on an emulator (Pixel, API 36).
-
-## How the owner likes to work
-
-- Minimal and calm; nothing that "looks AI". Match the canvas.
-- Smooth transitions on everything (tabs, buttons, sections opening).
-- Numbers must match skyloft.tech. Predictions should always show a number.
-- Keep the RobotEvents key (`solar.local.json`) out of git and out of logs.
-- Commit messages end with
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
