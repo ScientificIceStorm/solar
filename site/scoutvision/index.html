@@ -78,7 +78,15 @@ body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-dec
 <script src="/scoutvision/sv-nav.js?v=1" defer></script>
 <script src="/newsletter.js?v=1" defer></script>
 <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-<link rel="stylesheet" href="/chrome.css?v=10">
+<link rel="stylesheet" href="/chrome.css?v=11">
+<link rel="stylesheet" href="/footer.css?v=7">
+<style>
+  body.sv-body .sv-menu{display:flex;flex-direction:column;align-items:center;min-height:calc(100svh - var(--mast-h,75px));box-sizing:border-box;padding-bottom:14px}
+  .sv-menu-grid{margin-bottom:28px}
+  :root body.sv-body .sv-nav{background:var(--chrome-glass);border-color:var(--chrome-line);box-shadow:none}
+  :root body.sv-body .sv-nav a{color:var(--chrome-ink)}
+  :root body.sv-body .sv-nav a:hover,:root body.sv-body .sv-nav a[aria-current]{background:var(--chrome-active);color:#fff;box-shadow:none}
+</style>
 <script src="/theme.js?v=8" defer></script>
 </head>
 <body class="sv-body">
@@ -150,16 +158,26 @@ body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-dec
     <a class="sv-menu-card" href="/scoutvision/import/"><span class="tag">Analyze</span><h3>Match studio</h3><p>Drop in your own match video and get a replay back, read right in your browser.</p><b>Analyze a match →</b></a>
     <a class="sv-menu-card" href="/scoutvision/import/?mode=train"><span class="tag">Teach</span><h3>Review &amp; train</h3><p>Check what the reader got wrong and correct it, so the next match reads better.</p><b>Review a match →</b></a>
   </div>
-<div class="sv-news">
-  <h2>Sign up for updates</h2>
-  <p>Get an email when ScoutVision and Vision UI ship something new.</p>
-  <form class="newsletter-form" data-source="scoutvision" novalidate>
-    <label class="visually-hidden" for="newsEmail">Email</label>
-    <input id="newsEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
-    <input class="news-trap" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
-    <button type="submit">Sign up</button>
-  </form>
-  <p class="newsletter-note" role="status">We’ll only notify you with important updates. <a href="/privacy#newsletter">Privacy</a></p>
+<div class="solar-footer">
+  <div class="sv-news footer-news">
+    <div>
+      <h2>Sign up for updates</h2>
+      <p>Get an email when ScoutVision and Vision UI ship something new.</p>
+    </div>
+    <div>
+      <form class="newsletter-form" data-source="scoutvision" novalidate>
+        <label class="visually-hidden" for="newsEmail">Email</label>
+        <input id="newsEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
+        <input class="news-trap" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <button type="submit">Sign up</button>
+      </form>
+      <p class="newsletter-note" role="status">We’ll only notify you with important updates. <a href="/privacy#newsletter">Privacy</a></p>
+    </div>
+  </div>
+  <footer class="site-footer">
+      <p><strong>SolarScout</strong><span class="divider">/</span>VEX V5 Robotics Competition<span class="divider">/</span><span class="made-by">Made by <a class="makers" href="/developers">SolarScout Dev Team</a></span></p>
+      <div class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></div>
+    </footer>
 </div>
 </section>
 <script>

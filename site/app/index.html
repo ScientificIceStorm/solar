@@ -8,7 +8,8 @@
   <title>SolarScout app · Solar</title>
   <link rel="stylesheet" href="/styles.css?v=refresh-14-live">
   <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-  <link rel="stylesheet" href="/chrome.css?v=10">
+  <link rel="stylesheet" href="/chrome.css?v=11">
+<link rel="stylesheet" href="/footer.css?v=7">
   <script src="/theme.js?v=8" defer></script>
   <script src="/profile.js?v=account-5" defer></script>
   <script src="/newsletter.js?v=1" defer></script>
@@ -30,7 +31,7 @@
     :root:not([data-theme=dark]) .app-page .top-nav{background:#ffffffb8;border-color:#0000000f;box-shadow:0 6px 24px #0000000f;color:#1d1d1f}
     :root:not([data-theme=dark]) .app-page .top-nav>[aria-current],:root:not([data-theme=dark]) .app-page .top-nav>a:hover,:root:not([data-theme=dark]) .app-page .top-nav>button:hover{color:#000}
     :root:not([data-theme=dark]) .app-page .nav-indicator{background:#0000000d}
-    :root:not([data-theme=dark]) .app-page .brand{color:#1d1d1f}
+    :root:not([data-theme=dark]) .app-page .masthead .brand{color:#1d1d1f;text-shadow:none}
     :root:not([data-theme=dark]) .app-page .theme-toggle,:root:not([data-theme=dark]) .app-page #profileToggle{color:#1d1d1f;background:transparent;border-color:transparent;box-shadow:none}
     :root[data-theme=dark] .app-page .masthead::before{background:linear-gradient(180deg,#000000f0,#000000b3 55%,#0000)}
     :root[data-theme=dark] .app-page .top-nav{background:#1c1c1ec4;border-color:#ffffff1a}
@@ -234,16 +235,20 @@
     @media(max-width:600px){.specs div{grid-template-columns:1fr;gap:4px;padding:16px 0}.specs dt,.specs dd{font-size:16px}}
     .outro{text-align:center;padding:14vh 22px 16vh}
     .outro .title{font-size:clamp(48px,8vw,104px);letter-spacing:-.06em}
-    .outro-news{margin:64px 0 0;color:var(--quiet);font-size:15px}
-    :root[data-minimal] .outro-news{display:none}
-    .outro .newsletter-form{margin-top:16px;border-color:var(--hair);background:var(--panel);box-shadow:none}
-    .outro .newsletter-form input[type=email]{color:var(--ink)}
-    .outro .newsletter-form input::placeholder{color:var(--quiet)}
-    .outro .newsletter-form button{background:var(--ink);color:var(--bg)}
-    .outro .newsletter-note{margin-top:14px;color:var(--quiet);font-size:14px}
-    .outro .newsletter-note a{color:var(--accent)}
-    .app-page footer{display:block;text-align:center;padding:0 0 40px;color:var(--quiet);font-size:14px}
-    .app-page footer a{color:var(--sub)}
+    /* The shared footer panel in this page's own light and dark colours. */
+    .app-page .solar-footer{--chrome-glass:var(--panel);--chrome-line:var(--hair);--chrome-ink:var(--sub)}
+    :root body .app-page .solar-footer h2,:root body.app-page .solar-footer h2{color:var(--ink)}
+    :root body.app-page .solar-footer .footer-news p:not([data-tone]){color:var(--quiet)}
+    :root body.app-page .solar-footer .footer-news .newsletter-note[data-tone=error]{color:var(--red)}
+    :root body.app-page .solar-footer .footer-news .newsletter-note[data-tone=ok]{color:#0f7a55}
+    :root[data-theme=dark] body.app-page .solar-footer .footer-news .newsletter-note[data-tone=ok]{color:#7cf2c8}
+    :root body .app-page .solar-footer a,:root body.app-page .solar-footer a{color:var(--sub)}
+    :root body .app-page .solar-footer .newsletter-note a,:root body.app-page .solar-footer .newsletter-note a,
+    :root body .app-page .solar-footer .site-footer .makers,:root body.app-page .solar-footer .site-footer .makers{color:var(--accent)}
+    .app-page .solar-footer .newsletter-form{border-color:var(--hair);background:var(--bg);box-shadow:none}
+    .app-page .solar-footer .newsletter-form input[type=email]{color:var(--ink)}
+    .app-page .solar-footer .newsletter-form input::placeholder{color:var(--quiet)}
+    .app-page .solar-footer .newsletter-form button{background:var(--ink);color:var(--bg)}
 
     .reveal{opacity:0;transform:translateY(40px);filter:blur(6px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1),filter .9s}
     .reveal.in{opacity:1;transform:none;filter:none}
@@ -472,16 +477,28 @@
       <h2 class="title reveal" id="outroTitle">SolarScout.</h2>
       <p class="lede reveal" style="margin-left:auto;margin-right:auto">Free for iPhone and iPad.</p>
       <div class="hero-cta reveal"><a class="pill" href="https://apps.apple.com/app/solarscout/id6762175806">Get it on the App Store</a></div>
-      <p class="outro-news reveal">Want to know when there's something new? Leave your email.</p>
-      <form class="newsletter-form reveal" data-source="app" novalidate>
-        <label class="visually-hidden" for="newsEmail">Email</label>
-        <input id="newsEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
-        <input class="news-trap" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <button type="submit">Sign up</button>
-      </form>
-      <p class="newsletter-note reveal" role="status">We'll only email you about the app. <a href="/privacy#newsletter">Privacy</a></p>
     </section>
   </main>
-  <footer><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · Made by <a href="/developers">SolarScout Dev Team</a></footer>
+  <div class="solar-footer page-footer">
+    <div class="footer-news">
+      <div>
+        <h2>Sign up for updates</h2>
+        <p>Want to know when there's something new? Leave your email.</p>
+      </div>
+      <div>
+        <form class="newsletter-form" data-source="app" novalidate>
+          <label class="visually-hidden" for="newsEmail">Email</label>
+          <input id="newsEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
+          <input class="news-trap" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <button type="submit">Sign up</button>
+        </form>
+        <p class="newsletter-note" role="status">We'll only email you about the app. <a href="/privacy#newsletter">Privacy</a></p>
+      </div>
+    </div>
+    <footer class="site-footer">
+      <p><strong>SolarScout</strong><span class="divider">/</span>VEX V5 Robotics Competition<span class="divider">/</span><span class="made-by">Made by <a class="makers" href="/developers">SolarScout Dev Team</a></span></p>
+      <div class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></div>
+    </footer>
+  </div>
 </body>
 </html>
