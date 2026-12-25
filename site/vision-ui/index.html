@@ -83,7 +83,7 @@
     .card .icon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#3cc9f01f;color:var(--cyan);font-weight:800}
     .outro{text-align:center;padding:16vh 22px 18vh}
     .outro h2{font-size:clamp(40px,7vw,96px);letter-spacing:-.06em;line-height:.95;margin:0 0 16px}
-    .outro p{color:var(--quiet);margin:0 0 28px;font-size:17px}
+    .outro p{color:#e1e9f8;margin:0 0 28px;font-size:17px}
     .outro-cta{margin-bottom:34px}
     .hero-cta{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:30px}
     .hero-cta .button.ghost{margin-left:0}
@@ -94,7 +94,7 @@
     .reveal{opacity:0;transform:translateY(46px) scale(.98);filter:blur(6px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1),filter .9s}
     .reveal.in{opacity:1;transform:none;filter:none}
     .spec .reveal:nth-child(2){transition-delay:.06s}.spec .reveal:nth-child(3){transition-delay:.12s}.spec .reveal:nth-child(4){transition-delay:.18s}.spec .reveal:nth-child(5){transition-delay:.24s}.spec .reveal:nth-child(6){transition-delay:.3s}
-    .vision footer{position:relative;z-index:2;display:block;text-align:center}
+    .vision .outro{padding-bottom:64px}
     @media(max-width:900px){
       .play-sticky{grid-template-columns:1fr;align-content:center}
       .steps{display:none}
@@ -108,7 +108,8 @@
     @media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;filter:none}.hero h1{animation:none}#fluid{display:none}}
   </style>
 <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-<link rel="stylesheet" href="/chrome.css?v=10">
+<link rel="stylesheet" href="/chrome.css?v=11">
+<link rel="stylesheet" href="/footer.css?v=7">
 <script src="/theme.js?v=8" defer></script>
 </head>
 <body class="vision">
@@ -201,15 +202,28 @@
       <h2 class="reveal" id="outro-title">Vision UI</h2>
       <p class="reveal">Out now. The code and setup guide are on GitHub.</p>
       <div class="outro-cta reveal"><a class="button" href="https://github.com/shreyasrawat/Vision-UI">Get it on GitHub</a></div>
-      <form class="newsletter-form reveal" data-source="vision-ui" novalidate>
-        <label class="visually-hidden" for="newsEmail">Email</label>
-        <input id="newsEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
-        <input class="news-trap" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <button type="submit">Sign up for updates</button>
-      </form>
-      <p class="newsletter-note reveal" role="status">We’ll only notify you with important updates. <a href="/privacy#newsletter">Privacy</a></p>
     </section>
   </main>
-  <footer><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · Made by <a href="/developers">SolarScout Dev Team</a></footer>
+  <div class="solar-footer page-footer">
+    <div class="footer-news">
+      <div>
+        <h2>Sign up for updates</h2>
+        <p>Get an email when Vision UI ships something new.</p>
+      </div>
+      <div>
+        <form class="newsletter-form" data-source="vision-ui" novalidate>
+          <label class="visually-hidden" for="newsEmail">Email</label>
+          <input id="newsEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
+          <input class="news-trap" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <button type="submit">Sign up</button>
+        </form>
+        <p class="newsletter-note" role="status">We’ll only notify you with important updates. <a href="/privacy#newsletter">Privacy</a></p>
+      </div>
+    </div>
+    <footer class="site-footer">
+      <p><strong>SolarScout</strong><span class="divider">/</span>VEX V5 Robotics Competition<span class="divider">/</span><span class="made-by">Made by <a class="makers" href="/developers">SolarScout Dev Team</a></span></p>
+      <div class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></div>
+    </footer>
+  </div>
 </body>
 </html>
