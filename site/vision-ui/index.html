@@ -8,7 +8,7 @@
   <title>Vision UI · Solar</title>
   <link rel="stylesheet" href="/styles.css?v=refresh-14-live">
   <script src="/profile.js?v=account-5" defer></script>
-  <script src="/vision-ui/vision.js?v=6" defer></script>
+  <script src="/vision-ui/vision.js?v=7" defer></script>
   <script src="/newsletter.js?v=1" defer></script>
   <style>
     :root{--ink:#eaf2ff;--quiet:#9fb0d0;--cyan:#3cc9f0;--orange:#f6a13a;--violet:#9b8cff;--green:#4ade80;--deep:#060b1c}
@@ -37,14 +37,14 @@
 
     /* The brain rises out of the hero and flattens as it scrolls in. */
     .stage{min-height:120vh;display:grid;place-items:center;perspective:1400px;padding:0 22px}
-    .device{width:min(1040px,92vw);aspect-ratio:2/1.06;border-radius:clamp(14px,2.4vw,30px);padding:clamp(10px,1.8vw,22px);
+    .device{width:min(960px,92vw);border-radius:clamp(14px,2.4vw,30px);padding:clamp(10px,1.8vw,22px);
       background:linear-gradient(150deg,#2a2f3b,#0c0f15 40%,#050608);box-shadow:0 60px 120px #000a,0 0 0 1px #ffffff1a inset,0 0 80px #3cc9f033;
       transform-style:preserve-3d;will-change:transform}
-    .device img,.device svg,.device canvas{display:block;width:100%;height:100%;border-radius:clamp(6px,1vw,12px);object-fit:cover;background:#070d22}
+    .device img,.device svg,.device canvas{display:block;width:100%;height:auto;aspect-ratio:480/272;border-radius:clamp(6px,1vw,12px);background:#070d22}
     .stage-caption{margin-top:34px;text-align:center;color:var(--quiet);font-size:15px}
 
-    /* Scroll-driven route playback. */
-    .play{height:620vh}
+    /* Scroll-driven PID tuning. */
+    .play{height:240vh}
     .play-sticky{position:sticky;top:0;height:100vh;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:clamp(18px,3vw,48px);align-items:center;
       width:min(1380px,calc(100% - 44px));margin:0 auto}
     .play-main{display:flex;flex-direction:column;justify-content:center;gap:clamp(14px,3vh,28px);min-width:0}
@@ -52,36 +52,23 @@
     .play-copy h2,.section-title{margin:0 0 8px;font-size:clamp(30px,4.4vw,54px);line-height:1;letter-spacing:-.05em}
     .play-copy p{margin:0;color:var(--quiet);font-size:16px}
     .play-copy b{font-size:inherit;letter-spacing:inherit;font-weight:700;color:#fff}
-    .play .device{width:min(100%,calc((100vh - 210px) * 1.88));aspect-ratio:auto}
-    .device canvas{height:auto;aspect-ratio:2/1}
-    .steps{list-style:none;margin:0;padding:0;display:grid;gap:4px;counter-reset:step}
+    .play .device{width:min(100%,calc((100vh - 210px) * 1.7))}
+    .steps{list-style:none;margin:0;padding:0;display:grid;gap:4px}
     .steps li{display:flex;gap:10px;align-items:center;padding:7px 11px;border-radius:10px;color:#7f8fb0;font-size:13.5px;font-weight:650;
       transition:background-color .25s,color .25s,transform .25s}
-    .steps li::before{counter-increment:step;content:counter(step);width:22px;font-variant-numeric:tabular-nums;color:#56658a}
-    .steps li b{width:9px;height:9px;border-radius:2px;flex:none}
-    .steps li.done{color:#c4d0ea}
     .steps li.now{background:#3cc9f01f;color:#fff;transform:translateX(6px);box-shadow:0 0 0 1px #3cc9f055 inset}
-    .stat-play{height:380vh}
     .stats-device{display:grid}
-    .stats-device img{grid-area:1/1;aspect-ratio:2/1;height:auto;opacity:0;transition:opacity .4s ease}
+    .stats-device img{grid-area:1/1;opacity:0;transition:opacity .4s ease}
     .stats-device img.on{opacity:1}
-    /* One tab bar over every stats screenshot, so the highlight slides instead of jumping. */
-    .stat-bar{grid-area:1/1;align-self:start;position:relative;z-index:1;width:90.834%;aspect-ratio:872/84;border-top-left-radius:clamp(6px,1vw,12px);
-      background:url(/vision-ui/stats-tabs.webp) 0 0/100% 200% no-repeat}
-    .stat-bar i{position:absolute;inset:0;background:inherit;background-position:0 100%;border-radius:inherit;
-      clip-path:inset(14.29% 79.82% 14.29% 1.83% round 7px);transition:clip-path .5s cubic-bezier(.6,0,.2,1)}
-    .pid{height:300vh}
-    .pid-device{display:grid}
-    .pid-device img,.pid-device canvas{grid-area:1/1;aspect-ratio:2/1;height:auto}
-    .pid-device canvas{background:none}
     .stat-tabs li{padding:0;color:#b8c5df}
-    .stat-tabs li::before{content:none}
     .stat-tabs button{all:unset;box-sizing:border-box;display:flex;gap:11px;align-items:flex-start;width:100%;padding:11px 13px;border-radius:12px;cursor:pointer;color:inherit}
     .stat-tabs button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
     .stat-tabs b{margin-top:6px}
     .stat-tabs strong{display:block;color:#fff;font-size:15px;margin-bottom:2px}
     .stat-tabs span{display:block;background:none;padding:0;border-radius:0;color:inherit;font-weight:500;font-size:13px;line-height:1.4}
     .stat-tabs li:not(.now) strong{color:#c4d0ea}
+    .screen{display:grid;justify-items:center;gap:28px;padding:8vh 22px;text-align:center}
+    .screen p{max-width:560px;margin:0 auto;color:var(--quiet);font-size:16px}
     .progress-rail{position:fixed;left:0;top:0;height:3px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,var(--cyan),var(--violet));z-index:20}
 
     .features{width:min(1240px,calc(100% - 44px));margin:0 auto;padding:12vh 0 4vh}
@@ -94,14 +81,12 @@
     .card h3{margin:14px 0 6px;font-size:20px;letter-spacing:-.02em}
     .card p{margin:0;color:var(--quiet);font-size:15px;line-height:1.5}
     .card .icon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#3cc9f01f;color:var(--cyan);font-weight:800}
-    .gallery{width:min(1240px,calc(100% - 44px));margin:0 auto;padding:8vh 0;display:grid;grid-template-columns:1.25fr 1fr;gap:22px;align-items:center}
-    .gallery figure{margin:0}
-    .gallery .device{width:100%;aspect-ratio:auto}
-    .gallery img{aspect-ratio:2/1}
-    .gallery figcaption{margin-top:14px;color:var(--quiet);font-size:14.5px}
     .outro{text-align:center;padding:16vh 22px 18vh}
     .outro h2{font-size:clamp(40px,7vw,96px);letter-spacing:-.06em;line-height:.95;margin:0 0 16px}
-    .outro p{color:var(--quiet);margin:0 0 28px;font-size:17px}
+    .outro p{color:#e1e9f8;margin:0 0 28px;font-size:17px}
+    .outro-cta{margin-bottom:34px}
+    .hero-cta{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:30px}
+    .hero-cta .button.ghost{margin-left:0}
     .button{display:inline-flex;align-items:center;gap:9px;padding:13px 22px;border-radius:99px;background:#fff;color:#0a1636;font-weight:750;text-decoration:none;
       box-shadow:0 10px 40px #3cc9f055;transition:transform .2s,box-shadow .2s}
     .button:hover{transform:translateY(-2px);box-shadow:0 14px 50px #3cc9f088}
@@ -109,24 +94,22 @@
     .reveal{opacity:0;transform:translateY(46px) scale(.98);filter:blur(6px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1),filter .9s}
     .reveal.in{opacity:1;transform:none;filter:none}
     .spec .reveal:nth-child(2){transition-delay:.06s}.spec .reveal:nth-child(3){transition-delay:.12s}.spec .reveal:nth-child(4){transition-delay:.18s}.spec .reveal:nth-child(5){transition-delay:.24s}.spec .reveal:nth-child(6){transition-delay:.3s}
-    .vision footer{position:relative;z-index:2;display:block;text-align:center}
+    .vision .outro{padding-bottom:64px}
     @media(max-width:900px){
-      .play{height:520vh}
       .play-sticky{grid-template-columns:1fr;align-content:center}
       .steps{display:none}
-      .stat-play .stat-tabs{display:flex;gap:6px;overflow-x:auto;margin-top:12px}
+      .stat-tabs{display:flex;gap:6px;overflow-x:auto;margin-top:12px}
       .stat-tabs li{flex:none}
       .stat-tabs span{font-size:0}
       .stat-tabs strong{font-size:14px;margin:0}
       .stat-tabs button{padding:8px 12px;align-items:center}
       .stat-tabs b{margin:0}
-      .stat-play .play-sticky{align-content:center}
-      .gallery{grid-template-columns:1fr}
     }
     @media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;filter:none}.hero h1{animation:none}#fluid{display:none}}
   </style>
 <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-<link rel="stylesheet" href="/chrome.css?v=10">
+<link rel="stylesheet" href="/chrome.css?v=11">
+<link rel="stylesheet" href="/footer.css?v=7">
 <script src="/theme.js?v=8" defer></script>
 </head>
 <body class="vision">
@@ -140,7 +123,7 @@
       <button type="button" class="platforms-toggle" aria-expanded="false" aria-controls="platformsMenu" aria-current="true">Platforms<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
     </nav>
     <div class="platforms-menu" id="platformsMenu" hidden>
-      <a href="/vision-ui/" aria-current="page">Vision UI <span class="coming-soon">Coming soon</span></a>
+      <a href="/vision-ui/" aria-current="page">Vision UI <span class="out-now">Out now</span></a>
       <a href="/scoutvision/">ScoutVision <span class="scoutvision-beta">Beta</span></a>
       <a href="/app/">App <span class="out-now">Out now</span></a>
     </div>
@@ -165,55 +148,23 @@
       <div class="hero-inner" id="heroInner">
         <h1 id="vision-title">Vision UI</h1>
         <p>A revolutionary new interface for the VEX V5 brain. Pick a route, watch it run on the field map and step through it move by move, built for VEX Override.</p>
+        <div class="hero-cta"><a class="button" href="https://github.com/shreyasrawat/Vision-UI">Get it on GitHub</a><a class="button ghost" href="https://github.com/shreyasrawat/Vision-UI#setup">Setup guide</a></div>
       </div>
     </section>
 
     <section class="stage" id="stage" aria-label="The Vision UI brain screen">
       <div>
-        <div class="device" id="tiltDevice"><img src="/vision-ui/brain-route.webp" width="960" height="480" alt="Vision UI on the V5 brain: the autonomous screen at step 6 of 13, driving to waypoint 4 on the field map, with route choices, odometry and step controls."></div>
+        <div class="device" id="tiltDevice"><img src="/vision-ui/auto.png" width="480" height="272" alt="Vision UI on the V5 brain: the autonomous screen running Far side 2, step 11 of 13, driving to waypoint 7 on the field map, with route choices, position, speed and step controls."></div>
         <p class="stage-caption reveal">Autonomous, stats and PID: everything a match needs, one tap from the brain's home screen.</p>
       </div>
     </section>
 
-    <section class="play" id="play" aria-label="Route playback">
-      <div class="play-sticky">
-        <div class="play-main">
-          <div class="play-copy reveal">
-            <h2>Watch the route run.</h2>
-            <p>The brain runs <b>Near side 2</b>, all 13 steps, one move at a time.</p>
-          </div>
-          <div class="device" id="playDevice">
-            <canvas id="brain" width="960" height="480" role="img" aria-label="Vision UI playing the Near side 2 route step by step on the V5 brain"></canvas>
-          </div>
-        </div>
-        <ol class="steps" id="stepList" aria-label="Route steps"></ol>
+    <section class="screen" aria-labelledby="stats-title">
+      <div class="reveal">
+        <h2 class="section-title" id="stats-title">Know your robot before it breaks.</h2>
+        <p>The <b>Stats</b> tab checks drive, lift, odometry, IMU and battery, and flags whatever needs a look.</p>
       </div>
-    </section>
-
-    <section class="play stat-play" id="stats" aria-label="Robot stats on the brain">
-      <div class="play-sticky">
-        <div class="play-main">
-          <div class="play-copy reveal">
-            <h2>Know your robot before it breaks.</h2>
-            <p>The <b>Stats</b> tab checks every motor, sensor and battery.</p>
-          </div>
-          <div class="device stats-device" id="statsDevice">
-            <div class="stat-bar" id="statBar" aria-hidden="true"><i></i></div>
-            <img src="/vision-ui/stats-drive.webp" width="960" height="480" class="on" alt="Drive stats: all six drive motors with temperature, current and speed; hottest motor 55°C on right 2.">
-            <img src="/vision-ui/stats-lift.webp" width="960" height="480" loading="lazy" alt="Lift stats: four lift motors from 38°C to 56°C, each colour-coded by heat.">
-            <img src="/vision-ui/stats-odom.webp" width="960" height="480" loading="lazy" alt="Odometry: position x −47.1 in, y −23.6 in, heading 134.5°, both tracking pods connected.">
-            <img src="/vision-ui/stats-imu.webp" width="960" height="480" loading="lazy" alt="IMU: ready, heading 134.5°, total rotation −225.5°, pitch 1.2°, roll −0.4°.">
-            <img src="/vision-ui/stats-battery.webp" width="960" height="480" loading="lazy" alt="Battery: robot charge 87%, 12.6 V, battery 31°C, controller online at 64%.">
-          </div>
-        </div>
-        <ol class="steps stat-tabs" id="statTabs" aria-label="Stats tabs">
-          <li class="now"><button type="button" data-tab="0"><b style="background:#ff5a6a"></b><span><strong>Drive</strong>Every drive motor's temperature, current and speed, with the hottest one called out.</span></button></li>
-          <li><button type="button" data-tab="1"><b style="background:#f6a13a"></b><span><strong>Lift</strong>Lift motors turn green, amber, then red as they heat up, before they cut out mid-match.</span></button></li>
-          <li><button type="button" data-tab="2"><b style="background:#3cc9f0"></b><span><strong>Odom</strong>Live x/y position and heading, and whether both tracking pods are connected.</span></button></li>
-          <li><button type="button" data-tab="3"><b style="background:#9b8cff"></b><span><strong>IMU</strong>Heading, total rotation, pitch and roll, and whether the IMU is ready to run.</span></button></li>
-          <li><button type="button" data-tab="4"><b style="background:#4ade80"></b><span><strong>Battery</strong>Robot charge, voltage and battery temperature, plus the controller's link and charge.</span></button></li>
-        </ol>
-      </div>
+      <div class="device reveal"><img src="/vision-ui/stats-battery.png" width="480" height="272" loading="lazy" alt="Battery stats warning that the robot battery is low: robot charge 19%, 12.8 V, battery 21°C, controller online at 100%."></div>
     </section>
 
     <section class="play pid" id="pid" aria-label="PID tuning on the brain">
@@ -221,18 +172,16 @@
         <div class="play-main">
           <div class="play-copy reveal">
             <h2>Tune it between runs.</h2>
-            <p>The <b>PID</b> tab drives a test move, plots it against the target and scores the run. Change kP, kI or kD on the screen and go again, without re-uploading.</p>
+            <p>The <b>PID</b> tab runs a test move, plots it against the target and the previous run, and scores it. Change kP, kI or kD from the controller and go again, without re-uploading.</p>
           </div>
-          <div class="device pid-device" id="pidDevice">
-            <img src="/vision-ui/pid-lab.webp" width="960" height="480" loading="lazy" alt="PID Lab on the V5 brain: drive test with kP 8, kI 0, kD 1; the response rises to the 24-inch target with 3.4% overshoot, settles in 0.61 s with 0.01 in final error.">
-            <canvas id="pidPlot" width="960" height="480" aria-hidden="true"></canvas>
+          <div class="device stats-device" id="pidDevice">
+            <img src="/vision-ui/pid-turn-before.png" width="480" height="272" class="on" loading="lazy" alt="PID Lab turn test with kP 12.8, kI 0, kD 41: the response overshoots the 90° target by 22%, settles in 0.88 s with 0.18° final error.">
+            <img src="/vision-ui/pid-turn-after.png" width="480" height="272" loading="lazy" alt="PID Lab turn test with kP 6.8, kI 0, kD 41, drawn over the previous run: overshoot 3%, settles in 0.50 s with −0.76° final error.">
           </div>
         </div>
-        <ol class="steps" id="pidSteps" aria-label="PID test steps">
-          <li class="now"><b style="background:#3cc9f0"></b>Pick drive or turn</li>
-          <li><b style="background:#9b8cff"></b>Set kP, kI and kD</li>
-          <li><b style="background:#f6a13a"></b>Run the test move</li>
-          <li><b style="background:#4ade80"></b>Read overshoot, settle time and error</li>
+        <ol class="steps stat-tabs" id="pidTabs" aria-label="Turn test runs">
+          <li class="now"><button type="button" data-run="0"><b style="background:#f6a13a"></b><span><strong>kP 12.8</strong>22% overshoot, settles in 0.88 s.</span></button></li>
+          <li><button type="button" data-run="1"><b style="background:#4ade80"></b><span><strong>kP 6.8</strong>3% overshoot, settles in 0.50 s.</span></button></li>
         </ol>
       </div>
     </section>
@@ -242,32 +191,39 @@
       <dl class="spec">
         <div class="reveal"><dt>Route picker</dt><dd>Every saved autonomous route as a button. The brain shows which one is armed and when it's ready to run.</dd></div>
         <div class="reveal"><dt>Live field map</dt><dd>The route drawn on the Override field, numbered waypoint by waypoint, with forward, reverse and turn moves in their own colours.</dd></div>
-        <div class="reveal"><dt>Step through it</dt><dd>Pause, go back a step or jump ahead to test one move at a time, with the step's target, position and speed on screen.</dd></div>
+        <div class="reveal"><dt>Step through it</dt><dd>Play, pause, restart or jump to the next step to walk through the route, with each step's target, position and speed on screen.</dd></div>
         <div class="reveal"><dt>Stats</dt><dd>Drive and lift motor heat, current and speed, odometry, IMU and battery, with a red badge on any tab that needs a look.</dd></div>
-        <div class="reveal"><dt>PID tuning</dt><dd>Tune the drive and turn controllers from the screen between runs, without re-uploading code.</dd></div>
+        <div class="reveal"><dt>PID tuning</dt><dd>Tune drive and turn with the controller between runs, without re-uploading code. Copy the values you like into your code to keep them.</dd></div>
         <div class="reveal"><dt>Lightweight</dt><dd>Built on PROS and LVGL, it runs right on the V5 brain next to your robot code, light on CPU and memory, and it won’t leak memory however long the brain stays on.</dd></div>
       </dl>
     </section>
 
-    <section class="gallery" aria-label="Screens">
-      <figure class="reveal"><div class="device"><img src="/vision-ui/brain-route.webp" width="960" height="480" loading="lazy" alt="Vision UI mid-route: step 6 of 13, driving to waypoint 4."></div>
-        <figcaption>Mid-route: step 6 of 13, driving to waypoint 4 at x −23.9, y −22.2.</figcaption></figure>
-      <figure class="reveal"><div class="device"><img src="/vision-ui/route.gif" width="480" height="240" loading="lazy" alt="Vision UI running the Near side 2 route on the V5 brain, all 13 steps."></div>
-        <figcaption>The whole route on the brain: Near side 2, all 13 steps.</figcaption></figure>
-    </section>
-
     <section class="outro" aria-labelledby="outro-title">
       <h2 class="reveal" id="outro-title">Vision UI</h2>
-      <p class="reveal">Coming soon. Stay tuned for updates.</p>
-      <form class="newsletter-form reveal" data-source="vision-ui" novalidate>
-        <label class="visually-hidden" for="newsEmail">Email</label>
-        <input id="newsEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
-        <input class="news-trap" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <button type="submit">Sign up for updates</button>
-      </form>
-      <p class="newsletter-note reveal" role="status">We’ll only notify you with important updates. <a href="/privacy#newsletter">Privacy</a></p>
+      <p class="reveal">Out now. The code and setup guide are on GitHub.</p>
+      <div class="outro-cta reveal"><a class="button" href="https://github.com/shreyasrawat/Vision-UI">Get it on GitHub</a></div>
     </section>
   </main>
-  <footer><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · Made by <a href="/developers">SolarScout Dev Team</a></footer>
+  <div class="solar-footer page-footer">
+    <div class="footer-news">
+      <div>
+        <h2>Sign up for updates</h2>
+        <p>Get an email when Vision UI ships something new.</p>
+      </div>
+      <div>
+        <form class="newsletter-form" data-source="vision-ui" novalidate>
+          <label class="visually-hidden" for="newsEmail">Email</label>
+          <input id="newsEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
+          <input class="news-trap" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <button type="submit">Sign up</button>
+        </form>
+        <p class="newsletter-note" role="status">We’ll only notify you with important updates. <a href="/privacy#newsletter">Privacy</a></p>
+      </div>
+    </div>
+    <footer class="site-footer">
+      <p><strong>SolarScout</strong><span class="divider">/</span>VEX V5 Robotics Competition<span class="divider">/</span><span class="made-by">Made by <a class="makers" href="/developers">SolarScout Dev Team</a></span></p>
+      <div class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></div>
+    </footer>
+  </div>
 </body>
 </html>
