@@ -331,13 +331,15 @@ function table(columns, body) {
 }
 
 function eventRow(event) {
-  const name = escape(event.name);
-  const link = event.sku ? eventLink(event.sku, event.name, event.seasonId) : name;
+  // RobotEvents marks a canceled event only in its title; show that as a tag instead.
+  const title = String(event.name || '').replace(/^\s*cancell?ed\s*[:-]\s*/i, '');
+  const link = event.sku ? eventLink(event.sku, title, event.seasonId) : escape(title);
+  const tag = title !== String(event.name || '') ? '<span class="event-canceled">Canceled</span> ' : '';
   const start = new Date(event.start);
   const known = event.start && !Number.isNaN(start.valueOf());
   const part = (options) => escape(start.toLocaleDateString(undefined, {...options, timeZone: 'UTC'}));
   return '<tr data-row-link><td class="event-day">' + (known ? '<small>' + part({month: 'short'}) + '</small><b>' +
-    part({day: 'numeric'}) + '</b>' : '<small>TBD</small>') + '</td><td class="event-name">' + link +
+    part({day: 'numeric'}) + '</b>' : '<small>TBD</small>') + '</td><td class="event-name">' + tag + link +
     '<small>' + escape(locationText(event.location)) + '</small></td><td class="event-dates numeric"><span data-webcast-sku="' +
     escape(event.sku) + '"></span><span class="event-range">' + escape(dateRange(event)) + '</span></td></tr>';
 }
