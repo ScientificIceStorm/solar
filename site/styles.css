@@ -22,8 +22,8 @@ h2,h3{font-weight:500;letter-spacing:-.02em}
 /* Chips and buttons */
 :where(.panel,#detail,.account,.map-canvas,.map-sidebar,dialog) :where(button:not([class])),.table-footer button,.favorite-button,.event-search-trigger,.detail-tabs button,.account-button{
   display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 17px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-chip-ink);font-size:14px;font-weight:600;line-height:1.3;transition:background-color .15s}
-:where(.panel,#detail,.account,.map-canvas,.map-sidebar,dialog) :where(button:not([class])):hover:not(:disabled),.table-footer button:hover:not(:disabled),.favorite-button:hover,.event-search-trigger:hover,.detail-tabs button:hover{background:var(--s-chip-hover)}
-.detail-tabs button[aria-pressed=true],.account-button,.favorite-button[aria-pressed=true]{background:var(--s-on);color:var(--s-on-ink)}
+:where(.panel,#detail,.account,.map-canvas,.map-sidebar,dialog) :where(button:not([class])):hover:not(:disabled),.table-footer button:hover:not(:disabled),.favorite-button:hover,.event-search-trigger:hover{background:var(--s-chip-hover)}
+.account-button,.favorite-button[aria-pressed=true]{background:var(--s-on);color:var(--s-on-ink)}
 
 /* Text fields */
 input:not([type=checkbox]){min-width:0;border:0;background:none;outline:none}
@@ -44,19 +44,24 @@ select{max-width:240px;padding:10px 14px;border:0;border-radius:999px;background
 .select-button:hover:not(:disabled),.select-wrap.open .select-button{background:var(--s-chip-hover)}
 .select-label{position:relative;flex:1;min-width:0;overflow:hidden}
 .select-label::before{content:attr(data-text);display:block;visibility:hidden;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.select-label span{position:absolute;inset:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;transition:opacity .2s}
-.select-label span.out,.select-label span.in{opacity:0}
+.select-label span{position:absolute;inset:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;transition:transform .26s var(--s-ease),opacity .2s}
+.select-label span.out{transform:translateY(-110%);opacity:0}
+.select-label span.in{transform:translateY(110%);opacity:0;transition:none}
 .select-button svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
 .select-wrap.open .select-button svg{transform:rotate(180deg)}
 .select-list{position:fixed;z-index:60;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px;border:1px solid var(--s-line);border-radius:18px;background:var(--s-bg);box-shadow:var(--s-shadow);
-  color:var(--s-ink);font-size:14px;opacity:0;transition:opacity .15s}
-.select-list.shown{opacity:1}
-.select-list.closing{opacity:0}
+  color:var(--s-ink);font-size:14px;transform-origin:top center;opacity:0;transform:translateY(-8px) scale(.96);transition:opacity .18s,transform .24s var(--s-ease)}
+.select-list.up{transform-origin:bottom center;transform:translateY(8px) scale(.96)}
+.select-list.shown{opacity:1;transform:none}
+.select-list.closing{opacity:0;transform:translateY(-4px) scale(.98);transition-duration:.15s}
 .select-list:focus{outline:none}
-.select-list [role=option]{position:relative;z-index:1;padding:10px 36px 10px 12px;border-radius:12px;white-space:nowrap;cursor:pointer}
+/* The rows drop in one after another; the grey pill glides to the row under the pointer. */
+.select-list [role=option]{position:relative;z-index:1;padding:10px 36px 10px 12px;border-radius:12px;white-space:nowrap;cursor:pointer;opacity:0;transform:translateY(-6px);
+  transition:opacity .22s calc(var(--i)*16ms),transform .28s var(--s-ease) calc(var(--i)*16ms)}
+.select-list.shown [role=option]{opacity:1;transform:none}
 .select-list [role=option][aria-selected=true]{font-weight:700}
 .select-list [role=option][aria-selected=true]::after{content:"";position:absolute;right:15px;top:50%;width:6px;height:11px;margin-top:-8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
-.select-pill{position:absolute;z-index:0;inset:0 6px auto;border-radius:12px;background:var(--s-chip);opacity:0}
+.select-pill{position:absolute;z-index:0;inset:0 6px auto;border-radius:12px;background:var(--s-chip);opacity:0;transition:transform .22s var(--s-ease),height .22s var(--s-ease),opacity .15s}
 .select-pill.shown{opacity:1}
 
 /* ---- Home ---- */
@@ -111,7 +116,7 @@ th.rank{font-size:13px;letter-spacing:0}
 .skills-run b{font-weight:500}
 .dq-tag{margin-left:4px;color:var(--s-muted);font-size:12px;font-weight:600}
 
-/* Skills, Teams, Insights, Events on a computer: title and filters stay, the list scrolls under them.
+/* Skills, Teams and Insights on a computer: title and filters stay, the list scrolls under them.
    app.js sets .list-view. Small or short screens scroll the whole page instead. */
 @media screen and (min-width:761px) and (min-height:600px){
   body.list-view{display:flex;flex-direction:column;height:100dvh;min-height:0;overflow:hidden}
@@ -121,28 +126,18 @@ th.rank{font-size:13px;letter-spacing:0}
   .list-view .intro{padding:18px 0 16px}
   .list-view #results{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--s-line) transparent}
   .list-view #results:focus-visible{outline-offset:-2px}
-  .list-view #browsePanel:not(.calendar-mode) .table-wrap{overflow:visible}
-  .list-view #browsePanel:not(.calendar-mode) th{position:sticky;top:0;z-index:2;background:var(--s-bg);border-bottom:0;box-shadow:inset 0 -1px var(--s-line)}
-  .list-view .insights-top,.list-view .scout-chart{position:sticky;left:0}
+  .list-view #browsePanel .table-wrap{overflow:visible}
+  .list-view #browsePanel th{position:sticky;top:0;z-index:2;background:var(--s-bg);border-bottom:0;box-shadow:inset 0 -1px var(--s-line)}
+  .list-view .insights-top{position:sticky;left:0}
   .list-view .table-footer{padding:12px 0;border-top:1px solid var(--s-line)}
   /* Room so the scrollbar doesn't sit on the numbers. */
   .list-view #results :is(th,td):last-child{padding-right:14px}
 }
 
 /* ---- Insights ---- */
-.insights-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:2px 0 12px;color:var(--s-muted);font-size:14px}
-.insights-top p{margin:0}
-.insights-top details p{max-width:70ch;margin-top:8px}
-.insights-top summary,.more-stats summary{width:max-content;color:var(--s-sub);font-weight:600;cursor:pointer}
+.insights-top{padding:2px 0 12px;color:var(--s-muted);font-size:14px}
+.more-stats summary{width:max-content;color:var(--s-sub);font-weight:600;cursor:pointer}
 .insights-top label{display:flex;align-items:center;gap:10px;color:var(--s-muted)}
-input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--s-on);cursor:pointer}
-.scout-chart{margin:4px 0 18px;padding:20px 22px;border-radius:24px;background:var(--s-soft)}
-.scout-chart h3{margin:0 0 12px;font-size:16px}
-.scout-bar{display:grid;grid-template-columns:minmax(80px,auto) minmax(60px,1fr) 5ch;align-items:center;gap:14px;margin-block:9px;font-size:14px}
-.scout-bar b{font-weight:600;text-align:right}
-.scout-track{height:6px;border-radius:6px;background:var(--s-line)}
-.scout-track i{display:block;height:100%;border-radius:inherit;background:var(--s-blue)}
-.scout-track i.negative{background:var(--s-red)}
 
 /* ---- Events ---- */
 .events-layout,.events-layout .split-content{display:grid;gap:6px;min-width:0}
@@ -164,6 +159,10 @@ input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--s-on);cu
 .section-heading>span{color:var(--s-muted);font-size:14px;white-space:nowrap}
 .week-card{scroll-margin-top:calc(var(--mast-h,68px) + 8px)}
 .week-card:focus{outline:none}
+/* Keyboard focus lights up the row's own line and title instead of boxing it in. */
+.week-card summary:focus-visible{outline:none;border-bottom-color:var(--s-blue);color:var(--s-blue)}
+.week-card[open]>summary~*{animation:settle .28s var(--s-ease)}
+@keyframes settle{from{opacity:0;transform:translateY(-6px)}}
 .week-card summary{align-items:center;padding:16px 0;border-bottom:1px solid var(--s-line);list-style:none;cursor:pointer}
 .week-card summary::-webkit-details-marker{display:none}
 .week-card summary::after{content:"";flex:none;width:8px;height:8px;margin:-4px 4px 0 0;border:solid var(--s-muted);border-width:0 1.8px 1.8px 0;transform:rotate(45deg);transition:transform .2s}
@@ -176,13 +175,6 @@ input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--s-on);cu
 .event-day b{font-size:24px;font-weight:500;letter-spacing:-.03em;line-height:1.1}
 .event-dates{color:var(--s-muted);font-size:14px;white-space:nowrap}
 [data-webcast-sku] a{margin-right:14px;color:var(--s-blue);font-weight:600;text-decoration:none}
-@media screen and (min-width:761px) and (min-height:600px){
-  .list-view .calendar-mode #results{display:flex;flex-direction:column;overflow:hidden}
-  .list-view .events-layout{flex:1;min-height:0;grid-template-rows:auto minmax(0,1fr)}
-  .list-view .events-layout .split-content{display:block;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--s-line) transparent;padding-right:14px}
-  .list-view .split-content>.week-card{scroll-margin-top:0}
-  .list-view #results .events-layout td:last-child{padding-right:0}
-}
 
 /* ---- Team and event pages ---- */
 .detail-intro{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 20px;padding:20px 0 22px}
@@ -224,11 +216,16 @@ input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--s-on);cu
 .team-event-heading:hover .scout-report-link{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 .scout-report-arrow{font-size:18px!important}
 .event-toolbar{margin-bottom:16px}
-.detail-tabs{display:flex;flex-wrap:wrap;gap:8px}
+/* The chosen tab is a pill that slides from the last one. The grey chips sit under it (z -1), the words over it. */
+.detail-tabs{position:relative;isolation:isolate;display:flex;flex-wrap:wrap;gap:8px}
+.detail-tabs button,.detail-tabs button:hover{position:relative;background:none;transition:color .2s}
+.detail-tabs button::before{content:"";position:absolute;z-index:-1;inset:0;border-radius:inherit;background:var(--s-chip);transition:background-color .15s}
+.detail-tabs button:hover::before{background:var(--s-chip-hover)}
+.detail-tabs button[aria-pressed=true]{color:var(--s-on-ink)}
 #detail .score,dialog .score{font-size:inherit;letter-spacing:0}
 /* The guide explains the standings columns, so it shows with them. */
 .event-toolbar:not(:has([data-section=standings][aria-pressed=true])) .metrics-help{display:none}
-.detail-tabs .nav-indicator{display:none}
+:root body .detail-tabs .nav-indicator{background:var(--s-on)}
 .event-tools{display:flex;align-items:center;gap:8px;color:var(--s-muted);font-size:0}
 .event-tools select,.event-tools .select-button{font-size:14px}
 .event-tools .metrics-help{width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--s-chip);color:var(--s-chip-ink);font-size:15px;font-weight:600}
@@ -436,6 +433,9 @@ dialog::backdrop{background:#0f121766}
 @keyframes sk-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
 
 @view-transition{navigation:auto}
+/* Menus and dialogs grow out of their button. */
+.event-search-dialog[open]{animation:grow .24s var(--s-ease)}
+@keyframes grow{from{opacity:0;transform:translateY(-6px) scale(.96)}}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.2s}
 @media(prefers-reduced-motion:reduce){
   @view-transition{navigation:none}
