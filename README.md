@@ -209,8 +209,8 @@ described in [SECURITY.md](SECURITY.md).
 
 ## Team
 
-Founded and led by [Albert Zhang](https://skyloft.tech/developers), with
-Shreyas Rawat and contributors.
+Founded and led by [Albert Zhang](https://github.com/ScientificIceStorm), with
+[Shreyas Rawat](https://github.com/shreyasrawat) and contributors.
 
 ## License
 
