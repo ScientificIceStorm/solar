@@ -1,10 +1,13 @@
 import {access} from "./storage.js?v=load11";
-import {canFineTune, defaultDetector, detect, detectorNames, isYolo, onLoadingStatus} from "./detector.js?v=load11";
-import {forgetHead, loadHead, trainDetector} from "./finetune.js?v=load11";
-import {analyze, robotPlacement, seekFrame} from "./tracking.js?v=fitted3";
+import {canFineTune, defaultDetector, detect, detectorNames, isYolo, onLoadingStatus} from "./detector.js?v=reader1";
+import {forgetHead, loadHead, trainDetector} from "./finetune.js?v=reader1";
+import {analyze, robotPlacement, seekFrame} from "./tracking.js?v=reader1";
+import {findField} from "./reader.js?v=reader1";
+import {floorPoint} from "./camera.js?v=reader1";
+import {waitingPlaces} from "./identify.js?v=reader1";
 import {originalScoringReplay} from "./scoring-model.js?v=load11";
-import {setupScoring} from "./scoring-studio.js?v=fitted3";
-import {setupScoringCheck} from "./scoring-check.js?v=fitted3";
+import {setupScoring} from "./scoring-studio.js?v=reader1";
+import {setupScoringCheck} from "./scoring-check.js?v=reader1";
 import {clipId, setSharing, share, sharingAvailable, sharingOn} from "./share.js?v=load11";
 
 const $ = id => document.getElementById(id);
@@ -13,6 +16,7 @@ const picker = $("video-file");
 const markPreview = $("mark-preview"), reviewPreview = $("review-preview");
 const marking = document.createElement("canvas"), review = document.createElement("canvas");
 const marks = [];
+let cornersFound = false, robotsFound=false;
 const cornerNames = ["top-left corner", "top-right corner", "bottom-right corner", "bottom-left corner"];
 let file, objectUrl, mode = "analyze", busy = false, activeJob, calibratedAt, reviewAt;
 let boxes = [], selectedBox = -1, drawing, pendingBox, confirmed = [], fixtures = [];
@@ -139,10 +143,12 @@ video.onloadedmetadata = async () => {
   $("start").value = 0;
   $("driver").value = Math.min(15, rounded(video.duration));
   $("end").value = Math.min(120, rounded(video.duration));
+  $("find-times").checked = true; showTimes();
   if (rebuilding) {
     const {entry, setup} = rebuilding;
     $("start").value = setup?.start ?? (Number(entry.data.videoOffset) || 0);
     $("driver").value = setup?.driver ?? rounded(seconds("start") + entry.data.driverStart / entry.data.fps);
+    $("find-times").checked = false; showTimes();
     $("end").value = Math.min(video.duration, setup?.end ?? rounded(seconds("start") + entry.data.driverEnd / entry.data.fps));
     if (setup) {
       $("red-wall").value = setup.wall;
@@ -172,6 +178,9 @@ function timingChanged() {
   $("end").value = rounded(Math.min(seconds("start")+120,video.duration));
   drawMarks();
 }
+function showTimes() { for (const id of ["driver","end"]) $(id).closest("label").hidden=$("find-times").checked; }
+$("find-times").addEventListener("change",showTimes);
+showTimes();
 $("start").addEventListener("change",timingChanged);
 $("start").addEventListener("input",drawMarks);
 for (const button of document.querySelectorAll("[data-time]")) {
@@ -229,7 +238,7 @@ function drawMarks() {
     check = placed.problem ? ` ⚠ ${placed.problem}` : placed.notes.length ? ` Note: ${placed.notes.join("; ")}.` : "";
   }
   status("mark-status",calibratedAt!==seconds("start")?"Start time changed. Load the new frame.":i===8?
-    `Field and robots marked. Build the replay when ready.${check}`:`Mark ${i+1} of 8 · ${name}.${check}`);
+    `${robotsFound?"Field and robots found. Check the names":"Field and robots marked"}: click a robot to swap it with its partner. Build the replay when ready.${check}`:`${i===4 && cornersFound?"Field found. Check the green outline (Undo or Clear to mark the corners yourself), then: mark ":"Mark "}${i+1} of 8 · ${name}.${check}`);
 }
 $("load-frame").onclick = async () => {
   if (!ready() || busy) return;
@@ -240,16 +249,43 @@ $("load-frame").onclick = async () => {
     await seekFrame(video,at,marking);
     if (at!==calibratedAt) marks.length=0;
     calibratedAt=at;
+    // The reader usually finds the field by itself, so only the robots are left to click.
+    if (!marks.length) {
+      status("mark-status","Finding the field…");
+      onLoadingStatus(text=>status("mark-status",text));
+      const found=await findField(video).catch(error=>{ console.info("ScoutVision could not look for the field",error.message); return null; });
+      onLoadingStatus(null);
+      if (found) {
+        marks.push(...found.corners); $("red-wall").value=found.wall; cornersFound=true;
+        status("mark-status","Finding the robots…");
+        marks.push(...await waitingRobots(found.camera).catch(error=>{ console.info("ScoutVision could not look for the robots",error.message); return []; }));
+        robotsFound=marks.length===8;
+      }
+    }
   } catch (error) { status("mark-status",error.message); }
   finally { busy=false; drawMarks(); }
 };
+/** Where the four robots touch the floor in the starting frame, red then blue; empty unless all four are seen. */
+async function waitingRobots(camera) {
+  const {boxes} = await detect(marking,.25,selectedDetector());
+  const seen = boxes.map(box=>{ const base=[box.x+box.w/2,box.y+box.h*.94]; return {base,score:box.score,xy:floorPoint(camera,[base[0]*1280,base[1]*720])}; })
+    .filter(robot=>robot.xy.every(value=>value>=-12 && value<=156));
+  const places = waitingPlaces([{boxes:seen}]);
+  return places ? places.map(([x,y])=>seen.reduce((best,robot)=>Math.hypot(robot.xy[0]-x,robot.xy[1]-y)<Math.hypot(best.xy[0]-x,best.xy[1]-y)?robot:best).base) : [];
+}
 markPreview.onclick = event => {
-  if (busy || marks.length>=8 || calibratedAt!==seconds("start")) return;
+  if (busy || calibratedAt!==seconds("start")) return;
+  if (marks.length>=8) {
+    // Everything is marked: a click on a robot trades names with its alliance partner.
+    const at=point(event,markPreview), near=marks.slice(4).map(([x,y])=>Math.hypot(x-at[0],(y-at[1])*.5625)), k=near.indexOf(Math.min(...near));
+    if (near[k]<.08) { const a=k<2?4:6; [marks[a],marks[a+1]]=[marks[a+1],marks[a]]; drawMarks(); }
+    return;
+  }
   marks.push(point(event,markPreview));
   drawMarks();
 };
-$("undo").onclick = () => { marks.pop(); drawMarks(); };
-$("reset-marks").onclick = () => { marks.length=0; drawMarks(); };
+$("undo").onclick = () => { marks.pop(); robotsFound=false; if (marks.length<4) cornersFound=false; drawMarks(); };
+$("reset-marks").onclick = () => { marks.length=0; cornersFound=robotsFound=false; drawMarks(); };
 ["team-0","team-1","team-2","team-3"].forEach(id=>$(id).oninput=drawMarks);
 
 async function loadSchedule(division="") {
@@ -302,7 +338,10 @@ $("scheduled-match").onchange=()=>{
 function metadata() {
   const start=seconds("start"), driver=seconds("driver"),end=seconds("end");
   const selected=names();
-  if (start<0 || !(start+14.9<=driver && driver<end && end<=video.duration+.03) || end-start>240) {
+  const findTimes=$("find-times").checked;
+  if (findTimes) {
+    if (start<0 || video.duration-start<60) throw new Error("Set the start of autonomous. The clip must include driver control.");
+  } else if (start<0 || !(start+14.9<=driver && driver<end && end<=video.duration+.03) || end-start>240) {
     throw new Error("Choose a clip up to four minutes and set the actual starts of autonomous and driver control.");
   }
   if (new Set(selected).size!==4 || !selected.every(name=>/^\d{1,7}[A-Z]{0,2}$/.test(name))) {
@@ -311,7 +350,7 @@ function metadata() {
   const event=$("event").value.trim(), round=$("round").value.trim();
   if (!event || !round) throw new Error("Enter an event name and match label.");
   const final=officialMatch?.event===event && officialMatch.round===round && officialMatch.names===selected.join()?officialFinal:null;
-  return {start,driver,end:Math.min(end,video.duration), event, round, final,
+  return {start,driver:findTimes?start+15:driver,end:findTimes?Math.min(start+240,video.duration):Math.min(end,video.duration), findTimes, event, round, final,
     teams:selected.map((team,i)=>({team,alliance:i<2?"red":"blue"})),
     wall:$("red-wall").value,corners:marks.slice(0,4),robots:marks.slice(4),detector:selectedDetector(),
     adapted:Boolean(activeHead(selectedDetector())), clip:sourceKey()};

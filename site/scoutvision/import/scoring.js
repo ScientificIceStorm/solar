@@ -427,6 +427,107 @@ function ordered(counts, previous) {
   return order;
 }
 
+// A goal changes while a robot covers it, so the reader only sees the new stack once the robot
+// drives off: the change lands seconds late and next to whichever robot is nearest then. With
+// the whole match tracked, credit each change to the robot that spent the most time at that goal
+// (or toggle) since it was last seen, and grow the stack pin by pin across that stretch.
+export function settleWindows(plays, states, teams, tracks, fps) {
+  const step=Math.max(1,Math.round(fps/5)), wallIndex=Object.fromEntries(walls.map((wall,i)=>[wall,i]));
+  const owner=(state,wall)=>state[3]?.[wallIndex[wall]]?.[0];
+  for (const play of plays) {
+    if (play.checked || play.seenBefore==null) continue;
+    const point=play.kind==="toggle" ? wallPoints[play.wall] : goals.find(goal=>goal.id===play.goals[0])?.point;
+    if (!point) continue;
+    const to=play.frame, from=Math.max(play.seenBefore, to-(play.kind==="toggle"?4:10)*fps);
+    if (to-from<step) continue;
+    const near=play.kind==="toggle" ? 20 : 18;
+    const time=teams.map(entry=>{
+      let inside=0, closest=Infinity, closestAt=null;
+      for (let f=from;f<=to;f+=step) {
+        const p=tracks[entry.team]?.[f];
+        if (!p?.[2]) continue;
+        const d=gap(point,p);
+        if (d<=near) inside+=step;
+        if (d<closest) { closest=d; closestAt=f; }
+      }
+      return {team:entry.team,inside,closest,closestAt};
+    }).sort((a,b)=>b.inside-a.inside || a.closest-b.closest);
+    const [first,second]=time;
+    if (first && first.inside>=fps*.4 && first.inside-(second?.inside||0)>=fps*.4) {
+      play.actor=first.team; play.actorEvidence="track";
+      play.actionFrame=first.closestAt ?? Math.round((from+to)/2);
+    } else if (first && first.closest<=12 && (second?.closest ?? Infinity)-first.closest>=8) {
+      play.actor=first.team; play.actorEvidence="track"; play.actionFrame=first.closestAt;
+    }
+    play.window=[from,to];
+    // Grow an added-on-top stack across the stretch instead of popping in when the robot leaves.
+    if (play.kind!=="stack" || !play.before || !play.after) continue;
+    const {before,after}=play, gi=goals.findIndex(goal=>goal.id===play.goals[0]);
+    if (after.length<=before.length || before.some((color,k)=>after[k]!==color)) continue;
+    const added=after.slice(before.length), start=play.actionFrame ?? from;
+    for (const state of states) {
+      if (state[0]<=start || state[0]>=to || !state[2]?.[gi]) continue;
+      const shown=Math.max(1,Math.round(added.length*(state[0]-start)/(to-start)));
+      const pins=added.slice(0,shown), row=state[2][gi], stack=[...before,...pins];
+      state[2][gi]=[...colorNames.map((_,c)=>stack.filter(color=>color===c).length),row[3],stack,row[5]];
+      const wall=play.goals[0].split("-")[0];
+      const gain=[0,0];
+      for (const color of pins) {
+        if (color<2) gain[color]+=5;
+        else if (owner(state,wall)===1) gain[0]+=10;
+        else if (owner(state,wall)===2) gain[1]+=10;
+      }
+      state[1]=[state[1][0]+gain[0],state[1][1]+gain[1]];
+    }
+  }
+}
+
+/** The saved replay: events, states and what each robot did. */
+export function finishReplay({meta, tracks, fps, last, backend, teams, plays, states, checks, usableChecks, calls, reference, version}) {
+  const autonomousEnd=Math.min(last,15*fps), driverStart=Math.round((meta.driver-meta.start)*fps);
+  const everyHalfSecond=fps/2;
+  const performance=Object.fromEntries(teams.map(entry=>{
+    const mine=plays.filter(play=>play.actor===entry.team);
+    const placements=mine.filter(play=>play.kind==="stack" && play.pinDelta.some(value=>value>0));
+    const driver=placements.filter(play=>play.frame>=driverStart);
+    const gaps=driver.slice(1).map((play,k)=>(play.frame-driver[k].frame)/fps).filter(value=>value>=1.5).sort((a,b)=>a-b);
+    const auto=mine.filter(play=>play.frame<=autonomousEnd);
+    const path=tracks[entry.team];
+    const speeds=[];
+    let autoDistance=0, autoCount=0, driverCount=0;
+    for (let index=everyHalfSecond;index<path.length;index+=everyHalfSecond) {
+      const a=path[index-everyHalfSecond],b=path[index];
+      if (index<=autonomousEnd && b?.[2]===1) autoCount++;
+      if (index>=driverStart && b?.[2]===1) driverCount++;
+      if (!a?.[2] || !b?.[2]) continue;
+      const feet=gap(a,b)/12;
+      if (index<=autonomousEnd && feet<4) autoDistance+=feet;
+      else if(index>=driverStart && feet>.08 && feet<4) speeds.push(feet*2);
+    }
+    speeds.sort((a,b)=>a-b);
+    const side=+(entry.alliance==="blue");
+    return [entry.team,{
+      rating:null, confidence:"low", autoPoints:auto.length ? auto.reduce((sum,play)=>sum+play.points[side],0):null,
+      autoCoverage:Math.min(100,Math.round(autoCount/(autonomousEnd/everyHalfSecond || 1)*100)), autoDistanceFt:+autoDistance.toFixed(1),
+      stacks:placements.length, possibleStacks:0, cycleSeconds:gaps.length?+gaps[Math.floor(gaps.length/2)].toFixed(1):null,
+      cycleSamples:gaps.length, cycleTentative:true, loaderTripSeconds:null, loaderTrips:0, goalApproachSeconds:null,
+      goalApproachGaps:0, speed:speeds.length?+speeds[Math.floor(speeds.length/2)].toFixed(1):null,
+      fastSpeed:speeds.length?+speeds[Math.floor(speeds.length*.90)].toFixed(1):null,speedSamples:speeds.length,
+      driveCoverage:Math.min(100,Math.round(driverCount/((last-driverStart)/everyHalfSecond || 1)*100)), retakes:mine.filter(play=>play.kind==="toggle" &&
+        play.detail===`${side?"Red":"Blue"} to ${side?"Blue":"Red"}`).length, contestedHold:null,
+    }];
+  }));
+  return {
+    event:"browser-import",title:meta.event,round:meta.round,fps,duration:(last+1)/fps,autonomousEnd,driverStart,
+    driverEnd:last,finalFrame:last,finalScore:meta.final,videoOffset:meta.start,teams,goals,walls,tracks,states,plays,
+    scoreBreakdown:{autonomousScore:states.filter(state=>state[0]<=autonomousEnd).at(-1)[1]},scoringReviewed:false,
+    scoringReference:reference, scoringVersion:version,
+    goalAudit:{goals:9,clock_checks:checks,usable_clock_checks:usableChecks,
+      goal_reads:Object.fromEntries(goals.map((goal,i)=>[goal.id,calls[i]])),gpu:backend},
+    performance,
+  };
+}
+
 // anchors: [{frame, goals:{id:[r,b,y]|null}, toggles:{wall:0|1|2|null}}] from "Check the
 // scoring" answers for this video. At those moments the replay takes the person's answer,
 // and holds it against the reader for a few seconds, so a toggle the camera cannot read
@@ -501,61 +602,6 @@ export function buildScoring(frame, project, teams, fps, model, anchors=[]) {
     const actor=candidates[0].gap<18 && candidates[1].gap-candidates[0].gap>8 ? candidates[0].team : null;
     plays.push({frame, actionFrame:frame, window:[Math.max(0,frame-fps),frame],
       actor, actorEvidence:actor ? "track" : null, points:next, ...details});
-  }
-
-  // A goal changes while a robot covers it, so the reader only sees the new stack once the robot
-  // drives off: the change lands seconds late and next to whichever robot is nearest then. With
-  // the whole match tracked, credit each change to the robot that spent the most time at that goal
-  // (or toggle) since it was last seen, and grow the stack pin by pin across that stretch.
-  function settleWindows(tracks, fps) {
-    const step=Math.max(1,Math.round(fps/5)), wallIndex=Object.fromEntries(walls.map((wall,i)=>[wall,i]));
-    const owner=(state,wall)=>state[3]?.[wallIndex[wall]]?.[0];
-    for (const play of plays) {
-      if (play.checked || play.seenBefore==null) continue;
-      const point=play.kind==="toggle" ? wallPoints[play.wall] : goals.find(goal=>goal.id===play.goals[0])?.point;
-      if (!point) continue;
-      const to=play.frame, from=Math.max(play.seenBefore, to-(play.kind==="toggle"?4:10)*fps);
-      if (to-from<step) continue;
-      const near=play.kind==="toggle" ? 20 : 18;
-      const time=teams.map(entry=>{
-        let inside=0, closest=Infinity, closestAt=null;
-        for (let f=from;f<=to;f+=step) {
-          const p=tracks[entry.team]?.[f];
-          if (!p?.[2]) continue;
-          const d=gap(point,p);
-          if (d<=near) inside+=step;
-          if (d<closest) { closest=d; closestAt=f; }
-        }
-        return {team:entry.team,inside,closest,closestAt};
-      }).sort((a,b)=>b.inside-a.inside || a.closest-b.closest);
-      const [first,second]=time;
-      if (first && first.inside>=fps*.4 && first.inside-(second?.inside||0)>=fps*.4) {
-        play.actor=first.team; play.actorEvidence="track";
-        play.actionFrame=first.closestAt ?? Math.round((from+to)/2);
-      } else if (first && first.closest<=12 && (second?.closest ?? Infinity)-first.closest>=8) {
-        play.actor=first.team; play.actorEvidence="track"; play.actionFrame=first.closestAt;
-      }
-      play.window=[from,to];
-      // Grow an added-on-top stack across the stretch instead of popping in when the robot leaves.
-      if (play.kind!=="stack" || !play.before || !play.after) continue;
-      const {before,after}=play, gi=goals.findIndex(goal=>goal.id===play.goals[0]);
-      if (after.length<=before.length || before.some((color,k)=>after[k]!==color)) continue;
-      const added=after.slice(before.length), start=play.actionFrame ?? from;
-      for (const state of states) {
-        if (state[0]<=start || state[0]>=to || !state[2]?.[gi]) continue;
-        const shown=Math.max(1,Math.round(added.length*(state[0]-start)/(to-start)));
-        const pins=added.slice(0,shown), row=state[2][gi], stack=[...before,...pins];
-        state[2][gi]=[...colorNames.map((_,c)=>stack.filter(color=>color===c).length),row[3],stack,row[5]];
-        const wall=play.goals[0].split("-")[0];
-        const gain=[0,0];
-        for (const color of pins) {
-          if (color<2) gain[color]+=5;
-          else if (owner(state,wall)===1) gain[0]+=10;
-          else if (owner(state,wall)===2) gain[1]+=10;
-        }
-        state[1]=[state[1][0]+gain[0],state[1][1]+gain[1]];
-      }
-    }
   }
 
   const checked=[...anchors].sort((a,b)=>a.frame-b.frame), hold=new Map(), checkedGoals=new Set();
@@ -669,49 +715,9 @@ export function buildScoring(frame, project, teams, fps, model, anchors=[]) {
         seen.filter(at=>at!==null && frame-at>fps*2).length,wallSeen.filter(at=>at!==null).length]]);
     },
     finish(meta, tracks, fps, last, backend) {
-      settleWindows(tracks, fps);
-      const autonomousEnd=Math.min(last,15*fps), driverStart=Math.round((meta.driver-meta.start)*fps);
-      const everyHalfSecond=fps/2;
-      const performance=Object.fromEntries(teams.map(entry=>{
-        const mine=plays.filter(play=>play.actor===entry.team);
-        const placements=mine.filter(play=>play.kind==="stack" && play.pinDelta.some(value=>value>0));
-        const driver=placements.filter(play=>play.frame>=driverStart);
-        const gaps=driver.slice(1).map((play,k)=>(play.frame-driver[k].frame)/fps).filter(value=>value>=1.5).sort((a,b)=>a-b);
-        const auto=mine.filter(play=>play.frame<=autonomousEnd);
-        const path=tracks[entry.team];
-        const speeds=[];
-        let autoDistance=0, autoCount=0, driverCount=0;
-        for (let index=everyHalfSecond;index<path.length;index+=everyHalfSecond) {
-          const a=path[index-everyHalfSecond],b=path[index];
-          if (index<=autonomousEnd && b?.[2]===1) autoCount++;
-          if (index>=driverStart && b?.[2]===1) driverCount++;
-          if (!a?.[2] || !b?.[2]) continue;
-          const feet=gap(a,b)/12;
-          if (index<=autonomousEnd && feet<4) autoDistance+=feet;
-          else if(index>=driverStart && feet>.08 && feet<4) speeds.push(feet*2);
-        }
-        speeds.sort((a,b)=>a-b);
-        const side=+(entry.alliance==="blue");
-        return [entry.team,{
-          rating:null, confidence:"low", autoPoints:auto.length ? auto.reduce((sum,play)=>sum+play.points[side],0):null,
-          autoCoverage:Math.min(100,Math.round(autoCount/(autonomousEnd/everyHalfSecond || 1)*100)), autoDistanceFt:+autoDistance.toFixed(1),
-          stacks:placements.length, possibleStacks:0, cycleSeconds:gaps.length?+gaps[Math.floor(gaps.length/2)].toFixed(1):null,
-          cycleSamples:gaps.length, cycleTentative:true, loaderTripSeconds:null, loaderTrips:0, goalApproachSeconds:null,
-          goalApproachGaps:0, speed:speeds.length?+speeds[Math.floor(speeds.length/2)].toFixed(1):null,
-          fastSpeed:speeds.length?+speeds[Math.floor(speeds.length*.90)].toFixed(1):null,speedSamples:speeds.length,
-          driveCoverage:Math.min(100,Math.round(driverCount/((last-driverStart)/everyHalfSecond || 1)*100)), retakes:mine.filter(play=>play.kind==="toggle" &&
-            play.detail===`${side?"Red":"Blue"} to ${side?"Blue":"Red"}`).length, contestedHold:null,
-        }];
-      }));
-      return {
-        event:"browser-import",title:meta.event,round:meta.round,fps,duration:(last+1)/fps,autonomousEnd,driverStart,
-        driverEnd:last,finalFrame:last,finalScore:meta.final,videoOffset:meta.start,teams,goals,walls,tracks,states,plays,
-        scoreBreakdown:{autonomousScore:states.filter(state=>state[0]<=autonomousEnd).at(-1)[1]},scoringReviewed:false,
-        scoringReference:fittedGoals ? "Fitted to official final scores" : decoder.label, scoringVersion:fittedGoals ? 3 : 2,
-        goalAudit:{goals:9,clock_checks:checks,usable_clock_checks:usableChecks,
-          goal_reads:Object.fromEntries(goals.map((goal,i)=>[goal.id,calls[i]])),gpu:backend},
-        performance,
-      };
+      settleWindows(plays, states, teams, tracks, fps);
+      return finishReplay({meta, tracks, fps, last, backend, teams, plays, states, checks, usableChecks, calls,
+        reference:fittedGoals ? "Fitted to official final scores" : decoder.label, version:fittedGoals ? 3 : 2});
     },
   };
 }

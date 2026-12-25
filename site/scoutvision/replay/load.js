@@ -1,4 +1,5 @@
 import {access} from "../import/storage.js?v=load11";
+import {showTeams} from "./team-panel.js?v=reader1";
 
 // Two kinds of replay open here:
 //   ?id=<uuid>     a replay saved in this browser by the Match studio (with its video file);
@@ -98,6 +99,8 @@ try {
     script.onerror = () => reject(new Error("Could not load the 3D replay engine."));
     document.body.append(script);
   });
+  // The team cards are an extra: whatever is wrong with them must not take the replay away.
+  try { showTeams(data, document.getElementById("team-analysis")); } catch (error) { console.error(error); }
   status.remove();
 } catch (error) {
   status.textContent = error.message;
