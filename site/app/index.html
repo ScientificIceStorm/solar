@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#f5f5f7">
   <meta name="description" content="SolarScout for iPhone: your next match, win chances, standings, widgets and Live Activities for VEX V5, with the same numbers as Solar.">
   <title>SolarScout app · Solar</title>
-  <link rel="stylesheet" href="/styles.css?v=refresh-14-live">
+  <link rel="stylesheet" href="/styles.css?v=fixes-1">
   <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-  <link rel="stylesheet" href="/chrome.css?v=11">
-<link rel="stylesheet" href="/footer.css?v=7">
-  <script src="/theme.js?v=8" defer></script>
+  <link rel="stylesheet" href="/chrome.css?v=13">
+<link rel="stylesheet" href="/footer.css?v=9">
+  <script src="/theme.js?v=9" defer></script>
   <script src="/profile.js?v=account-5" defer></script>
   <script src="/newsletter.js?v=1" defer></script>
   <script src="/app/solar-app.js?v=2" defer></script>
@@ -34,7 +34,8 @@
     :root:not([data-theme=dark]) .app-page .masthead .brand{color:#1d1d1f;text-shadow:none}
     :root:not([data-theme=dark]) .app-page .theme-toggle,:root:not([data-theme=dark]) .app-page #profileToggle{color:#1d1d1f;background:transparent;border-color:transparent;box-shadow:none}
     :root[data-theme=dark] .app-page .masthead::before{background:linear-gradient(180deg,#000000f0,#000000b3 55%,#0000)}
-    :root[data-theme=dark] .app-page .top-nav{background:#1c1c1ec4;border-color:#ffffff1a}
+    :root[data-theme=dark] .app-page .top-nav,
+    :root[data-theme=dark] body.app-page .platforms-menu,:root[data-theme=dark] body.app-page #profilePanel{background:#1c1c1ec4;border-color:#ffffff1a}
 
     .eyebrow{display:block;margin:0 0 14px;color:var(--accent);font-size:15px;font-weight:700;letter-spacing:-.01em}
     .title{margin:0;font-size:clamp(40px,6.4vw,80px);line-height:1.02;letter-spacing:-.045em;font-weight:700}

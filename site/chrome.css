@@ -90,13 +90,13 @@
 [data-theme=dark] #profileToggle{color:#dbe6ff}
 [data-theme=dark] #profileToggle:hover,[data-theme=dark] #profileToggle[aria-expanded="true"]{background:#ffffff20}
 [data-theme=dark] .scoutvision-beta,[data-theme=dark] .coming-soon,[data-theme=dark] .out-now{background:#5c4a17;color:#ffe9a8}
-[data-theme=dark] #profilePanel{background:#0b1630f0;border-color:#ffffff24;color:#e4ecff}
-[data-theme=dark] #profilePanel input,[data-theme=dark] #profilePanel button{background:#0f1d3d;border-color:#ffffff26;color:#e4ecff}
-[data-theme=dark] #profilePanel #profileGoogle{background:#fff;color:#1f1f1f}
-[data-theme=dark] #profilePanel button[value=login]{background:#3f6fe0;border-color:#3f6fe0;color:#fff}
-[data-theme=dark] #profilePanel label{color:#b9c7e2}
-[data-theme=dark] #profilePanel a{color:#8cc2ff}
-[data-theme=dark] #profilePanel .profile-consent{color:#93a5c6}
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel{background:#0b1630f0;border-color:#ffffff24;color:#e4ecff}
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel input,:is([data-theme=dark] body,body:not(.app-page)) #profilePanel button{background:#0f1d3d;border-color:#ffffff26;color:#e4ecff}
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel #profileGoogle{background:#fff;color:#1f1f1f}
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel button[value=login]{background:#3f6fe0;border-color:#3f6fe0;color:#fff}
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel label{color:#b9c7e2}
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel a{color:#8cc2ff}
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel .profile-consent{color:#93a5c6}
 
 /* ==== One look for the bar and footer in both themes ====
    The same smoked glass, hairline and light ink; dark mode is only a little deeper. The App page
@@ -152,7 +152,7 @@
 .newsletter-form input:-webkit-autofill,.newsletter-form input:-webkit-autofill:hover,.newsletter-form input:-webkit-autofill:focus{
   -webkit-text-fill-color:#fff;caret-color:#fff;box-shadow:none;transition:background-color 100000s 0s,color 100000s 0s}
 .newsletter-form input:autofill{background:none}
-[data-theme=dark] #profilePanel input:-webkit-autofill,[data-theme=dark] #profilePanel input:-webkit-autofill:hover,[data-theme=dark] #profilePanel input:-webkit-autofill:focus{
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel input:-webkit-autofill,:is([data-theme=dark] body,body:not(.app-page)) #profilePanel input:-webkit-autofill:hover,:is([data-theme=dark] body,body:not(.app-page)) #profilePanel input:-webkit-autofill:focus{
   -webkit-text-fill-color:#e4ecff;box-shadow:0 0 0 40px #0f1d3d inset}
 #profilePanel input:-webkit-autofill{box-shadow:0 0 0 40px #fff inset}
 
@@ -206,7 +206,19 @@
 #profilePanel .minimal-switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .18s ease}
 #profilePanel .minimal-switch[aria-checked=true]{background:#173d9b}
 #profilePanel .minimal-switch[aria-checked=true]::after{transform:translateX(16px)}
-[data-theme=dark] #profilePanel .profile-setting{border-top-color:#ffffff1f}
-[data-theme=dark] #profilePanel .profile-setting small{color:#93a5c6}
-[data-theme=dark] #profilePanel .minimal-switch{background:#ffffff26}
-[data-theme=dark] #profilePanel .minimal-switch[aria-checked=true]{background:#5b8fff}
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel .profile-setting{border-top-color:#ffffff1f}
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel .profile-setting small{color:#93a5c6}
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel .minimal-switch{background:#ffffff26}
+:is([data-theme=dark] body,body:not(.app-page)) #profilePanel .minimal-switch[aria-checked=true]{background:#5b8fff}
+
+/* Theme switch (theme.js): the page cross-fades as a whole, so nothing eases on its own underneath. */
+.theme-shift,.theme-shift *,.theme-shift::before,.theme-shift ::before,.theme-shift ::after{transition:none!important}
+
+/* The Platforms menu and profile panel are the same glass as the bar, in both themes. The App page
+   has its own bar and colours them itself. */
+:root body:not(.app-page) .platforms-menu,:root body:not(.app-page) #profilePanel{background:var(--chrome-glass);border-color:var(--chrome-line);color:var(--chrome-ink)}
+:root body:not(.app-page) .masthead .platforms-menu a{color:var(--chrome-ink)}
+:root body:not(.app-page) .masthead .platforms-menu a:hover,:root body:not(.app-page) .masthead .platforms-menu a[aria-current]{background:var(--chrome-active);color:#fff}
+
+/* The fade behind the bar is 100vw wide, which includes the scrollbar; don't let it scroll the page sideways. */
+:root{overflow-x:clip}
