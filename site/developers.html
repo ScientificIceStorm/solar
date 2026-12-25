@@ -3,37 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#103cbb">
+  <meta name="theme-color" content="#ffffff">
   <meta name="description" content="Meet Albert Zhang, founder and lead developer of the Solar website and app, and developer Shreyas Rawat.">
   <title>Developers · Solar</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=home-search-20261128-live">
-  <link rel="stylesheet" href="/chrome.css?v=11">
-  <link rel="stylesheet" href="/footer.css?v=7">
-  <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-  <script src="/theme.js?v=8" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=app-look-1">
+  <link rel="stylesheet" href="/chrome.css?v=12">
+  <link rel="stylesheet" href="/footer.css?v=8">
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
+  <script src="/theme.js?v=9" defer></script>
   <script src="/profile.js?v=account-5" defer></script>
   <style>
-    .about-page main{width:min(980px,calc(100% - 28px))}
-    /* Room under the heading for descenders; the two-part selectors outrank the shared .intro rules. */
-    .about-page .intro h1{line-height:1.15}
-    .about-page .intro>p:last-child{margin:10px 0 0;max-width:620px;line-height:1.5}
-    .people{display:grid;gap:14px}
-    .person{display:flex;align-items:flex-start;gap:clamp(18px,3vw,32px);padding:clamp(18px,3vw,28px)}
-    .person h2{margin:0;font-size:clamp(24px,3vw,32px);line-height:1.15;letter-spacing:-.035em}
-    .person .role{margin:4px 0 0;color:#53637e;font-size:14px;font-weight:650}
-    .person dl{display:flex;flex-wrap:wrap;gap:4px 20px;margin:14px 0 0;font-size:13px}
+    .about-page main{width:min(720px,calc(100% - 2*var(--s-gutter)))}
+    .about-page .intro p{margin:6px 0 0;color:var(--s-muted)}
+    .person{padding:26px 0;border-top:1px solid var(--s-line)}
+    .person h2{margin:0;font-size:24px}
+    .person .role{margin:2px 0 0;color:var(--s-muted);font-size:14px}
+    .person dl{display:flex;flex-wrap:wrap;gap:4px 20px;margin:12px 0 0;color:var(--s-sub);font-size:14px}
     .person dl div{display:flex;gap:5px}
-    .person dt{font-weight:750}.person dd{margin:0}
-    .person .bio{margin:12px 0 0;color:#243451;font-size:15px;line-height:1.62}
-    [data-theme=dark] .person .role{color:#93a5c6}
-    [data-theme=dark] .person .bio{color:#cbd7ee}
-    .person .github{display:inline-flex;align-items:center;gap:8px;margin-top:14px;padding:8px 14px;border:1px solid #cfddf0;border-radius:99px;background:#fff;color:#112343;font-size:13px;font-weight:700;text-decoration:none}
-    .person .github:hover{border-color:#557dce}
-    .person .github svg{width:18px;height:18px;fill:currentColor}
-    [data-theme=dark] .person .github{background:#0f1d3d;border-color:#ffffff26;color:#e4ecff}
-    [data-theme=dark] .person .github:hover{border-color:#b4ccff}
-    @media(max-width:600px){.person{flex-direction:column;align-items:center;text-align:center}.person dl{justify-content:center}}
+    .person dt{color:var(--s-muted)}.person dd{margin:0}
+    .person .bio{margin:12px 0 0;color:var(--s-sub);line-height:1.65}
+    .person .github{display:inline-flex;align-items:center;gap:8px;margin-top:16px;padding:10px 17px;border-radius:999px;background:var(--s-chip);color:var(--s-chip-ink);font-size:14px;font-weight:600;text-decoration:none}
+    .person .github:hover{background:var(--s-chip-hover)}
+    .person .github svg{width:17px;height:17px;fill:currentColor}
   </style>
 </head>
 <body class="about-page">
@@ -66,7 +58,7 @@
   </header>
   <main>
     <section class="intro" aria-labelledby="aboutTitle">
-      <h1 id="aboutTitle">Developers<span>.</span></h1>
+      <h1 id="aboutTitle">Developers</h1>
       <p>The people behind the Solar website and app.</p>
     </section>
     <div class="people">

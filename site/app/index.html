@@ -3,41 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f5f7">
+  <meta name="theme-color" content="#ffffff">
   <meta name="description" content="SolarScout for iPhone: your next match, win chances, standings, widgets and Live Activities for VEX V5, with the same numbers as Solar.">
   <title>SolarScout app · Solar</title>
-  <link rel="stylesheet" href="/styles.css?v=refresh-14-live">
-  <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-  <link rel="stylesheet" href="/chrome.css?v=11">
-<link rel="stylesheet" href="/footer.css?v=7">
-  <script src="/theme.js?v=8" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=app-look-1">
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
+  <link rel="stylesheet" href="/chrome.css?v=12">
+<link rel="stylesheet" href="/footer.css?v=8">
+  <script src="/theme.js?v=9" defer></script>
   <script src="/profile.js?v=account-5" defer></script>
   <script src="/newsletter.js?v=1" defer></script>
   <script src="/app/solar-app.js?v=2" defer></script>
   <style>
     /* ---- Page palette: Apple-quiet light and dark, alliance red and blue kept for data ---- */
-    :root{--bg:#f5f5f7;--panel:#fff;--ink:#1d1d1f;--sub:#424245;--quiet:#6e6e73;--hair:#d2d2d7;--soft:#e8e8ed;
+    :root{--bg:#fff;--panel:#fff;--ink:#111827;--sub:#424245;--quiet:#6e6e73;--hair:#d2d2d7;--soft:#e8e8ed;
       --red:#b42f40;--blue:#2752c7;--redCard:#ffe8e8;--blueCard:#dfe9ff;--accent:#2563eb;--glow:#2563eb22}
-    :root[data-theme=dark]{--bg:#000;--panel:#101114;--ink:#f5f5f7;--sub:#c7c7cc;--quiet:#8e8e93;--hair:#2c2c2e;--soft:#1c1c1e;
+    :root[data-theme=dark]{--bg:#0f1217;--panel:#171b22;--ink:#eef0f4;--sub:#c7c7cc;--quiet:#8e8e93;--hair:#2c2c2e;--soft:#1c1c1e;
       --red:#ff95a2;--blue:#a3bcff;--redCard:#3a1d26;--blueCard:#1b2944;--accent:#7aa2ff;--glow:#7aa2ff26}
     html{overflow-x:clip;scroll-behavior:smooth}
-    body.app-page,:root[data-theme] body.app-page,:root[data-minimal] body.app-page{background:var(--bg)!important;color:var(--ink);transition:background-color .5s,color .5s}
+    body.app-page,:root[data-theme] body.app-page{background:var(--bg)!important;color:var(--ink);transition:background-color .5s,color .5s}
     /* clip (not hidden) keeps the sticky sections working while stopping off-screen widgets from
        widening the page on phones. */
     .app-page main{width:100%;max-width:none;margin:0;overflow-x:clip}
     .app-page section{position:relative}
     .app-page h1,.app-page h2,.app-page h3{color:var(--ink)}
-    :root:not([data-theme=dark]) .app-page .masthead::before{background:linear-gradient(180deg,#f5f5f7f2,#f5f5f7b3 55%,#f5f5f700)}
-    :root:not([data-theme=dark]) .app-page .top-nav{background:#ffffffb8;border-color:#0000000f;box-shadow:0 6px 24px #0000000f;color:#1d1d1f}
-    :root:not([data-theme=dark]) .app-page .top-nav>[aria-current],:root:not([data-theme=dark]) .app-page .top-nav>a:hover,:root:not([data-theme=dark]) .app-page .top-nav>button:hover{color:#000}
-    :root:not([data-theme=dark]) .app-page .nav-indicator{background:#0000000d}
-    :root:not([data-theme=dark]) .app-page .masthead .brand{color:#1d1d1f;text-shadow:none}
-    :root:not([data-theme=dark]) .app-page .theme-toggle,:root:not([data-theme=dark]) .app-page #profileToggle{color:#1d1d1f;background:transparent;border-color:transparent;box-shadow:none}
-    :root[data-theme=dark] .app-page .masthead::before{background:linear-gradient(180deg,#000000f0,#000000b3 55%,#0000)}
-    :root[data-theme=dark] .app-page .top-nav{background:#1c1c1ec4;border-color:#ffffff1a}
 
     .eyebrow{display:block;margin:0 0 14px;color:var(--accent);font-size:15px;font-weight:700;letter-spacing:-.01em}
-    .title{margin:0;font-size:clamp(40px,6.4vw,80px);line-height:1.02;letter-spacing:-.045em;font-weight:700}
+    .title{margin:0;font-size:clamp(40px,6.4vw,80px);line-height:1.02;letter-spacing:-.04em;font-weight:500}
     .lede{margin:18px 0 0;max-width:620px;color:var(--quiet);font-size:clamp(17px,1.7vw,21px);line-height:1.45;letter-spacing:-.01em}
     .center{text-align:center}.center .lede{margin-left:auto;margin-right:auto}
 
@@ -66,9 +58,7 @@
 
     /* ---- Hero ----------------------------------------------------------------------------- */
     .hero{min-height:calc(100svh - 80px);padding:8vh 22px 0;display:flex;flex-direction:column;align-items:center;text-align:center}
-    .hero .title{font-size:clamp(56px,10vw,132px);letter-spacing:-.06em}
-    .hero .title span{background:linear-gradient(100deg,var(--ink) 20%,var(--accent) 50%,var(--ink) 80%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sheen 8s ease-in-out infinite}
-    @keyframes sheen{50%{background-position:100% 0}}
+    .hero .title{font-size:clamp(50px,8vw,104px);letter-spacing:-.05em}
     .hero-cta{display:flex;gap:12px;justify-content:center;margin-top:28px;flex-wrap:wrap}
     .pill{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:99px;background:var(--ink);color:var(--bg);font-weight:700;font-size:15px;text-decoration:none;transition:transform .2s,opacity .2s}
     .pill:hover{transform:translateY(-1px);opacity:.88}

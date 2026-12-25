@@ -3,20 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#103cbb">
+  <meta name="theme-color" content="#ffffff">
   <meta name="description" content="Browse VEX V5 teams, events and official World Skills rankings.">
   <title>solarscout.</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=footer-min-1">
-  <link rel="stylesheet" href="/chrome.css?v=11">
-  <link rel="stylesheet" href="/footer.css?v=7">
-  <script>try{document.documentElement.toggleAttribute('data-minimal',localStorage.getItem('solarMinimal')==='1');document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-  <script src="/theme.js?v=8" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=app-look-1">
+  <link rel="stylesheet" href="/chrome.css?v=12">
+  <link rel="stylesheet" href="/footer.css?v=8">
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
+  <script src="/theme.js?v=9" defer></script>
   <script src="/map.js?v=mapbox-7" defer></script>
-  <script src="/app.js?v=solar-data-1" defer></script>
+  <script src="/app.js?v=app-look-1" defer></script>
   <script src="/profile.js?v=account-5" defer></script>
   <script src="/account.js?v=dash-5" defer></script>
-  <style>html{overflow-x:clip}.home{position:relative}.home-search{z-index:1}</style>
 </head>
 <body>
   <header class="masthead">
@@ -59,10 +58,11 @@
   </header>
   <main>
     <section id="home" class="home" aria-label="Solar search" hidden>
+      <h1>Find a team or event</h1>
       <div class="home-search">
         <form id="homeForm" role="search">
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-          <input id="homeQuery" type="search" placeholder="Search teams or events…" aria-label="Search teams or events" autocomplete="off">
+          <input id="homeQuery" type="search" placeholder="Team number, name, or event" aria-label="Search teams or events" autocomplete="off">
           <button type="submit">Search</button>
         </form>
         <div id="suggestions" class="suggestions" aria-live="polite" hidden></div>
@@ -70,7 +70,7 @@
     </section>
     <div id="browse" hidden>
     <section class="intro" aria-labelledby="title">
-      <h1 id="title">World Skills<span>.</span></h1>
+      <h1 id="title">World Skills</h1>
     </section>
     <section id="browsePanel" class="panel" aria-label="Robotics data">
       <div class="toolbar">
@@ -96,7 +96,7 @@
     </section>
     </div>
     <section id="mapView" hidden aria-labelledby="mapTitle">
-      <div class="intro map-intro"><h1 id="mapTitle">Event map<span>.</span></h1></div>
+      <div class="intro map-intro"><h1 id="mapTitle">Event map</h1></div>
       <div class="map-layout">
         <div class="map-canvas" aria-label="VEX V5 event map">
           <div id="eventMap" class="map-view" role="region" aria-label="VEX event locations"></div>
