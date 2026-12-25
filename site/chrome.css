@@ -98,20 +98,50 @@
 [data-theme=dark] #profilePanel a{color:#8cc2ff}
 [data-theme=dark] #profilePanel .profile-consent{color:#93a5c6}
 
+/* ==== One look for the bar and footer in both themes ====
+   The same smoked glass, hairline and light ink; dark mode is only a little deeper. The App page
+   keeps its own flat light bar (its selectors are more specific than these). */
+:root{--chrome-glass:#0b162e99;--chrome-line:#ffffff24;--chrome-ink:#e6edfb;--chrome-active:#ffffff21;--chrome-radius:20px}
+:root[data-theme=dark]{--chrome-glass:#080f22b3;--chrome-line:#ffffff17;--chrome-active:#ffffff1c}
+:root body .top-nav{background:var(--chrome-glass);border-color:var(--chrome-line);color:var(--chrome-ink);box-shadow:0 4px 16px #02081833}
+:root body .top-nav>a,:root body .top-nav>.platforms-toggle{color:inherit}
+:root body .top-nav>a:hover,:root body .top-nav>a[aria-current],:root body .top-nav>.platforms-toggle:hover,
+:root body .top-nav>.platforms-toggle[aria-current],:root body .top-nav>.platforms-toggle[aria-expanded="true"]{color:#fff}
+:root body .nav-indicator{background:var(--chrome-active)}
+:root body .top-nav>.platforms-toggle[aria-expanded="true"]{background:var(--chrome-active)}
+:root body .legal-nav:not(:has(.nav-indicator.shown)) a[aria-current=page]{background:var(--chrome-active)}
+:root body .masthead .brand{color:#fff}
+:root body .masthead .brand .brand-dot{margin:0}
+/* Profile and theme buttons are circles of the same glass as the pill, and the same height. */
+:root body #profileToggle,:root body .masthead .theme-toggle{border:1px solid var(--chrome-line);border-radius:50%;background:var(--chrome-glass);color:var(--chrome-ink);
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+:root body #profileToggle:hover,:root body #profileToggle[aria-expanded="true"],:root body .masthead .theme-toggle:hover{background:#1b294acc}
+.masthead .theme-toggle .moon{fill:none;stroke:currentColor}
+.header-actions{gap:8px}
+@media(min-width:761px){:root body header.masthead.masthead{padding-bottom:12px}}
+/* Page link colours (ScoutVision) must not repaint the Platforms menu. */
+:root body .masthead .platforms-menu a{color:#112343}
+:root[data-theme=dark] body .masthead .platforms-menu a{color:#e4ecff}
+@media(max-width:760px){
+  .header-actions{gap:6px}
+  :root body header.masthead.masthead{padding:12px 12px 6px;gap:8px}
+  :root body .masthead a.brand{font-size:27px}
+}
+
 /* Newsletter sign-up (Vision UI, ScoutVision) */
 .visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.newsletter-form{display:flex;gap:6px;width:min(460px,100%);margin:0 auto;padding:5px;border:1px solid #ffffff38;border-radius:999px;
-  background:#ffffff14;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 10px 30px #0619462e;transition:border-color .2s,box-shadow .2s}
-.newsletter-form:focus-within{border-color:#ffffff80;box-shadow:0 0 0 3px #ffffff1f,0 10px 30px #0619462e}
-.newsletter-form input[type=email]{flex:1;min-width:0;padding:10px 14px;border:0;background:none;color:#fff;font:500 15px Manrope,system-ui,sans-serif;outline:none}
-.newsletter-form input::placeholder{color:#d6e2f7a6}
-.newsletter-form button{flex:none;padding:10px 18px;border:0;border-radius:999px;background:#fff;color:#143a88;font:750 14px Manrope,system-ui,sans-serif;cursor:pointer;transition:transform .16s,opacity .2s}
-.newsletter-form button:hover{background:#eaf2ff}
+.newsletter-form{display:flex;gap:6px;width:min(460px,100%);margin:0 auto;padding:5px;border:1px solid #ffffff2b;border-radius:999px;
+  background:#ffffff12;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);transition:border-color .2s,box-shadow .2s}
+.newsletter-form:focus-within{border-color:#ffffff80;box-shadow:0 0 0 3px #ffffff1f}
+.newsletter-form input[type=email]{flex:1;min-width:0;padding:8px 14px;border:0;background:none;color:#fff;font:500 14px Manrope,system-ui,sans-serif;outline:none}
+.newsletter-form input::placeholder{color:#d6e2f7c2}
+.newsletter-form button{flex:none;padding:8px 16px;border:0;border-radius:999px;background:#eef3fd;color:#0b162e;font:700 13px Manrope,system-ui,sans-serif;cursor:pointer;transition:transform .16s,opacity .2s}
+.newsletter-form button:hover{background:#fff}
 .newsletter-form button:active{transform:scale(.96)}
 .newsletter-form.sending button{opacity:.6}
 .newsletter-form.done{border-color:#7cf2c899}
 .news-trap{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
-.newsletter-note,.outro .newsletter-note,.sv-news .newsletter-note{margin:10px auto 0;max-width:460px;color:#c9d6eecc;font-size:11.5px;line-height:1.4;text-align:center}
+.newsletter-note,.outro .newsletter-note,.sv-news .newsletter-note{margin:10px auto 0;max-width:460px;color:#c9d6ee;font-size:11.5px;line-height:1.4;text-align:center}
 .newsletter-note a{color:#fff}
 .newsletter-note[data-tone=ok]{color:#7cf2c8}
 .newsletter-note[data-tone=error]{color:#ffb3bd}
