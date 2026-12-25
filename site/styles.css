@@ -506,7 +506,7 @@ button:active:not(:disabled),.jump-list a:active,.map-events a:active{transform:
 /* ==== Refresh: wallpaper that never runs out, glass panels, sticky filters, dark mode ==== */
 /* The wallpaper sits on the root so overscrolling past either end shows it, not a blue band. */
 :root{background:linear-gradient(160deg,#06194066,#12326233) fixed,#0f2350 url("/solar-photo.jpg") center/cover fixed no-repeat;overscroll-behavior-y:none;
-  transition:background-image 0s;transition-behavior:allow-discrete}
+  transition:background-image 0s,background-position 0s;transition-behavior:allow-discrete}
 body{background:none}
 /* Dark mode: the aurora sits on a fixed layer that fades in over the day photo (and back out). The
    root swaps to the aurora once the fade has finished, so overscroll shows the right picture. */
@@ -514,7 +514,6 @@ body{background:none}
   background:linear-gradient(180deg,#02061280,#0207144d 40%,#020714a6),#06122a url("/solar-aurora.jpg") center 40%/cover no-repeat}
 :root[data-theme=dark]::before{opacity:1}
 :root[data-theme=dark]{color-scheme:dark;background-image:linear-gradient(180deg,#02061280,#0207144d 40%,#020714a6),url("/solar-aurora.jpg");background-position:0 0,center 40%;transition-delay:.7s}
-.theme-shift,.theme-shift *{transition:background-color .4s ease,color .4s ease,border-color .4s ease!important}
 
 /* Masthead: one line of nav, and a soft fade behind it once content scrolls underneath. */
 .masthead{isolation:isolate}
@@ -973,3 +972,8 @@ html:has(body.home-view #suggestions:not([hidden])){overflow:hidden}
 @media(max-width:350px){
   .season-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.event-canceled{display:inline-block;margin-right:4px;padding:2px 6px;border-radius:5px;background:#ffe8e8;color:#8f1d2e;font-size:10px;font-weight:750;line-height:1.4;text-transform:uppercase;letter-spacing:.04em;vertical-align:1px}
+[data-theme=dark] .event-canceled{background:#3a1d26;color:#ff95a2}
+/* Phones: the season name is long, so its filter takes a row of its own. */
+@media(max-width:460px){.toolbar>.select-wrap:has(>[aria-label=Season]){flex-basis:100%}}
