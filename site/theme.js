@@ -16,13 +16,20 @@
     });
   };
   apply(root.dataset.theme === 'dark' ? 'dark' : 'light');
+  // The whole page cross-fades as one picture, so no element can change colour ahead of another.
+  // Each element's own transitions are off meanwhile, so the new picture is taken fully switched.
+  let shift;
   document.addEventListener('click', (event) => {
     if (!event.target.closest('.theme-toggle')) return;
     const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
     try { localStorage.setItem('solarTheme', next); } catch {}
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      apply(next);
+      return;
+    }
     root.classList.add('theme-shift');
-    apply(next);
-    setTimeout(() => root.classList.remove('theme-shift'), 450);
+    const current = shift = document.startViewTransition(() => apply(next));
+    current.finished.finally(() => { if (shift === current) root.classList.remove('theme-shift'); });
   });
 
   // ---- Minimal mode ------------------------------------------------------------------------------

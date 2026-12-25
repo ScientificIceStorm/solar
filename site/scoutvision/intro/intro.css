@@ -64,7 +64,7 @@ html{overflow-x:clip}
 .sv-intro-dots i.on{background:#7cf2c8;transform:scale(1.5);box-shadow:0 0 10px #7cf2c8}
 .sv-intro-foot{position:absolute;z-index:3;left:0;right:0;bottom:18px;display:flex;justify-content:space-between;gap:12px;padding:0 clamp(20px,5.5vw,92px);
   color:#8193b4;font-size:12px}
-.sv-intro-foot a{color:#cfe3ff;text-decoration:none;font-weight:650}
+:root body .sv-intro-foot a{color:#cfe3ff;text-decoration:none;font-weight:650}
 .sv-intro-foot a:hover{text-decoration:underline}
 
 @media (max-width:760px){
