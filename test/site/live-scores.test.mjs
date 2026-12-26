@@ -85,3 +85,22 @@ test('test uploads are left out of the match list, real matches stay', async () 
     {MATCHES: {list: async () => ({keys})}}, {waitUntil: () => {}});
   assert.deepEqual((await response.json()).matches.map((match) => match.r), ['Qualifier #2', 'Final #1-1']);
 });
+
+test('an event that is on gets the newest videos of the channels that film it', async () => {
+  const feed = '<feed><author><name>Dawgs &amp; Co</name></author><entry><yt:videoId>AAAAAAAAAAA</yt:videoId><title>Day 1</title><published>' + new Date().toISOString() + '</published></entry><entry><yt:videoId>BBBBBBBBBBB</yt:videoId><title>Old</title><published>2020-01-01T00:00:00Z</published></entry></feed>';
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const address = new URL(url); asked.push(address.hostname);
+    if (address.hostname === 'raw.githubusercontent.com') return Response.json({filming: {'RE-V5RC-26-0001': ['UC' + 'a'.repeat(22), 'not a channel']}});
+    if (address.hostname === 'www.youtube.com') return new Response(feed);
+    return Response.json({items: [{id: 'AAAAAAAAAAA', liveStreamingDetails: {actualStartTime: '2026-12-27T14:00:00Z'}}]});
+  };
+  const live = async (query, env = {}) => { const response = await worker.fetch(new Request('https://skyloft.tech/api/live?' + query), env, {waitUntil() {}}); return [response.status, (await response.json()).videos]; };
+  const [status, videos] = await live('sku=RE-V5RC-26-0001&seasonId=204');
+  assert.equal(status, 200);
+  assert.deepEqual(videos.map(({id, by, start}) => [id, by, start]), [['AAAAAAAAAAA', 'Dawgs & Co', undefined]]);
+  assert.equal(asked.filter((host) => host === 'www.youtube.com').length, 1);
+  assert.equal((await live('sku=RE-V5RC-26-0001&seasonId=204', {YOUTUBE_API_KEY: 'k'}))[1][0].start, '2026-12-27T14:00:00Z');
+  assert.deepEqual((await live('sku=RE-V5RC-26-0002&seasonId=204'))[1], []);
+  assert.equal((await live('sku=../x&seasonId=204'))[0], 400);
+});

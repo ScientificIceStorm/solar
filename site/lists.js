@@ -186,7 +186,7 @@ async function home(root, season) {
   const kept = homeLists.season === season && root.childElementCount;
   if (!kept) root.innerHTML = '<div id="following"></div>';
   following(root.querySelector('#following'), season);
-  if (kept) return;
+  if (kept) { speak(null); if (live.season && !live.now) showFacts(root.querySelector('.home-facts'), live.season.facts); return; }
   homeLists.season = season;
   const lists = root.appendChild(document.createElement('div'));
   lists.innerHTML = '<div class="home-lists">' + ('<section>' + skeletonTable(['', ''], 5) + '</section>').repeat(3) + '</div>';
@@ -203,12 +203,85 @@ async function home(root, season) {
     .filter((row) => Number.isFinite(row.recentEdge) && row.rank <= 1500 && through - Date.parse(row.last) < 4 * week).sort((a, b) => b.recentEdge - a.recentEdge || a.rank - b.rank).slice(0, 6);
   const section = (title, body, link, name) => body ? '<section><h2>' + title + '</h2>' + body + '<a class="more-link" href="' + link + '">' + name + '</a></section>' : '';
   const t = trends?.totals;
-  lists.innerHTML = (t ? '<p class="home-facts"><span><b>' + count(t.matches) + '</b> matches</span><span><b>' + count(t.events) + '</b> events</span><span><b>' + count(t.teams) + '</b> teams</span><span><b>' + one(t.average) + '</b> average score</span><span><b>' +
-      whole(Math.max(...(trends.records.high[0]?.score || [0]))) + '</b> highest score</span></p>' : '') + '<div class="home-lists event-section-enter">' +
-    section('Coming up', coming.length ? '<ol class="team-list events">' + coming.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small><b>' + I.day(event.start) + '</b></li>').join('') + '</ol>' : '', '/#events', 'All events') +
+  const totals = t ? {say: '', facts: [[t.matches, 'matches'], [t.events, 'events'], [t.teams, 'teams'], [t.average, 'average score', 1], [Math.max(...(trends.records.high[0]?.score || [0])), 'highest score']]} : null;
+  lists.innerHTML = (t ? '<p class="home-facts"></p>' : '') + '<div class="home-lists event-section-enter">' +
+    section('Coming up', coming.length ? '<ol class="team-list events">' + coming.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small><b>' + (Date.parse(event.start) < now && Date.parse(event.end || event.start) + 864e5 / 2 > now ? 'On now' : I.day(event.start)) + '</b></li>').join('') + '</ol>' : '', '/#events', 'All events') +
     section('Top teams', best.length ? I.teamList(best.map((row) => ({number: row.teamNumber, row})), season, ({row}) => one(row.score), ({row}) => escape(row.teamName || '')) : '', '/#teams', 'All teams') +
     section('Beating the predictions', form.length ? I.teamList(form, season, (row) => row.recentWins + '–' + row.recentLosses, (row) => escape(row.name || '')) : '', '/#insights', 'Season trends') + '</div>';
+  Object.assign(live, {board, teams, season: totals, calendar: new Map(calendar.map((event) => [event.sku, event]))});
+  if (totals) showFacts(lists.querySelector('.home-facts'), totals.facts);
 }
+
+// ---- The front page follows the pointer ----
+// The headline and the numbers under it become about whatever team, event or number is pointed at,
+// tapped or reached with the keyboard, and go back to the season a moment after.
+const live = {board: null, teams: null, season: null, calendar: null, now: '', timer: 0};
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+// Numbers run up from [from] to where they belong in under a second, quickest at the start.
+function runUp(node, to, digits = 0, from = 0, ms = 850) {
+  const write = (value) => { node.textContent = value.toLocaleString('en-US', {minimumFractionDigits: digits, maximumFractionDigits: digits}); };
+  const id = node.dataset.run = String(Math.random()), start = performance.now();
+  if (calm() || document.hidden) return write(to);
+  write(from);
+  const step = (now) => {
+    if (node.dataset.run !== id || !node.isConnected) return;
+    const part = Math.min(1, Math.max(0, now - start) / ms);
+    write(part < 1 ? from + (to - from) * (1 - (1 - part) ** 4) : to);
+    if (part < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+// [value, what it is, digits after the point] or [text, what it is].
+function showFacts(root, facts, ms) {
+  if (!root) return;
+  root.innerHTML = facts.map(([value, name, digits = 0]) => '<span>' + (typeof value === 'number' ? '<b data-to="' + value + '" data-digits="' + digits + '">' + value.toLocaleString('en-US', {minimumFractionDigits: digits, maximumFractionDigits: digits}) + '</b>' : '<b>' + escape(value) + '</b>') + ' ' + escape(name) + '</span>').join('');
+  for (const node of root.querySelectorAll('[data-to]')) {
+    // Each number keeps its full width while it runs, so nothing beside it moves.
+    node.style.minWidth = Math.ceil(node.getBoundingClientRect().width) + 'px';
+    runUp(node, Number(node.dataset.to), Number(node.dataset.digits), 0, ms);
+  }
+}
+const teamFacts = (number, row, extra) => ({say: [number, row?.teamName].filter(Boolean).join(' '), facts: [
+  row?.rank > 0 && ['#' + count(row.rank), 'in the season'], Number.isFinite(row?.score) && [row.score, 'Solar score', 1], row?.skill?.matches && [record({wins: row.skill.wins, losses: row.skill.losses, ties: row.skill.draws}), 'record'],
+  Number.isFinite(row?.averagePoints) && [row.averagePoints, 'average score', 1], Number.isFinite(extra?.high) && [extra.high, 'highest score']].filter(Boolean)});
+function eventFactsLive(event) {
+  const place = locationText({city: event.location?.city, region: event.location?.region || event.location?.country}), days = Math.ceil((Date.parse(event.start) - Date.now()) / 864e5);
+  return {say: shortEvent(event.name), facts: [days > 1 ? [days, 'days away'] : [Date.parse(event.end || event.start) + 864e5 < Date.now() ? 'Finished' : days === 1 ? 'Tomorrow' : 'On now', ''],
+    [dateRange(event), ''], place && [place, '']].filter(Boolean)};
+}
+const PLACES = {'/#skills': 'See the World Skills rankings', '/#teams': 'Rank every team', '/#insights': 'See how the season is going', '/#events': 'Browse every event', '/#map': 'Find events near you', '/#watch': 'Watch any match', '/vision-ui/': 'Vision UI for your robot', '/scoutvision/': 'Scout from match video', '/app/': 'Solar on your phone'};
+// What a link on the front page is about: null when it is nothing to talk about.
+function about(link) {
+  const url = new URL(link.href, location.href), team = /^\/team\/([^/]+)/.exec(url.pathname)?.[1], event = /^\/event\/([^/]+)/.exec(url.pathname)?.[1];
+  if (team) { const number = decodeURIComponent(team), found = teamFacts(number, live.board?.get(number), live.teams?.get(number)); return {key: number, ...found}; }
+  if (event) { const found = live.calendar?.get(decodeURIComponent(event)); return found ? {key: event, ...eventFactsLive(found)} : null; }
+  const say = PLACES[url.pathname === '/' ? '/' + url.hash : url.pathname];
+  return say ? {key: say, say} : null;
+}
+function speak(next) {
+  const say = document.getElementById('homeSay'), key = next?.key || '';
+  if (!say || live.now === key) return;
+  const facts = document.querySelector('.home-facts'), had = live.facts;
+  live.now = key; live.facts = Boolean(next?.facts?.length);
+  say.textContent = next?.say || 'Find a team or event';
+  if (!calm()) say.animate([{opacity: 0, transform: 'translateY(.28em)', filter: 'blur(5px)'}, {opacity: 1, transform: 'none', filter: 'none'}], {duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)'});
+  if (!facts || !live.season || !live.facts && !had) return;
+  facts.style.minHeight = live.facts ? Math.max(facts.offsetHeight, parseFloat(facts.style.minHeight) || 0) + 'px' : '';
+  showFacts(facts, live.facts ? next.facts : live.season.facts, 420);
+}
+function follow(event) {
+  if (!document.body.classList.contains('home-view')) return;
+  const link = event.target.closest?.('.home a, .home li, .top-nav a, .platforms-menu a'), found = link && about(link.matches('a') ? link : link.querySelector('a[href^="/team/"],a[href^="/event/"]') || {href: ''});
+  clearTimeout(live.timer);
+  // Sweeping across the page says nothing until the pointer rests for a moment.
+  if (found) live.timer = setTimeout(() => speak(found), event.type === 'focusin' ? 0 : 60);
+  else if (live.now) live.timer = setTimeout(() => speak(null), 450);
+}
+addEventListener('pointerover', (event) => { if (event.pointerType !== 'touch') follow(event); }, {passive: true});
+addEventListener('pointerdown', follow, {passive: true});
+addEventListener('focusin', (event) => { if (event.target.matches?.(':focus-visible')) follow(event); });
+document.documentElement.addEventListener('pointerleave', () => { clearTimeout(live.timer); if (live.now) live.timer = setTimeout(() => speak(null), 450); });
+
 
 // ---- Search from anywhere ----
 // Pages worth reaching by name.

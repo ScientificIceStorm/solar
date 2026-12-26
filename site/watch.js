@@ -7,9 +7,37 @@ globalThis.solarWatch = (() => {
   const clock = (seconds) => { const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds % 60)]; return (parts[0] ? parts[0] + ':' + String(parts[1]).padStart(2, '0') : parts[1]) + ':' + String(parts[2]).padStart(2, '0'); };
   // Videos known not to play here, from the streams file or because the player just said so.
   const outside = new Set(), asked = new Map();
+  // ---- While an event is on ----
+  // [arrived]: streams that began after the season's file was made, by event. [running]: the second-0
+  // moment of a stream playing right now, which its player knows: it says how long the stream has run.
+  const arrived = new Map(), running = new Map();
+  const during = (event) => Date.parse(event.start) - DAY / 2 < Date.now() && Date.parse(event.end || event.start) + DAY > Date.now();
+  const elsewise = /\b((?:vex\s?)?iq|viqrc|viqc|vex\s?go|vex\s?123|level up|mix (?:&|and) match|ftc|frc|vex\s?u|vurc|push back|high stakes)\b/i;
+  const school = (text) => { const ms = /\b(ms|middle school)\b/i.test(text), hs = /\b(hs|high school)\b/i.test(text); return ms === hs ? '' : ms ? 'ms' : 'hs'; };
+  // Asks for new streams of an event that is on. True when there is something new.
+  async function lookLive(event) {
+    if (!during(event)) return false;
+    const found = await api('live', {sku: event.sku, seasonId: event.seasonId}, {quick: true}).catch(() => null), list = arrived.get(event.sku) || [];
+    let fresh = false;
+    for (const video of found?.videos || []) {
+      const start = Date.parse(video.start || '') / 1000, end = Date.parse(video.end || '') / 1000 || null;
+      // A stream made for today: not another game or school level, and not from before the event.
+      if (elsewise.test(video.title) || school(video.title) && school(event.name) && school(video.title) !== school(event.name)) continue;
+      if (Math.max(Date.parse(video.at), (end || start || 0) * 1000) < Math.max(Date.parse(event.start) - (start ? .5 : 10) * DAY, Date.now() - 10 * DAY) || video.start === null) continue;
+      const known = list.find((entry) => entry.id === video.id);
+      if (known && Boolean(known.clock?.[2]) === Boolean(end) && Boolean(known.clock) === Boolean(start)) continue;
+      const entry = {id: video.id, title: video.title, by: video.by, at: video.at, from: 'live', ...(start && {official: true, clock: [Math.round(start - 8), Math.round(start), end && Math.round(end)]}), ...(start && !end && {on: true})};
+      if (known) Object.assign(known, {on: false}, entry); else list.push(entry);
+      fresh = true;
+    }
+    if (fresh) arrived.set(event.sku, list);
+    return fresh;
+  }
   const load = async (season) => {
     const file = await globalThis.solarScouting.seasonFile('streams', season).catch(() => null);
     const videos = new Map(Object.entries(file?.events || {}).map(([sku, list]) => [sku, list.filter((video) => !video.gone)]).filter(([, list]) => list.length));
+    for (const [sku, news] of arrived) { const list = videos.get(sku) || [], known = new Set(list.map((video) => video.id)); videos.set(sku, [...list, ...news.filter((video) => !known.has(video.id))]); }
+    for (const list of videos.values()) for (const video of list) if (running.has(video.id) && !video.read) Object.assign(video, {clock: [running.get(video.id), running.get(video.id), null], official: true, gap: 0});
     for (const list of videos.values()) for (const video of list) if (video.id && video.plays === false) outside.add(video.id);
     return videos;
   };
@@ -25,6 +53,16 @@ globalThis.solarWatch = (() => {
     if (match) all[id] = Math.round(began(match) - second); else delete all[id];
     try { localStorage.setItem('solar-line-ups', JSON.stringify(all)); } catch {}
   }
+  // Seconds to come earlier because the stream dropped out: YouTube leaves the hole out of the video, so
+  // what follows moves up. Where the hole was is not known. A short one is allowed for everywhere, which
+  // opens some matches early but none late; after a long one, only places past the video's end move.
+  function missing(video, at) {
+    const gap = video.gap || 0;
+    if (gap < -60) return gap;                       // the video began before the stream was said to
+    if (gap <= HOLE) return Math.max(0, gap);
+    return video.length && at > video.length - 60 ? gap : 0;
+  }
+  const HOLE = 150;
   function clockPlace(match, videos, only) {
     const time = began(match);
     if (!Number.isFinite(time)) return null;
@@ -36,9 +74,12 @@ globalThis.solarWatch = (() => {
       return only || time >= Math.max(zero, first - 1800) && time <= (last ? last + (video.official ? 0 : 1800) : Date.now() / 1000);
     });
     // Lined up by hand counts first; two videos that both could show it say nothing.
-    const mine = fits.filter((video) => linedUp(video.id) !== null).sort((a, b) => linedUp(b.id) - linedUp(a.id))[0] || (fits.length === 1 ? fits[0] : null);
+    // Lined-up ones aside, one that covers all the others' time shows whatever they show.
+    const covers = (video) => video.official && fits.every((other) => other.official && video.clock[1] <= other.clock[1] + 120 && (video.clock[2] || Infinity) >= (other.clock[2] || Infinity) - 120);
+    const mine = fits.filter((video) => linedUp(video.id) !== null).sort((a, b) => linedUp(b.id) - linedUp(a.id))[0] || (fits.length === 1 ? fits[0] : fits.find(covers));
     if (!mine) return null;
-    return {id: mine.id, at: Math.max(0, Math.round(time - (linedUp(mine.id) ?? mine.clock[0]) - (linedUp(mine.id) !== null ? 4 : EARLY)))};
+    const at = time - (linedUp(mine.id) ?? mine.clock[0]) - (linedUp(mine.id) !== null ? 4 : EARLY);
+    return {id: mine.id, at: Math.max(0, Math.round(linedUp(mine.id) !== null ? at : at - missing(mine, at)))};
   }
   const embed = ({id, at}) => 'https://www.youtube-nocookie.com/embed/' + id + '?start=' + at + '&autoplay=1';
   // Match id → replay address: [links] from the server with the clock's better time, and the matches it missed.
@@ -50,6 +91,8 @@ globalThis.solarWatch = (() => {
       const place = own?.clock || own && linedUp(own.id) !== null ? clockPlace(match, [own], own.id) : linked ? null : clockPlace(match, (videos || []).filter((video) => !video.read || linedUp(video.id) !== null));
       if (place) out[match.id] = embed(place);
     }
+    // Short uploads that show one match from its beginning.
+    for (const video of videos || []) if (video.match && video.id && !out[video.match] && (matches || []).some((match) => match.id === video.match)) out[video.match] = embed({id: video.id, at: 0});
     return out;
   }
   // How many matches of an event can be jumped to.
@@ -74,13 +117,22 @@ globalThis.solarWatch = (() => {
   }
   const CHECK = 'YouTube is asking people on this internet connection to sign in first. Press Sign in on the video, or open it on YouTube.';
   const near = (event) => Date.parse(event.end || event.start) - Date.parse(event.start) < 6 * DAY && Date.parse(event.start) - DAY / 2 < Date.now() && Date.parse(event.end || event.start) + DAY > Date.now();
+  // What is left of a title after the words every title of the event begins with: "Awards Ceremony".
+  function ownPart(title, all) {
+    const titles = all.map((video) => String(video.title || '').trim().split(/\s+/)), mine = title.trim().split(/\s+/);
+    if (titles.length < 2 || titles.some((words) => words.length < 2)) return '';
+    let same = 0;
+    while (titles.every((words) => words[same] && words[same] === mine[same])) same++;
+    const rest = mine.slice(same).join(' ').replace(/^[\s\-–—|:•]+|[\s\-–—|:•]+$/g, '');
+    return same > 1 && rest.length > 2 && rest.length < 34 ? rest : '';
+  }
   // What a recording is called in its row of buttons: the part that tells it from the others.
   function nameOf(video, index, all) {
     if (video.name) return video.name;
     if (video.twitch) return 'Twitch';
     const title = String(video.title || ''), day = /\bday\s*-?\s*0*(\d)\b/i.exec(title)?.[1], division = /\b(?:division|div\.?)\s*-?\s*([\w']+)|([\w']+)\s+division\b/i.exec(title), meet = /\b(?:meet|session|part|finals?)\s*#?\s*(\d)\b/i.exec(title);
     const words = [day && 'Day ' + day, meet && !day && meet[0].replace(/^\w/, (letter) => letter.toUpperCase()), division && ((division[1] && /^\d+$/.test(division[1])) ? 'Division ' + division[1] : (division[1] || division[2]) && !/^(vex|v5|school|high|middle|the|and)$/i.test(division[1] || division[2]) ? (division[1] || division[2]) + ' division' : '')].filter(Boolean).join(', ');
-    const name = words || (all.length > 1 ? 'Video ' + (index + 1) : 'Full event');
+    const name = words || ownPart(title, all) || (all.length > 1 ? 'Video ' + (index + 1) : 'Full event');
     return name;
   }
 
@@ -121,7 +173,7 @@ globalThis.solarWatch = (() => {
       await loadReplayLibrary('youtube').catch(() => {});
       if (mine !== turn || !frame.isConnected || !window.YT?.Player) return;
       frame.solarPlayer = new YT.Player(frame, {events: {
-        onReady: ({target}) => { if (mine === turn) player = {seek: (seconds) => { target.seekTo(seconds, true); target.playVideo(); }, time: () => target.getCurrentTime()}; if (mine === turn) drawLine(); },
+        onReady: ({target}) => { if (mine === turn) player = {seek: (seconds) => { target.seekTo(seconds, true); target.playVideo(); }, time: () => target.getCurrentTime(), length: () => target.getDuration(), live: () => target.getVideoData?.()?.isLive === true}; if (mine === turn) drawLine(); },
         onError: async ({data}) => {
           // The same error number means two things: the owner said no, or YouTube wants this visitor to
           // show they are not a bot. In the second case its sign-in button stays on screen.
@@ -145,13 +197,13 @@ globalThis.solarWatch = (() => {
     }
     function describe() {
       const video = now?.video;
-      about.innerHTML = (video?.title ? '<b>' + escape(video.title) + '</b>' : '') + (video?.by ? '<span>' + escape(video.by) + '</span>' : '') + (about.dataset.note ? '<span>' + escape(about.dataset.note) + '</span>' : '') +
+      about.innerHTML = (edge ? '<button type="button" data-now><i></i><span>Live now</span></button>' : '') + (video?.title ? '<b>' + escape(video.title) + '</b>' : '') + (video?.by ? '<span>' + escape(video.by) + '</span>' : '') + (about.dataset.note ? '<span>' + escape(about.dataset.note) + '</span>' : '') +
         (video?.twitch ? '<a href="https://www.twitch.tv/' + escape(video.twitch) + '" target="_blank" rel="noopener">Twitch ↗</a>' : now && !video?.vimeo ? '<a href="' + escape(youtubeUrl(now.key, now.at)) + '" target="_blank" rel="noopener">YouTube ↗</a>' : '') + (state.links || []).map((link) => '<a href="' + escape(link.href) + '" target="_blank" rel="noopener noreferrer">' + escape(link.name) + ' ↗</a>').join('');
     }
     // A video whose matches are missing or off is lined up from one match: watch it start, press the button.
     let lineOpen = false, drawnLine = '';
     function drawLine() {
-      const video = now?.video, timed = state.matches.filter((match) => Number.isFinite(began(match))).sort((a, b) => began(a) - began(b)), sure = state.matches.some((match) => state.read?.[match.id]?.video === now?.key), own = linedUp(now?.key), can = Boolean(player?.time) && !video?.twitch && !video?.vimeo && !state.team && timed.length > 1 && !sure, placed = state.matches.some((match) => placeOf(match.replay)?.id === now?.key);
+      const video = now?.video, timed = state.matches.filter((match) => Number.isFinite(began(match))).sort((a, b) => began(a) - began(b)), sure = state.matches.some((match) => state.read?.[match.id]?.video === now?.key), own = linedUp(now?.key), can = Boolean(player?.time) && !video?.twitch && !video?.vimeo && !state.team && !video?.match && timed.length > 1 && !sure, placed = state.matches.some((match) => placeOf(match.replay)?.id === now?.key);
       const html = !can ? '' : !lineOpen ? '<button type="button" data-line="open">' + (own !== null ? 'You lined this up. Do it again' : placed ? 'Matches start too early or late?' : 'Find every match in this video') + '</button>' + (own !== null ? '<button type="button" data-line="undo">Undo</button>' : '') :
         '<p><b>Watch one match begin.</b> Pick it here, then press the button the moment its autonomous starts. Solar places all the others from their official times.</p><div><select aria-label="Match">' + timed.map((match) => '<option value="' + escape(match.id) + '">' + escape(shortMatch(match)) + '</option>').join('') + '</select><button type="button" class="line-go" data-line="now">It starts now</button><button type="button" data-line="close">Cancel</button></div>';
       if (html === drawnLine) return;
@@ -174,7 +226,7 @@ globalThis.solarWatch = (() => {
     // Matches of this division that have a place in a video, in the order they were played.
     const rows = () => state.matches.map((match) => ({match, place: placeOf(match.replay)})).filter(({match}) => match.completed || match.replay);
     function draw() {
-      const all = videos(), html = all.length > 1 && !state.team ? all.map((video, index) => { const key = video.id || video.vimeo || video.twitch; return '<button type="button" data-video="' + escape(key) + '" title="' + escape(video.title || '') + '" aria-pressed="' + (key === now?.key) + '">' + escape(nameOf(video, index, all)) + (outside.has(key) ? ' ↗' : '') + '</button>'; }).join('') : '';
+      const all = videos().filter((video) => !video.match), html = all.length > (videos().length > all.length ? 0 : 1) && !state.team ? all.map((video, index) => { const key = video.id || video.vimeo || video.twitch; return '<button type="button" data-video="' + escape(key) + '" title="' + escape(video.title || '') + '" aria-pressed="' + (key === now?.key) + '">' + escape(nameOf(video, index, all)) + (outside.has(key) ? ' ↗' : '') + '</button>'; }).join('') : '';
       if (html !== drawnPicks) picks.innerHTML = drawnPicks = html;
       const wanted = input.value.trim().toUpperCase(), found = rows(), own = state.team || globalThis.solarProfile?.team;
       const shown = found.filter(({match}) => !wanted || shortMatch(match).toUpperCase().startsWith(wanted) || String(match.name || '').toUpperCase().includes(wanted) || match.alliances.some((side) => side.teams.some((team) => team.number.toUpperCase().startsWith(wanted))));
@@ -193,11 +245,32 @@ globalThis.solarWatch = (() => {
       describe();
     }
     const shown0 = (value) => Number.isFinite(value) ? value : '—';
+    // A running stream's length is how long it has been on, so now minus that is when it began: that
+    // places every match of it, also the one that starts a minute from now.
+    let edge = 0, grown = {key: '', from: 0, at: 0};
+    function followLive() {
+      const id = now?.key, length = player?.length?.() || 0;
+      if (!length) { edge = 0; return; }
+      if (grown.key !== id) grown = {key: id, from: length, at: Date.now()};
+      const growing = Date.now() - grown.at > 5000 && length - grown.from > (Date.now() - grown.at) / 2000, was = edge;
+      edge = player.live() || growing ? length : 0;
+      if (Boolean(was) !== Boolean(edge)) describe();
+      if (!edge || state.read && Object.values(state.read).some((mark) => mark.video === id)) return;
+      // A start time YouTube itself gave is kept.
+      if (now.video.official && !running.has(id)) return;
+      const zero = Math.round(Date.now() / 1000 - length), known = running.get(id);
+      if (Number.isFinite(known) && Math.abs(known - zero) < 25) return;
+      running.set(id, zero);
+      state.relined?.();
+    }
     // The match on screen right now is marked in the list.
     async function mark() {
       let at = now?.at || 0;
       try { const time = await player?.time(); if (time > 0) { at = time; started = true; } } catch {}
       if (!holder.isConnected) { clearInterval(timer); return; }
+      try { followLive(); } catch {}
+      const behind = about.querySelector('[data-now]');
+      if (behind) { const late = edge - at > 45; behind.classList.toggle('behind', late); behind.lastChild.textContent = late ? 'Back to live' : 'Live now'; behind.disabled = !late; }
       if (skipping && player && at) { const next = following(at); if (next) { play(next.place.id, next.place.at); return; } }
       const on = rows().filter(({place}) => place && place.id === now?.key && place.at <= at + 1).sort((a, b) => b.place.at - a.place.at)[0], id = on && at - on.place.at < 1200 ? String(on.match.id) : '';
       if (id === playing) return;
@@ -232,6 +305,7 @@ globalThis.solarWatch = (() => {
       play(place.id, place.at);
       if (innerWidth < 900) screen.scrollIntoView({block: 'center', behavior: calm.matches ? 'instant' : 'smooth'});
     };
+    about.onclick = (click) => { if (click.target.closest('[data-now]') && edge) player?.seek(edge); };
     input.oninput = draw;
     timer = setInterval(() => { if (!document.hidden) mark(); }, 1000);
     return {update(next) {
@@ -255,9 +329,12 @@ globalThis.solarWatch = (() => {
         const newest = rows().find(({place}) => place && !outside.has(place.id)) || rows().find(({place}) => place);
         if (newest && (!now || !now.at && now.key !== newest.place.id && !started)) { play(newest.place.id); return; }
       }
+      // A stream that just began takes the place of an older video nobody has started.
+      const on = state.all.findLast((video) => video.on && !outside.has(video.id));
+      if (on && now && now.key !== on.id && !started && !now.at) { play(on.id); return; }
       if (!now) {
         // The day that is on now, otherwise the first video that plays here.
-        const here = state.all.filter((video) => !outside.has(video.id)), first = !state.team && near(state.event) ? here.at(-1) || state.all.at(-1) : here.find((video) => video.id && state.matches.some((match) => placeOf(match.replay)?.id === video.id)) || here[0] || state.all[0];
+        const here = state.all.filter((video) => !outside.has(video.id)), first = on || !state.team && near(state.event) ? here.at(-1) || state.all.at(-1) : here.find((video) => video.id && state.matches.some((match) => placeOf(match.replay)?.id === video.id)) || here[0] || state.all[0];
         play(first.id || first.vimeo || first.twitch);
       } else draw();
     }};
@@ -304,5 +381,5 @@ globalThis.solarWatch = (() => {
     if (list.length < 3) return '';
     return '<section class="watch-row" aria-label="Events to watch"><div class="section-heading"><h2>Watch</h2><a class="watch-more" href="/#watch">Watch more <span>' + known.filter((event) => time(event) < Date.now()).length + ' events</span></a></div><div class="watch-cards">' + list.map((event) => card(event, videos.get(event.sku), season)).join('') + '</div></section>';
   }
-  return {CHECK, linedUp, lineUp, places, jumps, all, load, open, row, plays, placeOf, openOutside, outside, nameOf, youtubeUrl};
+  return {CHECK, HOLE, during, lookLive, running,  missing, linedUp, lineUp, places, jumps, all, load, open, row, plays, placeOf, openOutside, outside, nameOf, youtubeUrl};
 })();

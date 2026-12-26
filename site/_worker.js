@@ -342,6 +342,36 @@ async function matches(request, env, url, ctx) {
   return response;
 }
 
+// ---------------------------------------------------------------------------------------
+// The newest videos of the channels that film an event, for a stream that began after the season's list
+// was made (scripts/find-streams.mjs, its "filming" part). Read from YouTube's own channel feeds, which
+// are meant for programs, at most once every 90 seconds per event. With a YouTube Data API key set as
+// YOUTUBE_API_KEY it also says when each stream began, which places every match in it.
+// ---------------------------------------------------------------------------------------
+const unescaped = (text) => text.replace(/&(amp|lt|gt|quot|#39|apos);/g, (all, name) => ({amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'"})[name]);
+async function liveVideos(request, env, ctx, url) {
+  const sku = (url.searchParams.get('sku') || '').toUpperCase(), season = url.searchParams.get('seasonId') || '';
+  if (!/^(RE|VE)-[A-Z0-9-]{4,30}$/.test(sku) || !/^[1-9][0-9]{0,5}$/.test(season)) return error('Invalid event.', 400);
+  const cache = globalThis.caches?.default, key = new Request(new URL('/solar-live-v1/' + season + '/' + sku, url.origin));
+  const saved = cache ? await cache.match(key).catch(() => null) : null;
+  if (saved) return saved;
+  const list = await route(new Request(new URL('/api/streams?seasonId=' + season, url)), env, ctx).then((response) => response.ok ? response.json() : null).catch(() => null);
+  const channels = (list?.filming?.[sku] || []).filter((id) => /^UC[\w-]{22}$/.test(id)).slice(0, 6);
+  const feeds = await Promise.all(channels.map((id) => fetch('https://www.youtube.com/feeds/videos.xml?channel_id=' + id, {signal: AbortSignal.timeout(5000)}).then((response) => response.ok ? response.text() : '', () => '')));
+  const videos = feeds.flatMap((xml) => { const by = unescaped(/<author>\s*<name>([^<]*)/.exec(xml)?.[1] || ''); return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].slice(0, 6).map(([, entry]) => ({id: /<yt:videoId>([\w-]{11})</.exec(entry)?.[1], title: unescaped(/<title>([^<]*)/.exec(entry)?.[1] || ''), by, at: /<published>([^<]+)/.exec(entry)?.[1]})); })
+    .filter((video) => video.id && Date.parse(video.at) > Date.now() - 14 * 864e5);
+  if (videos.length && env.YOUTUBE_API_KEY) {
+    const answer = await fetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({part: 'liveStreamingDetails', id: videos.map(({id}) => id).slice(0, 50).join(), key: env.YOUTUBE_API_KEY}), {signal: AbortSignal.timeout(5000)}).then((response) => response.ok ? response.json() : null, () => null);
+    for (const item of answer?.items || []) {
+      const video = videos.find(({id}) => id === item.id), times = item.liveStreamingDetails;
+      if (video) Object.assign(video, {start: times?.actualStartTime || null, end: times?.actualEndTime || null});
+    }
+  }
+  const response = Response.json({videos}, {headers: {'Cache-Control': 'public, max-age=90'}});
+  if (cache) ctx.waitUntil(cache.put(key, response.clone()).catch(() => {}));
+  return response;
+}
+
 // YouTube blocks page reads from Solar's API host, so the API lists an event
 // channel's broadcasts through here. Only the API (holding the origin token)
 // may call it, and only for a channel's public stream list. (Broadcast timing
@@ -617,6 +647,7 @@ async function route(request, env, ctx) {
     return Response.json({url: env.SUPABASE_URL, key: env.SUPABASE_PUBLISHABLE_KEY},
       {headers: {'Cache-Control': 'no-store'}});
   }
+  if (url.pathname === '/api/live') return liveVideos(request, env, ctx, url);
   const keys = routes[url.pathname];
   if (!keys) return error('Unknown API route.', 404);
   if (url.search.length > 300) return error('Invalid filters.', 400);

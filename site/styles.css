@@ -83,7 +83,10 @@ select{max-width:240px;padding:10px 14px;border:0;border-radius:999px;background
 .home{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;justify-items:center;min-height:calc(100svh - var(--mast-h,68px) - 130px);padding-top:max(24px,calc((var(--visible-h,100svh) - var(--mast-h,68px))*.17))}
 .home-board{width:100%;margin-top:clamp(56px,11vh,130px);padding-bottom:60px}
 .home-facts{display:flex;flex-wrap:wrap;justify-content:center;gap:10px clamp(24px,4vw,72px);margin:0 0 clamp(40px,7vh,72px);color:var(--s-muted)}
-.home-facts b{color:var(--s-ink);font-size:26px;font-weight:500;letter-spacing:-.03em}
+.home-facts b{display:inline-block;color:var(--s-ink);font-size:26px;font-weight:500;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+/* The headline and numbers become longer or shorter as you point at things; nothing below may move. */
+.home-facts{min-height:39px;align-content:start}
+#homeSay{display:block;overflow:hidden;max-width:min(100%,1100px);margin-inline:auto;padding-bottom:.14em;margin-bottom:-.14em;text-overflow:ellipsis;white-space:nowrap}
 .home-lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:44px clamp(36px,5vw,96px)}
 .home-lists h2{margin:0 0 8px;font-size:20px}
 .home h1{margin-bottom:26px;text-align:center}
@@ -740,6 +743,11 @@ dialog[open]::backdrop{opacity:1}
 .watch-about b{color:var(--s-ink);font-weight:600}
 .watch-about a{color:var(--s-sub);font-weight:600;text-decoration:none}
 .watch-about a:hover{color:var(--s-ink)}
+.watch-about [data-now]{display:inline-flex;align-items:center;gap:8px;padding:0;border:0;background:none;color:var(--s-ink);font:inherit;font-weight:600}
+.watch-about [data-now] i{width:8px;height:8px;border-radius:50%;background:var(--s-sun)}
+.watch-about [data-now]:disabled{opacity:1}
+.watch-about .behind i{background:var(--s-muted)}
+.watch-about .behind:hover{text-decoration:underline;text-underline-offset:4px}
 .watch-side{display:flex;flex-direction:column;gap:12px;min-height:0;height:min(calc(100dvh - 250px),760px)}
 .watch-list{position:relative;flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--s-line) transparent}
 .watch-list button{display:grid;grid-template-columns:minmax(52px,max-content) minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;width:100%;padding:11px 12px;border:0;border-radius:14px;background:none;color:var(--s-ink);font-size:14px;text-align:left;font-variant-numeric:tabular-nums;transition:background-color .16s,transform .14s var(--s-ease)}

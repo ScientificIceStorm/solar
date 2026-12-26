@@ -40,3 +40,33 @@ test('one match lined up by hand places the others', () => {
   W.lineUp(A);
   assert.deepEqual({...W.places({}, matches, [{id: A}])}, {});
 });
+test('a short upload of one match opens at its beginning, and a longer stream covers a shorter one', () => {
+  assert.deepEqual(at(W.places({}, [match(1, 10)], [{id: A, match: 1, placed: 1}])[1]), [A, 0]);
+  const long = {id: A, official: true, clock: [time(0), time(0), time(60)]}, short = {id: B, official: true, clock: [time(5), time(5), time(30)]};
+  assert.deepEqual(at(W.places({}, [match(1, 10)], [short, long])[1]), [A, 590]);
+  assert.equal(W.places({}, [match(1, 10)], [short, {...long, clock: [time(6), time(6), time(60)]}])[1]?.includes(B) ?? false, false);
+});
+test('a stream that dropped out opens its matches earlier, never late', () => {
+  const place = (gap, length, minute = 10) => at(W.places({}, [match(1, minute)], [{id: A, official: true, clock: [time(0), time(0), time(60)], gap, length}])[1])[1];
+  assert.deepEqual([place(0, 3600), place(40, 3560), place(900, 2700), place(900, 2700, 50), place(-180, 3780)], [590, 550, 590, 2090, 770]);
+});
+test('a stream that begins during an event shows up with its matches placed', async () => {
+  const now = Date.now(), iso = (hours) => new Date(now + hours * 36e5).toISOString(), event = {sku: 'RE-1', seasonId: 204, name: 'Town Open: High School', start: iso(-5), end: iso(5)};
+  let videos = [{id: A, title: 'Town Open', at: iso(-48), start: iso(-2), end: null}, {id: B, title: 'Town VEX IQ', at: iso(-1), start: iso(-1), end: null}, {id: 'ccccccccccc', title: 'Middle School fields', at: iso(-1), start: iso(-1), end: null}, {id: 'ddddddddddd', title: 'Scheduled', at: iso(-1), start: null, end: null}];
+  page.api = async () => ({videos});
+  page.solarScouting = {seasonFile: async () => ({events: {}})};
+  assert.equal(await W.lookLive(event), true);
+  assert.equal(await W.lookLive(event), false);
+  const found = (await W.load(204)).get('RE-1');
+  assert.deepEqual(Array.from(found, (video) => video.id), [A]);
+  assert.equal(found[0].on, true);
+  assert.equal(at(W.places({}, [{id: 1, started: iso(-1), division: {id: 1}}], found)[1])[1], 3598);
+  videos = [{...videos[0], end: iso(0)}];
+  assert.equal(await W.lookLive(event), true);
+  assert.equal((await W.load(204)).get('RE-1')[0].on, false);
+  assert.equal(await W.lookLive({...event, start: iso(-200), end: iso(-100)}), false);
+});
+test('videos are named by what sets their titles apart', () => {
+  const all = ['The Open 2026 Alliance Selection', 'The Open 2026 - Awards Ceremony', 'The Open 2026'].map((title) => ({title}));
+  assert.deepEqual(all.map((video, index) => W.nameOf(video, index, all)), ['Alliance Selection', 'Awards Ceremony', 'Video 3']);
+});

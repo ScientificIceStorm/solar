@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {BEHIND, startClock, videoClocks, belongs, readFeed, readLink, titleFit, wrongVideo, youtubeApi} from '../../scripts/find-streams.mjs';
+import {BEHIND, startClock, videoClocks, belongs, readFeed, readLink, titleFit, wrongVideo, youtubeApi, nearEvents, holds, clipMatch} from '../../scripts/find-streams.mjs';
 
 const event = (name, start, end = start) => ({name, start: start + 'T14:00:00Z', end: end + 'T23:00:00Z'});
 const video = (title, published) => ({title, published: published + 'T18:00:00Z'});
@@ -78,4 +78,28 @@ test('a stream with an official start places matches, and a division stream only
   assert.deepEqual(startClock(video, matches, divisions).divs, [1]);
   assert.equal(startClock({...video, title: 'Big Event'}, matches, divisions), null);
   assert.equal(startClock({title: 'An upload'}, matches), null);
+});
+
+test('a stream is tied to an event by rare words, when it ran and the official times', () => {
+  const day = (hour, date = 14) => new Date(Date.UTC(2026, 10, date, hour)).toISOString(), event = (sku, name, city, date = 14) => ({sku, name, start: day(5, date), end: day(5, date), location: {city, venue: ''}});
+  const events = [event('A', 'Grandville Holiday Tournament: High School', 'Grandville'), event('B', 'Grandville Holiday Tournament: Middle School', 'Grandville'), event('C', 'Loveland Open', 'Loveland'), event('D', 'Loveland Late', 'Loveland', 28)];
+  const near = (title, by = '') => nearEvents({title, by, start: day(14)}, events).map(({event: {sku}}) => sku);
+  assert.deepEqual(near('11/14 High School Morning Rounds - Grandville'), ['A']);
+  assert.deepEqual(near('VEX tournament', 'Loveland Tigers'), ['C']);
+  assert.deepEqual(near('VEX Holiday Tournament morning'), []);
+  assert.deepEqual(near('VEX IQ Loveland'), []);
+  // One word of the name is not enough, unless the channel already films in that region, and then only there.
+  const spread = [{...event('E', 'Quokka Marsupial League', 'Decatur'), location: {city: 'Decatur', region: 'Georgia'}}], from = (homes) => nearEvents({title: 'Quokka finals', by: 'Dawgs', start: day(14)}, spread, new Map(homes)).length;
+  assert.deepEqual([from([]), from([['Dawgs', new Set(['Georgia'])]]), from([['Dawgs', new Set(['Michigan'])]])], [0, 1, 0]);
+  const matches = Array.from({length: 10}, (_, index) => ({started: new Date(Date.UTC(2026, 10, 14, 15, index * 6)).toISOString()}));
+  assert.equal(holds({start: day(14), end: day(17)}, matches), true);
+  assert.equal(holds({start: day(11), end: day(17)}, matches), false);
+  assert.equal(holds({start: day(14), end: day(22)}, matches), false);
+  assert.equal(holds({start: day(14), end: day(17)}, matches.slice(0, 5)), false);
+});
+test('a short upload is one match when its title says so', () => {
+  const matches = [{id: 1, round: 'qualification', instance: 1, matchNumber: 17}, {id: 2, round: 'finals', instance: 1, matchNumber: 2}, {id: 3, round: 'semifinals', instance: 1, matchNumber: 2}, {id: 4, round: 'qualification', instance: 1, matchNumber: 2}, {id: 5, round: 'round16', instance: 2, matchNumber: 1}];
+  const clip = (title, more = {}) => clipMatch({title, length: 180, ...more}, matches)?.id ?? null;
+  assert.deepEqual(['Open 2026 - Q17', 'Signature Event - VEX V5 Finals 2', 'SF 1-2', 'Semi-finals 1-2', 'Qualification Match #2', 'Open 2026 - R16 2-1', 'Open 2026 - F1-2'].map((title) => clip(title)), [1, 2, 3, 3, 4, 5, 2]);
+  assert.deepEqual([clip('Q17 and Q2'), clip('Q99'), clip('Finals 2026'), clip('Q17', {length: 9000}), clip('Q17', {start: '2026-11-14T14:00:00Z'})], [null, null, null, null, null]);
 });

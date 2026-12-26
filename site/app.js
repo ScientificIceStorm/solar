@@ -1882,7 +1882,7 @@ function renderEvent(data, loadExtras) {
         else if (/twitch\.tv$/.test(url.hostname) && streams?.get(event.sku)?.some((video) => video.twitch)) continue;
         else if (['http:', 'https:'].includes(url.protocol)) links.push({href: url.href, name: /youtube/.test(url.hostname) ? 'Organizer’s channel' : url.hostname.replace(/^www\./, '')});
       }
-      solarWatch.open(holder, {event, matches, videos: streams?.get(event.sku) || [], posted: ids, links, read: replays.read, relined: () => loadExtras?.('streams'), loading: !streams || informationPending || (!extrasIn.has('streams') && matches.length > 0), over: Date.parse(event.end || event.start) + 864e5 < Date.now()});
+      solarWatch.open(holder, {event, matches, videos: streams?.get(event.sku) || [], posted: ids, links, read: replays.read, relined: () => { loadExtras?.('streams'); solarWatch.load(event.seasonId).then((found) => { streams = found; }); }, loading: !streams || informationPending || (!extrasIn.has('streams') && matches.length > 0), over: Date.parse(event.end || event.start) + 864e5 < Date.now()});
       return;
     }
     const webcastLinks = section === 'matches' ? eventWebcastLinks(event, information) : [];
@@ -1978,8 +1978,20 @@ function renderEvent(data, loadExtras) {
   });
   let streams;
   const loadStreams = () => { if (!streams) solarWatch.load(event.seasonId).then((found) => { streams = found; if (content.isConnected && ['watch', 'matches'].includes(section)) renderSoon(); }); };
+  // While the event is on, a new stream shows up by itself a minute or two after it begins.
+  let looking = false;
+  async function lookLive() {
+    if (!content.isConnected) return;
+    if (!document.hidden && ['watch', 'matches'].includes(section) && await solarWatch.lookLive(event) && content.isConnected) {
+      streams = await solarWatch.load(event.seasonId);
+      loadExtras?.('streams');
+      renderSoon();
+    }
+    setTimeout(lookLive, 95000);
+  }
   function loadSection() {
     if (['watch', 'matches'].includes(section)) loadStreams();
+    if (!looking && ['watch', 'matches'].includes(section) && solarWatch.during(event)) { looking = true; lookLive(); }
     if (section === 'roster') loadRoster();
     if (['stats', 'picklist', 'myteam', 'bracket'].includes(section)) {
       loadComparison();
