@@ -113,7 +113,8 @@ async function fetchApi(path, query, quick) {
     } catch (error) {
       if (error === lastError) {
         if (status >= 400 && !transientStatus(status)) throw error;
-      } else lastError = error;
+      } else lastError = error instanceof TypeError ? new Error(navigator.onLine === false ? 'You are offline.' : 'SolarScout could not be reached.') :
+        error.name === 'TimeoutError' ? new Error('This is taking too long to load.') : error;
     }
     // After a second failure, a copy this browser already has beats a longer wait.
     if (attempt >= 1 && savedApi(key)) break;
@@ -261,9 +262,12 @@ function initialize() {
 }
 
 async function loadSeasons() {
-  status('Loading seasons…');
-  if (Object.hasOwn(views, location.hash.slice(1))) showListSkeleton();
-  if (!$('insightsView').hidden) $('insightsRoot').innerHTML = skeletonTable(['', '', '', ''], 8);
+  // Tries again in the background after a failure leave the message on screen.
+  if (!seasonAttempts) {
+    status('Loading seasons…');
+    if (Object.hasOwn(views, location.hash.slice(1))) showListSkeleton();
+    if (!$('insightsView').hidden) $('insightsRoot').innerHTML = skeletonTable(['', '', '', ''], 8);
+  }
   try {
     const data = await api('seasons');
     const year = new Date().getFullYear();
@@ -283,12 +287,18 @@ async function loadSeasons() {
     } else if (!location.pathname.startsWith('/event/')) switchView();
     if (!ui.home.hidden && ui.homeQuery.value.trim()) setTimeout(searchHome);
   } catch {
-    status('Could not load VEX seasons.', initialize);
+    const retry = () => { seasonAttempts = 0; initialize(); };
+    status('Could not load VEX seasons.', retry);
+    if (Object.hasOwn(views, location.hash.slice(1))) ui.results.replaceChildren();
+    if (!$('insightsView').hidden) {
+      $('insightsRoot').innerHTML = '<p class="status" role="status">The season’s numbers could not load. <button type="button">Retry</button></p>';
+      $('insightsRoot').querySelector('button').onclick = retry;
+    }
     seasonTimer = setTimeout(initialize, Math.min(60000, 5000 * 2 ** seasonAttempts++));
-    if (!$('mapView').hidden) window.solarMapUnavailable?.(initialize);
+    if (!$('mapView').hidden) window.solarMapUnavailable?.(retry);
     if (!ui.detail.hidden && location.pathname.startsWith('/team/') &&
         !/^\d+$/.test(new URLSearchParams(location.search).get('season') || '')) {
-      detailError('Could not load seasons.', initialize);
+      detailError('Could not load seasons.', retry);
     }
   }
 }
@@ -1274,7 +1284,12 @@ async function loadTeamDetail(code, season, id) {
       if (skill?.matches) for (const [key, text] of [['rating', oneDecimal(skill.rating)], ['mean', oneDecimal(skill.mean)],
         ['uncertainty', '±' + oneDecimal(skill.uncertainty)], ['rated', skill.matches]]) stats.querySelector('[data-stat=' + key + '] b')?.replaceChildren(String(text));
       else if (!data.skill?.matches && !partial) stats.querySelector('[data-stat=rating] b').textContent = 'Unrated';
-      if (!row) return;
+      if (!row) {
+        // In nobody's results this season: registered, but still to play.
+        const waiting = ui.detail.querySelector('.awaiting-matches');
+        if (waiting && leaderboard?.rows.length) waiting.innerHTML = '<p class="status" role="status">' + escape(data.team.number) + ' has not played a match this season.</p>';
+        return;
+      }
       const ranks = row.componentRanks || {};
       if (row.rank) stats.querySelector('[data-stat=solar] b').textContent = '#' + row.rank.toLocaleString();
       stats.querySelector('.more-stats .stats').insertAdjacentHTML('beforeend', [
@@ -1314,6 +1329,15 @@ async function loadTeamDetail(code, season, id) {
     let current = data;
     let partials = data.partial ? 1 : 0;
     show(data, data.partial === true);
+    if (data.partial && !data.team.teamName && !data.matches?.length && !data.events?.length && isNewestSeason(season)) {
+      // Nobody has heard of this number: say so instead of looking busy.
+      Promise.all([recentApi('team', {...query, summary: 1}, 10).catch(() => null), upcomingRequest]).then(([known, events]) => {
+        if (id !== detailId || !known || known.team || events?.length) return;
+        detailId++;
+        clearTimeout(eventRefreshTimer);
+        detailError('There is no team ' + code.toUpperCase() + ' this season. Check the number and try again.');
+      });
+    }
     const refresh = async () => {
       if (id !== detailId) return;
       try {
@@ -1530,7 +1554,7 @@ function renderEvent(data, loadExtras) {
       ? solarScouting.event({event, standings, matches, skills, board: board?.size ? board : null, trends}) : '';
     if (html) return html;
     if (upcoming) return solarScouting.preview({event, roster, board, teams: seasonTeams, trends});
-    return data.partial ? skeletonTable(['', '', '', '', ''], 8) : '<p class="status">Stats appear once the first match is scored.</p>';
+    return data.partial ? skeletonTable(['', '', '', '', ''], 8) : '<p class="status">' + (Date.parse(event.end || '') + 864e5 < Date.now() ? 'No scored matches were posted for this event.' : 'Stats appear once the first match is scored.') + '</p>';
   };
   const markDisqualified = () => {
     if (league || data.partial) return;
@@ -1957,6 +1981,8 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
   details.awp.then((data) => { awp = data; draw(); });
 }
 
+// Seasons are listed newest first.
+const isNewestSeason = (season) => String(season) === ui.season.options[0]?.value;
 function renderTeam(data, season, {partial = false, failed = false} = {}) {
   teamReplayObserver?.disconnect();
   const {team, events = [], skill, matches = []} = data;
@@ -2008,7 +2034,8 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     '<details class="more-stats"><summary>More stats</summary><div class="stats">' + ratings +
     '<span data-season-awp title="Autonomous Win Points"><small><abbr title="Autonomous Win Points">AWP</abbr></small><b>—</b></span>' +
     '</div></details></section>' +
-    '<section class="panel upcoming-panel"><div class="detail-toolbar"><h2>Upcoming events</h2></div>' +
+    (partial && matches.length && !isNewestSeason(season) ? '<p class="stat-note late-note">Only some of this season’s events have been collected so far, so these numbers leave matches out.</p>' : '') +
+    '<section class="panel upcoming-panel"' + (isNewestSeason(season) ? '' : ' hidden') + '><div class="detail-toolbar"><h2>Upcoming events</h2></div>' +
     '<div id="teamUpcomingList" aria-live="polite"></div></section>' +
     (eventCards.length ? '<div class="detail-toolbar"><div class="detail-tabs" id="teamTabs" role="group" aria-label="Team sections">' +
       '<span class="nav-indicator" aria-hidden="true"></span>' + teamTabs.map(([key, label]) => '<button type="button" data-team-tab="' + key +
@@ -2018,10 +2045,10 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
       '<div class="split-content">' + eventCards.map((event) =>
         '<section class="panel team-event-card" tabindex="-1" id="' + event.id + '">' +
         event.html + '</section>').join('') + '</div></div>' :
-      (partial && !failed ? '<section class="panel">' + skeletonTable(['Match', 'Red', 'Blue', 'Score'], 5) + '</section>' :
+      (partial && !failed ? '<section class="panel awaiting-matches">' + skeletonTable(['Match', 'Red', 'Blue', 'Score'], 5) + '</section>' :
       '<section class="panel"><p class="status" role="status">' + (failed ?
         'Season results are temporarily unavailable. <button type="button" id="retryTeamResults">Retry</button>' :
-        'No match history for this season yet.') + '</p></section>'));
+        isNewestSeason(season) ? 'No match history for this season yet.' : 'No matches found for this season.') + '</p></section>'));
   renderTeamUpcoming($('teamUpcomingList'), events, false, true);
   if (eventCards.length) wireTeamTabs({team, season, matches, events: eventRows, byEvent, partial});
   populateTeamSeasons($('teamSeason'), season);
