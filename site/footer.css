@@ -12,7 +12,9 @@ footer.site-footer[hidden]{display:none}
 .footer-links{display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px}
 .site-footer .footer-links a{margin:0;padding:0}
 
-.legal-page footer.site-footer{width:min(720px,calc(100% - 2*var(--s-gutter)));margin:0 auto}
+/* Text pages have a narrow column, but their footer is as wide as the rest of the site's. */
+.legal-page footer.site-footer,.about-page>footer.site-footer{width:min(var(--s-width),calc(100% - 2*var(--s-gutter)));margin-inline:auto}
+.legal-page footer.site-footer{margin-block:0}
 
 .solar-footer{box-sizing:border-box;width:100%;margin:auto 0 0;color:var(--s-ink);font-family:var(--s-font);text-align:left}
 .solar-footer .footer-news{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);align-items:center;gap:16px 40px;width:auto;margin:0;padding:28px;border:0;border-radius:28px;background:var(--s-soft);color:inherit;text-align:left}
