@@ -84,7 +84,8 @@ void main() {
     expect((totals['red'], totals['blue'], totals['ties']), (2, 1, 1));
     expect((totals['qualifications'], totals['eliminations']), (3, 1));
     expect(totals['average'], closeTo((60 + 40 + 30 + 30 + 10 + 90 + 70 + 65) / 8, .05));
-    expect((totals['forecast'], totals['favorites']), (2, 1));
+    // The first match has no earlier results, the second is a tie and the third even.
+    expect((totals['forecast'], totals['favorites']), (1, 1));
   });
 
   test('keeps each team’s own record', () {
@@ -112,12 +113,27 @@ void main() {
     expect(((odd['trends']!['events'] as Map)['RE-V5RC-26-0007'] as List)[9], isNot(contains('A')));
   });
 
-  test('takes the overconfidence out of a forecast', () {
+  test('chances come from earlier results only', () {
+    // Nobody had played before the first match, and the second is a tie.
+    expect((result['odds']!['red'] as List).cast<int>().take(2), [1, 0]);
     final calibration = (trends['calibration'] as List).cast<Map>();
-    expect(calibration.map((row) => row['from']), [50, 55, 60, 65, 70, 75, 80, 85]);
-    // 95% becomes about 84%, and 80% about 72%.
-    expect(calibration.singleWhere((row) => row['from'] == 80)['matches'], 1);
-    expect(calibration.singleWhere((row) => row['from'] == 70)['matches'], 1);
+    expect(calibration.map((row) => row['from']), [50, 55, 60, 65, 70, 75, 80, 85, 90]);
+    expect(calibration.fold<int>(0, (sum, row) => sum + (row['matches'] as int)), 1);
+  });
+
+  test('a team that adds more is favored, never past 95%', () {
+    final form = SolarForm();
+    double? chance;
+    for (var game = 0; game < 40; game++) {
+      final at = _start.add(Duration(minutes: 6 * game));
+      chance = form.play(at, ['1A', '2A'], ['3A', '4A'], 120, 10);
+      if (game == 0) expect(chance, isNull);
+      if (game == 1) expect(chance, allOf(greaterThan(.55), lessThan(.95)));
+    }
+    expect(chance, .95);
+    expect(form.play(_start.add(const Duration(days: 1)), ['3A', '4A'], ['1A', '2A'], 10, 120), closeTo(.05, 1e-9));
+    final teams = form.toJson()['teams']! as Map;
+    expect((teams['1A'] as List)[0], greaterThan((teams['3A'] as List)[0] as int));
   });
 
   test('says nothing about how strong an event was when most teams have no score', () {

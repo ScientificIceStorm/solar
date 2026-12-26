@@ -27,16 +27,33 @@ function seasonFile(name, season) {
 const boards = new Map();
 function seasonBoard(season) {
   if (!boards.has(season)) {
-    boards.set(season, api('openskill', {seasonId: season, gradeLevel: 'All'})
-      .then(({rows}) => rows?.length ? Object.assign(new Map(rows.map((row) => [row.teamNumber, row])), {typical: S.typicalScore(rows)}) : null)
-      .then((board) => { if (board) knownBoards.set(Number(season), board); return board; })
-      .catch(() => null).then((board) => { if (!board) boards.delete(season); return board; }));
+    boards.set(season, Promise.all([api('openskill', {seasonId: season, gradeLevel: 'All'}).catch(() => null), seasonChances(season)])
+      .then(([ratings, chances]) => ratings?.rows?.length ? Object.assign(new Map(ratings.rows.map((row) => [row.teamNumber, row])), {form: chances?.form}) : null)
+      .then((board) => { if (!board) boards.delete(season); return board; }));
   }
   return boards.get(season);
 }
-// The same, for a page that cannot wait: whatever has arrived already.
-const knownBoards = new Map();
-const knownBoard = (season) => knownBoards.get(Number(season));
+// Every match's chance beforehand and what each team adds to a score; null for older seasons.
+const chances = new Map(), knownChances = new Map();
+function seasonChances(season) {
+  const key = Number(season);
+  if (!chances.has(key)) {
+    chances.set(key, Promise.all([seasonFile('form', season), seasonFile('odds', season)])
+      .then(([form, odds]) => form?.teams && odds?.red ? {form: S.openForm(form), odds: S.openOdds(odds)} : null).catch(() => null)
+      .then((data) => { knownChances.set(key, data); if (!data) setTimeout(() => chances.delete(key), 60000); return data; }));
+  }
+  return chances.get(key);
+}
+// Puts the chances on [matches], and calls [later] when they had to be loaded first.
+function markChances(matches, season, later) {
+  const key = Number(season);
+  if (knownChances.has(key)) S.setChances(matches, knownChances.get(key));
+  else {
+    for (const match of matches || []) match.redChance = null;
+    seasonChances(season).then((data) => { S.setChances(matches, data); later?.(); });
+  }
+  return matches;
+}
 // {number: {high, median, …}} from the season's team rows, which are stored as plain lists.
 const teamRows = new Map();
 function seasonTeams(season) {
@@ -181,7 +198,7 @@ function event({event, standings, matches, skills, board, trends}) {
   ].filter(([, rows]) => rows.length);
 
   return tiles +
-    solarTools.forecastTable(event, matches, standings, board) +
+    solarTools.forecastTable(event, matches, standings) +
     (games.length >= 8 ? block('Every score', 'Each match has two marks, one per alliance.', S.plots.scoreTimeline(games, shortMatch)) + '<div class="stat-pair">' +
       block('Score distribution', '', S.plots.scoreDistribution(won, lost, step, {mean: total.average, median: total.median, deviation: S.deviation(scores)})) +
       block('Chance of winning by score', sentence, S.plots.winCurve(won, lost, step)) + '</div>' : '') +
@@ -394,6 +411,6 @@ function teamPeople({team, season, matches, board}) {
     block('Opponents', 'Records are this team’s, against each opponent.', S.table(own.rivalList, columns(['Met', 'Record']), {id: 'rivals-' + team.number, sort: 'rating', down: true, limit: 12}));
 }
 
-globalThis.solarScouting = {event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, knownBoard, seasonTeams, seasonEvents,
+globalThis.solarScouting = {event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonEvents,
   matchLine, skillsTotals, eventLines, ratingsOf, record, one, whole, share, signed, tile, block, autoText, teamColumn, monthDay, place};
 })();

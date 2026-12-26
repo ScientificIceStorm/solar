@@ -16,6 +16,8 @@
   };
   const day = (date) => date.toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
   const pct = (value) => Math.round(value * 100) + '%';
+  // One side's chance before a match, the same number as on every other page.
+  const chanceOf = (match, color) => { const red = solarStats.redChance(match); return red === null || !color ? null : color.toLowerCase() === 'red' ? red : 1 - red; };
   let request = 0;
   // The sign-in the dashboard was last drawn for, so repeated notices don't redraw it.
   let drawnFor, drawnAt = 0, showing;
@@ -140,8 +142,10 @@
     const [profile, board] = await Promise.all([
       api('team', {seasonId: season, number: team}),
       api('openskill', {seasonId: season, gradeLevel: 'All'}).catch(() => ({rows: []})),
+      solarScouting.seasonChances(season),
     ]);
     if (id !== request) return;
+    solarScouting.markChances(profile.matches, season);
     const info = profile.team || {number: team};
     const ratingOf = new Map((board.rows || []).map((row) => [row.teamNumber, row.skill?.rating]));
     const me = (board.rows || []).find((row) => row.teamNumber === team);
@@ -158,7 +162,7 @@
     for (const m of played) {
       const mine = side(m), them = other(m);
       if (!mine || !them) continue;
-      const chance = m.forecast?.[mine.color];
+      const chance = chanceOf(m, mine.color);
       if (Number.isFinite(chance)) { expected += chance; counted++; wins += mine.score > them.score ? 1 : mine.score === them.score ? .5 : 0; }
     }
     // Schedule strength from end-of-season OpenSkill ratings.
@@ -267,10 +271,9 @@
     const next = upcomingMatches[0] || null;
     let chance = null;
     if (next) {
-      const odds = await api('event', {sku, history: 1}).catch(() => ({}));
-      const forecast = odds?.[next.id] || next.forecast;
-      const side = next.alliances.find((a) => a.teams.some((t) => t.number.toUpperCase() === team));
-      chance = Number.isFinite(forecast?.[side?.color]) ? forecast[side.color] : null;
+      await solarScouting.seasonChances(event.seasonId);
+      solarScouting.markChances(data.matches, event.seasonId);
+      chance = chanceOf(next, next.alliances.find((a) => a.teams.some((t) => t.number.toUpperCase() === team))?.color);
     }
     const standing = (data.standings || []).find((row) => row.team?.number?.toUpperCase() === team) || null;
     let field = null;
@@ -297,7 +300,7 @@
     }));
   }
   function chanceBar(chance) {
-    if (!Number.isFinite(chance)) return el('p', {class: 'account-muted', text: 'Solar predicts this match once both alliances have results.'});
+    if (!Number.isFinite(chance)) return el('p', {class: 'account-muted', text: 'Solar predicts this match once one of its teams has played this season.'});
     return el('div', {class: 'next-chance'}, el('b', {text: pct(chance)}), el('span', {text: ' chance to win'}),
       el('div', {class: 'next-track', role: 'img', 'aria-label': pct(chance) + ' chance to win'}, el('i', {style: 'width:' + Math.round(chance * 100) + '%'})));
   }
@@ -420,7 +423,7 @@
     const rows = [...played].sort((a, b) => new Date(b.started || b.scheduled) - new Date(a.started || a.scheduled)).slice(0, 10);
     if (!rows.length) { card.append(el('p', {class: 'account-empty', text: 'No scored matches yet.'})); return card; }
     card.append(el('table', {class: 'account-matches'}, el('tbody', {}, ...rows.map((m) => {
-      const mine = side(m), them = other(m), chance = m.forecast?.[mine.color];
+      const mine = side(m), them = other(m), chance = chanceOf(m, mine.color);
       const result = mine.score > them.score ? 'W' : mine.score < them.score ? 'L' : 'T';
       return el('tr', {}, el('td', {text: m.name}), el('td', {class: 'account-muted', text: String(m.event.name || '').split(':')[0].slice(0, 28)}),
         el('td', {class: 'numeric', text: mine.score + '–' + them.score}),

@@ -75,24 +75,49 @@ test('win chances are symmetric, rise with the rating and never claim to be cert
   assert.ok(Math.abs(some + S.winChance([rated(25), rated(25)], [rated(30), rated(25)]) - 1) < 1e-6);
 });
 
-test('scoring counts for matches still to play, and never for finished ones', () => {
-  const row = (opr, dpr, scoredMatches = 30) => ({skill: {mean: 25, uncertainty: 4, rating: 13}, opr, dpr, scoredMatches, averagePoints: 60});
-  const board = new Map([['1', row(50, 20)], ['2', row(45, 25)], ['3', row(20, 35)], ['4', row(25, 30)], ['5', {skill: {mean: 25, uncertainty: 4}}]]);
-  board.typical = S.typicalScore([...board.values()]);
-  assert.equal(board.typical, 60);
-  const teams = (...names) => names.map((name) => S.teamOf(board, name));
-  const [strong, weak] = [teams('1', '2'), teams('3', '4')];
-  const chance = S.winChance(strong, weak);
-  assert.ok(chance > .7 && chance <= .95, String(chance));
-  assert.ok(Math.abs(chance + S.winChance(weak, strong) - 1) < 1e-9);
-  assert.ok(S.expectedScore(strong, weak, 60) > 80 && S.expectedScore(weak, strong, 60) < 60);
-  // One team without scoring numbers: ratings alone, and no made-up score.
-  assert.equal(S.expectedScore(teams('1', '5'), weak, 60), null);
-  assert.ok(Math.abs(S.winChance(teams('1', '5'), weak) - .5) < 1e-6);
-  const next = {completed: false, forecast: {red: .5}, alliances: [['red', '1', '2'], ['blue', '3', '4']].map(([color, ...names]) => ({color, teams: names.map((number) => ({number}))}))};
-  assert.ok(S.redChance(next, board) > .7);
-  assert.equal(S.redChance({...next, completed: true}, board), .5);
-  assert.equal(S.redChance(next), .5);
+// A season's files as the scheduled job writes them (bin/solar_trends.dart).
+const hours = (day) => Math.floor(Date.UTC(2026, 9, day) / 36e5);
+const seasonForm = () => S.openForm({usual: 60, teams: {1: [150, 40, hours(2)], 2: [100, 40, hours(2)], 3: [-150, 40, hours(2)], 4: [-100, 40, hours(2)]}});
+
+test('the packed chances open again, and 0 means nobody could tell', () => {
+  assert.deepEqual([...S.openOdds({red: [500, 73, 2, 0, 10, 5]})].map((row) => [...row]), [[500, .73], [502, null], [512, .05]]);
+});
+
+test('a match keeps its chance once it is played, and later matches learn from it', () => {
+  const known = {form: seasonForm(), odds: new Map()};
+  const make = (first, second) => {
+    const games = [match(1, [1, 2], 0, 0, [3, 4]), match(2, [1, 2], 0, 0, [3, 4])];
+    games.forEach((game, index) => { game.id = 900 + index; const score = [first, second][index]; game.completed = Boolean(score); if (score) game.alliances.forEach((side, at) => { side.score = score[at]; }); });
+    S.setChances(games, known);
+    return games.map(S.redChance);
+  };
+  const before = make(), after = make([20, 110]), both = make([20, 110], [5, 90]);
+  assert.ok(before[0] > .7 && before[0] < .95, String(before[0]));
+  assert.equal(after[0], before[0]);
+  assert.notEqual(after[1], before[1]);
+  assert.equal(both[1], after[1]);
+  // The season's own numbers are never changed by looking at a page.
+  assert.equal(known.form.teams.get('1').value, .15);
+});
+
+test('a chance from the season file wins, and teams nobody has seen get none', () => {
+  const games = [match(1, [1, 2], 50, 40, [3, 4]), match(2, [81, 82], 50, 40, [83, 84])];
+  S.setChances(games, {form: seasonForm(), odds: new Map([[games[0].id, .61]])});
+  assert.deepEqual(games.map(S.redChance), [.61, null]);
+  S.setChances(games, null);
+  assert.equal('redChance' in games[0], false);
+});
+
+test('line-ups are compared by what teams add to a score', () => {
+  const board = new Map(['1', '2', '3', '4'].map((number) => [number, {skill: {mean: 25, uncertainty: 4}}]));
+  board.form = seasonForm();
+  const teams = (...names) => names.map((name) => S.teamOf(board, name)), strong = teams('1', '2'), weak = teams('3', '4');
+  assert.ok(S.winChance(strong, weak) > .7);
+  assert.ok(Math.abs(S.winChance(strong, weak) + S.winChance(weak, strong) - 1) < 1e-9);
+  assert.ok(S.expectedScore(strong, 60) > S.expectedScore(weak, 60));
+  assert.equal(S.expectedScore(strong, undefined), null);
+  delete board.form;
+  assert.ok(Math.abs(S.winChance(teams('1', '2'), teams('3', '4')) - .5) < 1e-6);
 });
 
 test('a forecast sent with a match is made honest the same way', () => {

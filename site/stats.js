@@ -325,57 +325,94 @@ function teamSeason(matches, number, {ratings = new Map(), top = new Set()} = {}
 const BETA = 25 / 6;
 // Raw ratings are too sure of themselves: favorites given 95% won only 85% of the time. These two
 // numbers were fitted on the season's matches up to Nov 14, 2026 and checked on the 15,800 after
-// it, where every step from 50% to 90% then came true within about 2 points (bin/solar_trends.dart
-// uses the same ones). The top is 90.5%, because any robot can break.
+// it, where every step from 50% to 90% then came true within about 2 points. Only older seasons,
+// which have no file of chances, still use this. The top is 90.5%, because any robot can break.
 const honest = (z) => .095 + .81 * normal(.88 * z);
 
-// Ratings only learn from who won. What teams usually score and allow says more: together they
-// picked 69.7% of the 6,178 matches after Nov 14, 2026 right, ratings alone 65.5%. Everything here
-// was fitted on the matches before that day, with each team's numbers as they stood back then.
-// A team's numbers for the odds, from its row in the season's ratings.
+// ---- How much each team adds to a score ----
+// The same steps as SolarForm in bin/solar_trends.dart, which has learned from every match of the
+// season; this carries on with matches played since. Everything is a share of the season's usual
+// alliance score. Each team has a value and how unsure it still is, and results move the unsure
+// teams most. Fitted on the 14,729 matches before Nov 14, 2026. On the 18,150 after it the favorite
+// won 72% of the time (62% with OpenSkill), and every step from 50% to 90% came true within 3 points.
+const FORM = {start: -.21, unsure: .1, aging: .14 / 30, noise: .35, base: .75, limit: 1.3, steep: 3.06, most: .95};
+const HOUR = 36e5, DAY = 864e5;
+function openForm(file) {
+  return {usual: file.usual, teams: new Map(Object.entries(file.teams).map(([number, [value, doubt, hour]]) => [number, {value: value / 1000, doubt: doubt / 1000, at: hour * HOUR}]))};
+}
+// Match id → red's chance before it, or null when nobody could tell.
+function openOdds(file) {
+  const odds = new Map();
+  for (let at = 0, id = 0; at < file.red.length; at += 2) { id += file.red[at]; odds.set(id, file.red[at + 1] / 100 || null); }
+  return odds;
+}
+// A team at a moment: less sure again after a break, because robots change between events.
+function formOf(teams, number, now) {
+  const team = teams.get(number);
+  if (!team) return {value: FORM.start, doubt: FORM.unsure, at: now, fresh: true};
+  const days = (now - team.at) / DAY;
+  return {value: team.value, doubt: days > 1 ? Math.min(FORM.unsure, team.doubt + FORM.aging * Math.min(days, 60)) : team.doubt, at: now};
+}
+const totalOf = (side, key) => sum(side.map((team) => team[key]));
+const hasForm = (side) => side.length > 0 && side.every((team) => Number.isFinite(team?.value) && Number.isFinite(team?.doubt));
+function formChance(own, other) {
+  const lead = (totalOf(own, 'value') - totalOf(other, 'value')) / Math.sqrt(1 + totalOf(own, 'doubt') + totalOf(other, 'doubt'));
+  return Math.max(1 - FORM.most, Math.min(FORM.most, 1 / (1 + Math.exp(-FORM.steep * lead))));
+}
+// Gives every match its chance: from the season's file when it was already counted there, otherwise
+// worked out here, finished matches first so the ones still to play know about them.
+function setChances(matches, known) {
+  if (!known) { for (const match of matches || []) delete match.redChance; return; }
+  const teams = new Map(), now = Date.now(), numbers = (entry) => entry.teams.map((team) => String(team.number).toUpperCase());
+  const at = (match) => Date.parse(match.started || match.scheduled || '') || now;
+  const rows = (matches || []).flatMap((match) => {
+    const red = side(match, 'red'), blue = side(match, 'blue');
+    match.redChance = null;
+    if (red?.teams?.length !== 2 || blue?.teams?.length !== 2 || !(match.round === 'qualification' || isElimination(match))) return [];
+    const done = Boolean(match.completed && red.score >= 0 && blue.score >= 0 && (red.score || blue.score));
+    if (done && known.odds.has(Number(match.id))) { match.redChance = known.odds.get(Number(match.id)); return []; }
+    return [{match, red, blue, done, at: at(match)}];
+  }).sort((a, b) => b.done - a.done || a.at - b.at || a.match.id - b.match.id);
+  const find = (number, time) => formOf(teams.has(number) ? teams : known.form.teams, number, time);
+  for (const {match, red, blue, done, at: time} of rows) {
+    const [own, other] = [red, blue].map((entry) => numbers(entry).map((number) => find(number, time)));
+    if (![...own, ...other].every((team) => team.fresh)) match.redChance = formChance(own, other);
+    if (!done) continue;
+    for (const [entry, form] of [[red, own], [blue, other]]) {
+      const miss = Math.max(-FORM.limit, Math.min(FORM.limit, entry.score / known.form.usual - FORM.base - totalOf(form, 'value'))), spread = totalOf(form, 'doubt') + FORM.noise;
+      numbers(entry).forEach((number, index) => { const {value, doubt} = form[index], share = doubt / spread; teams.set(number, {value: value + share * miss, doubt: doubt * (1 - share), at: time}); });
+    }
+  }
+}
+// What two teams are likely to score together.
+function expectedScore(own, usual) {
+  return own.length === 2 && hasForm(own) && usual > 0 ? Math.max(0, usual * (.29 + .81 * (FORM.base + totalOf(own, 'value')))) : null;
+}
+// A team's numbers for the odds, from the season's ratings (with [board].form when it is there).
 function teamOf(board, number) {
-  const row = board?.get(number), skill = row?.skill;
+  const skill = board?.get(number)?.skill;
   if (!Number.isFinite(skill?.mean) || !Number.isFinite(skill?.uncertainty)) return null;
-  const known = Number.isFinite(row.opr) && Number.isFinite(row.dpr) && row.scoredMatches > 0 && board.typical > 0;
-  // Compared with half an alliance's usual score, and counted less for a team with few matches.
-  const compared = (points) => (points / board.typical - .5) * row.scoredMatches / (row.scoredMatches + 4);
-  return {mean: skill.mean, uncertainty: skill.uncertainty, rating: skill.rating ?? 0, ...(known ? {adds: compared(row.opr), allows: compared(row.dpr)} : {})};
+  const form = board.form ? formOf(board.form.teams, String(number).toUpperCase(), Date.now()) : null;
+  return {mean: skill.mean, uncertainty: skill.uncertainty, rating: skill.rating ?? 0, ...(form ? {value: form.value, doubt: form.doubt} : {})};
 }
-// The season's usual alliance score, from the ratings themselves.
-function typicalScore(rows) {
-  const scored = rows.filter((row) => row.scoredMatches > 0 && Number.isFinite(row.averagePoints));
-  return scored.length ? sum(scored.map((row) => row.averagePoints * row.scoredMatches)) / sum(scored.map((row) => row.scoredMatches)) : null;
-}
-const hasPoints = (teams) => teams.length > 0 && teams.every((team) => Number.isFinite(team?.adds) && Number.isFinite(team?.allows));
-// What an alliance is likely to score, as a share of the usual score.
-const scoreShare = (own, other) => 1.12 + .83 * sum(own.map((team) => team.adds)) + .29 * sum(other.map((team) => team.allows));
-function expectedScore(own, other, usual) {
-  return hasPoints(own) && hasPoints(other) && usual > 0 ? Math.max(0, usual * scoreShare(own, other)) : null;
-}
-const withPoints = (z, first, second) => Math.max(.05, Math.min(.95, 1 / (1 + Math.exp(-.25 * z - 1.8 * (scoreShare(first, second) - scoreShare(second, first))))));
 
-// Red's chance before a match, from the forecast sent with it. Null when nobody could tell. With
-// the season's ratings, a match still to be played counts scoring too. A finished one never does:
-// those numbers would already know its result.
-function redChance(match, board) {
+// Red's chance before a match, null when nobody could tell. Seasons without a file of chances use
+// the forecast sent with the match.
+function redChance(match) {
+  if (match.redChance !== undefined) return match.redChance;
   const raw = match.forecast?.red;
-  const [red, blue] = board && !match.completed ? ['red', 'blue'].map((color) => (side(match, color)?.teams || []).map((team) => teamOf(board, team.number))) : [[], []];
-  if (red.length === blue.length && hasPoints(red) && hasPoints(blue)) return Number.isFinite(raw) ? withPoints(unhonest(raw), red, blue) : winChance(red, blue);
   if (!Number.isFinite(raw)) return null;
   if (raw === .5) return .5;
-  return honest(unhonest(raw));
-}
-// How far apart the two sides were for the rating to give this chance.
-function unhonest(raw) {
   let low = -6, high = 6;
   for (let step = 0; step < 30; step++) { const middle = (low + high) / 2; if (normal(middle) < raw) low = middle; else high = middle; }
-  return (low + high) / 2;
+  return honest((low + high) / 2);
 }
 function winChance(first, second) {
+  if (first.length === second.length && hasForm(first) && hasForm(second)) return formChance(first, second);
   const all = [...first, ...second];
   const scale = Math.sqrt(sum(all.map((team) => team.uncertainty ** 2)) + 2 * BETA * BETA);
   const z = (sum(first.map((team) => team.mean)) - sum(second.map((team) => team.mean))) / scale;
-  return first.length === second.length && hasPoints(first) && hasPoints(second) ? withPoints(z, first, second) : honest(z);
+  return honest(z);
 }
 function normal(x) {
   const t = 1 / (1 + .2316419 * Math.abs(x));
@@ -537,7 +574,7 @@ function wire(document) {
 }
 
 globalThis.solarStats = {sum, mean, median, inOrder, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
-  autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, typicalScore, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
+  autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, openForm, openOdds, setChances, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
   table, wire, rowPlaces, glideRows, csv, sheet, download, saveFile};
 if (globalThis.document) wire(document);
 })();

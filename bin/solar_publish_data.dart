@@ -113,6 +113,8 @@ Future<void> _publishSolarData(
   final trends = _seasonTrends(season, events, index, all['rows'] as List);
   await write('trends/$season.json', {...trends['trends']!, '_cachedAt': generatedAt});
   await write('team-stats/$season.json', trends['teams']!);
+  await write('form/$season.json', trends['form']!);
+  await write('odds/$season.json', trends['odds']!);
   await write('seasons.json', {
     'program': solarPrimaryProgramFilter,
     'gradeLevels': _gradeLevels,

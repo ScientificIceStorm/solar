@@ -27,7 +27,7 @@ function teamMatches(matches, number, board) {
   return matches.filter((match) => match.round !== 'practice' && match.alliances.some((side) => side.teams.some((team) => team.number === number))).sort(inOrder).map((match) => {
     const color = S.side(match, 'red')?.teams.some((team) => team.number === number) ? 'red' : 'blue';
     const own = S.side(match, color), other = S.side(match, color === 'red' ? 'blue' : 'red');
-    let chance = S.redChance(match, board);
+    let chance = S.redChance(match);
     if (chance === null && other) {
       const mine = own.teams.map(skill), theirs = other.teams.map(skill);
       if (mine.length && theirs.length && [...mine, ...theirs].every(Boolean)) chance = color === 'red' ? S.winChance(mine, theirs) : 1 - S.winChance(theirs, mine);
@@ -92,7 +92,7 @@ function open(holder, data) {
   } else {
     const own = teamMatches(matches, mine, board), done = own.filter((entry) => entry.done), left = own.filter((entry) => !entry.done), next = nextMatch(own), over = Date.parse(event.end || '') + 864e5 < Date.now();
     toPlay = over ? [] : left;
-    const projection = left.some((entry) => entry.match.round === 'qualification') ? T.simulate(matches, standings, {board}).find((entry) => entry.number === mine) : null;
+    const projection = left.some((entry) => entry.match.round === 'qualification') ? T.simulate(matches, standings).find((entry) => entry.number === mine) : null;
     const rate = (number) => { const here = rows.get(number); return here && Number.isFinite(here.opr) && here.wins + here.losses + here.ties >= 3 ? here : board?.get(number); };
     const about = (number) => { const here = rows.get(number), away = board?.get(number); return [here?.rank > 0 ? '#' + here.rank + ' here' : away?.rank ? '#' + away.rank.toLocaleString('en-US') + ' in the season' : '', Number.isFinite(rate(number)?.opr) ? 'OPR ' + one(rate(number).opr) : ''].filter(Boolean).join(', '); };
     const person = (number) => '<li>' + teamLink(number, season) + '<span>' + escape(name(number)) + '</span><small>' + about(number) + '</small></li>';

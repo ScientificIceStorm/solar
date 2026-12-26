@@ -942,11 +942,11 @@ function allianceTeams(side, season, focusTeam) {
       '<span class="dq-tag" title="Disqualified">DQ</span>' : '') + '</span>').join(' ') : 'TBD';
 }
 
-function odds(match, season) {
+function odds(match) {
   const redCount = alliance(match, 'red')?.teams.length;
   const blueCount = alliance(match, 'blue')?.teams.length;
   if (!redCount || redCount !== blueCount) return '<span class="muted">—</span>';
-  const chance = solarStats.redChance(match, match.completed ? null : solarScouting.knownBoard(season)), estimate = {red: chance, blue: 1 - chance};
+  const chance = solarStats.redChance(match), estimate = {red: chance, blue: 1 - chance};
   if (chance === null) return '<span class="muted" title="No earlier match data">—</span>';
   const label = percent(estimate.red) + ' red, ' + percent(estimate.blue) + ' blue';
   return '<span class="odds" title="Predicted: ' + escape(label) + '"><b class="red">' + percent(estimate.red).slice(0, -1) +
@@ -1073,7 +1073,7 @@ function matchTable(matches, season, showOdds = true, focusTeam) {
       const mark = {win: 'W', loss: 'L', tie: 'T', dq: 'DQ'}[outcome] || '';
       const spoken = {win: 'Won', loss: 'Lost', tie: 'Tied', dq: 'Disqualified'}[outcome] || '';
       return '<tr data-match="' + escape(match.id) + '" data-open-match="' + rememberMatch(match, season) + '" class="match-row ' + outcome + '"><td class="match-cell">' + matchLabel(match) + '<span class="match-actions">' + replayButton(match) + '</span></td>' +
-        (showOdds ? '<td class="match-odds">' + odds(match, season) + (match.field ? '<small>' + escape(match.field) + '</small>' : '') + '</td>' : '') +
+        (showOdds ? '<td class="match-odds">' + odds(match) + (match.field ? '<small>' + escape(match.field) + '</small>' : '') + '</td>' : '') +
         '<td class="red alliance-cell' + (blueWon ? ' lost' : '') + '">' + allianceTeams(red, season, focusTeam) +
         '</td><td class="blue alliance-cell' + (redWon ? ' lost' : '') + '">' + allianceTeams(blue, season, focusTeam) +
         '</td><td class="match-score numeric">' + (!match.completed && match.scheduled &&
@@ -1083,6 +1083,15 @@ function matchTable(matches, season, showOdds = true, focusTeam) {
         (mark ? '<span aria-hidden="true">' + mark + '</span><span class="visually-hidden">' + spoken + '</span>' : '') + '</td></tr>';
     }));
   }).join('') + '</div>';
+}
+
+// Chances that arrive after the table was drawn go straight into their cells.
+function fillOdds(root, matches) {
+  const known = new Map(matches.map((match) => [String(match.id), match]));
+  root.querySelectorAll('tr[data-match] .match-odds > :first-child').forEach((cell) => {
+    const match = known.get(cell.closest('tr').dataset.match);
+    if (match) cell.outerHTML = odds(match);
+  });
 }
 
 function bracket(matches, season) {
@@ -1427,13 +1436,11 @@ function renderEvent(data, loadExtras) {
   let trends;
   let seasonTeams;
   let comparisonAsked = false;
-  // Matches still to play get better odds once the season's ratings are in.
-  const waitsForOdds = () => matches.some((match) => !match.completed && match.alliances.every((side) => side.teams.length));
   // Everything the pick list weighs up, drawn again only when nobody is typing a note in it.
   const loadComparison = () => {
     if (comparisonAsked || !event.seasonId) return;
     comparisonAsked = true;
-    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket', ...(waitsForOdds() ? ['matches'] : [])].includes(section)) renderSoon(); };
+    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket'].includes(section)) renderSoon(); };
     solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
     solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
     solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
@@ -1604,6 +1611,7 @@ function renderEvent(data, loadExtras) {
     clearTimeout(renderTimer);
     renderTimer = setTimeout(() => { if (content.isConnected) renderSection(); }, Math.max(20, enteredAt + 320 - performance.now()));
   };
+  solarScouting.markChances(matches, event.seasonId, renderSoon);
   const renderSection = (animate = false) => {
     clearTimeout(renderTimer);
     if (animate) enteredAt = performance.now();
@@ -1723,7 +1731,6 @@ function renderEvent(data, loadExtras) {
   });
   function loadSection() {
     if (section === 'roster') loadRoster();
-    if (section === 'matches' && waitsForOdds()) loadComparison();
     if (['stats', 'picklist', 'myteam', 'bracket'].includes(section)) {
       loadComparison();
       if (upcoming || !matches.length) loadRoster();
@@ -1781,6 +1788,7 @@ function renderEvent(data, loadExtras) {
       if (Object.hasOwn(forecasts, match.id) && !match.forecast) match.forecast = forecasts[match.id];
       match.replay = replays[match.id];
     }
+    if (kind !== 'streams') solarScouting.markChances(matches, event.seasonId, renderSoon);
     if (section !== 'information' && section !== 'roster' &&
         (kind === 'event' || section !== 'standings')) renderSoon();
   };
@@ -1890,6 +1898,7 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
   const redraw = () => {
     if (token !== reportRequest || !dialog.open) return;
     const own = (match) => match.alliances.find((side) => side.teams.some((member) => member.id === team.id));
+    for (const division of divisionRows) if (!division.marked) { division.marked = true; solarScouting.markChances(division.matches, season, redraw); }
     const published = divisionRows.flatMap((division) => division.matches || []).filter(own);
     const matches = [...new Map([...initialMatches, ...published].map((match) => [match.id, match])).values()];
     const scored = matches.filter((match) => match.completed && own(match));
@@ -2035,6 +2044,7 @@ const isNewestSeason = (season) => String(season) === ui.season.options[0]?.valu
 function renderTeam(data, season, {partial = false, failed = false} = {}) {
   teamReplayObserver?.disconnect();
   const {team, events = [], skill, matches = []} = data;
+  solarScouting.markChances(matches, season, () => fillOdds(ui.detail, matches));
   teamTab = sectionFromAddress(teamTabs.map(([key]) => key)) || teamTab;
   const stat = metric;
   document.title = [team.number, team.teamName, 'solarscout.'].filter(Boolean).join(' · ');
@@ -2482,7 +2492,7 @@ async function saveOffline(button, event, query) {
   const season = event.seasonId;
   const wanted = [api('event', query), ...['history', 'streams'].map((kind) => api('event', {...query, [kind]: 1})),
     ...['roster', 'information', 'scouting'].map((kind) => api('event', {sku: event.sku, [kind]: 1})),
-    api('openskill', {seasonId: season, gradeLevel: 'All'}), api('trends', {seasonId: season}), api('team-stats', {seasonId: season}), api('events', {seasonId: season}), api('seasons')];
+    api('openskill', {seasonId: season, gradeLevel: 'All'}), api('trends', {seasonId: season}), api('team-stats', {seasonId: season}), api('events', {seasonId: season}), api('seasons'), api('form', {seasonId: season}), api('odds', {seasonId: season})];
   const answers = await Promise.allSettled(wanted);
   // The event itself, its teams and the season's ratings matter; replays and the rest are extra.
   const done = saved && [0, 3, 6].every((at) => answers[at].status === 'fulfilled');

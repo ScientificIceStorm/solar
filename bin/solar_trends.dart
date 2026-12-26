@@ -1,15 +1,16 @@
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:solar_v6/solar_v6.dart';
 
 /// What the season's results say as a whole, worked out from every scored match.
 ///
-/// [rows] are a [SolarMatchAnalysis]'s rows: matches in time order, each with the forecast made
-/// before it was played. [board] is the 'All' leaderboard (rank, score and skill by team number).
+/// [rows] are a [SolarMatchAnalysis]'s rows: matches in time order. [board] is the 'All' leaderboard (rank, score and skill by team number).
 /// [autoPoints] is each team's average Autonomous Points per qualification match, by team number.
 ///
-/// Returns 'trends' (totals, spreads, weeks, records and one short row per event) and 'teams'
-/// (one short row per team), kept apart because most pages need only one of them.
+/// Returns 'trends' (totals, spreads, weeks, records and one short row per event), 'teams' (one
+/// short row per team), 'form' (what each team adds to a score now) and 'odds' (every match's
+/// chance beforehand), kept apart because most pages need only some of them.
 Map<String, Map<String, Object?>> solarTrends({
   required int season,
   required List<EventSummary> events,
@@ -32,6 +33,14 @@ Map<String, Map<String, Object?>> solarTrends({
     for (final row in rows)
       if (row['completed'] == true) ?_Played.from(row, byId),
   ];
+  // In the order they were played, each match gets its chance before its result is learned from.
+  final form = SolarForm();
+  for (final match in [...matches]..sort((a, b) {
+    final order = a.at.compareTo(b.at);
+    return order != 0 ? order : a.id.compareTo(b.id);
+  })) {
+    match.redChance = form.play(match.at, match.red, match.blue, match.redScore, match.blueScore);
+  }
 
   final winning = <int>[], losing = <int>[], scores = <int>[];
   final qualScores = <int>[], margins = <int>[], qualMargins = <int>[];
@@ -39,7 +48,7 @@ Map<String, Map<String, Object?>> solarTrends({
   final rounds = <String, List<_Played>>{};
   final perEvent = <int, List<_Played>>{};
   final teams = <String, _TeamSeason>{};
-  final calibration = List.generate(8, (_) => [0, 0]);
+  final calibration = List.generate(9, (_) => [0, 0]);
   final progression = <Map<String, Object?>>[];
   final duos = <String, _Duo>{};
   var red = 0, blue = 0, ties = 0, redPoints = 0, bluePoints = 0;
@@ -72,7 +81,7 @@ Map<String, Map<String, Object?>> solarTrends({
     if (match.favoriteWon case final bool won) {
       decided++;
       if (won) favorites++;
-      final bucket = ((match.favorite! - .5) * 20).floor().clamp(0, 7);
+      final bucket = ((match.favorite! - .5) * 20).floor().clamp(0, 8);
       calibration[bucket][0]++;
       if (won) calibration[bucket][1]++;
     }
@@ -164,8 +173,8 @@ Map<String, Map<String, Object?>> solarTrends({
   };
   List<Map<String, Object?>> best(num Function(_Played) by, [bool Function(_Played)? only]) =>
       (matches.where(only ?? (_) => true).toList()..sort((a, b) {
-            final order = by(b).compareTo(by(a));
-            return order != 0 ? order : a.at.compareTo(b.at);
+            final order = by(b).compareTo(by(a)), margin = b.margin.compareTo(a.margin);
+            return order != 0 ? order : margin != 0 ? margin : a.at.compareTo(b.at);
           }))
           .take(25)
           .map((match) => match.toJson())
@@ -254,7 +263,7 @@ Map<String, Map<String, Object?>> solarTrends({
             }(),
       ],
       'calibration': [
-        for (var i = 0; i < 8; i++)
+        for (var i = 0; i < 9; i++)
           {'from': 50 + 5 * i, 'matches': calibration[i][0], 'won': calibration[i][1]},
       ],
       'records': {
@@ -314,12 +323,14 @@ Map<String, Map<String, Object?>> solarTrends({
           team: teams[team]!.toList(autoPoints[team]),
       },
     },
+    'form': {'season': season, ...form.toJson()},
+    'odds': {'season': season, 'red': _packedOdds(matches)},
   };
 }
 
 class _Played {
-  _Played._(this.event, this.name, this.round, this.division, this.at, this.red, this.blue,
-      this.redScore, this.blueScore, this.redChance);
+  _Played._(this.id, this.event, this.name, this.round, this.division, this.at, this.red,
+      this.blue, this.redScore, this.blueScore);
 
   static _Played? from(Map<String, Object?> row, Map<int, EventSummary> events) {
     final match = MatchSummary.fromJson(row);
@@ -335,10 +346,11 @@ class _Played {
       for (final team in alliance.teams)
         if (team.number.isNotEmpty) team.number.toUpperCase(),
     ];
-    return _Played._(event, match.name, match.round.label, match.division.id, at, numbers(red),
-        numbers(blue), red.score, blue.score, _honest(((row['forecast'] as Map?)?['red'] as num?)?.toDouble()));
+    return _Played._(match.id, event, match.name, match.round.label, match.division.id, at,
+        numbers(red), numbers(blue), red.score, blue.score);
   }
 
+  final int id;
   final EventSummary event;
   final String name;
   final String round;
@@ -349,8 +361,8 @@ class _Played {
   final int redScore;
   final int blueScore;
 
-  /// Red's chance of winning as forecast before the match, when either side had results by then.
-  final double? redChance;
+  /// Red's chance of winning before the match (see [SolarForm]), when any of its teams had played.
+  double? redChance;
 
   int get high => math.max(redScore, blueScore);
   int get low => math.min(redScore, blueScore);
@@ -541,28 +553,113 @@ List<int> _histogram(List<int> sorted, int step) {
   return counts;
 }
 
-/// Red's chance with the ratings' overconfidence taken out: favorites given 95% won only 85% of the
-/// time. Fitted on matches up to Nov 14, 2026 and checked on the 15,800 after it, where every step
-/// from 50% to 90% came true within about 2 points. `site/stats.js` uses the same numbers.
-double? _honest(double? raw) {
-  if (raw == null || raw == .5) return raw;
-  var low = -6.0, high = 6.0;
-  for (var step = 0; step < 30; step++) {
-    final middle = (low + high) / 2;
-    if (_normal(middle) < raw) {
-      low = middle;
-    } else {
-      high = middle;
+/// How much each team adds to its alliance's score, learned match by match, and the chances that
+/// gives. `site/stats.js` has the same steps, for matches played since this ran; keep them equal.
+///
+/// Everything is a share of the season's usual alliance score, so scores that climb during a season
+/// do not matter. Each team has a value and how unsure it still is; a result moves the unsure teams
+/// most. What a team allows was tried too and did not help. The numbers were fitted on the 14,729
+/// matches before Nov 14, 2026. On the 18,150 after it the favorite won 72% of the time (62% with
+/// OpenSkill), and every step from 50% to 90% came true within 3 points.
+class SolarForm {
+  static const _start = -.21, _unsure = .1, _aging = .14 / 30, _noise = .35, _base = .75;
+  static const _limit = 1.3, _steep = 3.06, _most = .95;
+
+  final _teams = <String, _Form>{};
+  // Average alliance score of each match in the last four weeks, and of the season.
+  final _recent = Queue<(DateTime, double)>();
+  double _recentSum = 0, _seasonSum = 0;
+  int _seasonCount = 0;
+
+  double get _usual => _recent.length > 200
+      ? _recentSum / _recent.length
+      : _seasonCount > 0
+      ? _seasonSum / _seasonCount
+      : 40;
+
+  /// Red's chance before this match, then learns from its score. Null when none of the teams had
+  /// played before, or a side is not two teams.
+  double? play(DateTime at, List<String> red, List<String> blue, int redScore, int blueScore) {
+    while (_recent.isNotEmpty && at.difference(_recent.first.$1) > const Duration(days: 28)) {
+      _recentSum -= _recent.removeFirst().$2;
     }
+    double? chance;
+    if (red.length == 2 && blue.length == 2) {
+      final known = [...red, ...blue].any(_teams.containsKey);
+      List<_Form> forms(List<String> side) => [
+        for (final team in side) _teams.putIfAbsent(team, () => _Form(_start, _unsure, at))..age(at),
+      ];
+      final own = forms(red), other = forms(blue);
+      final lead = _value(own) - _value(other);
+      if (known) {
+        final x = _steep * lead / math.sqrt(1 + _doubt(own) + _doubt(other));
+        chance = (1 / (1 + math.exp(-x))).clamp(1 - _most, _most);
+      }
+      final usual = _usual;
+      for (final (side, score) in [(own, redScore), (other, blueScore)]) {
+        final miss = (score / usual - _base - _value(side)).clamp(-_limit, _limit);
+        final spread = _doubt(side) + _noise;
+        for (final team in side) {
+          final share = team.doubt / spread;
+          team.value += share * miss;
+          team.doubt *= 1 - share;
+        }
+      }
+    }
+    final average = (redScore + blueScore) / 2;
+    _recent.add((at, average));
+    _recentSum += average;
+    _seasonSum += average;
+    _seasonCount++;
+    return chance;
   }
-  return .095 + .81 * _normal(.88 * (low + high) / 2);
+
+  static double _value(List<_Form> side) => side.fold(0, (sum, team) => sum + team.value);
+  static double _doubt(List<_Form> side) => side.fold(0, (sum, team) => sum + team.doubt);
+
+  /// Team → its value and doubt in thousandths, and the hour it last played (since 1970).
+  Map<String, Object?> toJson() => {
+    'usual': _round(_usual),
+    'teams': {
+      for (final team in _teams.keys.toList()..sort())
+        team: [
+          (_teams[team]!.value * 1000).round(),
+          (_teams[team]!.doubt * 1000).round(),
+          _teams[team]!.at.millisecondsSinceEpoch ~/ Duration.millisecondsPerHour,
+        ],
+    },
+  };
 }
 
-double _normal(double x) {
-  final t = 1 / (1 + .2316419 * x.abs());
-  final tail = math.exp(-x * x / 2) / math.sqrt(2 * math.pi) * t *
-      (.319381530 + t * (-.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
-  return x < 0 ? tail : 1 - tail;
+class _Form {
+  _Form(this.value, this.doubt, this.at);
+  double value, doubt;
+  DateTime at;
+
+  /// Robots change between events, so a team is less sure again after a break.
+  void age(DateTime now) {
+    final days = now.difference(at).inMilliseconds / Duration.millisecondsPerDay;
+    if (days > 1) {
+      doubt = math.min(SolarForm._unsure, doubt + SolarForm._aging * math.min(days, 60));
+    }
+    at = now;
+  }
+}
+
+/// Match id and red's chance in percent (0 when nobody could tell), one after the other. Ids are
+/// steps from the one before.
+List<int> _packedOdds(List<_Played> matches) {
+  var last = 0;
+  return [
+    for (final match in [...matches]..sort((a, b) => a.id.compareTo(b.id))) ...[
+      () {
+        final step = match.id - last;
+        last = match.id;
+        return step;
+      }(),
+      ((match.redChance ?? 0) * 100).round(),
+    ],
+  ];
 }
 
 const _boardFields = [
