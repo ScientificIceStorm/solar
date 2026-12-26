@@ -58,6 +58,7 @@ test('published rankings and calendars work without a Railway origin', async () 
     ['/api/seasons', 'seasons.json'],
     ['/api/openskill?seasonId=204&gradeLevel=All', 'openskill/204/all.json'],
     ['/api/openskill?seasonId=204&gradeLevel=High+School', 'openskill/204/high-school.json'],
+    ['/api/ratings?seasonId=204&gradeLevel=All', 'ratings/204/all.json'],
     ['/api/skills?seasonId=204&gradeLevel=Middle+School', 'skills/204/middle-school.json'],
     ['/api/events?seasonId=204', 'events/204.json'],
   ];

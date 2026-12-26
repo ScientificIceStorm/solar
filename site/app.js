@@ -46,9 +46,32 @@ function api(path, params, {quick = false} = {}) {
   const query = params ? '?' + new URLSearchParams(params) : '';
   const key = path + query;
   if (!pendingApi.has(key)) {
-    pendingApi.set(key, fetchApi(path, query, quick).finally(() => pendingApi.delete(key)));
+    const answer = path === 'openskill' ? ratings(query, quick) : fetchApi(path, query, quick);
+    pendingApi.set(key, answer);
+    // Several parts of a page use the ratings, one after another; they share one download.
+    answer.then((data) => { setTimeout(() => pendingApi.delete(key), path === 'openskill' && !data.updating ? 6e5 : 0); }, () => pendingApi.delete(key));
   }
   return pendingApi.get(key);
+}
+
+// The team ratings are the largest thing the site loads. The scheduled job also writes them in a
+// small form (field names once, then one list per team); seasons without it use the full file.
+const noSmallRatings = new Set();
+async function ratings(query, quick) {
+  if (!noSmallRatings.has(query)) {
+    const data = await fetch('/api/ratings' + query, {signal: AbortSignal.timeout(quick ? 10000 : 25000)}).then((response) => {
+      if (response.status === 404) noSmallRatings.add(query);
+      return response.ok ? response.json() : null;
+    }).catch(() => null);
+    if (data?.columns) return openRatings(data);
+  }
+  return fetchApi('openskill', query, quick);
+}
+function openRatings({columns, skill, componentRanks, rows, ...rest}) {
+  const pick = (names, row, from) => Object.fromEntries(names.map((name, at) => [name, row[from + at] ?? undefined]));
+  const skillAt = columns.length, ranksAt = skillAt + skill.length;
+  return {...rest, rows: rows.map((row) => ({...pick(columns, row, 0),
+    skill: row[skillAt] == null ? undefined : pick(skill, row, skillAt), componentRanks: pick(componentRanks, row, ranksAt)}))};
 }
 
 // Answers from the last few minutes, so a page seen a moment ago opens at once. Live pages still
@@ -76,6 +99,7 @@ function savedApi(key) {
   try { return JSON.parse(localStorage.getItem('solarApi:' + key) || 'null'); } catch { return null; }
 }
 function saveApi(key, data) {
+  if (key.startsWith('openskill')) return; // Far over the limit below.
   try {
     const text = JSON.stringify(data);
     if (text.length < 400000) localStorage.setItem('solarApi:' + key, text);

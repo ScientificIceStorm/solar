@@ -94,14 +94,16 @@ Future<void> _publishSolarData(
         ? all
         : await _openSkillLeaderboard(api, season, grade);
     if (grade != 'All' && (board['rows'] as List).isEmpty) continue;
-    await write('openskill/$season/${_slugify(grade)}.json', {
+    final published = <String, Object?>{
       ...board,
       'updating': false,
       '_cachedAt': generatedAt,
       'sourceLatestMatchAt': latestMatch.toUtc().toIso8601String(),
       'sourceScoredMatches': scored.length,
       'snapshot': true,
-    });
+    };
+    await write('openskill/$season/${_slugify(grade)}.json', published);
+    await write('ratings/$season/${_slugify(grade)}.json', solarCompactBoard(published));
   }
   for (final entry in skills.entries) {
     if (entry.value.isNotEmpty) {

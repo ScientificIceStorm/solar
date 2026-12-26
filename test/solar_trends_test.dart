@@ -126,4 +126,26 @@ void main() {
     expect(row[columns.indexOf('strength')], isNull);
     expect(row[columns.indexOf('matches')], 4);
   });
+
+  test('the small leaderboard keeps every team in order, to three decimals', () {
+    final small = solarCompactBoard({
+      'updating': false,
+      'rows': [
+        {
+          'teamNumber': '1A', 'rank': 1, 'score': 98.62290400, //
+          'skill': {'mean': 50.7333343, 'wins': 88},
+          'componentRanks': {'openskill': 2},
+        },
+        {'teamNumber': '2B', 'rank': 2},
+      ],
+    });
+    final columns = small['columns']! as List, skill = small['skill']! as List;
+    final rows = (small['rows']! as List).cast<List>();
+    expect(small['updating'], false);
+    expect([for (final row in rows) row[columns.indexOf('teamNumber')]], ['1A', '2B']);
+    expect(rows.first[columns.indexOf('score')], 98.623);
+    expect(rows.first[columns.length + skill.indexOf('wins')], 88);
+    expect(rows.first[columns.length + skill.length], 2);
+    expect(rows.last[columns.length], isNull);
+  });
 }

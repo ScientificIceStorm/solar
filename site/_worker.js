@@ -6,6 +6,7 @@ const routes = {
   '/api/trends': ['seasonId'],
   '/api/team-stats': ['seasonId'],
   '/api/openskill': ['seasonId', 'gradeLevel'],
+  '/api/ratings': ['seasonId', 'gradeLevel'],
   '/api/team': ['seasonId', 'number', 'summary', 'upcoming', 'history', 'awp'],
   '/api/event': ['sku', 'division', 'information', 'roster', 'streams', 'history', 'scouting', 'seasonId'],
 };
@@ -25,7 +26,7 @@ function snapshotPath(url) {
   if (url.pathname === '/api/events') return 'events/' + season + '.json';
   if (seasonTotals.has(url.pathname)) return url.pathname.slice(5) + '/' + season + '.json';
   const grade = snapshotGrades.get(url.searchParams.get('gradeLevel') ?? 'High School');
-  if (!grade || (url.pathname !== '/api/openskill' && url.pathname !== '/api/skills') ||
+  if (!grade || !['/api/openskill', '/api/ratings', '/api/skills'].includes(url.pathname) ||
       (url.pathname === '/api/skills' && grade === 'all')) return null;
   return url.pathname.slice(5) + '/' + season + '/' + grade + '.json';
 }
@@ -620,6 +621,8 @@ async function route(request, env, ctx) {
     const snapshot = await readPublicSnapshot(dataPath);
     if (snapshot) return snapshot;
   }
+  // The small form of the ratings only exists as a snapshot; the page asks for the full one instead.
+  if (url.pathname === '/api/ratings') return error('Not available for this season.', 404);
   if (seasonTotals.has(url.pathname)) {
     // The copy published with the site stands in until the job has run.
     const saved = dataPath && await env.ASSETS?.fetch(new URL('/data/' + dataPath, url)).catch(() => null);

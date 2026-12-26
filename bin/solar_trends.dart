@@ -564,3 +564,35 @@ double _normal(double x) {
       (.319381530 + t * (-.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
   return x < 0 ? tail : 1 - tail;
 }
+
+const _boardFields = [
+  'teamNumber', 'rank', 'teamId', 'teamName', 'organization', 'city', 'region', 'country', //
+  'eventRegion', 'combinedScore', 'programmingScore', 'driverScore', 'score', 'eventsPlayed',
+  'averagePoints', 'averageConceded', 'scoredMatches', 'opr', 'dpr', 'ccwm', 'awardCount',
+];
+const _skillFields = ['mean', 'uncertainty', 'rating', 'wins', 'losses', 'draws', 'matches'];
+const _rankFields = [
+  'openskill', 'teamwork', 'programming', 'autonomous', 'driving', 'skills', 'awards', //
+];
+
+/// The leaderboard [board] as the website reads it: field names once, then one list per team, with
+/// numbers to three decimals. Less than half the download of the full file, which the apps use.
+Map<String, Object?> solarCompactBoard(Map<String, Object?> board) {
+  Object? short(Object? value) =>
+      value is double ? double.parse(value.toStringAsFixed(3)) : value;
+  return {
+    for (final entry in board.entries)
+      if (entry.key != 'rows') entry.key: entry.value,
+    'columns': _boardFields,
+    'skill': _skillFields,
+    'componentRanks': _rankFields,
+    'rows': [
+      for (final row in board['rows']! as List)
+        [
+          for (final field in _boardFields) short((row as Map)[field]),
+          for (final field in _skillFields) short((row as Map)['skill']?[field]),
+          for (final field in _rankFields) short((row as Map)['componentRanks']?[field]),
+        ],
+    ],
+  };
+}
