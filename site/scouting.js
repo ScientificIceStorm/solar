@@ -307,7 +307,7 @@ function ratedParts(number, board, teams, season) {
     if (!Number.isFinite(value)) return null;
     const values = everyone.values[index];
     const share = S.percentile(value, values);
-    return share === null ? null : {label, share, note, raw: value, field: values, rank: 1 + values.filter((other) => other > value).length, text: format ? format(value) : autoText(value, season)};
+    return share === null ? null : {label, share, note, raw: value, field: values, rank: 1 + values.filter((other) => other > value).length, text: format ? format(value) : autoText(value, season), say: (other) => format ? format(other) : autoText(other, season)};
   }).filter(Boolean);
 }
 
@@ -436,6 +436,6 @@ function teamPeople({team, season, matches, board}) {
     block('Opponents', 'Records are this team’s, against each opponent.', S.table(own.rivalList, columns(['Met', 'Record']), {id: 'rivals-' + team.number, sort: 'rating', down: true, limit: 12}));
 }
 
-globalThis.solarScouting = {event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
+globalThis.solarScouting = {ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
   matchLine, skillsTotals, eventLines, ratingsOf, record, one, whole, share, signed, tile, block, autoText, teamColumn, monthDay, place};
 })();

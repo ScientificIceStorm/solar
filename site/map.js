@@ -69,6 +69,8 @@
   }
 
   function displayList(title, rows) {
+    // Events that stay glide to their new place, and new ones fade in.
+    const before = new Map([...list.querySelectorAll('.map-event')].slice(0, 60).map((row) => [row.getAttribute('href'), row.getBoundingClientRect().top]));
     const heading = document.createElement('h2');
     heading.textContent = title;
     list.replaceChildren(heading);
@@ -89,6 +91,13 @@
     list.append(caption);
     if (failure && retry) list.append(listButton('map-more', 'Retry', retry));
     appendRows(rows, 0);
+    if (!before.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let fresh = 0;
+    [...list.querySelectorAll('.map-event')].slice(0, 14).forEach((row) => {
+      const from = before.get(row.getAttribute('href')), move = from === undefined ? 0 : from - row.getBoundingClientRect().top;
+      if (from === undefined) row.animate([{opacity: 0, transform: 'translateY(12px)'}, {opacity: 1, transform: 'none'}], {duration: 320, delay: 28 * fresh++, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards'});
+      else if (Math.abs(move) > 1) row.animate([{transform: 'translateY(' + move + 'px)'}, {transform: 'none'}], {duration: 340, easing: 'cubic-bezier(.2,.7,.2,1)'});
+    });
   }
 
   function updateList() {

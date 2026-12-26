@@ -340,15 +340,15 @@ function outlookBlock(event, rows, board, mine) {
     '<p class="stat-note">Checked on 143 past events: of the teams given about 60% to reach the semifinals, 62% did. 86% of teams ended inside their range of seeds.</p>');
 }
 // The same for one team: its own chances, who it may play with, and who stands in the way.
-function ownOutlook(event, rows, board, mine, matches) {
+function ownOutlook(event, rows, board, mine, matches, title) {
   const own = rows?.get(mine);
   if (!own) return '';
-  const season = event.seasonId, name = (number) => '<small>' + escape(board.get(number)?.teamName || '') + '</small>', known = met(matches, mine, [...rows.keys()]);
+  const season = event.seasonId || '', known = met(matches, mine, [...rows.keys()]);
   const steps = [['Playoffs', own.picked], ['Semifinals', own.semis], ['Final', own.final], ['Wins it', own.title]];
   const rivals = [...rows].filter(([number]) => number !== mine).sort((a, b) => b[1].title - a[1].title).slice(0, 5);
   const past = (number) => { const row = known.get(number); return row ? [row.with[0] + row.with[1] ? row.with.join('–') + ' with you' : '', row.against[0] + row.against[1] ? row.against.join('–') + ' against' : ''].filter(Boolean).join(', ') : ''; };
   const list = (title, note, items) => '<div><h3>' + title + '</h3><p class="stat-note">' + note + '</p><ol class="team-list">' + items.join('') + '</ol></div>';
-  return '<section class="stat-block own-outlook"><h2>' + escape(mine) + ' here</h2><div class="outlook-steps"><div><b>' + span(own) + '</b><small>Likely seed</small></div>' +
+  return '<section class="stat-block own-outlook"><h2>' + (title || escape(mine) + ' here') + '</h2><div class="outlook-steps"><div><b>' + span(own) + '</b><small>Likely seed</small></div>' +
     steps.map(([label, value]) => '<div><b>' + likely(value) + '</b><i><u style="width:' + (100 * value).toFixed(1) + '%"></u></i><small>' + label + '</small></div>').join('') + '</div>' +
     '<div class="outlook-lists">' + list('Likely partners', 'Who it ended up with most often.', own.partners().slice(0, 5).map((row) => '<li>' + teamLink(row.number, season) + '<small>' + escape(past(row.number) || board.get(row.number)?.teamName || '') + '</small><b>' + likely(row.share) + '</b></li>')) +
     list('Teams to beat', 'The strongest others, by their chance to win.', rivals.map(([number, row]) => '<li>' + teamLink(number, season) + '<small>' + escape(past(number) || board.get(number)?.teamName || '') + '</small><b>' + likely(row.title) + '</b></li>')) + '</div></section>';

@@ -765,8 +765,29 @@ function restoreScroll(top, token) {
   };
   step();
 }
+// A page left open for hours keeps its old scripts. Once the site has a newer version, the next page
+// is loaded whole, so nobody has to know about reloading.
+let siteVersion = null, outdated = false, versionAsked = 0;
+async function checkVersion() {
+  if (outdated || document.hidden || Date.now() - versionAsked < (siteVersion ? 5 * 60000 : 0)) return;
+  versionAsked = Date.now();
+  const tags = await Promise.all(['/app.js', '/styles.css', '/account.js', '/theme.js'].map((file) => fetch(file, {method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(8000)}).then((answer) => answer.ok ? answer.headers.get('etag') : null))).catch(() => []);
+  if (!tags.length || !tags.every(Boolean)) return;
+  if (siteVersion && siteVersion !== tags.join()) outdated = true;
+  siteVersion ||= tags.join();
+}
+addEventListener('load', () => setTimeout(checkVersion, 4000));
+document.addEventListener('visibilitychange', checkVersion);
+setInterval(checkVersion, 6 * 60000);
 function navigate(href, {from, title = ''} = {}) {
   const url = new URL(href, location.href);
+  checkVersion();
+  if (outdated && url.href !== location.href) {
+    rememberScroll();
+    history.pushState({scroll: 0}, '', url);
+    location.reload();
+    return;
+  }
   if (!isRoute(url)) { location.href = url.href; return; }
   if (url.href === location.href) { scrollTo({top: 0, behavior: calm.matches ? 'instant' : 'smooth'}); return; }
   rememberScroll();
@@ -872,7 +893,7 @@ function teamPath(number, season) {
 function teamLink(number, season) {
   const text = escape(number || 'TBD');
   return /^[A-Z0-9]{1,12}$/i.test(number || '')
-    ? '<a class="team-link" href="' + teamPath(number, season) + '">' + text + '</a>' : text;
+    ? '<a class="team-link' + (number && number === globalThis.solarProfile?.team ? ' mine' : '') + '" href="' + teamPath(number, season) + '">' + text + '</a>' : text;
 }
 
 // "Harbor Havoc: VEX V5 Robotics Competition Override (HS)" → "Harbor Havoc · HS". The part every event
