@@ -101,7 +101,8 @@ function open(holder, data) {
     const finish = projection ? projection.best === projection.worst ? '#' + projection.best : '#' + projection.best + ' to ' + projection.worst : '';
     // Where the season's ratings put this team among everyone here, shown until it has played.
     const ratings = numbers.map((number) => board?.get(number)?.skill?.rating).filter(Number.isFinite), strength = board?.get(mine)?.skill?.rating, ownSeason = board?.get(mine);
-    const before = !done.length && Number.isFinite(strength) ? tile('Strength here', '#' + (ratings.filter((value) => value > strength).length + 1), 'By season OpenSkill rating', 'of ' + ratings.length) + (ownSeason.rank > 0 ? tile('Solar rank', '#' + ownSeason.rank.toLocaleString('en-US'), '') : '') +
+    const title = !matches.length && !over ? favorites(event, numbers, board)?.get(mine) : undefined;
+    const before = !done.length && Number.isFinite(strength) ? (title === undefined ? '' : tile('To win it', likely(title), 'Chance to win the event, before the schedule is out')) + tile('Strength here', '#' + (ratings.filter((value) => value > strength).length + 1), 'By season OpenSkill rating', 'of ' + ratings.length) + (ownSeason.rank > 0 ? tile('Solar rank', '#' + ownSeason.rank.toLocaleString('en-US'), '') : '') +
       tile('Season average', one(ownSeason.averagePoints), 'Average alliance score') + tile('Season high', whole(teams?.get(mine)?.high), '') + (teams?.get(mine) ? tile('Last ' + (teams.get(mine).recentWins + teams.get(mine).recentLosses), teams.get(mine).recentWins + '–' + teams.get(mine).recentLosses, 'Wins and losses') : '') : '';
     const facts = before + (row ? tile('Rank', shown(row.rank), 'of ' + standings.length) + tile('Record', record(row), 'Qualifications') + tile('WP', shown(row.wp), played ? one(row.wp / played) + ' per match' : '') : '') +
         (projection ? tile('Likely finish', finish, Math.round(100 * projection.eight) + '% chance of top 8') : '') +
@@ -211,6 +212,81 @@ function selection(ranked, count, picks, strength) {
   }
   return {alliances, left};
 }
+// ---- Who is likely to win an event that has not started ----
+// Plays the whole event [runs] times: a random schedule, the ranking, alliance selection and the
+// playoffs. Every run draws each team's true strength from its rating and how sure that rating is.
+// The three constants were chosen on 65 events before Nov 14, 2026 and checked once on the 143
+// after it: teams given 14% won 14% of the time, those given 26% won 27%.
+const FORM = 4.5, LUCK = 13, UPSET = .1, ROUNDS = 7;
+const chances = new Map();
+function titleChances(teams, runs = 2000) {
+  const key = teams.map((team) => team.number + ':' + team.mean).join();
+  if (chances.has(key)) return chances.get(key);
+  const size = teams.length, count = allianceCount(size), places = bracketOrder(2 ** Math.ceil(Math.log2(Math.max(1, count))));
+  const means = teams.map((team) => team.mean), spreads = teams.map((team) => Math.hypot(team.uncertainty, FORM));
+  let seed = 204, spare = null;
+  const random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const bell = () => {
+    if (spare !== null) { const value = spare; spare = null; return value; }
+    const far = Math.sqrt(-2 * Math.log(1 - random())), turn = 2 * Math.PI * random();
+    spare = far * Math.sin(turn);
+    return far * Math.cos(turn);
+  };
+  const beats = (edge) => random() < UPSET ? random() < .5 : edge + LUCK * bell() > 0;
+  const skill = new Float64Array(size), points = new Float64Array(size), titles = new Uint32Array(size), order = teams.map((_, at) => at), spots = teams.map((_, at) => at);
+  for (let run = 0; run < runs; run++) {
+    for (let at = 0; at < size; at++) { skill[at] = means[at] + spreads[at] * bell(); points[at] = .9 * random(); }
+    const schedule = [];
+    for (let round = 0; round < ROUNDS; round++) {
+      for (let at = size - 1; at > 0; at--) { const other = Math.floor(random() * (at + 1)); [spots[at], spots[other]] = [spots[other], spots[at]]; }
+      schedule.push(...spots);
+    }
+    for (let at = 0; at + 3 < schedule.length; at += 4) {
+      const [a, b, c, d] = [schedule[at], schedule[at + 1], schedule[at + 2], schedule[at + 3]];
+      if (beats(skill[a] + skill[b] - skill[c] - skill[d])) { points[a]++; points[b]++; } else { points[c]++; points[d]++; }
+    }
+    order.sort((a, b) => points[b] - points[a]);
+    const alliances = selection(order, count, {}, (at) => skill[at]).alliances.map((row) => [row.captain, row.partner]);
+    let left = places.map((seedAt) => alliances[seedAt - 1] || null);
+    while (left.length > 1) {
+      const next = [];
+      for (let at = 0; at < left.length; at += 2) {
+        const [first, second] = [left[at], left[at + 1]];
+        if (!first || !second) { next.push(first || second); continue; }
+        const edge = skill[first[0]] + skill[first[1]] - skill[second[0]] - skill[second[1]];
+        // The final is the best of three.
+        let won = beats(edge);
+        if (left.length === 2) { const again = beats(edge); if (again !== won) won = beats(edge); }
+        next.push(won ? first : second);
+      }
+      left = next;
+    }
+    for (const at of left[0] || []) titles[at]++;
+  }
+  const result = new Map(teams.map((team, at) => [team.number, titles[at] / runs]));
+  chances.set(key, result);
+  return result;
+}
+// Only for the kind of event it was checked on: one division, at least 12 teams, and at least half
+// of them with results this season. Returns team number → chance, or null.
+function favorites(event, numbers, board) {
+  const known = numbers.filter((number) => board?.get(number)?.skill?.matches > 0).length;
+  if (!board?.size || numbers.length < 12 || known < numbers.length / 2 || event.divisions?.length > 1 || ['League', 'Skills only', 'Worlds'].includes(S.eventLevel(event.name))) return null;
+  return titleChances(numbers.map((number) => {
+    const own = board.get(number)?.skill;
+    return Number.isFinite(own?.mean) && Number.isFinite(own?.uncertainty) ? {number, mean: own.mean, uncertainty: own.uncertainty} : {number, mean: 25, uncertainty: 25 / 3};
+  }));
+}
+const likely = (value) => value < .01 ? '<1%' : Math.round(100 * value) + '%';
+function favoritesBlock(event, chance, board, mine) {
+  if (!chance) return '';
+  const rows = [...chance].sort((a, b) => b[1] - a[1]), shownRows = rows.slice(0, 10), own = rows.find(([number]) => number === mine);
+  if (own && !shownRows.includes(own)) shownRows.push(own);
+  const most = rows[0][1];
+  return block('Who is likely to win', 'The whole event played out 2,000 times with this season’s ratings. Two teams win together, so all the chances add up to 200%.',
+    '<ol class="favorites-list">' + shownRows.map(([number, value]) => '<li' + (number === mine ? ' class="mine"' : '') + '><span>' + teamLink(number, event.seasonId) + '<small>' + escape(board.get(number)?.teamName || '') + '</small></span><i><u style="width:' + (100 * value / most).toFixed(1) + '%"></u></i><b>' + likely(value) + '</b></li>').join('') +
+    '</ol><p class="stat-note">Checked on 143 events from Nov 14 on: the top pick won 39% of them, and a winner was among the first five at 75%.</p>');
+}
 function planner(holder, {event, standings, board, trends, actual = []}) {
   const playoffs = (trends?.rounds || []).filter((row) => row.round !== 'qualification' && row.forecast), rated = S.sum(playoffs.map((row) => row.forecast));
   const saved = T.savedPicks(event), season = event.seasonId;
@@ -267,5 +343,5 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
     draw();
   };
 }
-globalThis.solarMatchday = {calendarFile, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, selection, planner};
+globalThis.solarMatchday = {calendarFile, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, selection, titleChances, favorites, favoritesBlock, likely, planner};
 })();

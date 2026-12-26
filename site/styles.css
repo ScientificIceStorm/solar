@@ -250,6 +250,7 @@ th.rank{font-size:13px;letter-spacing:0}
 .event-information p{margin:6px 0 0;color:var(--s-sub)}
 #detail .event-information h2:not(:first-child){margin-top:24px}
 .event-info-copy{white-space:pre-line}
+.event-info-copy b{display:inline-block;margin-top:14px;font-weight:600}
 #detail .info-nav button{display:block;width:100%;padding:9px 0;border-radius:0;background:none;color:var(--s-muted);font-weight:500;text-align:left}
 #detail .info-nav button:hover,#detail .info-nav button[aria-current=true]{background:none;color:var(--s-ink)}
 

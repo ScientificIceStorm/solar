@@ -235,14 +235,14 @@ function teamTimeline(games, name, eventName) {
   const average = S.mean(games.map((game) => game.own.score));
   return figure({height: 300, label: 'This team’s alliance score and its opponents’ score in every match', x: {min: .5, max: games.length + .5, title: 'Matches in the order played'},
     y: {min: 0, max: axisEnd(Math.max(...games.map((game) => game.high)), 5), unit: 'points'}, zones,
-    key: [['dot main', 'Won'], ['dot quiet', 'Lost or tied'], ['dash', 'Opponents']],
+    key: [['dot main', 'Won'], ['dot quiet', 'Lost or tied'], ['dash', 'Opponents'], ['dashed-key', 'Average ' + plain(average)]],
     layers: [
       {type: 'stems', data: games.map((game, index) => ({x: index + 1, low: Math.min(game.own.score, game.other.score), high: Math.max(game.own.score, game.other.score), tone: game.result === 'W' ? 'main' : 'quiet'}))},
       {type: 'dots', size: 2, data: games.map((game, index) => ({x: index + 1, y: game.other.score, hollow: true, tone: 'faint'}))},
       {type: 'dots', size: games.length > 70 ? 3 : 3.8, data: games.map((game, index) => ({x: index + 1, y: game.own.score, tone: game.result === 'W' ? 'main' : 'quiet',
         tip: ({W: 'Won ', L: 'Lost ', T: 'Tied '})[game.result] + game.own.score + '–' + game.other.score + ' · ' + name(game.match) + '\nwith ' + (game.partners.join(', ') || 'no partner') + '\nagainst ' + game.rivals.join(', ') +
           (game.chance === null ? '' : '\nPredicted chance ' + Math.round(100 * game.chance) + '%')}))},
-      {type: 'rule', y: average, tone: 'dash', label: 'Average ' + plain(average)},
+      {type: 'rule', y: average, tone: 'dash'},
     ],
     note: games.length + ' matches. Each line runs from the opponents’ score to this team’s.'});
 }

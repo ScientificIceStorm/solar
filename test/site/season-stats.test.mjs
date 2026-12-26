@@ -198,3 +198,13 @@ test('a match that was skipped does not stay the next one', () => {
   assert.equal(nextMatch([row(1, true), row(2, false), row(3, true)]).id, 2);
   assert.equal(nextMatch([row(1, true)]), undefined);
 });
+
+test('the odds of winning an event favor strong teams and always count two winners', () => {
+  const {titleChances} = page.solarMatchday;
+  const teams = Array.from({length: 24}, (_, at) => ({number: 'T' + at, mean: at ? 25 : 45, uncertainty: 3}));
+  const chance = titleChances(teams), rest = [...chance.values()].slice(1);
+  assert.ok(Math.abs([...chance.values()].reduce((sum, value) => sum + value, 0) - 2) < 1e-9);
+  assert.ok(chance.get('T0') > .4 && Math.max(...rest) < .2, String(chance.get('T0')));
+  // The same teams always give the same answer.
+  assert.deepEqual([...titleChances(teams.map((team) => ({...team, extra: 1})))], [...chance]);
+});

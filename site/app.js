@@ -10,7 +10,7 @@ const views = {
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[char]);
-const locationText = (item = {}) => [item.city, item.region, item.country].filter(Boolean).join(', ');
+const locationText = (item = {}) => [item.city, item.region, item.country].map((part) => String(part || '').trim()).filter(Boolean).join(', ');
 // World Skills shows 100 teams a page, team rankings 50.
 const pageSizeFor = () => view === 'skills' ? 100 : 50;
 let skillsEvents = new Map();
@@ -810,7 +810,9 @@ function shortEvent(name) {
     return rest.length >= 6 ? rest : full;
   }
   const tail = full.slice(cut), high = /\bHS\b|high|高中/i.test(tail), middle = /\bMS\b|middle|初中/i.test(tail);
-  return full.slice(0, cut) + (high !== middle ? high ? ' · HS' : ' · MS' : '');
+  // "The North Dakota VEX V5 Robotics Competition Signature Event" → "The North Dakota Signature Event".
+  const head = full.slice(0, cut).replace(/(\S)\s+VEX V5 Robotics Competition(?=\s+\D)/i, '$1');
+  return head + (high !== middle ? high ? ' · HS' : ' · MS' : '');
 }
 
 function eventLink(sku, name, season) {
@@ -1738,7 +1740,7 @@ function eventInformation(event, information, loading, selected) {
     (loading ? '<p role="status">Loading organizer information…</p>' : '') +
     (!loading && !sections.length ? '<p class="muted">Open the official event page for the organizer’s agenda and updates.</p>' : '')}];
   for (const {title, text, links} of sections) {
-    const html = (text ? '<p class="event-info-copy">' + escape(text) + '</p>' : '') +
+    const html = (text ? '<p class="event-info-copy">' + String(text).split('\n').map((line) => /^[^.!?:]{2,60}:\s*$/.test(line) ? '<b>' + escape(line.trim().slice(0, -1)) + '</b>' : escape(line)).join('\n') + '</p>' : '') +
       (links || []).map(({url, label}) => externalLink(url, label)).filter(Boolean).join(' · ');
     if (title === 'General information') items[0].html += '<h2>General information</h2>' + html;
     else items.push({name:title, html:'<h2>' + escape(title) + '</h2>' + html});

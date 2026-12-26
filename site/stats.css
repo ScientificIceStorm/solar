@@ -120,6 +120,16 @@ small.inline{display:inline;margin:0}
 .plot-key .dash{width:7px;height:7px;border:1px solid var(--s-muted);border-radius:50%;background:none}
 .chart-tip{position:fixed;z-index:80;max-width:260px;padding:9px 13px;border-radius:12px;background:var(--s-on);color:var(--s-on-ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;white-space:pre-line;pointer-events:none}
 /* One measure per row: everyone's values as a small histogram, this team as the blue line. */
+.favorites-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(5,auto);gap:0 clamp(40px,5vw,96px);margin:0;padding:0;list-style:none}
+.favorites-list li{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,1.4fr) 46px;align-items:center;gap:18px;padding:9px 0;border-bottom:1px solid var(--s-line)}
+.favorites-list li>span{display:flex;gap:10px;align-items:baseline;min-width:0}
+.favorites-list small{overflow:hidden;color:var(--s-muted);font-size:13.5px;white-space:nowrap;text-overflow:ellipsis}
+.favorites-list i{display:block;height:10px}
+.favorites-list u{display:block;height:100%;background:var(--s-mark)}
+.favorites-list .mine u{background:var(--s-sun)}
+.favorites-list b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.favorites-list li:nth-child(11){grid-column:1/-1;grid-row:6}
+@media(max-width:760px){.favorites-list{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-flow:row}.favorites-list li,.favorites-list li:nth-child(11){grid-row:auto;grid-template-columns:minmax(120px,1.2fr) minmax(0,1fr) 42px;gap:12px}}
 .strip-list>div{display:grid;grid-template-columns:140px minmax(0,1fr) 62px 112px 82px;align-items:end;gap:18px;padding:9px 0 0;font-size:14.5px;font-variant-numeric:tabular-nums}
 .strip-list>div>:not(svg){padding-bottom:3px}
 .strip-list b{font-weight:600;text-align:right}
@@ -137,7 +147,7 @@ small.inline{display:inline;margin:0}
 .team-list small{overflow:hidden;color:var(--s-muted);font-size:13.5px;white-space:nowrap;text-overflow:ellipsis}
 .team-list b{font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
 .team-list.events li{grid-template-columns:minmax(0,1fr) auto;gap:1px 14px}
-.team-list.events li>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.team-list.events li>span{display:-webkit-box;overflow:hidden;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .team-list.events small{grid-column:1;grid-row:2}
 .team-list.events b{grid-column:2;grid-row:1/3;align-self:center;color:var(--s-sub)}
 .team-list.events small .event-link{color:inherit}
@@ -169,6 +179,7 @@ small.inline{display:inline;margin:0}
 .calculator input:focus{outline:2px solid var(--s-blue)}
 .calculator output{font-size:16px}
 .calculator output b{font-weight:600}
+.plot-key .dashed-key{width:16px;height:0;border-top:2px dashed var(--s-sun);background:none}
 .plot-key .dotted-key{height:0;border-top:2px dotted var(--s-muted);background:none}
 /* Each region's teams on one 0–100 line. */
 .range-list>div{display:grid;grid-template-columns:minmax(110px,190px) minmax(0,1fr) 44px;align-items:center;gap:18px;padding:7px 0;font-size:14.5px}
@@ -432,3 +443,4 @@ tr.picked-taken .team-link{text-decoration:line-through}
   a{color:inherit!important;text-decoration:none!important}
   *{animation:none!important;transition:none!important}
 }
+.favorites-list+.stat-note{margin-top:14px}

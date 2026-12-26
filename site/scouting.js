@@ -206,6 +206,7 @@ function preview({event, roster, board, teams, trends}) {
   const rated = rows.filter((team) => team.row);
   const strength = fieldStrength(rows.map((team) => team.number), board, trends);
   const best = rated.filter((team) => team.row.combinedScore > 0).sort((a, b) => b.row.combinedScore - a.row.combinedScore)[0];
+  const M = globalThis.solarMatchday, chance = M?.favorites(event, rows.map((team) => team.number), board);
   const value = (key, from = 'row') => (team) => team[from]?.[key] ?? null;
   return '<div class="stats stat-tiles">' + tile('Teams registered', rows.length) + tile('Played this season', rated.length) +
     (strength ? tile('Field strength', one(strength.value), 'Average Solar score of the registered teams',
@@ -213,6 +214,7 @@ function preview({event, roster, board, teams, trends}) {
     tile('Top 100 teams', rated.filter((team) => team.row.rank <= 100).length, 'In the season’s top 100 by Solar score') +
     tile('Won an event', rated.filter((team) => team.extra?.titles > 0).length, 'Teams that have already won a tournament this season') +
     (best ? tile('Best Skills', best.row.combinedScore, 'Best Skills score of any registered team', best.number) : '') + '</div>' +
+    (chance ? M.favoritesBlock(event, chance, board, globalThis.solarTools?.savedPicks(event).mine) : '') +
     block('Teams to watch', 'Everyone registered, strongest first by this season’s results.', S.table(rows, [
       {key: 'solar', label: 'Solar rank', low: true, sort: value('rank'), format: (team) => team.row ? '#' + team.row.rank.toLocaleString('en-US') : '—'},
       {...teamColumn(season), format: (team) => teamLink(team.number, season) + '<small>' + escape(team.name) + '</small>'},
@@ -226,6 +228,7 @@ function preview({event, roster, board, teams, trends}) {
       {key: 'combinedScore', label: 'Skills', sort: value('combinedScore'), format: (team) => team.row?.combinedScore > 0 ? whole(team.row.combinedScore) : '—'},
       {key: 'titles', label: 'Titles', title: 'Tournaments won this season', sort: value('titles', 'extra'), format: (team) => team.extra ? String(team.extra.titles) : '—'},
       {key: 'eventsPlayed', label: 'Events', sort: value('eventsPlayed'), format: (team) => whole(team.row?.eventsPlayed)},
+      ...(chance ? [{key: 'title', label: 'To win', title: 'Chance to win this event', sort: (team) => chance.get(team.number) ?? null, format: (team) => M.likely(chance.get(team.number) ?? 0)}] : []),
     ], {id: 'preview-' + event.sku, sort: 'solar', limit: 25}));
 }
 const autoText = (points, season) => {
