@@ -1431,7 +1431,7 @@ function renderEvent(data, loadExtras) {
   const loadComparison = () => {
     if (comparisonAsked || !event.seasonId) return;
     comparisonAsked = true;
-    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket'].includes(section)) renderSection(); };
+    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket'].includes(section)) renderSoon(); };
     solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
     solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
     solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
@@ -1545,7 +1545,7 @@ function renderEvent(data, loadExtras) {
       awardsError = !awards || !skills;
     }).catch(() => { awardsError = true; }).finally(() => {
         awardsLoading = false;
-        if (content.isConnected && ['awards', 'skills', 'stats', 'picklist'].includes(section)) renderSection();
+        if (content.isConnected && ['awards', 'skills', 'stats', 'picklist'].includes(section)) renderSoon();
       });
   };
   // One row per team: driver and autonomous runs side by side, ranked as RobotEvents ranks them.
@@ -1596,9 +1596,18 @@ function renderEvent(data, loadExtras) {
   };
   markDisqualified();
   loadAnalyses({sku: event.sku}).then((added) => { if (added) markAnalyses(content); });
+  // Data that arrives together is drawn together, and never in the middle of a section sliding in.
+  let renderTimer, enteredAt = 0, drawn = '';
+  const renderSoon = () => {
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(() => { if (content.isConnected) renderSection(); }, Math.max(20, enteredAt + 320 - performance.now()));
+  };
   const renderSection = (animate = false) => {
+    clearTimeout(renderTimer);
+    if (animate) enteredAt = performance.now();
     if (section === 'picklist') {
       if (!animate && content.contains(document.activeElement) && document.activeElement.matches('input')) return;
+      content.dataset.drawn = section;
       content.innerHTML = '<div class="stats-page' + (animate ? ' event-section-enter' : '') + '"></div>';
       const ready = board && (standings.length || matches.length || roster || rosterError);
       if (!ready) content.firstChild.innerHTML = skeletonTable(['', '', '', '', ''], 8);
@@ -1609,6 +1618,7 @@ function renderEvent(data, loadExtras) {
     if (section === 'myteam') {
       if (!animate && content.contains(document.activeElement) && document.activeElement.matches('select')) return;
       // The page part stays the same one, so an update never ends the full screen.
+      content.dataset.drawn = section;
       let holder = animate ? null : content.querySelector(':scope > .matchday');
       if (!holder) {
         content.innerHTML = '<div class="stats-page matchday event-section-enter"></div>';
@@ -1633,7 +1643,7 @@ function renderEvent(data, loadExtras) {
     const waiting = data.partial && ['standings', 'matches', 'bracket'].includes(section);
     // Until the full results arrive, an empty list means "not loaded", not "nothing posted".
     const empty = section === 'standings' ? !standings.length : !matches.length;
-    content.innerHTML = '<div class="' + (section === 'information' ? '' : section === 'stats' ? 'stats-page ' : 'panel ') +
+    const page = '<div class="' + (section === 'information' ? '' : section === 'stats' ? 'stats-page ' : 'panel ') +
       (animate ? 'event-section-enter' : '') + '">' +
       (data.matchesStale && ['matches', 'bracket'].includes(section) ?
         '<p class="status" role="status">' + (matches.length
@@ -1643,6 +1653,10 @@ function renderEvent(data, loadExtras) {
         'Full event results are taking longer than usual. Solar keeps trying.' : empty ?
         'Loading event results…' : 'Showing saved results while full event data loads.') + '</p>' : '') +
       (waiting && empty ? (data.stalled ? '' : skeletonTable(['', '', '', '', ''], 6)) : html)) + '</div>';
+    // Nothing new: whatever is open or scrolled on the page stays as it is.
+    if (!animate && section !== 'bracket' && content.dataset.drawn === section && drawn === page) return;
+    content.innerHTML = drawn = page;
+    content.dataset.drawn = section;
     markAnalyses(content);
     // Playoffs: plan the alliances before they are made, or try other ones afterwards.
     if (section === 'bracket' && standings.length && board) {
@@ -1667,7 +1681,7 @@ function renderEvent(data, loadExtras) {
         rosterError = error.status === 503 ? error.message : 'Could not load registered teams.';
       }).finally(() => {
         rosterLoading = false;
-        if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam'].includes(section)) renderSection();
+        if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam'].includes(section)) renderSoon();
       });
   };
   content.addEventListener('change', (change) => {
@@ -1683,7 +1697,7 @@ function renderEvent(data, loadExtras) {
     api('openskill', {seasonId:event.seasonId, gradeLevel:'All'}).then(({rows}) => {
       seasonRatings = new Map(rows.filter((row) => Number.isFinite(row.skill?.rating))
         .map((row) => [row.teamNumber, row.skill.rating]));
-      if (content.isConnected && section === 'roster') renderSection();
+      if (content.isConnected && section === 'roster') renderSoon();
     }).catch(() => { ratingsAsked = false; });
   };
   content.addEventListener('click', (event) => {
@@ -1719,7 +1733,7 @@ function renderEvent(data, loadExtras) {
         information = result;
       }).catch(() => {}).finally(() => {
         informationPending = false;
-        if (['information', 'matches'].includes(section) && content.isConnected) renderSection();
+        if (['information', 'matches'].includes(section) && content.isConnected) renderSoon();
       });
     }
   }
@@ -1765,7 +1779,7 @@ function renderEvent(data, loadExtras) {
       match.replay = replays[match.id];
     }
     if (section !== 'information' && section !== 'roster' &&
-        (kind === 'event' || section !== 'standings')) renderSection();
+        (kind === 'event' || section !== 'standings')) renderSoon();
   };
 }
 
@@ -1965,6 +1979,9 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
     place(teamTab).innerHTML = teamTab === 'stats' ? solarScouting.teamStats({...shared, history, awp}) :
       teamTab === 'events' ? solarScouting.teamEvents({...shared, events, details: details.found, history}) : solarScouting.teamPeople(shared);
   };
+  // Answers that arrive together are drawn together.
+  let drawing;
+  const drawSoon = () => { clearTimeout(drawing); drawing = setTimeout(draw, 20); };
   const loadEvents = async () => {
     const waiting = events.filter((event) => event.sku && byEvent.get(event.id)?.length && !details.asked.has(event.id));
     waiting.forEach((event) => details.asked.add(event.id));
@@ -1975,7 +1992,7 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
         if (!current()) { details.asked.delete(event.id); continue; }
         const divisions = [...new Set(byEvent.get(event.id).map((match) => match.division.id))];
         details.found.set(event.id, await solarScouting.teamEventDetail(team, event, divisions).catch(() => ({})));
-        if (teamTab === 'events') draw();
+        if (teamTab === 'events') drawSoon();
       }
     };
     await Promise.all([next(), next(), next()]);
@@ -2001,13 +2018,13 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
     open();
   });
   open();
-  solarScouting.seasonBoard(season).then((data) => { board = data; draw(); });
-  solarScouting.seasonTeams(season).then((data) => { teams = data; draw(); });
+  solarScouting.seasonBoard(season).then((data) => { board = data; drawSoon(); });
+  solarScouting.seasonTeams(season).then((data) => { teams = data; drawSoon(); });
   if (partial) return;
   details.history ||= api('team', {...query, history: 1}, {quick: true}).catch(() => null);
   details.awp ||= api('team', {...query, awp: 1}, {quick: true}).catch(() => null);
-  details.history.then((data) => { history = data; draw(); });
-  details.awp.then((data) => { awp = data; draw(); });
+  details.history.then((data) => { history = data; drawSoon(); });
+  details.awp.then((data) => { awp = data; drawSoon(); });
 }
 
 // Seasons are listed newest first.

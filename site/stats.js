@@ -9,9 +9,11 @@ const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const mean = (values) => values.length ? sum(values) / values.length : null;
 // The value a share of the way through the list, between neighbours when it falls between them.
+// Lists from inOrder are sorted already and are not sorted again.
+const inOrder = (values) => Float64Array.from(values).sort();
 function quantile(values, share) {
   if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values instanceof Float64Array ? values : inOrder(values);
   const at = share * (sorted.length - 1), low = Math.floor(at);
   return low === at ? sorted[low] : sorted[low] + (sorted[low + 1] - sorted[low]) * (at - low);
 }
@@ -499,7 +501,7 @@ function wire(document) {
   addEventListener('scroll', hide, {passive: true, capture: true});
 }
 
-globalThis.solarStats = {sum, mean, median, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
+globalThis.solarStats = {sum, mean, median, inOrder, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
   autoShare, teamLines, alliances, teamSeason, winChance, redChance, percentile, eventLevel, eventGrade, isElimination, side,
   table, wire, rowPlaces, glideRows, csv, sheet, download, saveFile};
 if (globalThis.document) wire(document);

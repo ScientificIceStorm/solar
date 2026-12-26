@@ -252,14 +252,19 @@ const RATED = [
 const place = (value) => value >= .5 ? 'Top ' + Math.max(1, Math.ceil(100 * (1 - value))) + '%' : 'Bottom ' + Math.max(1, Math.ceil(100 * value)) + '%';
 
 // Where the team stands in each part of the game, against every team with at least 5 matches.
+let everyone = {};
 function ratedParts(number, board, teams, season) {
   const own = board?.get(number);
   if (!own) return [];
-  const field = [...board.values()].filter((row) => row.skill?.matches >= 5);
-  return RATED.map(([label, read, note, format]) => {
+  // The same for every team, so it is worked out once for a season's ratings.
+  if (everyone.board !== board || everyone.teams !== teams) {
+    const field = [...board.values()].filter((row) => row.skill?.matches >= 5);
+    everyone = {board, teams, values: RATED.map(([, read]) => S.inOrder(field.map((row) => read(row, teams?.get(row.teamNumber))).filter(Number.isFinite)))};
+  }
+  return RATED.map(([label, read, note, format], index) => {
     const value = read(own, teams?.get(number));
     if (!Number.isFinite(value)) return null;
-    const values = field.map((row) => read(row, teams?.get(row.teamNumber))).filter(Number.isFinite);
+    const values = everyone.values[index];
     const share = S.percentile(value, values);
     return share === null ? null : {label, share, note, raw: value, field: values, rank: 1 + values.filter((other) => other > value).length, text: format ? format(value) : autoText(value, season)};
   }).filter(Boolean);
