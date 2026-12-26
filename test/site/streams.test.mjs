@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {belongs, readFeed, readLink, titleFit, wrongVideo, youtubeApi} from '../../scripts/find-streams.mjs';
+import {BEHIND, startClock, videoClocks, belongs, readFeed, readLink, titleFit, wrongVideo, youtubeApi} from '../../scripts/find-streams.mjs';
 
 const event = (name, start, end = start) => ({name, start: start + 'T14:00:00Z', end: end + 'T23:00:00Z'});
 const video = (title, published) => ({title, published: published + 'T18:00:00Z'});
@@ -57,4 +57,25 @@ test('looks channels up through the official API when there is a key', async () 
   assert.equal(calls[0].searchParams.get('forHandle'), '@roboticsisez');
   assert.deepEqual(await youtube.videos(id), [{id: '_ocdVAisggw', title: 'Day 1', published: '2026-12-06T01:06:34Z'}]);
   assert.equal(calls[1].searchParams.get('playlistId'), 'UU-grQ9qvMoKXjtxOPDrC-yg');
+});
+
+test('one clock per video places its matches', () => {
+  const at = (minute) => new Date(Date.UTC(2026, 11, 5, 17, minute)).toISOString(), began = (minute) => Date.UTC(2026, 11, 5, 17, minute) / 1000;
+  const matches = [1, 2, 3, 4].map((id) => ({id, started: at(id * 5), division: {id: 1}}));
+  // The overlay reader starts 5 seconds before autonomous; this video began at 17:00 and runs on time.
+  const read = videoClocks(matches, {1: {video: 'aaaaaaaaaaa', t: 295}, 2: {video: 'aaaaaaaaaaa', t: 595}, 3: {video: 'aaaaaaaaaaa', t: 895}});
+  assert.deepEqual(read.aaaaaaaaaaa, {clock: [began(0), began(5), began(15)], divs: [1], placed: 3, read: true});
+  // The server's links start 35 seconds early and leave out how far a stream runs behind.
+  const link = (t) => 'https://www.youtube-nocookie.com/embed/bbbbbbbbbbb?start=' + t + '&autoplay=1';
+  assert.equal(videoClocks(matches, {}, {1: link(265), 2: link(565), 3: link(865)}).bbbbbbbbbbb.clock[0], began(0) - BEHIND);
+  assert.deepEqual(videoClocks(matches, {}, {1: link(265)}), {});
+});
+
+test('a stream with an official start places matches, and a division stream only its own', () => {
+  const matches = [[1, 1, '17:10'], [2, 2, '17:20'], [3, 1, '23:00']].map(([id, division, time]) => ({id, started: '2026-12-05T' + time + ':00Z', division: {id: division}}));
+  const video = {start: '2026-12-05T17:00:00Z', end: '2026-12-05T22:00:00Z', title: 'Big Event Science Division'}, divisions = [{id: 1, name: 'Science'}, {id: 2, name: 'Technology'}];
+  assert.deepEqual([startClock(video, matches).placed, startClock(video, matches, divisions).placed], [2, 1]);
+  assert.deepEqual(startClock(video, matches, divisions).divs, [1]);
+  assert.equal(startClock({...video, title: 'Big Event'}, matches, divisions), null);
+  assert.equal(startClock({title: 'An upload'}, matches), null);
 });

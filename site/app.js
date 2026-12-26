@@ -203,7 +203,9 @@ function switchView() {
   $('mapView').hidden = !map;
   $('accountView').hidden = !account;
   $('insightsView').hidden = !insights;
-  ui.home.hidden = Boolean(detail) || map || account || insights || Object.hasOwn(views, route);
+  const watching = !detail && route === 'watch';
+  $('watchView').hidden = !watching;
+  ui.home.hidden = Boolean(detail) || map || account || insights || watching || Object.hasOwn(views, route);
   ui.browse.hidden = Boolean(detail) || !Object.hasOwn(views, route);
   ui.detail.hidden = !detail;
   // The ranking tables hold the header still and scroll only their data (see styles.css); Events is
@@ -246,6 +248,17 @@ function switchView() {
     if (!seasonsReady) return;
     populateTeamSeasons($('insightSeason'), ui.season.value);
     solarInsights.open($('insightsRoot'), {season: ui.season.value, tab: routeParts[0], args: routeParts.slice(1)});
+    return;
+  }
+  if (watching) {
+    document.title = 'Watch · solarscout.';
+    document.querySelector('.top-nav a[href="/#events"]').setAttribute('aria-current', 'page');
+    syncNav();
+    if (!seasonsReady) return;
+    populateTeamSeasons($('watchSeason'), ui.season.value);
+    const root = $('watchRoot'), season = ui.season.value;
+    if (!root.firstElementChild) root.innerHTML = skeletonTable(['', '', '', ''], 6);
+    recentApi('events', {seasonId: season}, 10).then((events) => solarWatch.all(root, season, events), () => { root.innerHTML = '<p class="status" role="status">The videos could not load. Reload to try again.</p>'; });
     return;
   }
   if (!ui.home.hidden) {
@@ -853,7 +866,7 @@ function rememberSection(key) {
 
 // Back and forward are handled by popstate; what is left is the sign-in code asking for a redraw.
 window.addEventListener('hashchange', (event) => { if (!event.isTrusted || location.href !== routed) showRoute(); });
-ui.season.addEventListener('change', () => { if ($('insightsView').hidden) loadRows(); else switchView(); });
+ui.season.addEventListener('change', () => { if ($('insightsView').hidden && $('watchView').hidden) loadRows(); else switchView(); });
 ui.grade.addEventListener('change', () => { if (view === 'events') render(); else loadRows(); });
 $('eventLevel').addEventListener('change', (event) => { solarLists.eventFilter.level = event.target.value; foundShown = 60; render(); });
 for (const [id, key] of [['teamQuick', 'quick'], ['teamView', 'view']]) {
@@ -878,6 +891,7 @@ ui.results.addEventListener('click', (event) => {
     ui.results.querySelector('[data-team-sort="' + heading.dataset.teamSort + '"]')?.focus({preventScroll: true});
   } else if (event.target.closest('[data-more-events]')) { foundShown += 100; render(); }
 });
+$('watchSeason').addEventListener('change', (event) => { $('watchRoot').replaceChildren(); ui.season.value = event.target.value; ui.season.dispatchEvent(new Event('change')); });
 $('insightSeason').addEventListener('change', (event) => { ui.season.value = event.target.value; ui.season.dispatchEvent(new Event('change')); });
 ui.region.addEventListener('change', () => { page = 0; render(); scrollListToTop(); });
 ui.search.addEventListener('input', () => { if (seasonsReady) { page = 0; foundShown = 60; render(); scrollListToTop(); } });
@@ -1101,15 +1115,25 @@ function markAnalyses(root) {
 
 // Match start times read off the stream overlay (tools/stream_marks) replace the replay links
 // timed from RobotEvents start times, which can be minutes off.
-async function withStreamMarks(replays, sku) {
-  const [links, marks] = await Promise.all([replays,
-    api('stream-marks', {sku}, {quick: true}).catch(() => null)]);
-  const result = {...links};
+async function withStreamMarks(replays, sku, matches, season) {
+  const [links, marks, videos] = await Promise.all([replays,
+    api('stream-marks', {sku}, {quick: true}).catch(() => null), season ? solarWatch.load(season) : null]);
+  const result = solarWatch.places(links, matches, videos?.get(sku), marks?.matches);
+  Object.defineProperty(result, 'read', {value: marks?.matches || {}});
   for (const [id, mark] of Object.entries(marks?.matches || {})) {
-    if (!/^[A-Za-z0-9_-]{11}$/.test(mark.video) || !Number.isInteger(mark.t)) continue;
+    if (!/^[A-Za-z0-9_-]{11}$/.test(mark.video) || !Number.isInteger(mark.t) || solarWatch.linedUp(mark.video) !== null) continue;
     result[id] = 'https://www.youtube-nocookie.com/embed/' + mark.video + '?start=' + mark.t + '&autoplay=1';
   }
   return result;
+}
+
+// Fills in where each of these matches of one event is on video.
+async function loadReplays(sku, matches, season) {
+  await Promise.all([...new Set(matches.map((match) => match.division.id))].map(async (division) => {
+    const own = matches.filter((match) => match.division.id === division);
+    const found = await withStreamMarks(api('event', {sku, division, streams: 1}).catch(() => ({})), sku, own, season).catch(() => ({}));
+    for (const match of own) if (found[match.id]) match.replay = found[match.id];
+  }));
 }
 
 function replayButton(match) {
@@ -1427,15 +1451,16 @@ async function loadDetail(kind, code) {
         const extrasRequested = new Set();
         let current = data;
         let partials = data.partial ? 1 : 0;
-        const update = renderEvent(data, () => loadExtras());
-        function loadExtras() {
+        const update = renderEvent(data, (again) => loadExtras(again));
+        function loadExtras(again) {
           extrasWanted = true;
+          if (again) extrasRequested.delete(again);
           if (!current.matches?.length) return;
           // Each is asked for once; a failed one is asked for again.
           for (const kind of ['history', 'streams']) {
             if (extrasRequested.has(kind)) continue;
             extrasRequested.add(kind);
-            const request = kind === 'streams' ? withStreamMarks(api('event', {...query, [kind]: 1}), query.sku) :
+            const request = kind === 'streams' ? withStreamMarks(api('event', {...query, [kind]: 1}).catch(() => ({})), query.sku, current.matches, current.event.seasonId) :
               api('event', {...query, [kind]: 1});
             request.then((payload) => {
               if (id === detailId) update(kind, payload);
@@ -1461,6 +1486,9 @@ async function loadDetail(kind, code) {
               } else if (!latest.partial || current.partial) {
                 // A partial answer never replaces full results already on screen.
                 partials = latest.partial ? partials + 1 : 0;
+                // A match that just started has a place in the livestream too.
+                const begun = (payload) => (payload.matches || []).filter((match) => match.started).length;
+                if (begun(latest) > begun(current)) extrasRequested.delete('streams');
                 current = {...latest, stalled: partials >= STALLED_AFTER};
                 update('event', current);
               }
@@ -1854,7 +1882,7 @@ function renderEvent(data, loadExtras) {
         else if (/twitch\.tv$/.test(url.hostname) && streams?.get(event.sku)?.some((video) => video.twitch)) continue;
         else if (['http:', 'https:'].includes(url.protocol)) links.push({href: url.href, name: /youtube/.test(url.hostname) ? 'Organizer’s channel' : url.hostname.replace(/^www\./, '')});
       }
-      solarWatch.open(holder, {event, matches, videos: streams?.get(event.sku) || [], posted: ids, links, loading: !streams || informationPending || (!extrasIn.has('streams') && matches.length > 0), over: Date.parse(event.end || event.start) + 864e5 < Date.now()});
+      solarWatch.open(holder, {event, matches, videos: streams?.get(event.sku) || [], posted: ids, links, read: replays.read, relined: () => loadExtras?.('streams'), loading: !streams || informationPending || (!extrasIn.has('streams') && matches.length > 0), over: Date.parse(event.end || event.start) + 864e5 < Date.now()});
       return;
     }
     const webcastLinks = section === 'matches' ? eventWebcastLinks(event, information) : [];
@@ -2136,7 +2164,7 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
   const divisions = [...new Set(initialMatches.map((match) => match.division.id))];
   if (divisionId != null && !divisions.includes(divisionId)) divisions.push(divisionId);
   solarWatch.load(season);
-  for (const division of divisions.length ? divisions : ['']) withStreamMarks(api('event', {sku: event.sku, ...(division !== '' && {division}), streams: 1}, {quick: true}).catch(() => ({})), event.sku).then((found) => { Object.assign(places, found); redraw(); }, () => {});
+  for (const division of divisions.length ? divisions : ['']) withStreamMarks(api('event', {sku: event.sku, ...(division !== '' && {division}), streams: 1}, {quick: true}).catch(() => ({})), event.sku, initialMatches, season).then((found) => { Object.assign(places, found); redraw(); }, () => {});
   const loadDetails = async () => {
     detailPending = true;
     redraw();
@@ -2163,7 +2191,7 @@ function populateTeamSeasons(picker, season) {
 }
 
 // The team page's lower half: stats, a table of its events, who it met, and every match.
-const teamTabs = [['stats', 'Stats'], ['events', 'Events'], ['people', 'Partners & opponents'], ['matches', 'Matches']];
+const teamTabs = [['stats', 'Stats'], ['events', 'Events'], ['people', 'Partners & opponents'], ['watch', 'Watch'], ['matches', 'Matches']];
 let teamTab = teamTabs.some(([key]) => key === stored('solar-team-tab')) ? stored('solar-team-tab') : 'stats';
 let disconnectTeamIndicator;
 // Official numbers per event, kept while the same team stays open: "season:number" → Map of event id.
@@ -2182,9 +2210,33 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
   const current = () => requestId === detailId && bar.isConnected;
   const draw = () => {
     if (!current() || teamTab === 'matches') return;
+    if (teamTab === 'watch') return drawWatch();
     const shared = {team, season, matches, board, teams};
     place(teamTab).innerHTML = teamTab === 'stats' ? solarScouting.teamStats({...shared, history, awp, progress}) :
       teamTab === 'events' ? solarScouting.teamEvents({...shared, events, details: details.found, history}) : solarScouting.teamPeople(shared);
+  };
+  // Every match of the season that has a video, asked for once the tab is open: newest event first,
+  // three events at a time.
+  let watching;
+  const drawWatch = () => {
+    const played = matches.filter((match) => match.completed).sort((a, b) => (Date.parse(b.event.start) || 0) - (Date.parse(a.event.start) || 0) || String(a.started || a.scheduled || '').localeCompare(String(b.started || b.scheduled || '')));
+    solarWatch.open(place('watch'), {team: team.number, event: {name: 'Team ' + team.number}, matches: played.filter((match) => solarWatch.placeOf(match.replay)), videos: watching?.videos || [], loading: !watching?.done, over: true});
+    if (watching) return;
+    watching = {videos: [], done: false};
+    solarWatch.load(season).then(async (streams) => {
+      const waiting = events.filter((event) => event.sku && streams.get(event.sku)?.length && byEvent.get(event.id)?.length).reverse();
+      const next = async () => {
+        for (let event = waiting.shift(); event && current(); event = waiting.shift()) {
+          await loadReplays(event.sku, byEvent.get(event.id), season);
+          const used = new Set(byEvent.get(event.id).map((match) => solarWatch.placeOf(match.replay)?.id));
+          watching.videos.push(...streams.get(event.sku).filter((video) => used.has(video.id || video.vimeo)));
+          if (teamTab === 'watch') drawSoon();
+        }
+      };
+      await Promise.all([next(), next(), next()]);
+      watching.done = true;
+      if (teamTab === 'watch') drawSoon();
+    });
   };
   // Answers that arrive together are drawn together.
   let drawing;
@@ -2303,7 +2355,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     (eventCards.length ? '<div class="detail-toolbar"><div class="detail-tabs" id="teamTabs" role="group" aria-label="Team sections">' +
       '<span class="nav-indicator" aria-hidden="true"></span>' + teamTabs.map(([key, label]) => '<button type="button" data-team-tab="' + key +
         '" aria-pressed="' + (key === teamTab) + '">' + label + '</button>').join('') + '</div></div>' +
-      teamTabs.slice(0, 3).map(([key]) => '<div class="stats-page" data-team-section="' + key + '"' + (key === teamTab ? '' : ' hidden') + '></div>').join('') +
+      teamTabs.filter(([key]) => key !== 'matches').map(([key]) => '<div class="' + (key === 'watch' ? 'watch' : 'stats-page') + '" data-team-section="' + key + '"' + (key === teamTab ? '' : ' hidden') + '></div>').join('') +
       '<div class="split-layout" data-team-section="matches"' + (teamTab === 'matches' ? '' : ' hidden') + '>' + jumpList('Season events', eventCards) +
       '<div class="split-content">' + orderControl() + eventCards.map((event) =>
         '<section class="panel team-event-card" tabindex="-1" id="' + event.id + '">' +
@@ -2341,7 +2393,6 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
       if (!entry.isIntersecting) continue;
       observer.unobserve(entry.target);
       const card = eventCards.find((event) => event.id === entry.target.id);
-      const divisions = [...new Set(card.played.map((match) => match.division.id))];
       const findRow = (match) => entry.target.querySelector('tr[data-match="' + Number(match.id) + '"]');
       const addVideos = () => {
         for (const match of card.played) {
@@ -2357,16 +2408,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
         card.played.filter((match) => match.completed).forEach((match) => { match.webcast = webcasts[0]; });
         addVideos();
       }).catch(() => {});
-      for (const division of divisions) {
-        const query = {sku: card.sku, division};
-        api('event', {...query, streams: 1}).then((replays) => {
-          if (requestId !== detailId) return;
-          for (const match of card.played) {
-            if (replays[match.id]) match.replay = replays[match.id];
-          }
-          addVideos();
-        }).catch(() => {});
-      }
+      loadReplays(card.sku, card.played, season).then(() => { if (requestId === detailId) addVideos(); });
     }
   }, {rootMargin: '120px'});
   for (const card of eventCards) {

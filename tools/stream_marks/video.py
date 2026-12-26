@@ -38,8 +38,10 @@ OCR_WIDTH = 854
 
 # --- YouTube's bot check ------------------------------------------------------
 # Too many requests and YouTube answers "Sign in to confirm you're not a bot"
-# for a while. Every process here then pauses new lookups (20 min, doubling
-# to 2 h while it goes on); downloads and live streams already open carry on.
+# for a while. Every process here then pauses new lookups; downloads and live
+# streams already open carry on. Asking again soon is what keeps the check up,
+# so the pause doubles from an hour to two days for as long as it goes on. The
+# website does not wait for this: it places matches by the official clock.
 
 PAUSE_FILE = Path(__file__).parent / "out" / "youtube-pause.json"
 
@@ -57,6 +59,25 @@ def youtube_paused() -> float:
     return max(0.0, until - time.time())
 
 
+LONGEST_PAUSE = 48 * 60  # minutes
+
+
+def pause_after(level: int, quiet: float | None) -> tuple[int, int]:
+    """(minutes to pause, level it counts as). [quiet]: seconds since the last
+    pause ended; three days without a check starts again from an hour."""
+    if quiet is None or quiet > 3 * 24 * 3600:
+        level = 0
+    level = min(level, 6)
+    return min(LONGEST_PAUSE, 60 * 2 ** level), level
+
+
+def last_pause_age() -> float | None:
+    try:
+        return time.time() - json.loads(PAUSE_FILE.read_text(encoding="utf-8"))["until"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def note_youtube_error(error: Exception) -> bool:
     """Starts (or lengthens) a pause if [error] is YouTube's bot check."""
     text = str(error).lower()
@@ -68,10 +89,7 @@ def note_youtube_error(error: Exception) -> bool:
         level = json.loads(PAUSE_FILE.read_text(encoding="utf-8")).get("level", 0)
     except (OSError, ValueError):
         level = 0
-    # A pause that ended over two hours ago starts again from 20 minutes.
-    if PAUSE_FILE.exists() and time.time() - PAUSE_FILE.stat().st_mtime > 4 * 3600:
-        level = 0
-    minutes = min(120, 20 * 2 ** level)
+    minutes, level = pause_after(level, last_pause_age())
     PAUSE_FILE.parent.mkdir(parents=True, exist_ok=True)
     PAUSE_FILE.write_text(json.dumps({"until": time.time() + minutes * 60, "level": level + 1}), encoding="utf-8")
     return True

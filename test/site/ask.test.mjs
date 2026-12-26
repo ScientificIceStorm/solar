@@ -52,6 +52,14 @@ test('rankings and events with places and dates', () => {
   assert.equal(ask('who will win sunshine showdown').event.sku, 'RE-1');
   assert.deepEqual([ask('will bulldogs win sunshine showdown').kind, ask('will bulldogs win sunshine showdown').team], ['outlook', '77678A']);
 });
+test('videos can be asked for', () => {
+  assert.deepEqual([ask('watch sunshine showdown').kind, ask('sunshine showdown livestream').event.sku], ['watch', 'RE-1']);
+  assert.deepEqual([ask('livestreams').kind, ask('livestreams').event], ['watch', null]);
+  assert.equal(ask('1698z').kind, 'team');
+  const played = {...event('RE-3', 'Lone Star League', 'Texas'), start: '2026-01-09T05:00:00.000Z', end: '2026-01-10T05:00:00.000Z'};
+  const videos = new Map([['RE-3', [{id: 'a'}]]]), found = (known) => read('watch lone star', {board, calendar: [...calendar, played], own: '', videos: known}).event.sku;
+  assert.deepEqual([found(videos), found(null)], ['RE-3', 'RE-2']);
+});
 test('names alone stay an ordinary search', () => {
   for (const query of ['sunshine showdown', 'lone star', 'skills', 'predictor', 'robotics']) assert.equal(ask(query), null, query);
 });

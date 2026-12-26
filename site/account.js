@@ -175,7 +175,7 @@
     await solarWatch.load(season);
     for (const event of events) {
       const matches = mine.matches.filter((match) => match.event?.id === event.id && match.completed), divisions = [...new Set(matches.map((match) => match.division?.id).filter(Boolean))];
-      const places = Object.assign({}, ...await Promise.all((divisions.length ? divisions : ['']).map((division) => withStreamMarks(api('event', {sku: event.sku, ...(division && {division}), streams: 1}, {quick: true}).catch(() => ({})), event.sku))));
+      const places = Object.assign({}, ...await Promise.all((divisions.length ? divisions : ['']).map((division) => withStreamMarks(api('event', {sku: event.sku, ...(division && {division}), streams: 1}, {quick: true}).catch(() => ({})), event.sku, matches, season))));
       const own = matches.filter((match) => places[match.id]).map((match) => ({...match, replay: places[match.id]}));
       if (own.length) found.push({event, own});
     }

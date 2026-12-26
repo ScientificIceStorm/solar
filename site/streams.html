@@ -21,7 +21,7 @@
     .mj-list .name{min-width:0}
     .mj-list .name a{font-weight:600}
     .mj-list small{display:block;opacity:.65;font-size:13px;margin-top:2px}
-    .mj-list .count{white-space:nowrap;font-variant-numeric:tabular-nums;opacity:.85;font-size:14px}
+    .mj-list .count{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;opacity:.85;font-size:14px}
     .mj-live{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.04em;background:#e5484d;color:#fff;vertical-align:2px}
     .mj-note{opacity:.65;font-size:13px}
     .mj-state{display:inline-block;min-width:74px;margin-right:10px;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.03em;text-align:center;background:color-mix(in srgb,currentColor 12%,transparent)}
@@ -29,7 +29,7 @@
     .mj-state.live{background:#e5484d;color:#fff}
     .mj-state.checking{background:#8e4ec6;color:#fff}
     .mj-health{display:flex;align-items:center;gap:8px;margin:4px 0 0;font-size:14px;opacity:.85}
-    .mj-dot{width:9px;height:9px;border-radius:50%;background:#8b8d98}
+    .mj-dot{flex:none;width:9px;height:9px;border-radius:50%;background:#8b8d98}
     .mj-dot.on{background:#30a46c;box-shadow:0 0 0 4px #30a46c33}
     .legal .mj-list li .mj-row{display:flex;align-items:baseline;min-width:0}
   </style>
@@ -43,14 +43,14 @@
   <main>
     <article class="panel legal">
       <h1>Match jumps</h1>
-      <p>Event livestreams Solar has read so far. In the SolarScout app, any match from these events opens its livestream at the second the match starts. The count updates as new streams finish.</p>
+      <p>Every match here opens its video right where it starts. Solar finds the place by reading the stream, or from the official start time of each match. <a href="/#watch">Browse the videos</a>.</p>
       <div class="mj-stats" aria-live="polite">
-        <div class="mj-stat"><b id="jumpVideos">–</b><span>videos indexed</span></div>
+        <div class="mj-stat"><b id="jumpVideos">–</b><span>videos with matches</span></div>
         <div class="mj-stat"><b id="jumpMatches">–</b><span>matches you can jump to</span></div>
         <div class="mj-stat"><b id="jumpEvents">–</b><span>events</span></div>
         <div class="mj-stat"><b id="jumpLive">–</b><span>live now</span></div>
       </div>
-      <h2>Working on now</h2>
+      <h2>Reading streams now</h2>
       <p class="mj-health"><span class="mj-dot" id="jumpDot"></span><span id="jumpHealth">Checking the indexer…</span></p>
       <ul class="mj-list" id="jumpWork"></ul>
       <h2>Events</h2>
@@ -76,10 +76,7 @@
         const name = document.createElement('div');
         name.className = 'name';
         const link = document.createElement('a');
-        link.href = 'https://www.robotevents.com/robot-competitions/vex-robotics-competition/' +
-          encodeURIComponent(sku) + '.html';
-        link.target = '_blank';
-        link.rel = 'noopener';
+        link.href = '/event/' + encodeURIComponent(sku) + '#watch';
         link.textContent = info.title || sku;
         name.append(link);
         if (info.live) {
@@ -89,7 +86,7 @@
           name.append(live);
         }
         const meta = document.createElement('small');
-        meta.textContent = [sku, info.updated ? 'indexed ' + when(info.updated) : ''].filter(Boolean).join(' · ');
+        meta.textContent = [sku, info.updated ? 'read ' + when(info.updated) : info.start ? when(info.start) : '', info.timed ? 'from official times' : ''].filter(Boolean).join(' · ');
         name.append(meta);
         const count = document.createElement('span');
         count.className = 'count';
@@ -151,8 +148,8 @@
           parts.push(status.pastLeft ? 'past events searched ' + number(status.pastDone) + ' of ' +
             number(status.pastDone + status.pastLeft) : 'every past event searched');
         }
-        if (status.paused) parts.push('YouTube asked for a break: new streams start again in ' +
-          Math.max(1, Math.round(status.paused / 60)) + ' min');
+        if (status.paused) parts.push('YouTube is limiting this reader, so it rests for ' + (status.paused > 5400 ? Math.round(status.paused / 3600) + ' hours' :
+          Math.max(1, Math.round(status.paused / 60)) + ' min') + '. New matches are placed from official times meanwhile');
         const searched = Date.parse(status.lastSearch || '');
         if (searched) parts.push('searched YouTube ' + ago(searched));
         $('jumpHealth').textContent = parts.join(' · ');
@@ -163,14 +160,31 @@
             textContent: online ? (status.pastLeft ? 'Searching past events for streams.' :
               'Nothing right now. Searching for new streams.') : 'Nothing running.'})]));
       }
+      // Videos whose matches are placed from official start times, for events the reader has not read.
+      let timed;
+      async function timedEvents() {
+        const get = (path) => fetch(path).then((answer) => { if (!answer.ok) throw new Error(answer.status); return answer.json(); });
+        const {seasons} = await get('/api/seasons'), year = (item) => Number(/20\d{2}/.exec(item.name)?.[0]) || 0;
+        const season = seasons.filter((item) => year(item) <= new Date().getFullYear()).sort((a, b) => year(b) - year(a) || b.id - a.id)[0].id;
+        const [file, calendar] = await Promise.all([get('/api/streams?seasonId=' + season), get('/api/events?seasonId=' + season)]);
+        const known = new Map(calendar.map((event) => [event.sku, event]));
+        return Object.entries(file.events || {}).map(([sku, videos]) => {
+          const placed = videos.filter((video) => !video.gone && (video.placed || video.matches));
+          return [sku, {matches: placed.reduce((sum, video) => sum + Math.max(video.placed || 0, video.matches || 0), 0), videos: placed.length,
+            title: known.get(sku)?.name || placed[0]?.title, start: known.get(sku)?.start, timed: !placed.some((video) => video.read || video.matches)}];
+        }).filter(([, info]) => info.matches);
+      }
       async function load() {
         try {
           const response = await fetch('/api/stream-marks', {cache: 'no-store'});
           if (!response.ok) throw new Error(response.status);
           const data = await response.json();
           showStatus(data.status);
-          const events = Object.entries(data.events || {});
-          events.sort((a, b) => (b[1].live - a[1].live) || String(b[1].updated).localeCompare(String(a[1].updated)));
+          timed ||= await timedEvents().catch(() => undefined);
+          const all = new Map(Object.entries(data.events || {}));
+          for (const [sku, info] of timed || []) all.set(sku, all.has(sku) ? {...all.get(sku), title: info.title, start: info.start, videos: Math.max(info.videos, all.get(sku).videos || 1), matches: Math.max(info.matches, all.get(sku).matches)} : info);
+          const events = [...all];
+          events.sort((a, b) => (b[1].live - a[1].live) || String(b[1].start || b[1].updated).localeCompare(String(a[1].start || a[1].updated)));
           const sum = (key) => events.reduce((total, [, info]) => total + (Number(info[key]) || 0), 0);
           $('jumpVideos').textContent = number(events.reduce((t, [, i]) => t + (Number(i.videos) || 1), 0));
           $('jumpMatches').textContent = number(sum('matches'));

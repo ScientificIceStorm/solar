@@ -115,3 +115,12 @@ def test_a_live_stream_goes_to_the_event_of_its_day():
     stream = parse_time("2026-12-20T16:46:00Z")  # Sunday morning in Los Angeles
     assert day_distance(sunday, stream) == 0
     assert day_distance(saturday, stream) > 10 * HOUR
+
+
+def test_the_pause_after_a_bot_check_grows_to_two_days():
+    from video import pause_after
+
+    assert pause_after(0, None) == (60, 0)
+    assert pause_after(3, HOUR) == (480, 3)
+    assert pause_after(13, HOUR) == (48 * 60, 6)
+    assert pause_after(5, 4 * DAY) == (60, 0)

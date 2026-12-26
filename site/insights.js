@@ -10,7 +10,7 @@ const roundNames = {qualification: 'Qualifications', round32: 'Round of 32', rou
 const none = (text) => '<p class="status">' + text + '</p>';
 
 const tabs = [['overview', 'Overview'], ['scoring', 'Scoring'], ['events', 'Events'], ['skills', 'Skills'], ['regions', 'Regions'],
-  ['records', 'Records'], ['compare', 'Compare teams'], ['predict', 'Match predictor']];
+  ['records', 'Records'], ['explore', 'Explore'], ['compare', 'Compare teams'], ['predict', 'Match predictor']];
 
 // ---- Shared pieces ----
 // One line of a season record: what it was, who did it, and where.
@@ -315,6 +315,10 @@ function draw(animate = false) {
   const body = state.root.querySelector('#insightBody');
   if (!body) return;
   const {tab, trends} = state;
+  if (tab === 'explore') {
+    globalThis.solarExplore.open(body, state);
+    return;
+  }
   if (tab === 'compare' || tab === 'predict') {
     globalThis.solarTools[tab](body, state, animate);
     return;

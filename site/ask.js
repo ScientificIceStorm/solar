@@ -84,6 +84,7 @@ const LEADING = ['best', 'top', 'highest', 'most', 'strongest', 'leading', 'lead
 const PLAYING = ['events', 'event', 'tournament', 'tournaments', 'competition', 'competitions', 'signature', 'signatures', 'championship', 'scrimmage', 'league', 'leagues', 'worlds'];
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const WINNING = ['win', 'wins', 'winner', 'winning', 'won', 'favorite', 'favorites', 'favourite', 'favourites', 'predict', 'prediction', 'predictions', 'odds', 'chance', 'chances', 'preview'];
+const WATCHING = ['watch', 'livestream', 'livestreams', 'stream', 'streams', 'streaming', 'video', 'videos', 'webcast', 'recording', 'recordings', 'replay', 'replays'];
 const FILLER = new Set(('a an the of in at on for to from by is are was were be do does did will would can could should me my show find give tell get list look search please what whats which who whos how many much than and or with ' +
   'team teams robot robots vex v5 v5rc season this that it its they their them there about right now i we us our im has have had going go near nearby around you up ever all any some one like versus vs against compare comparison between beat beats better play plays played playing together').split(' '));
 const PLACES = {usa: 'united states', us: 'united states', america: 'united states', uk: 'united kingdom', england: 'united kingdom', nz: 'new zealand', korea: 'korea republic of', turkey: 'turkiye', bc: 'british columbia', nyc: 'new york', cali: 'california',
@@ -91,7 +92,7 @@ const PLACES = {usa: 'united states', us: 'united states', america: 'united stat
 const STATES = {al: 'alabama', az: 'arizona', ar: 'arkansas', ca: 'california', co: 'colorado', ct: 'connecticut', de: 'delaware', fl: 'florida', ga: 'georgia', hi: 'hawaii', ia: 'iowa', id: 'idaho', il: 'illinois', in: 'indiana', ks: 'kansas', ky: 'kentucky', la: 'louisiana', ma: 'massachusetts', md: 'maryland', me: 'maine', mi: 'michigan', mn: 'minnesota', mo: 'missouri', nc: 'north carolina', nd: 'north dakota', ne: 'nebraska', nh: 'new hampshire', nj: 'new jersey', nm: 'new mexico', nv: 'nevada', ny: 'new york', oh: 'ohio', ok: 'oklahoma', or: 'oregon', pa: 'pennsylvania', ri: 'rhode island', sc: 'south carolina', sd: 'south dakota', tn: 'tennessee', tx: 'texas', ut: 'utah', va: 'virginia', vt: 'vermont', wa: 'washington', wi: 'wisconsin', wv: 'west virginia', wy: 'wyoming'};
 const has = (text, phrase) => (' ' + text + ' ').includes(' ' + phrase + ' ');
 const hasAny = (text, words) => words.find((word) => has(text, word));
-const VOCABULARY = [...new Set([...METRICS.map(([word]) => word), ...TOPICS.flatMap(([, ...words]) => words), ...LEADING, ...PLAYING, ...WINNING, ...MONTHS, 'compare', 'versus', 'against', 'between', 'together', 'weekend', 'week', 'month', 'today', 'tomorrow', 'middle', 'school', 'near', 'nearby', 'region', 'stats', 'info', 'about']
+const VOCABULARY = [...new Set([...METRICS.map(([word]) => word), ...TOPICS.flatMap(([, ...words]) => words), ...LEADING, ...PLAYING, ...WINNING, ...WATCHING, ...MONTHS, 'compare', 'versus', 'against', 'between', 'together', 'weekend', 'week', 'month', 'today', 'tomorrow', 'middle', 'school', 'near', 'nearby', 'region', 'stats', 'info', 'about']
   .flatMap((phrase) => phrase.split(' ')).filter((word) => word.length >= 4))];
 
 // The first and last day meant by "this weekend", "next week", "in January" …, as days since 1970.
@@ -135,7 +136,7 @@ const inPlace = (row, place) => !place || [row.region, row.country, row.eventReg
 
 // ---- Reading the question ----
 // Returns {kind, …} or null when the words are just a name to look up.
-function read(query, {board, calendar, own}) {
+function read(query, {board, calendar, own, videos}) {
   const book = directory(board), fixed = [];
   let words = plain(query).split(' ').filter(Boolean);
   // "98601 y" → "98601y".
@@ -182,6 +183,8 @@ function read(query, {board, calendar, own}) {
   };
   const meant = () => eventIn(words.filter((word, at) => !used.has(at) && !FILLER.has(word) && !WINNING.includes(word) && !VOCABULARY.includes(word)), calendar);
   let event = meant();
+  // Something to watch has video, so "watch akron" is the last Akron event that was filmed, not the next one.
+  if (hasAny(text, WATCHING) && videos) event = eventIn(words.filter((word, at) => !used.has(at) && !FILLER.has(word) && !VOCABULARY.includes(word)), calendar?.filter((entry) => videos.get(entry.sku)?.length && Date.parse(entry.start) < Date.now() + DAY)) || event;
   if (joined || teams.length === 1 && hasAny(text, ['and', 'with'])) { named(true); if (teams.length < 2) named(false); }
   else if (!teams.length && book.names.has(text)) add(book.names.get(text), 0, words.length);
   else if (!teams.length && !leading && !place && (metric || hasAny(text, TOPICS.flatMap(([, ...own]) => own)) || hasAny(text, ['stats', 'info'])) && !words.every((word) => FILLER.has(word) || VOCABULARY.includes(word))) { named(true); if (!teams.length && !event) named(false); }
@@ -216,6 +219,7 @@ function read(query, {board, calendar, own}) {
   }
   const playing = hasAny(text, PLAYING);
   const near = hasAny(text, ['near me', 'nearby', 'near', 'around me', 'close to me']);
+  if (hasAny(text, WATCHING) && (event || words.every((word) => FILLER.has(word) || WATCHING.includes(word) || ['live', 'match', 'matches', 'event', 'events'].includes(word)))) return {...base, kind: 'watch', event: event || null};
   if (event && hasAny(text, WINNING)) return {...base, kind: 'winner', event};
   if ((playing || near) && !(metric && leading) && (when || place || near || words.every((word) => FILLER.has(word) || VOCABULARY.includes(word)))) {
     const level = has(text, 'signature') || has(text, 'signatures') ? 'Signature' : hasAny(text, ['championship', 'championships']) ? 'Championship' : hasAny(text, ['league', 'leagues']) ? 'League' : has(text, 'scrimmage') ? 'Scrimmage' : has(text, 'worlds') ? 'Worlds' : '';
@@ -342,6 +346,15 @@ function reply(asked, data) {
     }};
     return {link, html: card(title, general, link, 'Team page')};
   }
+  if (asked.kind === 'watch') {
+    const W = globalThis.solarWatch, {event} = asked, link = event ? eventPage(event, '#watch') : '/#watch';
+    return {link, html: card(event ? 'Watch ' + eventLink(event.sku, event.name, season) + ' <small>' + escape(dateRange(event)) + '</small>' : 'Events to watch', '<div data-later><p class="answer-note">Looking for videos…</p></div>', link, event ? 'Open the videos' : 'Every video'), more: async (show) => {
+      const videos = await W.load(season), mine = event && (videos.get(event.sku) || []);
+      if (event) return show('<p>' + (mine.length ? count(mine.length) + (mine.length === 1 ? ' video' : ' videos') + (W.jumps(mine) ? ', and ' + count(W.jumps(mine)) + ' matches you can jump straight to.' : '.') : over(event) ? 'No video of this event was found.' : 'No livestream has been posted yet.') + '</p>');
+      const list = calendar.filter((entry) => videos.get(entry.sku)?.length && Date.parse(entry.start) < Date.now()).sort((a, b) => Date.parse(b.start) - Date.parse(a.start)).slice(0, 6);
+      show('<ol class="team-list">' + list.map((entry) => '<li><a href="' + escape(eventPage(entry, '#watch')) + '">' + escape(shortEvent(entry.name)) + '</a><small>' + escape(dateRange(entry)) + '</small><b>' + (W.jumps(videos.get(entry.sku)) ? count(W.jumps(videos.get(entry.sku))) + ' matches' : '') + '</b></li>').join('') + '</ol>');
+    }};
+  }
   if (asked.kind === 'winner' || asked.kind === 'outlook') {
     const {event} = asked, link = eventPage(event, over(event) ? '' : '#stats'), title = eventLink(event.sku, event.name, season) + ' <small>' + escape(dateRange(event)) + '</small>';
     if (over(event)) { const past = L.eventFacts(event.sku, C.seasonEvents(trends), season); return {link, html: card(title, past ? '<p class="answer-past">' + past + '</p>' : '<p>This event is over.</p>', link, 'Results')}; }
@@ -381,7 +394,8 @@ async function ask(query, season) {
     ...['High School', 'Middle School'].map((gradeLevel) => recentApi('skills', {seasonId: season, gradeLevel}, 10).catch(() => []))]);
   if (!board?.size) return null;
   const grades = {'High School': new Set(high.map((row) => row.teamNumber)), 'Middle School': new Set(middle.map((row) => row.teamNumber))};
-  const asked = read(query, {board, calendar, own});
+  const videos = hasAny(plain(query), WATCHING) ? await globalThis.solarWatch?.load(season).catch(() => null) : null;
+  const asked = read(query, {board, calendar, own, videos});
   const answer = asked && reply(asked, {board, extras, calendar: calendar || [], trends, season, own, grades});
   if (!answer) return null;
   const fixes = asked.fixed.map(([typed, meant, others]) => 'Showing <b>' + escape(meant) + '</b> instead of “' + escape(typed) + '”.' + (others?.length ? ' Or did you mean ' + others.slice(0, 3).map((number) => '<button type="button" data-try="' + escape(query.replace(new RegExp(typed, 'i'), number)) + '">' + escape(number) + '</button>').join(' ') + '?' : ''));

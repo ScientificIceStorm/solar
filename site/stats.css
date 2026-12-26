@@ -491,3 +491,16 @@ tr.picked-taken .team-link{text-decoration:line-through}
 @media(max-width:760px){.outlook-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.outlook-lists{grid-template-columns:minmax(0,1fr)}}
 .stat-table tr.own td:first-child,.stat-table tr.own .team-link{color:var(--s-sun)}
 .stat-table tr.own td{font-weight:600}
+/* Insights: Explore */
+.explore-presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.explore-presets button{padding:10px 16px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-chip-ink);font-size:14px;font-weight:600;transition:transform .14s var(--s-ease),background-color .18s}
+.explore-presets button:hover{background:var(--s-chip-hover)}
+.explore-presets button:active{transform:scale(.97)}
+.explore-presets button[aria-pressed=true]{background:var(--s-on);color:var(--s-on-ink)}
+@media(max-width:600px){.explore-presets{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1*var(--page-pad,0px))}.explore-presets button{flex:none}}
+.explore-tools{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:26px}
+.explore-pick{display:grid;gap:6px;min-width:0}
+.explore-pick small{padding-left:4px;color:var(--s-muted);font-size:13px}
+.explore-pick input{width:150px;height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font:inherit;font-size:15px}
+.explore-body{display:grid;grid-template-columns:minmax(0,1fr);gap:26px}
+.insight-columns.two{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}

@@ -57,6 +57,8 @@ jobs:
       - name: Find the season's livestreams and recordings
         continue-on-error: true
         timeout-minutes: 8
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: |
           season=$(node -e 'const {seasons} = JSON.parse(require("fs").readFileSync(process.argv[1])); const year = (item) => Number(/20\d{2}/.exec(item.name)?.[0]) || 0; console.log(seasons.filter((item) => year(item) <= new Date().getFullYear()).sort((a, b) => year(b) - year(a) || b.id - a.id)[0].id)' "$RUNNER_TEMP/solar-public/seasons.json")
           mkdir -p "$RUNNER_TEMP/solar-public/streams"

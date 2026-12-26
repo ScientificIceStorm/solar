@@ -8,8 +8,13 @@
 // or the event itself links to that channel. Whether a video may play elsewhere comes from YouTube's
 // oEmbed answer: an owner who switched that off is respected, and Solar links to YouTube instead.
 // What was found before is kept, since feeds only list a channel's newest videos.
+//
+// Where a match is in a video needs no video either. RobotEvents says when each match began, and a
+// stream runs a steady few seconds behind that clock, so one number per video (its [clock]: when second
+// 0 was, by the official match clock) places every match. It comes from matches already placed, or,
+// with a YouTube Data API key, from the start time YouTube itself gives for a finished or running stream.
 import {readFile, writeFile, mkdir} from 'node:fs/promises';
-import {dirname} from 'node:path';
+import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const SITE = 'https://skyloft.tech/api/', DAY = 864e5, VIDEO = /^[\w-]{11}$/, CHANNEL = /^UC[\w-]{22}$/;
@@ -70,14 +75,61 @@ export function readLink(link) {
   return null;
 }
 
+// Seconds a stream runs behind the official clock (the middle of 59 streams whose overlay was read),
+// how early the server's links start, and how early the overlay reader's do.
+export const BEHIND = 8, SERVER_LEAD = 35, READER_LEAD = 5;
+const middle = (list) => { const sorted = [...list].sort((a, b) => a - b); return sorted[sorted.length >> 1]; };
+// {video id: {clock: [second zero, first match, last match], divs, placed, read}} from where an event's
+// matches already are. [read]: match id → {video, t} from the overlay; [links]: match id → embed address.
+export function videoClocks(matches, read = {}, links = {}) {
+  const videos = new Map();
+  for (const match of matches) {
+    const began = Date.parse(match.started || '') / 1000, seen = read[match.id], link = /embed\/([\w-]{11})\?(?:.*&)?start=(\d+)/.exec(links[match.id] || '');
+    const place = seen && VIDEO.test(seen.video || '') ? {id: seen.video, at: seen.t + READER_LEAD, read: true} : link && Number(link[2]) > 0 ? {id: link[1], at: Number(link[2]) + SERVER_LEAD + BEHIND} : null;
+    if (!place || !Number.isFinite(began)) continue;
+    const video = videos.get(place.id) || {zeros: [], began: [], divs: new Set(), read: false};
+    video.zeros.push([began - place.at, place.read]); video.began.push(began); video.read ||= Boolean(place.read);
+    if (match.division?.id) video.divs.add(match.division.id);
+    videos.set(place.id, video);
+  }
+  return Object.fromEntries([...videos].filter(([, video]) => video.zeros.length > 2).map(([id, video]) => [id, {
+    clock: [Math.round(middle(video.zeros.filter(([, sure]) => sure === video.read || !video.read).map(([zero]) => zero))), Math.min(...video.began), Math.max(...video.began)],
+    divs: [...video.divs].sort((a, b) => a - b), placed: video.zeros.length, ...(video.read && {read: true})}]));
+}
+// The clock of a stream whose start YouTube gave, and how many of the event's matches it holds. A
+// stream of an event with several divisions counts only when its title says which one it shows.
+export function startClock(video, matches, divisions = []) {
+  const start = Date.parse(video.start || '') / 1000, end = Date.parse(video.end || '') / 1000 || null;
+  if (!Number.isFinite(start)) return null;
+  const title = String(video.title || '').toLowerCase(), named = divisions.filter((division) => new RegExp('\\b' + String(division.name || '').toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(title) || new RegExp('\\bdiv(?:ision)?\\.?\\s*' + division.id + '\\b').test(title));
+  if (divisions.length > 1 && named.length !== 1) return null;
+  const divs = named.length === 1 && divisions.length > 1 ? [named[0].id] : [], inside = matches.filter((match) => { const began = Date.parse(match.started || '') / 1000; return began > start && began < (end || Infinity) && (!divs.length || divs.includes(match.division?.id)); });
+  return {clock: [Math.round(start - BEHIND), Math.round(start), end && Math.round(end)], ...(divs.length && {divs}), placed: inside.length, official: true};
+}
+
 // With a YouTube Data API key (free, YOUTUBE_API_KEY) channel names can be looked up and a channel's
 // last 50 videos read instead of 15. Without one, only channels whose id is known are read.
 export function youtubeApi(key, ask = fetch) {
   const get = async (path, params) => { const answer = await ask('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({...params, key}), {signal: AbortSignal.timeout(20000)}).catch(() => null); return answer?.ok ? answer.json() : null; };
   return {
     channel: async (page) => { const name = /^\/(?:user\/|c\/)?@?([^/]+)$/.exec(page)?.[1]; if (!name) return ''; const found = await get('channels', {part: 'id', ...(page.startsWith('/user/') ? {forUsername: name} : {forHandle: '@' + name})}); return found?.items?.[0]?.id || ''; },
+    // When each stream really began and ended, 50 videos to a question.
+    times: async (ids) => { const out = {}; for (let at = 0; at < ids.length; at += 50) { const found = await get('videos', {part: 'liveStreamingDetails,status,snippet', id: ids.slice(at, at + 50).join(',')}); for (const item of found?.items || []) out[item.id] = {start: item.liveStreamingDetails?.actualStartTime, end: item.liveStreamingDetails?.actualEndTime, live: item.snippet?.liveBroadcastContent === 'live', plays: item.status?.embeddable !== false, title: item.snippet?.title, by: item.snippet?.channelTitle, channel: item.snippet?.channelId}; } return out; },
+    // A search costs a hundredth of the day's free allowance, so callers count them. null: refused.
+    search: async (words, after, before, live) => { const found = await get('search', {part: 'snippet', type: 'video', eventType: live ? 'live' : 'completed', maxResults: '15', q: words, ...(!live && {publishedAfter: new Date(after).toISOString(), publishedBefore: new Date(before).toISOString()})}); return found && (found.items || []).map((item) => ({id: item.id?.videoId, title: item.snippet?.title || '', published: item.snippet?.publishedAt, channel: item.snippet?.channelId})).filter((video) => VIDEO.test(video.id || '')); },
     videos: async (channel) => { const found = await get('playlistItems', {part: 'snippet,contentDetails', playlistId: 'UU' + channel.slice(2), maxResults: '50'}); return found && (found.items || []).map((item) => ({id: item.snippet?.resourceId?.videoId, title: item.snippet?.title || '', published: item.contentDetails?.videoPublishedAt || item.snippet?.publishedAt})).filter((video) => VIDEO.test(video.id || '')); },
   };
+}
+
+// The key from the environment, or on a developer's PC from the settings file that stays off GitHub
+// (assets/config/solar.local.json, "youtubeApiKey"), looked for here and in the folders above.
+async function youtubeKey() {
+  if (process.env.YOUTUBE_API_KEY) return process.env.YOUTUBE_API_KEY;
+  for (let folder = dirname(fileURLToPath(import.meta.url)); folder !== dirname(folder); folder = dirname(folder)) {
+    const settings = await readFile(join(folder, 'assets/config/solar.local.json'), 'utf8').then(JSON.parse).catch(() => null);
+    if (typeof settings?.youtubeApiKey === 'string' && settings.youtubeApiKey.trim()) return settings.youtubeApiKey.trim();
+  }
+  return '';
 }
 
 async function main() {
@@ -123,12 +175,28 @@ async function main() {
     for (const [id, timed] of Object.entries(counts)) if (timed > 2) add(sku, {id, timed, from: 'event'});
     await wait(500);
   }
-  const official = process.env.YOUTUBE_API_KEY ? youtubeApi(process.env.YOUTUBE_API_KEY) : null;
+  const key = await youtubeKey();
+  let official = key ? youtubeApi(key) : null;
+  // A key that is turned down would only slow the rest of the run.
+  if (official && !Object.keys(await official.times(['dQw4w9WgXcQ'])).length) { official = null; console.error('YouTube turned the API key down: check that YouTube Data API v3 is switched on for it.'); }
   if (official) for (const page of [...unknown]) {
     const channel = await official.channel(page);
     if (!CHANNEL.test(channel)) continue;
     pages[page] = channel; unknown.delete(page);
     for (const [sku, links] of Object.entries(posted)) if (links.some((link) => readLink(link)?.page === page)) follow(channel, sku);
+  }
+  // Events nobody posted a link for: a few searches a run, the ones on now first, then the biggest.
+  const searched = {...saved.searched}, today = Math.floor(Date.now() / DAY);
+  if (official) {
+    const on = (event) => Date.parse(event.start) < Date.now() + DAY / 4 && Date.parse(event.end || event.start) + DAY > Date.now(), big = (event) => /signature/i.test(event.name) ? 1 : 0;
+    const due = [...events.values()].filter((event) => eventWords(event.name).length && Date.parse(event.start) < Date.now() && !/^cancel/i.test(event.name) && !(found.get(event.sku)?.size) && (on(event) ? searched[event.sku] !== today : today - (searched[event.sku] || 0) > 21))
+      .sort((a, b) => on(b) - on(a) || big(b) - big(a) || Date.parse(b.start) - Date.parse(a.start)).slice(0, Number(process.env.YOUTUBE_SEARCHES) || 7);
+    for (const event of due) {
+      const list = await official.search(eventWords(event.name).slice(0, 7).join(' ') + ' vex', Date.parse(event.start) - 2 * DAY, Date.parse(event.end || event.start) + 5 * DAY, on(event));
+      if (!list) break;
+      searched[event.sku] = today;
+      for (const video of list) if (titleFit(video.title, event.name) >= .6 && belongs(video, event)) { add(event.sku, {id: video.id, title: video.title, at: video.published, from: 'search'}); follow(video.channel); }
+    }
   }
   let feeds = 0, refused = 0;
   const near = [...events.values()].filter((event) => Date.parse(event.start) < Date.now() + 21 * DAY);
@@ -166,17 +234,42 @@ async function main() {
     video.plays = answer.ok;
     if (answer.ok) { const body = await answer.json().catch(() => ({})); video.title = body.title || video.title; video.by = body.author_name; }
   }
+  // Where the matches are. An event is worked out again while it is new, or when it gained a video.
+  const started = [...found].filter(([sku]) => Date.parse(events.get(sku).start) < Date.now()), ids = [...new Set(started.flatMap(([, list]) => [...list.values()].filter((video) => video.id && !video.read && !video.gone && (!video.official || !video.clock?.[2])).map((video) => video.id)))];
+  const times = official ? await official.times(ids) : {};
+  let worked = 0;
+  for (const [sku, list] of started) {
+    const event = events.get(sku), videos = [...list.values()].filter((video) => (video.id || video.vimeo) && !video.gone), fresh = Date.parse(event.end || event.start) + 4 * DAY > Date.now();
+    const wanted = videos.some((video) => (times[video.id]?.start && !video.read && !video.official) || (!video.clock && !(video.vimeo && video.placed) && video.tried !== today) || video.matches > (video.placed || 0));
+    if (!videos.length || !(wanted || fresh) || worked >= (Number(process.env.STREAM_EVENTS) || 60)) continue;
+    worked++;
+    const data = await get('event?sku=' + sku).catch(() => null), matches = (data?.matches || []).filter((match) => match.started);
+    if (!matches.length) continue;
+    const divisions = data.event?.divisions || [...new Map(matches.map((match) => [match.division?.id, match.division])).values()].filter(Boolean), links = {};
+    let whole = true;
+    for (const division of divisions.length > 1 ? divisions.map(({id}) => id) : ['']) Object.assign(links, await get('event?sku=' + sku + '&streams=1' + (division === '' ? '' : '&division=' + division)).catch(() => { whole = false; return {}; }));
+    // A server that did not answer is asked again next time.
+    if (whole) for (const video of videos) video.tried = today;
+    const vimeo = {};
+    for (const link of Object.values(links)) { const [, id, hash] = /player\.vimeo\.com\/video\/(\d+)(?:\?(?:.*&)?h=([0-9a-f]+))?/.exec(link) || []; if (id) vimeo[id] = {vimeo: id, ...(hash && {hash}), placed: (vimeo[id]?.placed || 0) + 1, from: 'event', plays: true}; }
+    for (const video of Object.values(vimeo)) add(sku, video);
+    if (Object.keys(vimeo).length) for (const [key, video] of list) if (video.vimeo && !video.placed) list.delete(key);
+    const marks = videos.some((video) => video.matches) ? await get('stream-marks?sku=' + sku).catch(() => null) : null, clocks = videoClocks(matches, marks?.matches, links);
+    for (const [id, clock] of Object.entries(clocks)) { const known = list.get(id); if (known?.official && !clock.read) continue; add(sku, {id, from: known?.from || 'event', ...clock}); }
+    for (const video of videos) { const time = times[video.id], mine = list.get(video.id); if (!mine || mine.read || !time) continue; if (time.title) Object.assign(mine, {title: time.title, by: time.by}); mine.plays = time.plays; const clock = startClock({...time, title: time.title || mine.title}, matches, divisions); if (clock?.placed) { delete mine.divs; Object.assign(mine, clock); } }
+    await wait(200);
+  }
   // One link on three or more events is an old one copied from form to form.
   const uses = new Map();
   for (const list of found.values()) for (const video of list.values()) if (video.id) uses.set(video.id, (uses.get(video.id) || 0) + 1);
-  const out = {season: Number(season), generated: new Date().toISOString(), pages, channels: [...channels.keys()].sort(), events: {}};
+  const out = {season: Number(season), generated: new Date().toISOString(), ...(Object.keys(searched).length && {searched}), pages, channels: [...channels.keys()].sort(), events: {}};
   for (const [sku, list] of [...found].sort(([a], [b]) => a.localeCompare(b))) {
-    const event = events.get(sku), keep = [...list.values()].filter((video) => video.matches || video.from === 'fans' || !(event && wrongVideo(video.title || '', event.name, event.start)) && !(uses.get(video.id) > 2)).map(({gone, ...video}) => gone ? {...video, gone} : video).sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0) || String(a.title || '').localeCompare(String(b.title || ''), 'en', {numeric: true}));
+    const event = events.get(sku), keep = [...list.values()].filter((video) => video.matches || video.placed > 9 || video.from === 'fans' || !(event && wrongVideo(video.title || '', event.name, event.start)) && !(uses.get(video.id) > 2)).map(({gone, ...video}) => gone ? {...video, gone} : video).sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0) || String(a.title || '').localeCompare(String(b.title || ''), 'en', {numeric: true}));
     if (event && keep.length) out.events[sku] = keep;
   }
   await mkdir(dirname(file), {recursive: true});
   await writeFile(file, JSON.stringify(out) + '\n');
   const usable = Object.entries(out.events).filter(([, list]) => list.some((video) => !video.gone)), past = [...events.values()].filter((event) => Date.parse(event.end || event.start) < Date.now());
-  console.log(JSON.stringify({events: usable.length, pastWithVideo: past.filter((event) => usable.some(([sku]) => sku === event.sku)).length, past: past.length, videos: usable.flatMap(([, list]) => list).length, feeds, channels: channels.size, asked, pagesWithoutId: [...unknown]}));
+  console.log(JSON.stringify({events: usable.length, pastWithVideo: past.filter((event) => usable.some(([sku]) => sku === event.sku)).length, past: past.length, videos: usable.flatMap(([, list]) => list).length, feeds, channels: channels.size, asked, matches: usable.flatMap(([, list]) => list).reduce((sum, video) => sum + (video.placed || video.matches || 0), 0), eventsWithMatches: usable.filter(([, list]) => list.some((video) => video.placed || video.matches)).length, worked, officialKey: Boolean(official), pagesWithoutId: [...unknown]}));
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();
