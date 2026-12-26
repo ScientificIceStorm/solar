@@ -54,6 +54,14 @@ jobs:
           cp deploy/origin/pubspec.yaml pubspec.yaml
           dart pub get
           dart run bin/solar_rankings_site.dart --publish-dir "$RUNNER_TEMP/solar-public" --refresh-minutes "$REFRESH_MINUTES"
+      - name: Find the season's livestreams and recordings
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          season=$(node -e 'const {seasons} = JSON.parse(require("fs").readFileSync(process.argv[1])); const year = (item) => Number(/20\d{2}/.exec(item.name)?.[0]) || 0; console.log(seasons.filter((item) => year(item) <= new Date().getFullYear()).sort((a, b) => year(b) - year(a) || b.id - a.id)[0].id)' "$RUNNER_TEMP/solar-public/seasons.json")
+          mkdir -p "$RUNNER_TEMP/solar-public/streams"
+          [ -f "$RUNNER_TEMP/solar-public/streams/$season.json" ] || cp "site/data/streams/$season.json" "$RUNNER_TEMP/solar-public/streams/" || true
+          node scripts/find-streams.mjs "$season" "$RUNNER_TEMP/solar-public/streams/$season.json"
       - uses: actions/cache/save@v4
         if: always() && steps.calculate.outcome != 'skipped'
         with:
@@ -62,7 +70,8 @@ jobs:
       - name: Publish the verified data
         working-directory: ${{ runner.temp }}/solar-public
         run: |
-          git add -- seasons.json events openskill ratings skills trends team-stats form odds progress
+          mkdir -p streams && touch streams/.keep
+          git add -- streams seasons.json events openskill ratings skills trends team-stats form odds progress
           if git diff --cached --quiet; then
             exit 0
           fi

@@ -85,6 +85,7 @@
     now.innerHTML = tiles(mine);
     panel.append(now);
     if (mine.own.matches) part(panel, still, () => lastEvent(mine), 4);
+    if (mine.own.matches) part(panel, still, () => onVideo(mine), 3);
     part(panel, still, () => standing(mine), 6);
     if (mine.row) {
       const work = document.createElement('div');
@@ -115,7 +116,7 @@
       const names = (numbers) => numbers.map((number) => teamLink(number, season)).join(' ');
       body = heading(row?.rank > 0 ? '#' + row.rank + ' of ' + data.standings.length + ', ' + C.record(row) : '') +
         (next ? '<div class="stats stat-tiles">' + tile('Next match', escape(next.match.name), '', M.until(next.time)) + (next.chance === null ? '' : tile('Chance to win', percent(next.chance))) + tile('With', names(next.partners) || '—') + tile('Against', names(next.rivals) || '—') + tile('Still to play', left) + '</div>' : own.length ? '<p class="stat-read">Every match so far is played.</p>' : '');
-      if (own.length) body += '<p class="my-links"><a class="more-link" href="/event/' + encodeURIComponent(first.sku) + '?season=' + season + '#myteam">Your day at this event</a></p>';
+      if (own.length) body += '<p class="my-links"><a class="more-link" href="/event/' + encodeURIComponent(first.sku) + '?season=' + season + '#myteam">Your day at this event</a> <a class="more-link" href="/event/' + encodeURIComponent(first.sku) + '?season=' + season + '#watch">Watch</a></p>';
     }
     if (!body || !/stat-tiles|stat-read/.test(body)) {
       const roster = await rosterOf(first.sku), numbers = roster.map((entry) => entry.number), rows = M.outlook(first, numbers, board);
@@ -166,6 +167,21 @@
       tile('Average score', one(here.average)) + tile('Best score', whole(here.high)) +
       (luck !== null ? tile('Wins vs predicted', signed(luck), 'The predictions expected ' + one(here.expected) + ' wins') : '') + (found.skills ? tile('Skills there', found.skills.score, '', found.skills.driver + ' + ' + found.skills.programming) : '') + '</div>' +
       (found.awards?.length ? '<p class="stat-read"><b>Awards:</b> ' + found.awards.map(escape).join(', ') + '</p>' : '') + (surprise && surprise.chance < .5 ? '<p class="stat-read">Best win: ' + escape(surprise.match.name) + ', with a ' + percent(surprise.chance) + ' chance before it.</p>' : '') + '</section>';
+  }
+
+  // Your own matches that can be watched, newest event first.
+  async function onVideo(mine) {
+    const {team, season} = mine, events = [...new Map(mine.own.games.map((game) => [game.match.event?.id, game.match.event])).values()].filter(Boolean).reverse().map((event) => mine.events.find((entry) => entry.id === event.id)).filter((event) => event?.sku).slice(0, 5), found = [];
+    await solarWatch.load(season);
+    for (const event of events) {
+      const matches = mine.matches.filter((match) => match.event?.id === event.id && match.completed), divisions = [...new Set(matches.map((match) => match.division?.id).filter(Boolean))];
+      const places = Object.assign({}, ...await Promise.all((divisions.length ? divisions : ['']).map((division) => withStreamMarks(api('event', {sku: event.sku, ...(division && {division}), streams: 1}, {quick: true}).catch(() => ({})), event.sku))));
+      const own = matches.filter((match) => places[match.id]).map((match) => ({...match, replay: places[match.id]}));
+      if (own.length) found.push({event, own});
+    }
+    if (!found.length) return '';
+    const line = (match) => { const own = match.alliances.find((side) => side.teams.some((entry) => entry.number === team)), rival = match.alliances.find((side) => side !== own); return '<li>' + replayButton(match) + '<b>' + escape(shortMatch(match)) + '</b><span>' + escape(own.score) + '–' + escape(rival?.score ?? '') + '</span><small>' + (own.score > rival?.score ? 'Won' : own.score < rival?.score ? 'Lost' : 'Tied') + ' with ' + escape(own.teams.map((entry) => entry.number).filter((number) => number !== team).join(', ')) + '</small></li>'; };
+    return block('Watch your matches', 'Each one starts right as the match does.', found.map(({event, own}, index) => '<details class="my-videos"' + (index ? '' : ' open') + '><summary><b>' + escape(shortEvent(event.name)) + '</b><span>' + own.length + (own.length === 1 ? ' match' : ' matches') + '</span></summary><ol>' + own.map(line).join('') + '</ol></details>').join(''));
   }
 
   // Your place in the world and at home, and the teams just above and below you.

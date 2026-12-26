@@ -30,6 +30,8 @@ let teamReplayObserver;
 let disconnectEventIndicator;
 let browseRefreshTimer;
 let webcastIndex = {};
+// Events of the season on screen that have a livestream or recording (watch.js).
+let watchable;
 let ratingIndexUpdating = false;
 let ratingDataThrough = null;
 const pendingApi = new Map();
@@ -334,6 +336,7 @@ async function loadRows() {
   page = 0;
   rows = [];
   webcastIndex = {};
+  watchable = undefined;
   ratingIndexUpdating = false;
   ratingDataThrough = null;
   listError = '';
@@ -377,6 +380,7 @@ async function loadRows() {
       solarScouting.seasonFile('trends', params.seasonId).then((trends) => { if (id === loadId && trends) { eventStats = solarScouting.seasonEvents(trends); render(); } });
     }
     if (view === 'events') {
+      solarWatch.load(params.seasonId).then((videos) => { if (id === loadId && view === 'events' && videos.size) { watchable = videos; render(); } });
       const poll = async () => {
         try {
           const links = await api('webcasts', {seasonId: params.seasonId});
@@ -433,8 +437,12 @@ function eventRow(event) {
 }
 
 function updateWebcastBadge(element) {
-  const url = webcastIndex[element.dataset.webcastSku]?.[0];
-  if (url && !element.firstChild) element.innerHTML = externalLink(url, 'Webcast');
+  const sku = element.dataset.webcastSku, url = webcastIndex[sku]?.[0], here = watchable?.has(sku) || /youtu\.?be/.test(url || '');
+  if (element.dataset.shows === String(here)) return;
+  if (here) element.innerHTML = '<a class="watch-link" href="/event/' + encodeURIComponent(sku) + '?season=' + encodeURIComponent(ui.season.value) + '#watch">Watch</a>';
+  else if (url) element.innerHTML = externalLink(url, 'Webcast');
+  else return;
+  element.dataset.shows = here;
 }
 
 function weekStart(value) {
@@ -586,7 +594,7 @@ function renderCalendar(events) {
   const links = [...(big.length ? [{id: 'events-biggest', name: 'Biggest', rows: big}] : []), {id: 'events-this-week', name: 'This week', rows: current}, ...sections]
     .map(({id, name, rows}) => ({id, name, caption: eventCount(rows.length)}));
   ui.results.innerHTML = '<div class="split-layout events-layout"><div class="calendar-rail">' +
-    jumpList('Events', links) + '</div><div class="split-content">' +
+    jumpList('Events', links) + '</div><div class="split-content">' + (watchable ? solarWatch.row(events, watchable, ui.season.value) : '') +
     (big.length ? '<details class="panel week-card" tabindex="-1" id="events-biggest"' + (biggestOpen ? ' open' : '') + '><summary class="section-heading"><h2>Biggest events coming up</h2><span>' + eventCount(big.length) + '</span></summary>' + solarLists.bigEvents(big) + '</details>' : '') +
     '<section class="panel week-card" tabindex="-1" id="events-this-week"><div class="section-heading"><div>' +
     '<h2>This week</h2><p>' + escape(weekName(now)) + '</p></div><span>' + eventCount(current.length) + '</span></div>' +
@@ -1110,9 +1118,10 @@ function replayButton(match) {
       externalLink(match.webcast, '▶').replace(' ↗</a>', '<i aria-hidden="true">↗</i></a>') + '</span>' :
       '';
   }
-  return '<button type="button" class="play-match" data-replay="' + escape(match.replay) +
-    '" data-match-title="' + escape(match.name) + '" aria-label="Play ' +
-    escape(match.name || 'match replay') + '">▶</button>';
+  const place = solarWatch.placeOf(match.replay), away = place && !place.vimeo && solarWatch.outside.has(place.id);
+  return '<button type="button" class="play-match' + (away ? ' away' : '') + '" data-replay="' + escape(match.replay) +
+    '" data-match-title="' + escape(match.name) + '"' + (away ? ' title="Plays on YouTube, from where this match starts"' : '') + ' aria-label="Play ' +
+    escape(match.name || 'match replay') + (away ? ' on YouTube' : '') + '">▶' + (away ? '<i aria-hidden="true">↗</i>' : '') + '</button>';
 }
 
 // Every match on screen by id, so clicking one can open its card.
@@ -1645,12 +1654,13 @@ function renderEvent(data, loadExtras) {
   const upcoming = Boolean(event.start && new Date(event.start) > new Date());
   const sections = [
     ...(upcoming ? [['roster', 'Teams'], ['stats', 'Preview']] : []),
-    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ['myteam', 'My team'], ['picklist', 'Pick list'], ['skills', 'Skills'],
+    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ['watch', 'Watch'], ['myteam', 'My team'], ['picklist', 'Pick list'], ['skills', 'Skills'],
     ...(!upcoming ? [['roster', 'Teams']] : []),
     ['bracket', '<span class="hide-narrow">Alliance bracket</span><span class="show-small">Bracket</span>'], ['awards', 'Awards'], ['information', 'Information'],
   ];
   let section = sectionFromAddress(sections.map(([key]) => key)) || sections[0][0];
   let version = eventVersion(data);
+  const extrasIn = new Set();
   document.title = event.name + ' · solarscout.';
   const divPicker = event.divisions.length > 1 ? '<label>Division <select id="division">' +
     event.divisions.map((item) => '<option value="' + escape(item.id) + '"' +
@@ -1828,6 +1838,25 @@ function renderEvent(data, loadExtras) {
       else holder.innerHTML = skeletonTable(['', '', '', '', ''], 8);
       return;
     }
+    if (section === 'watch') {
+      let holder = content.firstElementChild;
+      if (!holder?.watch) {
+        content.innerHTML = '<div></div>';
+        content.dataset.drawn = 'watch';
+        holder = content.firstChild;
+      }
+      const posted = [...new Set([...(information?.webcasts || []), event.livestreamLink].filter(Boolean))], ids = [], links = [];
+      for (const address of posted) {
+        let url;
+        try { url = new URL(address); } catch { continue; }
+        const id = /(?:^|\.)youtu\.?be/.test(url.hostname) && (url.searchParams.get('v') || url.pathname.match(/\/(?:live\/|embed\/)?([\w-]{11})$/)?.[1]);
+        if (id && !/^\/@/.test(url.pathname)) ids.push(id);
+        else if (/twitch\.tv$/.test(url.hostname) && streams?.get(event.sku)?.some((video) => video.twitch)) continue;
+        else if (['http:', 'https:'].includes(url.protocol)) links.push({href: url.href, name: /youtube/.test(url.hostname) ? 'Organizer’s channel' : url.hostname.replace(/^www\./, '')});
+      }
+      solarWatch.open(holder, {event, matches, videos: streams?.get(event.sku) || [], posted: ids, links, loading: !streams || informationPending || (!extrasIn.has('streams') && matches.length > 0), over: Date.parse(event.end || event.start) + 864e5 < Date.now()});
+      return;
+    }
     const webcastLinks = section === 'matches' ? eventWebcastLinks(event, information) : [];
     const matchRows = section === 'matches' && information?.webcasts?.length ?
       matches.map((match) => ({...match, webcast: match.completed ? information.webcasts[0] : null})) : matches;
@@ -1919,21 +1948,24 @@ function renderEvent(data, loadExtras) {
         match.alliances.some((side) => side.teams.some((member) => member.id === team.id))), division?.id);
     }
   });
+  let streams;
+  const loadStreams = () => { if (!streams) solarWatch.load(event.seasonId).then((found) => { streams = found; if (content.isConnected && ['watch', 'matches'].includes(section)) renderSoon(); }); };
   function loadSection() {
+    if (['watch', 'matches'].includes(section)) loadStreams();
     if (section === 'roster') loadRoster();
     if (['stats', 'picklist', 'myteam', 'bracket'].includes(section)) {
       loadComparison();
       if (upcoming || !matches.length) loadRoster();
     }
     if (['awards', 'skills', 'stats', 'picklist'].includes(section)) loadAwards();
-    if (['matches', 'bracket', 'stats', 'myteam'].includes(section)) loadExtras?.();
-    if (['information', 'matches'].includes(section) && !information && !informationPending) {
+    if (['matches', 'watch', 'bracket', 'stats', 'myteam'].includes(section)) loadExtras?.();
+    if (['information', 'matches', 'watch'].includes(section) && !information && !informationPending) {
       informationPending = true;
       api('event', {sku: event.sku, information: 1}).then((result) => {
         information = result;
       }).catch(() => {}).finally(() => {
         informationPending = false;
-        if (['information', 'matches'].includes(section) && content.isConnected) renderSoon();
+        if (['information', 'matches', 'watch'].includes(section) && content.isConnected) renderSoon();
       });
     }
   }
@@ -1964,6 +1996,7 @@ function renderEvent(data, loadExtras) {
     loadDetail('event', event.sku);
   });
   return (kind, payload) => {
+    extrasIn.add(kind);
     if (kind === 'event') {
       const next = eventVersion(payload);
       if (next === version) return;
@@ -2047,6 +2080,7 @@ function dateRange(event) {
   }).formatRange(start, end);
 }
 
+
 function metric(label, value) {
   return '<span><small>' + label + '</small><b>' + escape(value) + '</b></span>';
 }
@@ -2076,6 +2110,7 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
   let supplementaryFailed = false;
   let detailPending = true;
   let standingsPending = false;
+  const places = {};
   const title = (name) => {
     const heading = $('teamEventTitle');
     heading.replaceChildren(document.createTextNode(team.number + (name ? ' ' : '')));
@@ -2091,47 +2126,17 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
     for (const division of divisionRows) if (!division.marked) { division.marked = true; solarScouting.markChances(division.matches, season, redraw); if (!division.partial && !/\bleague\b/i.test(event.name || '')) markDqs(division.matches || [], solarStats.disqualifications(division.matches, division.standings)); }
     const published = divisionRows.flatMap((division) => division.matches || []).filter(own);
     const matches = [...new Map([...initialMatches, ...published].map((match) => [match.id, match])).values()];
-    const scored = matches.filter((match) => match.completed && own(match));
-    const scores = scored.map((match) => ({label: match.name || 'Match', value: own(match).score}));
-    const opponents = scored.map((match) => match.alliances.find((side) => side !== own(match))?.score)
-      .filter(Number.isFinite);
-    const average = (values) => values.length ? oneDecimal(values.reduce((sum, n) => sum + n, 0) / values.length) : '—';
-    const tiles = [];
-    for (const division of divisionRows) {
-      const row = division.standings?.find((entry) => entry.team.id === team.id);
-      if (!row) continue;
-      tiles.push('<h3>' + escape(division.division?.name || 'Division standings') + '</h3><div class="stats">' +
-        [['Rank', row.rank], ['Wins', row.wins], ['Losses', row.losses], ['Ties', row.ties],
-          ['WP', row.wp], ['AP', row.ap], ['Strength points (SP)', row.sp],
-          ['AWP', row.awp], ['OPR', row.opr], ['DPR', row.dpr], ['CCWM', row.ccwm],
-          ['Event OpenSkill', row.skill?.rating], ['High score', row.highScore]].map(([label, value]) =>
-          metric(label, Number.isFinite(value) && value !== -1 ? oneDecimal(value) : '—')).join('') + '</div>');
-    }
-    const skills = supplements?.skills?.filter((row) => row.team.id === team.id) || [];
-    const awards = supplements?.awards?.filter((row) =>
-      row.recipients?.some((name) => String(name).toUpperCase() === team.number.toUpperCase())) || [];
-    output.innerHTML = '<p class="scout-links">' + teamLink(team.number, season) + ' · ' +
-      eventLink(event.sku, 'Open event') + '</p><div class="stats">' +
-      metric('Scored matches', scores.length) + metric('Avg alliance points', average(scores.map((entry) => entry.value))) +
-      metric('Avg opponent points', average(opponents)) + '</div>' + tiles.join('') +
-      (detailPending ? skeletonTable(['', '', '', ''], 3) : !tiles.length ?
-        (standingsPending
-          ? '<p role="status">Official qualification standings are still loading. <button type="button" id="retryTeamStandings">Retry</button></p>'
-          : '<p>This team has no posted qualification standing.</p>') : '') +
-      '<h3>Robot Skills and awards</h3>' +
-      (supplements ? '<div class="stats">' + (skills.length ? skills.map((row) =>
-        metric((row.type || 'Skills') + ' skills', shown(row.score) + (row.rank > 0 ? ' · #' + escape(row.rank) : ''))).join('') :
-        metric('Skills', supplements.skills ? 'No posted results' : 'Unavailable')) +
-        metric('Awards', supplements.awards ? awards.length : 'Unavailable') + '</div>' +
-        (awards.length ? '<ul>' + awards.map((row) => '<li>' + escape(row.title) + '</li>').join('') + '</ul>' : '') :
-        '<p role="status">' + (supplementaryFailed ? 'Skills and awards are unavailable.' : 'Loading Skills and awards…') + '</p>') +
-      '<h3>Match results and predictions</h3>' +
-      matchTable(matches, season, true, team.id);
+    for (const match of matches) if (places[match.id]) match.replay = places[match.id];
+    const top = dialog.scrollTop;
+    output.innerHTML = solarScouting.teamAtEvent({team, event: {...event, seasonId: season}, matches, divisions: divisionRows, supplements, failed: supplementaryFailed, pending: detailPending, standingsPending});
+    dialog.scrollTop = top;
     const retryStandings = $('retryTeamStandings');
     if (retryStandings) retryStandings.onclick = loadDetails;
   };
   const divisions = [...new Set(initialMatches.map((match) => match.division.id))];
   if (divisionId != null && !divisions.includes(divisionId)) divisions.push(divisionId);
+  solarWatch.load(season);
+  for (const division of divisions.length ? divisions : ['']) withStreamMarks(api('event', {sku: event.sku, ...(division !== '' && {division}), streams: 1}, {quick: true}).catch(() => ({})), event.sku).then((found) => { Object.assign(places, found); redraw(); }, () => {});
   const loadDetails = async () => {
     detailPending = true;
     redraw();
@@ -2470,9 +2475,15 @@ async function attachReplayControls(session) {
         showPlaying(target.getPlayerState() === 1);
       },
       onStateChange: ({data}) => { if (session === replaySession && [0, 1, 2].includes(data)) showPlaying(data === 1); },
-      onError: ({data}) => {
+      onError: async ({data}) => {
         if (session !== replaySession) return;
-        if ([101,150].includes(data)) blockedYouTubeVideos.set(replayUrl.pathname, data);
+        // One error number, two reasons: the owner said no, or YouTube wants this visitor to sign in.
+        if ([101, 150].includes(data)) {
+          const id = replayUrl.pathname.split('/').pop(), allowed = await solarWatch.plays(id);
+          if (session !== replaySession) return;
+          if (allowed) { clearTimeout(replayReadyTimer); replayController = undefined; replayDialog.classList.remove('ready'); replayMessage(solarWatch.CHECK); return; }
+          blockedYouTubeVideos.set(replayUrl.pathname, data);
+        }
         showYouTubeFallback(data);
       },
     }});
@@ -2503,7 +2514,7 @@ function showYouTubeFallback(code) {
   $('replayStatus').dataset.providerError = code;
   replayMessage([101,150].includes(code)
     ? 'This recording’s owner only lets it play on YouTube. It opens right where the match starts.'
-    : 'This recording did not play here. It opens on YouTube right where the match starts.', true);
+    : code === 100 ? 'This recording was taken down or made private.' : 'This recording did not play here. It opens on YouTube right where the match starts.', true);
   const at = replayPosition(), clock = [Math.floor(at / 3600), Math.floor(at / 60) % 60, at % 60].map((part, index) => index ? String(part).padStart(2, '0') : part);
   $('replayPoster').src = 'https://i.ytimg.com/vi/' + encodeURIComponent(replayUrl.pathname.split('/').pop()) + '/hqdefault.jpg';
   $('replayWatch').href = $('replayExternal').href;
@@ -2598,6 +2609,10 @@ document.addEventListener('click', (event) => {
     url.searchParams.set('enablejsapi','1');
     url.searchParams.set('origin',location.origin);
   }
+  // Known to play only on YouTube: straight there, at the second the match starts.
+  const place = solarWatch.placeOf(url.href);
+  if (place && !place.vimeo && solarWatch.outside.has(place.id)) { solarWatch.openOutside(place.id, place.at); return; }
+  if (place && !place.vimeo) solarWatch.plays(place.id).then((yes) => { if (!yes && session === replaySession && replayDialog.open && !replayDialog.classList.contains('elsewhere')) showYouTubeFallback(150); });
   replayUrl = url;
   replayController = undefined;
   const session = ++replaySession;

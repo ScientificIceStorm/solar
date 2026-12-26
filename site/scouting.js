@@ -400,6 +400,45 @@ function teamEvents({team, season, events, matches, details, history}) {
   ], {id: 'team-events-' + team.number, sort: 'date', down: true});
 }
 // One event's official numbers for one team.
+// One team at one event, for the pop-up behind a standings row: the record first, then where each
+// number sits among the teams of its division. [divisions]: the event's answers, one per division.
+function teamAtEvent({team, event, matches, divisions, supplements, failed, pending, standingsPending}) {
+  const season = event.seasonId, number = team.number, own = S.teamSeason(matches, number), league = isLeague(event);
+  const ranked = divisions.map((data) => ({data, row: data.standings?.find((entry) => entry.team.number === number)})).filter(({row}) => row).sort((a, b) => (b.row.wins + b.row.losses) - (a.row.wins + a.row.losses))[0];
+  const row = ranked?.row, rows = ranked?.data.standings || [], played = row ? row.wins + row.losses + row.ties : 0, everyone = [...new Map([...divisions.flatMap((data) => data.matches || []), ...matches].map((match) => [match.id, match])).values()];
+  const finish = S.alliances(S.played(everyone), rows).find((entry) => entry.teams.includes(number)), over = Date.parse(event.end || event.start) + 864e5 < Date.now();
+  const skills = skillsTotals(supplements?.skills).find((entry) => entry.number === number), awards = (supplements?.awards || []).filter((award) => award.recipients?.some((name) => String(name).toUpperCase() === number.toUpperCase()));
+  const outs = own.games.filter((game) => game.dq).length, quals = row && played ? row : own.quals, luck = own.expected === null ? null : own.actual - own.expected;
+  // The official qualification record settles filler matches that do not count.
+  const total = row && played ? {wins: row.wins + own.elims.wins, losses: row.losses + own.elims.losses, ties: row.ties + own.elims.ties} : own, count = total.wins + total.losses + total.ties;
+  const main = '<div class="stats stat-tiles">' + tile('Record', count ? record(total) : '—', 'Wins, losses and ties, playoffs included', count ? percent((total.wins + total.ties / 2) / count) + ' won' : '') +
+    (row?.rank > 0 ? tile('Qualification rank', '#' + row.rank, '', 'of ' + rows.length) : '') + (quals && (quals.wins + quals.losses + quals.ties) ? tile('Qualifications', record(quals)) : '') +
+    (finish ? tile('Playoffs', finish.champion ? 'Champions' : escape(finish.finish), '', own.elims.matches ? record(own.elims) : '') : over && row && everyone.some(S.isElimination) ? tile('Playoffs', 'Not picked') : '') +
+    tile('Average score', one(own.average), 'Average score of its alliances') + tile('Average against', one(own.conceded), 'Average score of the other alliances') + tile('High score', whole(own.high ?? row?.highScore)) + (own.matches > 1 ? tile('Low score', whole(own.low)) : '') +
+    (luck !== null ? tile('Wins vs predicted', signed(luck), 'Won ' + own.actual + ' of ' + own.forecast + '. The predictions expected ' + one(own.expected)) : '') +
+    (own.close.matches ? tile('Close matches', record(own.close), 'Decided by 10 points or fewer') : '') + (outs ? tile('Disqualified', outs, 'Counts as a loss, even when its alliance scored more') : '') + '</div>';
+  // Every number next to the same number of all the other teams in the division.
+  const field = (label, note, read, format = one, low = false) => {
+    const value = row && read(row), all = rows.map(read).filter(Number.isFinite);
+    if (!Number.isFinite(value) || all.length < 8 || new Set(all).size < 3) return '';
+    const ahead = 1 + all.filter((other) => low ? other < value : other > value).length;
+    return '<div data-tip="' + escape(note) + '"><span>' + label + '</span>' + S.plots.strip(value, all, {low}) + '<b>' + format(value) + '</b><small>#' + ahead + ' of ' + all.length + '</small></div>';
+  };
+  const games = (entry) => entry.wins + entry.losses + entry.ties;
+  const strips = [field('Points it adds (OPR)', 'Points a team adds to its alliance each match', (entry) => entry.opr), field('Points against (DPR)', 'Points opponents score against it. Lower is better', (entry) => entry.dpr, one, true),
+    field('Margin (CCWM)', 'OPR minus DPR', (entry) => entry.ccwm), field('Average score', 'Average alliance score in qualifications', (entry) => entry.averagePoints), field('High score', 'Best alliance score', (entry) => entry.highScore, whole),
+    field('Autonomous won', 'Share of autonomous periods won. Ties count half', (entry) => S.autoShare(entry.ap, games(entry), season), percent), field('Schedule (SP)', 'Strength of Schedule Points: higher means harder opponents', (entry) => games(entry) ? entry.sp / games(entry) : null),
+    field('OpenSkill here', 'Solar’s strength estimate from this division’s matches', (entry) => entry.skill?.rating)].filter(Boolean).join('');
+  const extra = row ? S.autoWinPoints(row, league) : null, posted = (value) => Number.isFinite(value) && value >= 0 ? whole(value) : '—';
+  const skillsHtml = skills ? '<div class="stats stat-tiles">' + tile('Skills', skills.score, 'Best driver run plus best autonomous run', skills.rank > 0 && Number.isFinite(skills.rank) ? '#' + skills.rank : '') + tile('Driver', skills.driver) + tile('Autonomous', skills.programming) + '</div>' : '<p class="status">' + (supplements ? 'No Skills runs here.' : failed ? 'Skills could not load.' : 'Loading Skills…') + '</p>';
+  return '<div class="stats-page team-at-event"><p class="scout-links">' + teamLink(number, season) + ' <a href="/event/' + encodeURIComponent(event.sku) + '?season=' + encodeURIComponent(season) + '#watch">Watch</a> ' + eventLink(event.sku, 'Open event', season) + '</p>' + main +
+    (awards.length ? '<p class="stat-read"><b>Won:</b> ' + awards.map((award) => escape(String(award.title || 'Award').replace(/\s*\((?:[A-Z0-9]+\/)*[A-Z0-9]+\)\s*$/, ''))).join(', ') + '</p>' : '') +
+    (strips ? block('Next to everyone here', 'Each bar is a group of teams. The yellow line is ' + escape(number) + '.', '<div class="strip-list">' + strips + '</div>') : pending ? skeletonTable(['', '', '', ''], 4) : standingsPending ? '<p class="status">Standings are still on their way. <button type="button" id="retryTeamStandings">Retry</button></p>' : '') +
+    (row ? block('Ranking points', '', '<div class="stats stat-tiles">' + tile('Win Points (WP)', posted(row.wp), 'What teams are ranked by', played ? one(row.wp / played) + ' a match' : '') + tile('Autonomous Points (AP)', posted(row.ap), 'First tie-break', played ? one(row.ap / played) + ' a match' : '') + tile('Schedule Points (SP)', posted(row.sp), 'Second tie-break', played ? one(row.sp / played) + ' a match' : '') + (Number.isFinite(extra) ? tile('Autonomous Win Points', extra, 'Extra Win Points earned in autonomous') : '') + '</div>') : '') +
+    (own.matches > 2 ? block('Every match', '', S.plots.teamTimeline(own.games, shortMatch, () => '')) : '') + block('Skills', '', skillsHtml) +
+    block('Matches', '', matchTable(matches, season, true, team.id)) + '</div>';
+}
+
 async function teamEventDetail(team, event, divisions) {
   const [results, extras] = await Promise.all([
     Promise.all((divisions.length ? divisions : [undefined]).map((division) =>
@@ -436,6 +475,6 @@ function teamPeople({team, season, matches, board}) {
     block('Opponents', 'Records are this team’s, against each opponent.', S.table(own.rivalList, columns(['Met', 'Record']), {id: 'rivals-' + team.number, sort: 'rating', down: true, limit: 12}));
 }
 
-globalThis.solarScouting = {ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
+globalThis.solarScouting = {teamAtEvent, ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
   matchLine, skillsTotals, eventLines, ratingsOf, record, one, whole, share, signed, tile, block, autoText, teamColumn, monthDay, place};
 })();

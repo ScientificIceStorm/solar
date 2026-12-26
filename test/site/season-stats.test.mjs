@@ -268,3 +268,14 @@ test('a team’s path runs forward in time and its gain compares with four weeks
   assert.equal(gain('3C', 60), null);
   assert.equal(path('9Z').length, 0);
 });
+
+test('a disqualified team loses, and its opponents get the win it had', () => {
+  const side = (color, score, ids, out) => ({color, score, teams: ids.map(team), ...(out && {disqualifiedTeamIds: out})});
+  const match = (id, red, out) => ({id, completed: true, round: 'qualification', matchNumber: id, name: 'Q' + id, started: '2026-12-18T1' + id + ':00:00Z', alliances: [side('red', red, [1, 2], out), side('blue', 60, [3, 4])]});
+  const record = (matches, number) => { const own = S.teamSeason(matches, number); return [own.wins, own.losses, own.ties].join('–'); };
+  assert.equal(record([match(1, 77, [1]), match(2, 77)], '1'), '1–1–0');
+  assert.equal(record([match(1, 77, [1])], '2'), '1–0–0');
+  assert.equal(record([match(1, 77, [1])], '3'), '1–0–0');
+  assert.equal(record([match(1, 60, [1])], '3'), '1–0–0');
+  assert.equal(record([match(1, 20, [1])], '3'), '1–0–0');
+});

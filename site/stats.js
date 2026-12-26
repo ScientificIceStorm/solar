@@ -283,7 +283,11 @@ function teamSeason(matches, number, {ratings = new Map(), top = new Set()} = {}
     if (!own) return null;
     const other = own === game.red ? game.blue : game.red;
     const chance = game.redChance === null ? null : own === game.red ? game.redChance : 1 - game.redChance;
-    return {...game, own, other, chance, result: game.winner === own ? 'W' : game.winner ? 'L' : 'T',
+    // A disqualified team loses the match for itself, whatever the score says.
+    const dq = Boolean(own.disqualifiedTeamIds?.includes(own.teams.find((team) => team.number === number)?.id));
+    // In qualifications an alliance with a disqualified team that did not lose gives its opponents the win.
+    const given = game.match.round === 'qualification' && game.winner !== own && other.disqualifiedTeamIds?.length > 0;
+    return {...game, own, other, chance, dq, given, result: dq ? 'L' : given ? 'W' : game.winner === own ? 'W' : game.winner ? 'L' : 'T',
       partners: own.teams.map((team) => team.number).filter((name) => name !== number), rivals: other.teams.map((team) => team.number)};
   }).filter(Boolean);
   const record = (list) => ({wins: list.filter((game) => game.result === 'W').length,
@@ -296,7 +300,7 @@ function teamSeason(matches, number, {ratings = new Map(), top = new Set()} = {}
   }
   for (let index = games.length - 1; index >= 0 && games[index].result === games.at(-1).result; index--) streak++;
   const scores = games.map((game) => game.own.score);
-  const forecast = games.filter((game) => game.chance !== null && game.result !== 'T');
+  const forecast = games.filter((game) => game.chance !== null && game.result !== 'T' && !game.dq && !game.given);
   const rated = (names) => names.filter((name) => ratings.has(name)).map((name) => ratings.get(name));
   const people = (pick) => {
     const found = new Map();
