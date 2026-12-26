@@ -148,3 +148,5 @@ html{overflow-x:clip}
 
 /* Theme switch (theme.js): the page cross-fades as a whole, so nothing eases on its own underneath. */
 .theme-shift,.theme-shift *,.theme-shift::before,.theme-shift ::before,.theme-shift ::after{transition:none!important}
+/* The top bar joins that picture instead of flipping on its own. */
+.theme-shift *{view-transition-name:none!important}
