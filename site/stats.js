@@ -89,11 +89,11 @@ function winningScore(winning, losing, share, step = 5) {
 // ---- Teams at one event ----
 // VEX's public results leave out who was disqualified, but the official standings show it: a
 // disqualified team gets 0 of its alliance's points for that qualification, no win, and if its
-// alliance outscored the other, the other side's teams get the win. So each team's missing points
+// alliance did not lose, the other side's teams get the win. So each team's missing points
 // say which of its matches they were, and everyone's official wins settle the choices that remain.
 // Returns match id → Set of team ids, or an empty Map unless the result explains the standings.
 function disqualifications(matches, standings) {
-  const games = (matches || []).filter((match) => match.round === 'qualification' && match.completed)
+  const games = (matches || []).filter((match) => match.round === 'qualification' && match.completed).sort((a, b) => a.matchNumber - b.matchNumber)
     .map((match) => ({id: match.id, sides: [side(match, 'red'), side(match, 'blue')]})).filter(({sides}) => sides.every((own) => own?.score >= 0));
   const own = new Map();
   for (const game of games) game.sides.forEach((entry, index) => entry.teams.forEach((team) => {
@@ -102,8 +102,13 @@ function disqualifications(matches, standings) {
   }));
   const chosen = new Map(), options = new Map(), official = new Map();
   for (const row of standings || []) {
-    const list = own.get(row.team.id) || [];
-    // A team that played an extra match that did not count cannot be worked out this way.
+    let list = own.get(row.team.id) || [];
+    // The schedule's last match is often filled up with teams for whom it does not count.
+    if (list.length === row.wins + row.losses + row.ties + 1 && list.at(-1).game === games.at(-1)) {
+      list = list.slice(0, -1);
+      own.set(row.team.id, list);
+    }
+    // Any other extra match cannot be told apart from the ones that count.
     if (!Number.isFinite(row.totalPoints) || !list.length || list.length !== row.wins + row.losses + row.ties) continue;
     official.set(row.team.id, row.wins);
     const missing = sum(list.map((entry) => entry.score)) - row.totalPoints;
@@ -126,7 +131,7 @@ function disqualifications(matches, standings) {
   const wins = (team) => own.get(team).filter(({game, index, score}) => {
     if (out(team, game.id)) return false;
     const other = game.sides[1 - index];
-    return score > other.score || (score < other.score && other.teams.some((rival) => out(rival.id, game.id)));
+    return score > other.score || other.teams.some((rival) => out(rival.id, game.id));
   }).length;
   if (!chosen.size) return new Map();
   const rivals = (team) => new Set([team, ...own.get(team).flatMap(({game, index}) => game.sides[1 - index].teams.map((rival) => rival.id))]);

@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import vm from 'node:vm';
+
+// The site's scripts are plain classic scripts that share one global, like in the page.
+const page = {console};
+page.globalThis = page;
+vm.createContext(page);
+for (const name of ['stats.js', 'plots.js']) vm.runInContext(readFileSync(new URL('../../site/' + name, import.meta.url), 'utf8'), page);
+const S = page.solarStats;
+
+let nextId = 1;
+const team = (number) => ({id: Number(number), number: String(number)});
+function match(matchNumber, red, redScore, blueScore, blue, {round = 'qualification', forecast} = {}) {
+  return {id: nextId++, round, matchNumber, instance: 1, completed: true, started: new Date(Date.UTC(2026, 9, 3, 9, matchNumber * 6)).toISOString(),
+    alliances: [{color: 'red', score: redScore, teams: red.map(team)}, {color: 'blue', score: blueScore, teams: blue.map(team)}], forecast};
+}
+// What the official table would say: disqualified teams get nothing, and their opponents the win.
+function standings(matches, out = new Map(), uncounted = new Map()) {
+  const rows = new Map();
+  for (const game of matches) for (const [own, other] of [[0, 1], [1, 0]]) for (const entry of game.alliances[own].teams) {
+    if (uncounted.get(game.id)?.includes(entry.id)) continue;
+    const row = rows.get(entry.id) || {team: entry, wins: 0, losses: 0, ties: 0, totalPoints: 0, highScore: 0};
+    rows.set(entry.id, row);
+    const gone = (id) => out.get(game.id)?.includes(id), mine = game.alliances[own].score, theirs = game.alliances[other].score;
+    if (gone(entry.id)) { row.losses++; continue; }
+    row.totalPoints += mine;
+    row.highScore = Math.max(row.highScore, mine);
+    if (mine > theirs || game.alliances[other].teams.some((rival) => gone(rival.id))) row.wins++;
+    else if (mine < theirs) row.losses++; else row.ties++;
+  }
+  return [...rows.values()];
+}
+// Eight teams, eight matches, every score different enough to tell apart.
+const schedule = () => [
+  match(1, [1, 2], 91, 40, [3, 4]), match(2, [5, 6], 33, 72, [7, 8]), match(3, [1, 3], 58, 58, [5, 7]), match(4, [2, 4], 17, 64, [6, 8]),
+  match(5, [1, 5], 103, 22, [4, 8]), match(6, [2, 7], 49, 81, [3, 6]), match(7, [1, 8], 76, 35, [2, 6]), match(8, [3, 5], 29, 44, [4, 7]),
+];
+const named = (found, matches) => matches.flatMap((game) => [...(found.get(game.id) || [])].map((id) => game.matchNumber + ':' + id)).sort();
+
+test('nobody is called disqualified when the official table matches the scores', () => {
+  const games = schedule();
+  assert.equal(S.disqualifications(games, standings(games)).size, 0);
+});
+
+test('a disqualified robot is found from its missing points and the win its opponents got', () => {
+  const games = schedule(), out = new Map([[games[4].id, [5]]]);
+  assert.deepEqual(named(S.disqualifications(games, standings(games, out)), games), ['5:5']);
+});
+
+test('a tie turns into a win for the other side too', () => {
+  const games = schedule(), out = new Map([[games[2].id, [3]]]);
+  assert.deepEqual(named(S.disqualifications(games, standings(games, out)), games), ['3:3']);
+});
+
+test('a last match that does not count for a team is not mistaken for a disqualification', () => {
+  const games = schedule(), uncounted = new Map([[games[7].id, [3]]]);
+  assert.equal(S.disqualifications(games, standings(games, new Map(), uncounted)).size, 0);
+});
+
+test('an official table that cannot be explained is left alone', () => {
+  const games = schedule(), rows = standings(games).map((row) => ({...row, wins: 0, losses: row.wins + row.losses + row.ties, ties: 0}));
+  assert.equal(S.disqualifications(games, rows).size, 0);
+});
+
+test('win chances are symmetric, rise with the rating and never claim to be certain', () => {
+  const rated = (mean) => ({mean, uncertainty: 4});
+  const even = S.winChance([rated(25), rated(25)], [rated(25), rated(25)]);
+  const some = S.winChance([rated(30), rated(25)], [rated(25), rated(25)]);
+  const huge = S.winChance([rated(80), rated(80)], [rated(5), rated(5)]);
+  assert.ok(Math.abs(even - .5) < 1e-6);
+  assert.ok(some > .55 && some < .75);
+  assert.ok(huge > .9 && huge < .906);
+  assert.ok(Math.abs(some + S.winChance([rated(25), rated(25)], [rated(30), rated(25)]) - 1) < 1e-6);
+});
+
+test('a forecast sent with a match is made honest the same way', () => {
+  const chance = (red) => S.redChance({forecast: {red}});
+  assert.equal(chance(undefined), null);
+  assert.equal(chance(.5), .5);
+  assert.ok(Math.abs(chance(.95) - .845) < .01, String(chance(.95)));
+  assert.ok(Math.abs(chance(.95) + chance(.05) - 1) < 1e-6);
+});
+
+test('0–0 is a match that was not played, and practice does not count', () => {
+  const games = S.played([match(1, [1, 2], 0, 0, [3, 4]), match(2, [1, 2], 12, 0, [3, 4]), match(3, [1, 2], 50, 40, [3, 4], {round: 'practice'})]);
+  assert.equal(games.length, 1);
+  assert.equal(games[0].margin, 12);
+});
+
+test('Autonomous Win Points are what is left after wins and ties, and unknown for leagues', () => {
+  const row = {wins: 5, losses: 2, ties: 1, wp: 14};
+  assert.equal(S.autoWinPoints(row), 3);
+  assert.equal(S.autoWinPoints(row, true), null);
+});
+
+test('a team without autonomous numbers is unknown, not zero', () => {
+  assert.equal(S.autoShare(null, 1, 204), null);
+  assert.equal(S.autoShare(0, 8, 204), 0);
+  assert.equal(S.autoShare(48, 8, 204), .5);
+});
+
+test('axis steps are round numbers that reach past the data', () => {
+  for (const [low, high] of [[0, 280], [0, 7], [-60, 240], [35, 98], [0, .9]]) {
+    const {step} = S.plots.ticks(low, high, 5);
+    const lead = step / 10 ** Math.floor(Math.log10(step) + 1e-9);
+    assert.ok([1, 2, 2.5, 5].some((value) => Math.abs(value - lead) < 1e-6), 'step ' + step);
+  }
+});
+
+const season = JSON.parse(readFileSync(new URL('../../site/data/trends/204.json', import.meta.url), 'utf8'));
+const teams = JSON.parse(readFileSync(new URL('../../site/data/team-stats/204.json', import.meta.url), 'utf8'));
+
+test('the season file agrees with itself', () => {
+  const t = season.totals, add = (list) => list.reduce((total, value) => total + value, 0);
+  assert.equal(t.red + t.blue + t.ties, t.matches);
+  assert.equal(t.qualifications + t.eliminations, t.matches);
+  assert.equal(add(season.calibration.map((row) => row.matches)), t.forecast);
+  assert.equal(add(season.calibration.map((row) => row.won)), t.favorites);
+  assert.equal(add(season.histogram.winning), t.matches - t.ties);
+  assert.equal(Object.keys(teams.teams).length, t.teams);
+  assert.equal(Object.keys(season.events).length, t.events);
+});
+
+test('the season’s forecasts come true about as often as they say', () => {
+  for (const {from, matches, won} of season.calibration) {
+    if (matches < 500) continue;
+    assert.ok(Math.abs(100 * won / matches - (from + 2.5)) < 3, from + '%: ' + (100 * won / matches).toFixed(1));
+  }
+});
