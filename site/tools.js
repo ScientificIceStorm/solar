@@ -218,7 +218,8 @@ function simulate(matches, standings, {runs = 2000} = {}) {
   }).sort((a, b) => a.place - b.place).map((row, spot) => ({...row, projected: spot + 1}));
 }
 function forecastTable(event, matches, standings) {
-  const rows = simulate(matches, standings);
+  // An event that is over can still list a match that was never played.
+  const rows = Date.parse(event.end || '') + 864e5 < Date.now() ? [] : simulate(matches, standings);
   if (!rows.length) return '';
   const chance = (value) => value > .995 ? '>99%' : value < .005 ? value ? '<1%' : '—' : Math.round(100 * value) + '%';
   return block('Where the ranking is heading', 'The matches still to play, simulated 2,000 times with Solar’s odds.', S.table(rows, [
@@ -283,12 +284,12 @@ function pickList(holder, data) {
       S.table(visible, [
         {key: 'fit', label: 'Fit', title: 'How well the team matches what you chose above, 0 to 100, compared with everyone here', format: (row) => '<b>' + whole(row.fit) + '</b>'},
         {...C.teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + escape(row.name) + '</small>'},
-        {key: 'mark', label: 'Mark', text: true, sort: (row) => ({want: 0, '': 1, no: 2, taken: 3})[row.mark], format: (row) => '<span class="marks">' + button(row, 'want', '★', 'Want') + button(row, 'no', 'No', 'Don’t want') + button(row, 'taken', 'Taken', 'Already picked') + '</span>'},
+        {key: 'mark', label: 'Mark', text: true, sort: (row) => ({want: 0, '': 1, no: 2, taken: 3})[row.mark], file: (row) => ({want: 'Want', no: 'No', taken: 'Taken'})[row.mark], format: (row) => '<span class="marks">' + button(row, 'want', '★', 'Want') + button(row, 'no', 'No', 'Don’t want') + button(row, 'taken', 'Taken', 'Already picked') + '</span>'},
         ...(saved.mine ? [{key: 'together', label: 'With you', title: 'Chance that you and this team beat an alliance of two typical top-' + deep + ' teams from here', format: (row) => row.together === null ? '—' : Math.round(100 * row.together) + '%'}] : []),
         {key: 'rank', label: 'Rank', low: true, format: (row) => shown(row.rank ?? -1)}, {key: 'overall', label: 'OpenSkill', format: (row) => one(row.overall)}, {key: 'scoring', label: 'OPR', format: (row) => one(row.scoring)}, {key: 'defense', label: 'DPR', low: true, format: (row) => one(row.defense)},
         {key: 'auto', label: 'Auto', title: 'Share of autonomous periods won', format: (row) => row.auto === null ? '—' : Math.round(100 * row.auto) + '%'}, {key: 'spread', label: 'Spread', title: 'How much scores move from match to match. Lower is steadier', low: true, format: (row) => Number.isFinite(row.spread) ? '±' + one(row.spread) : '—'},
         {key: 'skills', label: 'Skills', format: (row) => whole(row.skills)},
-        {key: 'note', label: 'Notes', text: true, sort: (row) => saved.notes[row.number] ? 0 : 1, format: (row) => '<input class="pick-note" data-note="' + escape(row.number) + '" value="' + escape(saved.notes[row.number] || '') + '" placeholder="Add a note" aria-label="Note about ' + escape(row.number) + '" maxlength="160">'},
+        {key: 'note', label: 'Notes', text: true, sort: (row) => saved.notes[row.number] ? 0 : 1, file: (row) => saved.notes[row.number], format: (row) => '<input class="pick-note" data-note="' + escape(row.number) + '" value="' + escape(saved.notes[row.number] || '') + '" placeholder="Add a note" aria-label="Note about ' + escape(row.number) + '" maxlength="160">'},
       ], {id: 'picks-' + event.sku, sort: 'fit', down: true, limit: 60, rowAttributes: (row) => row.mark ? 'class="picked-' + row.mark + '"' : ''});
   };
   draw();

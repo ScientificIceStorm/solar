@@ -129,3 +129,23 @@ test('the season’s forecasts come true about as often as they say', () => {
     assert.ok(Math.abs(100 * won / matches - (from + 2.5)) < 3, from + '%: ' + (100 * won / matches).toFixed(1));
   }
 });
+
+test('a table file quotes commas and never lets a cell run as a formula', () => {
+  assert.equal(S.csv([['Team', 'Name'], ['1A', 'Gears, Inc "B"'], ['2B', '=1+1'], ['3C', '-Synt4x'], ['4D', '-2.1'], ['5E', '+3%']]),
+    'Team,Name\r\n1A,"Gears, Inc ""B"""\r\n2B,\'=1+1\r\n3C,\'-Synt4x\r\n4D,-2.1\r\n5E,+3%\r\n');
+});
+
+test('a countdown reads like a person would say it', () => {
+  page.solarScouting = {}; page.solarTools = {};
+  vm.runInContext(readFileSync(new URL('../../site/matchday.js', import.meta.url), 'utf8'), page);
+  const {until, teamMatches} = page.solarMatchday, now = Date.UTC(2026, 9, 3, 9), at = (minutes) => until(now + minutes * 60000, now);
+  assert.deepEqual([at(0), at(12), at(60), at(125), at(1440), at(2 * 1440), at(-10), at(-300)],
+    ['now', 'in 12 min', 'in 1 h', 'in 2 h 5 min', 'in 1 day', 'in 2 days', 'due 10 min ago', 'due earlier']);
+  assert.equal(until(NaN), '');
+  // The same match, seen from either side.
+  const game = match(4, [1, 2], 30, 50, [3, 4], {forecast: {red: .5}});
+  const [red] = teamMatches([game], '1'), [blue] = teamMatches([game], '4');
+  assert.deepEqual([red.own, red.other, red.partners.join(), red.rivals.join()], [30, 50, '2', '3,4']);
+  assert.deepEqual([blue.own, blue.other, blue.partners.join(), blue.rivals.join()], [50, 30, '3', '1,2']);
+  assert.ok(Math.abs(red.chance + blue.chance - 1) < 1e-9);
+});

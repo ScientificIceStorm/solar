@@ -20,9 +20,9 @@ h2,h3{font-weight:500;letter-spacing:-.02em}
 .show-phone,.show-small{display:none}
 
 /* Chips and buttons */
-:where(.panel,#detail,.account,.map-canvas,.map-sidebar,dialog) :where(button:not([class])),.table-footer button,.favorite-button,.detail-tabs button,.account-button{
+:where(.panel,#detail,.account,.map-canvas,.map-sidebar,dialog) :where(button:not([class])),.table-footer>div button,.favorite-button,.detail-tabs button,.account-button{
   display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 17px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-chip-ink);font-size:14px;font-weight:600;line-height:1.3;transition:background-color .15s}
-:where(.panel,#detail,.account,.map-canvas,.map-sidebar,dialog) :where(button:not([class])):hover:not(:disabled),.table-footer button:hover:not(:disabled),.favorite-button:hover{background:var(--s-chip-hover)}
+:where(.panel,#detail,.account,.map-canvas,.map-sidebar,dialog) :where(button:not([class])):hover:not(:disabled),.table-footer>div button:hover:not(:disabled),.favorite-button:hover{background:var(--s-chip-hover)}
 .account-button,.favorite-button[aria-pressed=true]{background:var(--s-on);color:var(--s-on-ink)}
 
 /* Text fields */

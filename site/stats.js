@@ -402,8 +402,38 @@ function tableBody(key) {
     entry.label + '</button></th>').join('') + '</tr></thead><tbody>' + visible.map((row, index) => '<tr ' + rowAttributes(row) + '>' +
       cols.map((entry) => '<td data-label="' + escape(String(entry.label).replace(/<[^>]*>/g, '')) + '" class="' + (entry.text ? '' : 'numeric ') +
         (entry.className || '') + (entry.key === column.key ? ' sorted' : '') + '">' + entry.format(row, index) + '</td>').join('') + '</tr>').join('') +
-    '</tbody></table></div>' + (visible.length < ordered.length ? '<button type="button" class="show-more" data-more>Show more <span>' +
-      visible.length + ' of ' + ordered.length.toLocaleString('en-US') + '</span></button>' : '');
+    '</tbody></table></div>' + (visible.length < ordered.length || ordered.length > 7 ? '<div class="table-foot">' + (visible.length < ordered.length ? '<button type="button" class="show-more" data-more>Show more <span>' +
+      visible.length + ' of ' + ordered.length.toLocaleString('en-US') + '</span></button>' : '') + (ordered.length > 7 ? '<button type="button" class="quiet-button" data-download title="Every row of this table, for Excel or Google Sheets">Download table</button>' : '') + '</div>' : '');
+}
+
+// ---- Tables as a file ----
+const plain = (html) => { const holder = document.createElement('template'); holder.innerHTML = html; return holder.content; };
+const tidyText = (text) => { const value = String(text ?? '').replace(/\s+/g, ' ').trim(); return value === '—' ? '' : value; };
+// A team's cell holds its number with the name in small print below: two columns in a file.
+function sheet(rows, cols) {
+  const names = cols.map((entry) => entry.key === 'rank' ? 'Rank' : tidyText(plain(entry.label).textContent) || entry.key);
+  const cells = rows.map((row, index) => cols.map((entry) => {
+    if (entry.file) return [tidyText(entry.file(row)), ''];
+    const holder = plain(entry.format(row, index)), small = [...holder.querySelectorAll('small')].map((part) => { part.remove(); return tidyText(part.textContent); });
+    return [tidyText(holder.textContent), small.join(' ')];
+  }));
+  const extra = cols.map((_, at) => cells.some((row) => row[at][1]));
+  return [names.flatMap((name, at) => extra[at] ? [name, name === 'Team' ? 'Name' : name + ' details'] : [name]),
+    ...cells.map((row) => row.flatMap((pair, at) => extra[at] ? pair : [pair[0]]))];
+}
+// Text that starts like a formula is kept as text, so opening the file can never run anything.
+const csvCell = (value) => {
+  const text = /^[=@\t\r]/.test(value) || /^[+-]/.test(value) && !/^[+-][\d.]+%?$/.test(value) ? "'" + value : value;
+  return /[",\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
+};
+const csv = (lines) => lines.map((line) => line.map((value) => csvCell(String(value ?? ''))).join(',')).join('\r\n') + '\r\n';
+function download(name, lines) {
+  const link = document.createElement('a');
+  // The first character tells Excel the file is UTF-8, so accents and dashes come out right.
+  link.href = URL.createObjectURL(new Blob(['\ufeff' + csv(lines)], {type: 'text/csv;charset=utf-8'}));
+  link.download = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) + '.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
 
 // Sorting moves each row to its new place instead of swapping the table in one blink. Rows are told
@@ -424,12 +454,18 @@ function glideRows(holder, before) {
 // Headings that sort, "Show more", and the small dark label for whatever the pointer is on in a plot.
 function wire(document) {
   document.addEventListener('click', (event) => {
-    const button = event.target.closest?.('[data-stat-table] [data-sort], [data-stat-table] [data-more]');
+    const button = event.target.closest?.('[data-stat-table] [data-sort], [data-stat-table] [data-more], [data-stat-table] [data-download]');
     if (!button) return;
     const holder = button.closest('[data-stat-table]');
     const state = tables.get(holder.dataset.statTable);
     if (!state) return;
     event.stopPropagation();
+    if ('download' in button.dataset) {
+      const {rows, cols, sort, down} = state, heading = holder.closest('.stat-block, dialog')?.querySelector('h2, h3, header strong')?.textContent ||
+        document.querySelector('.detail-tabs [aria-pressed="true"]')?.textContent || '';
+      const page = [...document.querySelectorAll('h1')].find((title) => title.offsetParent)?.textContent || 'solarscout';
+      return download(page + ' ' + heading, sheet(sorted(rows, cols.find((entry) => entry.key === sort) || cols[0], down), cols));
+    }
     if (button.dataset.sort) {
       const column = state.cols.find((entry) => entry.key === button.dataset.sort);
       // A new column starts with its best value on top; clicking again flips it.
@@ -464,6 +500,6 @@ function wire(document) {
 
 globalThis.solarStats = {sum, mean, median, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
   autoShare, teamLines, alliances, teamSeason, winChance, redChance, percentile, eventLevel, eventGrade, isElimination, side,
-  table, wire, rowPlaces, glideRows};
+  table, wire, rowPlaces, glideRows, csv, sheet, download};
 if (globalThis.document) wire(document);
 })();

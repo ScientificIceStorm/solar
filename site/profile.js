@@ -16,10 +16,28 @@
     try { if (on) localStorage.setItem(SIGNED_IN, '1'); else localStorage.removeItem(SIGNED_IN); } catch {}
   };
 
-  // Favourites live on the account (Supabase user data) with the team you follow.
+  // Favourites live on the account (Supabase user data) with the team you follow. Without an account
+  // they stay in this browser, and move to the account at the first sign-in.
+  const LOCAL = 'solar-favorites', LIMIT = 24;
+  const lists = (saved) => ({teams: Array.isArray(saved?.teams) ? saved.teams.filter((team) => typeof team === 'string') : [],
+    events: Array.isArray(saved?.events) ? saved.events.filter((event) => typeof event?.sku === 'string') : []});
+  function localFavorites() {
+    try { return lists(JSON.parse(localStorage.getItem(LOCAL) || 'null')); } catch { return lists(); }
+  }
   function favorites(session = current) {
-    const saved = session?.user.user_metadata?.favorites || {};
-    return {teams: Array.isArray(saved.teams) ? saved.teams : [], events: Array.isArray(saved.events) ? saved.events : []};
+    return session ? lists(session.user.user_metadata?.favorites) : localFavorites();
+  }
+  let moving = false;
+  async function moveFavorites() {
+    const local = localFavorites();
+    if (moving || !local.teams.length && !local.events.length) return;
+    moving = true;
+    const saved = favorites();
+    const known = new Set(saved.events.map((event) => event.sku));
+    const data = await saveData({favorites: {teams: [...new Set([...saved.teams, ...local.teams])].slice(-LIMIT),
+      events: [...saved.events, ...local.events.filter((event) => !known.has(event.sku))].slice(-LIMIT)}});
+    try { if (data) localStorage.removeItem(LOCAL); } catch {}
+    moving = false;
   }
   // Every page's favourite buttons show whether that team or event is saved.
   function syncFavorites() {
@@ -59,6 +77,7 @@
     remember(Boolean(session));
     syncFavorites();
     listeners.forEach((listener) => listener(session));
+    if (session) moveFavorites();
     if (was !== Boolean(session) && location.pathname === '/' && !location.hash) dispatchEvent(new HashChangeEvent('hashchange'));
   }
   function connect() {
@@ -142,20 +161,20 @@
     if (await saveTeam(teamInput.value)) window.solarAccount?.show();
   };
   async function toggleFavorite(kind, item) {
-    await connect().catch(() => {});
-    if (!current) {
-      open(true);
-      status.textContent = 'Sign in to save favourite teams and events.';
-      return;
-    }
+    if (!current && remembered()) await connect().catch(() => {});
     const saved = favorites();
     if (kind === 'team') {
-      saved.teams = saved.teams.includes(item) ? saved.teams.filter((team) => team !== item) : [...saved.teams, item].slice(-24);
+      saved.teams = saved.teams.includes(item) ? saved.teams.filter((team) => team !== item) : [...saved.teams, item].slice(-LIMIT);
     } else {
       saved.events = saved.events.some((event) => event.sku === item.sku)
-        ? saved.events.filter((event) => event.sku !== item.sku) : [...saved.events, item].slice(-24);
+        ? saved.events.filter((event) => event.sku !== item.sku) : [...saved.events, item].slice(-LIMIT);
     }
-    await saveData({favorites: saved});
+    if (current) return void await saveData({favorites: saved});
+    try { localStorage.setItem(LOCAL, JSON.stringify(saved)); } catch {
+      open(true);
+      status.textContent = 'This browser cannot keep favourites. Sign in to save them.';
+    }
+    syncFavorites();
   }
   document.addEventListener('click', (event) => {
     const button = event.target.closest?.('[data-favorite-team],[data-favorite-event]');

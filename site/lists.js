@@ -77,6 +77,19 @@ function teamTable(rows, extras, season) {
       }).join('') + '</tr>';
     }).join('') + '</tbody></table></div></div>';
 }
+// The whole list as rows for a file: teams in the chosen view, or every Skills result.
+function listFile(view, rows, extras) {
+  if (view === 'skills') return [['Rank', 'Team', 'Name', 'Organization', 'Region', 'Score', 'Driver', 'Autonomous', 'Event', 'Date'],
+    ...rows.map((row) => [row.rank, row.teamNumber, row.teamName, row.organization, row.eventRegion || row.region || row.country, row.combinedScore, row.driverScore, row.programmingScore, row.eventSku, row.eventStartDate])];
+  const keys = VIEWS[choice.view][1];
+  return [['Solar rank', 'Team', 'Name', 'Organization', ...keys.map((key) => COLUMNS[key][0])], ...rows.map((row) => {
+    const x = extras?.get(row.teamNumber);
+    return [row.rank > 0 ? row.rank : '', row.teamNumber, row.teamName, row.organization, ...keys.map((key) => {
+      const value = reads(key, row, x);
+      return value === null || value === undefined || Number.isNaN(value) ? '' : String(COLUMNS[key][3](value, row, x)).replace(/<[^>]*>/g, '').replace(/^—$/, '');
+    })];
+  })];
+}
 function sortTeams(key) {
   const low = key === 'rank' || key === 'team' || key === 'region' || COLUMNS[key]?.[4];
   choice.down = choice.sort === key ? !choice.down : !low;
@@ -101,11 +114,45 @@ function eventFacts(sku, facts, season) {
 }
 
 // ---- Front page ----
+// The teams and events marked with a star: how each team is doing, and when it plays next.
+async function following(root, season) {
+  const {teams, events} = globalThis.solarProfile?.favorites || {teams: [], events: []};
+  const key = [season, ...teams, ...events.map((event) => event.sku)].join();
+  if (root.dataset.shown === key) return;
+  root.dataset.shown = key;
+  if (!teams.length && !events.length) { root.replaceChildren(); return; }
+  const [board, extras, calendar] = await Promise.all([C.seasonBoard(season), C.seasonTeams(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]);
+  if (root.dataset.shown !== key) return;
+  const byCode = new Map(calendar.map((event) => [event.sku, event])), now = Date.now(), I = globalThis.solarInsights;
+  const when = (event) => { const start = Date.parse(event.start), end = Date.parse(event.end || event.start) + 864e5; return now < start ? I.day(event.start) : now < end ? 'On now' : 'Finished'; };
+  const star = (attributes, name) => '<button type="button" class="favorite-button small" ' + attributes + ' aria-label="Stop following ' + escape(name) + '">★</button>';
+  root.innerHTML = '<section class="following event-section-enter"><h2>Following</h2><ul>' + teams.map((number) => {
+    const row = board?.get(number), x = extras?.get(number);
+    return '<li>' + star('data-favorite-team="' + escape(number) + '"', number) + '<span>' + teamLink(number, season) + '<small>' + escape(row?.teamName || '') + '</small></span><span class="follow-facts">' + (row?.rank ? '<b>#' + count(row.rank) + '</b>' : 'No results yet') +
+      (x && x.recentWins + x.recentLosses ? ' ' + x.recentWins + '–' + x.recentLosses + ' lately' : '') + '</span><small class="follow-next" data-next="' + escape(number) + '"></small></li>';
+  }).join('') + events.map((saved) => {
+    const event = byCode.get(saved.sku) || saved;
+    return '<li>' + star('data-favorite-event="' + escape(saved.sku) + '" data-name="' + escape(saved.name) + '"', saved.name) + '<span>' + eventLink(saved.sku, event.name, season) + '</span><span class="follow-facts">' + (event.start ? '<b>' + escape(when(event)) + '</b>' : '') + '</span><small class="follow-next">' + escape(locationText(event.location)) + '</small></li>';
+  }).join('') + '</ul></section>';
+  // One team at a time, so a long list never floods the data service.
+  for (const number of teams.slice(0, 12)) {
+    const slot = root.querySelector('[data-next="' + CSS.escape(number) + '"]');
+    const data = await recentApi('team', {seasonId: season, number, upcoming: 1}, 30).catch(() => null);
+    if (root.dataset.shown !== key || !slot?.isConnected) return;
+    const next = (data?.events || []).filter((event) => Date.parse(event.end || event.start) + 864e5 > Date.now()).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0];
+    slot.innerHTML = next ? (Date.parse(next.start) <= Date.now() ? 'Playing now at ' : 'Next, ' + escape(I.day(next.start)) + ': ') + eventLink(next.sku, next.name, season) : data ? 'No event planned yet' : '';
+  }
+}
 const homeLists = {season: '', html: ''};
 async function home(root, season) {
-  if (!season || homeLists.season === season && root.childElementCount) return;
+  if (!season) return;
+  const kept = homeLists.season === season && root.childElementCount;
+  if (!kept) root.innerHTML = '<div id="following"></div>';
+  following(root.querySelector('#following'), season);
+  if (kept) return;
   homeLists.season = season;
-  root.innerHTML = '<div class="home-lists">' + ('<section>' + skeletonTable(['', ''], 5) + '</section>').repeat(3) + '</div>';
+  const lists = root.appendChild(document.createElement('div'));
+  lists.innerHTML = '<div class="home-lists">' + ('<section>' + skeletonTable(['', ''], 5) + '</section>').repeat(3) + '</div>';
   const [trends, board, teams, calendar] = await Promise.all([C.seasonFile('trends', season), C.seasonBoard(season), C.seasonTeams(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]);
   if (homeLists.season !== season) return;
   const now = Date.now(), week = 7 * 864e5, I = globalThis.solarInsights;
@@ -119,7 +166,7 @@ async function home(root, season) {
     .filter((row) => Number.isFinite(row.recentEdge) && row.rank <= 1500 && through - Date.parse(row.last) < 4 * week).sort((a, b) => b.recentEdge - a.recentEdge || a.rank - b.rank).slice(0, 6);
   const section = (title, body, link, name) => body ? '<section><h2>' + title + '</h2>' + body + '<a class="more-link" href="' + link + '">' + name + '</a></section>' : '';
   const t = trends?.totals;
-  root.innerHTML = (t ? '<p class="home-facts"><span><b>' + count(t.matches) + '</b> matches</span><span><b>' + count(t.events) + '</b> events</span><span><b>' + count(t.teams) + '</b> teams</span><span><b>' + one(t.average) + '</b> average score</span><span><b>' +
+  lists.innerHTML = (t ? '<p class="home-facts"><span><b>' + count(t.matches) + '</b> matches</span><span><b>' + count(t.events) + '</b> events</span><span><b>' + count(t.teams) + '</b> teams</span><span><b>' + one(t.average) + '</b> average score</span><span><b>' +
       whole(Math.max(...(trends.records.high[0]?.score || [0]))) + '</b> highest score</span></p>' : '') + '<div class="home-lists event-section-enter">' +
     section('Coming up', coming.length ? '<ol class="team-list events">' + coming.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small><b>' + I.day(event.start) + '</b></li>').join('') + '</ol>' : '', '/#events', 'All events') +
     section('Top teams', best.length ? I.teamList(best.map((row) => ({number: row.teamNumber, row})), season, ({row}) => one(row.score), ({row}) => escape(row.teamName || '')) : '', '/#teams', 'All teams') +
@@ -153,5 +200,5 @@ async function find(query, season) {
 }
 const resultList = (items) => items.map(({href, label, name, note, kind}) => '<a href="' + escape(href) + '"' + (label ? ' data-title="' + escape(label) + '"' : kind === 'event' ? ' data-title="' + escape(name) + '"' : '') + '><strong>' + escape(label) + '</strong><span>' + escape(name) + '</span><small>' + escape(note || kind) + '</small></a>').join('');
 
-globalThis.solarLists = {choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, LEVELS, regionOf, keepEvent, eventFacts, home, find, resultList};
+globalThis.solarLists = {choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, LEVELS, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList};
 })();

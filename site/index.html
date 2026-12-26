@@ -18,6 +18,7 @@
   <script src="/plots.js?v=1" defer></script>
   <script src="/scouting.js?v=1" defer></script>
   <script src="/tools.js?v=1" defer></script>
+  <script src="/matchday.js?v=1" defer></script>
   <script src="/insights.js?v=1" defer></script>
   <script src="/lists.js?v=1" defer></script>
   <script src="/app.js?v=stats-1" defer></script>
@@ -101,7 +102,8 @@
         <div id="results" tabindex="0" role="region" aria-labelledby="title"></div>
         <div class="table-footer" id="pagination" hidden>
           <span id="range"></span>
-          <div><button id="previous" type="button">← Previous</button><button id="next" type="button">Next →</button></div>
+          <button type="button" id="downloadList" class="quiet-button" title="Every team in this list, for Excel or Google Sheets">Download table</button>
+          <div id="pages"><button id="previous" type="button">← Previous</button><button id="next" type="button">Next →</button></div>
         </div>
       </div>
     </section>

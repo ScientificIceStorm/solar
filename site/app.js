@@ -544,12 +544,14 @@ function render() {
     return fields.join(' ').toLowerCase().includes(query);
   });
   if (isTeams) filtered = solarLists.chooseTeams(filtered, teamExtras);
+  $('downloadList').onclick = () => solarStats.download('solarscout ' + (isTeams ? 'teams' : 'skills') + ' ' + ui.season.selectedOptions[0]?.textContent, solarLists.listFile(view, filtered, teamExtras));
   const indexing = isTeams && ratingIndexUpdating && !rows.length;
   ui.count.textContent = loading || listError || indexing ? '' : filtered.length.toLocaleString() + (isEvents ? ' events' : ' teams');
   const pageSize = pageSizeFor();
   const start = page * pageSize;
   const visible = filtered.slice(start, start + pageSize);
-  ui.pagination.hidden = isEvents || filtered.length <= pageSize;
+  ui.pagination.hidden = isEvents || !filtered.length;
+  $('pages').hidden = filtered.length <= pageSize;
   ui.range.textContent = (start + 1) + '–' + Math.min(start + pageSize, filtered.length) + ' of ' + filtered.length.toLocaleString();
   ui.previous.disabled = !page;
   ui.next.disabled = start + pageSize >= filtered.length;
@@ -1362,7 +1364,7 @@ function renderEvent(data, loadExtras) {
   const loadComparison = () => {
     if (comparisonAsked || !event.seasonId) return;
     comparisonAsked = true;
-    const redraw = () => { if (content.isConnected && ['stats', 'picklist'].includes(section)) renderSection(); };
+    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam'].includes(section)) renderSection(); };
     solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
     solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
     solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
@@ -1370,7 +1372,7 @@ function renderEvent(data, loadExtras) {
   const upcoming = Boolean(event.start && new Date(event.start) > new Date());
   const sections = [
     ...(upcoming ? [['roster', 'Teams'], ['stats', 'Preview']] : []),
-    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ['picklist', 'Pick list'], ['skills', 'Skills'],
+    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ['myteam', 'My team'], ['picklist', 'Pick list'], ['skills', 'Skills'],
     ...(!upcoming ? [['roster', 'Teams']] : []),
     ['bracket', '<span class="hide-narrow">Alliance bracket</span><span class="show-small">Bracket</span>'], ['awards', 'Awards'], ['information', 'Information'],
   ];
@@ -1533,6 +1535,18 @@ function renderEvent(data, loadExtras) {
         lines: solarScouting.eventLines({event, standings, matches, board: board.size ? board : null})});
       return;
     }
+    if (section === 'myteam') {
+      if (!animate && content.contains(document.activeElement) && document.activeElement.matches('select')) return;
+      // The page part stays the same one, so an update never ends the full screen.
+      let holder = animate ? null : content.querySelector(':scope > .matchday');
+      if (!holder) {
+        content.innerHTML = '<div class="stats-page matchday event-section-enter"></div>';
+        holder = content.firstChild;
+      }
+      if (board && (standings.length || matches.length || roster || rosterError)) solarMatchday.open(holder, {event, matches, standings, roster, board: board.size ? board : null, teams: seasonTeams});
+      else holder.innerHTML = skeletonTable(['', '', '', '', ''], 8);
+      return;
+    }
     const webcastLinks = section === 'matches' ? eventWebcastLinks(event, information) : [];
     const matchRows = section === 'matches' && information?.webcasts?.length ?
       matches.map((match) => ({...match, webcast: match.completed ? information.webcasts[0] : null})) : matches;
@@ -1569,7 +1583,7 @@ function renderEvent(data, loadExtras) {
         rosterError = error.status === 503 ? error.message : 'Could not load registered teams.';
       }).finally(() => {
         rosterLoading = false;
-        if (content.isConnected && ['roster', 'stats', 'picklist'].includes(section)) renderSection();
+        if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam'].includes(section)) renderSection();
       });
   };
   content.addEventListener('change', (change) => {
@@ -1609,12 +1623,12 @@ function renderEvent(data, loadExtras) {
   });
   function loadSection() {
     if (section === 'roster') loadRoster();
-    if (['stats', 'picklist'].includes(section)) {
+    if (['stats', 'picklist', 'myteam'].includes(section)) {
       loadComparison();
       if (upcoming || !matches.length) loadRoster();
     }
     if (['awards', 'skills', 'stats', 'picklist'].includes(section)) loadAwards();
-    if (['matches', 'bracket', 'stats'].includes(section)) loadExtras?.();
+    if (['matches', 'bracket', 'stats', 'myteam'].includes(section)) loadExtras?.();
     if (['information', 'matches'].includes(section) && !information && !informationPending) {
       informationPending = true;
       api('event', {sku: event.sku, information: 1}).then((result) => {

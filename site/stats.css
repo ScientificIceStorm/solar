@@ -327,3 +327,78 @@ tr.picked-taken .team-link{text-decoration:line-through}
   .pick-setup select{width:100%}
 }
 @media(max-width:380px){.leader-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* ---- Small quiet buttons under and beside tables ---- */
+.quiet-button{padding:10px 14px;border:0;border-radius:999px;background:none;color:var(--s-muted);font-size:14px;font-weight:600;transition:background-color .18s,color .18s}
+.quiet-button:hover{background:var(--s-chip);color:var(--s-ink)}
+.table-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:14px}
+.table-foot .show-more{margin-top:0}
+.table-foot>.quiet-button:first-child{margin-left:-14px}
+.table-footer>.quiet-button{margin-right:auto}
+
+/* ---- My team at an event ---- */
+.stats-page>.matchday-setup{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:0}
+.next-match{display:grid;grid-template-columns:minmax(230px,.8fr) 2fr;gap:26px clamp(32px,5vw,110px);align-items:start}
+.next-when h2{margin:0;color:var(--s-muted);font-size:17px;font-weight:500;letter-spacing:0}
+.next-when p{display:grid;gap:6px;margin:6px 0 0;color:var(--s-muted)}
+.next-when p b{color:var(--s-ink);font-size:clamp(38px,4.6vw,76px);font-weight:500;letter-spacing:-.045em;line-height:1}
+.next-sides{display:grid;grid-template-columns:1fr 1fr;gap:24px clamp(24px,4vw,80px)}
+.next-sides h3{margin:0 0 10px;color:var(--s-muted);font-size:14px;font-weight:500}
+.next-sides ul{display:grid;gap:14px;margin:0;padding:0;list-style:none}
+.next-sides li{display:grid;grid-template-columns:auto 1fr;gap:1px 12px;align-items:baseline}
+.next-sides li a{font-size:clamp(22px,2vw,34px);font-weight:600;letter-spacing:-.02em}
+.next-sides li span{overflow:hidden;color:var(--s-muted);text-overflow:ellipsis;white-space:nowrap}
+.next-sides li small{grid-column:1/-1;color:var(--s-muted);font-size:14px}
+.next-chance{grid-column:2;margin:0;color:var(--s-muted)}
+.next-chance b{color:var(--s-ink);font-size:22px;font-weight:600}
+.result{font-style:normal}
+.result.L,.result.DQ{color:var(--s-muted)}
+.result.W{font-weight:700}
+.matchday .match-name{padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-align:left}
+.matchday .match-name:hover{text-decoration:underline;text-underline-offset:3px}
+.matchday:fullscreen{overflow:auto;padding:clamp(24px,4vw,72px);background:var(--s-bg);color:var(--s-ink)}
+.pit-team{display:none}
+.matchday:fullscreen .pit-team{display:block;font-size:clamp(28px,2.6vw,50px);font-weight:600;letter-spacing:-.03em}
+.matchday:fullscreen .matchday-setup label{display:none}
+.matchday:fullscreen .next-when p b{font-size:clamp(56px,8.5vw,170px)}
+.matchday:fullscreen .next-when h2,.matchday:fullscreen .next-when span{font-size:clamp(20px,1.8vw,34px)}
+.matchday:fullscreen .next-sides li a{font-size:clamp(30px,3.4vw,66px)}
+.matchday:fullscreen .next-sides :is(li span,li small,h3){font-size:clamp(16px,1.2vw,24px)}
+.matchday:fullscreen .next-match{grid-template-columns:1fr;gap:clamp(28px,5vh,64px)}
+.matchday:fullscreen .next-chance{grid-column:1;font-size:24px}
+.matchday:fullscreen .next-chance b{font-size:40px}
+
+/* ---- Teams and events you follow, on the front page ---- */
+#following:not(:empty){margin-bottom:clamp(40px,7vh,72px)}
+.following h2{margin:0 0 6px;font-size:20px}
+.following ul{margin:0;padding:0;list-style:none}
+.following li{display:grid;grid-template-columns:32px minmax(170px,1.2fr) minmax(150px,.8fr) minmax(0,2fr);gap:4px 16px;align-items:center;min-height:50px;border-top:1px solid var(--s-line)}
+.following li:first-child{border-top:0}
+.following li>span:first-of-type a{font-weight:600}
+.following li>span:first-of-type small{margin-left:10px;color:var(--s-muted)}
+.follow-facts,.follow-next{color:var(--s-muted);font-size:14px}
+.follow-facts b{margin-right:6px;color:var(--s-ink);font-weight:600}
+@media (max-width:760px){
+  .next-match,.next-sides{grid-template-columns:1fr}
+  .next-chance{grid-column:1}
+  .following li{grid-template-columns:32px 1fr auto;padding:9px 0}
+  .follow-next{grid-column:2/-1}
+  .follow-next:empty{display:none}
+}
+
+/* ---- On paper: only the numbers, in ink ---- */
+@media print{
+  html:root:root[data-theme],html:root:root{--s-bg:#fff;--s-ink:#000;--s-sub:#222;--s-muted:#444;--s-line:#bbb;--s-soft:#fff;--s-chip:#eee;--s-chip-ink:#222;--s-rule:#0003;--s-red:#b3202f;--s-blue:#1f4fc4;--s-sun:#c98a00;--s-mark:#1f2734;--s-quiet:#c3c8d1;color-scheme:light}
+  @page{margin:14mm}
+  body{background:#fff;color:#000;font-size:11pt}
+  .masthead,footer,.detail-toolbar,.back-link,.favorite-button,.toolbar,.pick-actions,.pick-setup,.quiet-button,.show-more,.table-footer,.chart-tip,.match-actions,.metrics-help,.marks .mark-button[aria-pressed=false],.jump-list,.calendar-rail,.nav-indicator{display:none!important}
+  main,.stats-page,.panel{max-width:none!important;margin:0!important;padding:0!important}
+  .table-wrap{overflow:visible!important;-webkit-mask:none!important;mask:none!important}
+  table{width:100%;font-size:8.5pt}
+  th,td{position:static!important;padding:3pt 5pt!important}
+  thead{display:table-header-group}
+  tr,.stat-block>h2,figure,svg{break-inside:avoid}
+  .stat-block>h2{break-after:avoid}
+  a{color:inherit!important;text-decoration:none!important}
+  *{animation:none!important;transition:none!important}
+}
