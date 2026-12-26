@@ -3,7 +3,7 @@
 import {floorPoint} from "../import/camera.js?v=reader1";
 import {detect, onLoadingStatus, overlap} from "../import/detector.js?v=reader1";
 import {loadReader, MatchReader} from "../import/reader.js?v=reader1";
-import {card, mapControls, pointBars} from "../replay/team-panel.js?v=reader1";
+import {card, mapControls, pointBars} from "../replay/team-panel.js?v=official1";
 import {LiveMatch} from "./live-match.js?v=1";
 import {LiveTeams} from "./live-teams.js?v=1";
 

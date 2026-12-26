@@ -168,11 +168,12 @@ export function showTeams(given, before) {
   panel.setAttribute("aria-labelledby", "team-report-title");
   const title = el("h2", "What each team did"); title.id = "team-report-title";
   grid.append(...data.teams.map(entry => card(data, entry)));
-  const {estimate} = data, final = estimate && el("p", `Estimated final score: Red ${estimate.total[0]}, Blue ${estimate.total[1]}`, "team-final");
+  const {estimate} = data, official = data.finalScore?.some(Boolean) ? data.finalScore : null, shown = official || estimate?.total;
+  const final = shown && el("p", `${official ? "Final score" : "Estimated final score"}: Red ${shown[0]}, Blue ${shown[1]}`, "team-final");
   if (final) {
     const line = (name, pair) => `${name} ${pair[0]} to ${pair[1]}`;
-    final.append(el("span", [line("pins and toggles", estimate.pins), line("autonomous bonus", estimate.bonus), line("Midfield", estimate.midfield),
-      data.finalScore?.some(Boolean) ? line("official score", data.finalScore) : ""].filter(Boolean).join(", ")));
+    const parts = estimate && [line("pins and toggles", estimate.pins), line("autonomous bonus", estimate.bonus), line("Midfield", estimate.midfield)].join(", ");
+    final.append(el("span", official ? "Official score." + (estimate ? ` ScoutVision counted ${estimate.total[0]} to ${estimate.total[1]} from the video: ${parts}.` : "") : parts));
   }
   panel.append(title, ...(final ? [final] : []), pointBars(data), el("p", "Points a robot added for its alliance during the match, even if they were knocked off later. The autonomous bonus and Midfield parking are not included." +
     (open ? ` ${plural(open, "change")} of ${data.plays.length} could not be tied to one robot.` : ""), "muted"), mapControls(), grid);
