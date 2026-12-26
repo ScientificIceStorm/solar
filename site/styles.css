@@ -768,7 +768,8 @@ dialog[open]::backdrop{opacity:1}
 .watch-link:hover{text-decoration:underline;text-underline-offset:3px}
 .play-match.away{position:relative}
 .play-match.away i{position:absolute;top:1px;right:3px;font-size:9px;font-style:normal}
-.watch-row{margin:0 0 44px}
+.watch-row{min-width:0;margin:0 0 44px}
+.split-content:has(>.watch-row){grid-template-columns:minmax(0,1fr);min-width:0}
 .watch-row .section-heading{margin-bottom:16px}
 .watch-cards{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(220px,19vw,300px);gap:20px;overflow-x:auto;padding-bottom:10px;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:var(--s-line) transparent}
 .watch-cards a{display:block;color:inherit;text-decoration:none;scroll-snap-align:start}
