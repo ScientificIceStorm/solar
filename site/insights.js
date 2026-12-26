@@ -303,6 +303,9 @@ function open(root, {season, tab, args = []}) {
   state.args = args;
   root.querySelectorAll('[data-insight]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.insight === known)));
   state.indicator.sync();
+  // On a phone the row of tabs scrolls: bring the open one into view.
+  const strip = root.querySelector('.detail-tabs'), on = strip.querySelector('[aria-pressed="true"]');
+  strip.scrollTo({left: on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2, behavior: fresh ? 'auto' : 'smooth'});
   draw(true);
 }
 function draw(animate = false) {

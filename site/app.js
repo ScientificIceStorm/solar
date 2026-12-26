@@ -1254,7 +1254,8 @@ async function loadTeamDetail(code, season, id) {
       // this team's matches alone don't show.
       const skill = row?.skill?.matches ? row.skill : data.skill;
       if (skill?.matches) for (const [key, text] of [['rating', oneDecimal(skill.rating)], ['mean', oneDecimal(skill.mean)],
-        ['uncertainty', '±' + oneDecimal(skill.uncertainty)], ['rated', skill.matches]]) stats.querySelector('[data-stat=' + key + '] b').textContent = text;
+        ['uncertainty', '±' + oneDecimal(skill.uncertainty)], ['rated', skill.matches]]) stats.querySelector('[data-stat=' + key + '] b')?.replaceChildren(String(text));
+      else if (!data.skill?.matches && !partial) stats.querySelector('[data-stat=rating] b').textContent = 'Unrated';
       if (!row) return;
       const ranks = row.componentRanks || {};
       if (row.rank) stats.querySelector('[data-stat=solar] b').textContent = '#' + row.rank.toLocaleString();
@@ -1914,7 +1915,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   document.title = [team.number, team.teamName, 'solarscout.'].filter(Boolean).join(' · ');
   // Two ranks arrive a moment later (loadTeamDetail fills these in by name).
   const slot = (key, label) => '<span data-stat="' + key + '"><small>' + label + '</small><b>—</b></span>';
-  const headline = (skill?.matches || partial ? slot('rating', 'OpenSkill') : stat('OpenSkill', 'Unrated')) +
+  const headline = slot('rating', 'OpenSkill') +
     stat('Record', skill?.matches ? [skill.wins, skill.losses, skill.draws].join('–') : '—') +
     '<span data-stat="scout" title="' + scoutTitle + '" hidden><small>ScoutVision</small><b></b></span>';
   const ratings = skill?.matches ? slot('mean', 'Skill mean') + slot('uncertainty', 'Uncertainty') + slot('rated', 'Rated matches') : '';

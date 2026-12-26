@@ -73,7 +73,7 @@ function teamData(season, number, done) {
     seasons.set(key, {});
     const own = seasons.get(key);
     recentApi('team', {seasonId: season, number}).then((data) => { own.matches = data.matches || []; done(); }, () => { own.matches = []; done(); });
-    api('team', {seasonId: season, number, history: 1}, {quick: true}).then((data) => { own.history = data.events || []; done(); }, () => { own.history = []; done(); });
+    api('team', {seasonId: season, number, history: 1}).then((data) => { own.history = data.events || []; done(); }, () => { own.history = []; own.failed = true; done(); });
   }
   return seasons.get(key);
 }
@@ -111,13 +111,14 @@ const chanceBar = (chance, left, right, className = '') => '<div class="chance '
 const lineTones = ['sun', 'main', 'quiet', 'dotted'];
 function overlay(rows) {
   const lines = rows.map((team, index) => ({number: team.number, tone: lineTones[index], points: (team.history || []).filter((entry) => Number.isFinite(entry.rating) && Number.isFinite(Date.parse(entry.date))).map((entry) => ({...entry, at: Date.parse(entry.date)}))})).filter((line) => line.points.length > 1);
-  if (!lines.length) return '';
+  const waiting = rows.filter((team) => !team.history).map((team) => team.number), missing = rows.filter((team) => team.failed).map((team) => team.number);
+  const note = waiting.length ? 'Still working out ' + escape(waiting.join(' and ')) + '. This can take half a minute.' : missing.length ? 'Not available for ' + escape(missing.join(' and ')) + ' right now.' : '';
+  if (!lines.length) return note ? block('Rating after each event', note, '') : '';
   const all = lines.flatMap((line) => line.points), first = Math.min(...all.map((point) => point.at)), last = Math.max(...all.map((point) => point.at)), pad = Math.max(864e5, (last - first) * .02);
   const low = Math.min(0, ...all.map((point) => point.rating)), high = Math.max(...all.map((point) => point.rating)), {step} = P.ticks(low, high, 5);
   const months = [];
   for (const date = new Date(first - pad); date <= last + pad; date.setUTCDate(date.getUTCDate() + 1)) if (date.getUTCDate() === 1) months.push([date.getTime(), date.toLocaleDateString('en-US', {month: 'short', timeZone: 'UTC'})]);
-  const waiting = rows.filter((team) => !team.history).map((team) => team.number);
-  return block('Rating after each event', waiting.length ? 'Still loading ' + escape(waiting.join(' and ')) + '.' : '', P.figure({height: 320, label: 'OpenSkill rating of each team after each of its events', x: {min: first - pad, max: last + pad, ...(months.length > 1 ? {ticks: months} : {format: (at) => C.monthDay(at)})}, y: {min: Math.floor(low / step) * step, max: Math.ceil(high / step) * step, unit: 'OpenSkill'},
+  return block('Rating after each event', note, P.figure({height: 320, label: 'OpenSkill rating of each team after each of its events', x: {min: first - pad, max: last + pad, ...(months.length > 1 ? {ticks: months} : {format: (at) => C.monthDay(at)})}, y: {min: Math.floor(low / step) * step, max: Math.ceil(high / step) * step, unit: 'OpenSkill'},
     key: lines.map((line) => ['stroke ' + (line.tone === 'main' ? '' : line.tone === 'dotted' ? 'dotted-key' : line.tone), line.number]),
     layers: lines.flatMap((line) => [{type: 'line', tone: line.tone, points: line.points.map((point) => [point.at, point.rating])}, {type: 'dots', size: 3.2, tone: line.tone === 'dotted' ? 'quiet' : line.tone, data: line.points.map((point) => ({x: point.at, y: point.rating, tip: line.number + ' after ' + shortEvent(point.name) + '\n' + one(point.rating) + (point.rank ? ', #' + count(point.rank) : '') + '\n' + point.wins + '–' + point.losses + ' so far'}))}])}));
 }

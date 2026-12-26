@@ -33,7 +33,7 @@
     link.className = 'map-event';
     link.href = '/event/' + encodeURIComponent(event.sku);
     const title = document.createElement('strong');
-    title.textContent = event.name;
+    title.textContent = shortEvent(event.name);
     const details = document.createElement('small');
     const date = Date.parse(event.start);
     details.textContent = [event.location?.city, event.location?.country, Number.isFinite(date) ?
