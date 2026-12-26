@@ -28,11 +28,15 @@ const boards = new Map();
 function seasonBoard(season) {
   if (!boards.has(season)) {
     boards.set(season, api('openskill', {seasonId: season, gradeLevel: 'All'})
-      .then(({rows}) => rows?.length ? new Map(rows.map((row) => [row.teamNumber, row])) : null)
+      .then(({rows}) => rows?.length ? Object.assign(new Map(rows.map((row) => [row.teamNumber, row])), {typical: S.typicalScore(rows)}) : null)
+      .then((board) => { if (board) knownBoards.set(Number(season), board); return board; })
       .catch(() => null).then((board) => { if (!board) boards.delete(season); return board; }));
   }
   return boards.get(season);
 }
+// The same, for a page that cannot wait: whatever has arrived already.
+const knownBoards = new Map();
+const knownBoard = (season) => knownBoards.get(Number(season));
 // {number: {high, median, …}} from the season's team rows, which are stored as plain lists.
 const teamRows = new Map();
 function seasonTeams(season) {
@@ -177,7 +181,7 @@ function event({event, standings, matches, skills, board, trends}) {
   ].filter(([, rows]) => rows.length);
 
   return tiles +
-    solarTools.forecastTable(event, matches, standings) +
+    solarTools.forecastTable(event, matches, standings, board) +
     (games.length >= 8 ? block('Every score', 'Each match has two marks, one per alliance.', S.plots.scoreTimeline(games, shortMatch)) + '<div class="stat-pair">' +
       block('Score distribution', '', S.plots.scoreDistribution(won, lost, step, {mean: total.average, median: total.median, deviation: S.deviation(scores)})) +
       block('Chance of winning by score', sentence, S.plots.winCurve(won, lost, step)) + '</div>' : '') +
@@ -390,6 +394,6 @@ function teamPeople({team, season, matches, board}) {
     block('Opponents', 'Records are this team’s, against each opponent.', S.table(own.rivalList, columns(['Met', 'Record']), {id: 'rivals-' + team.number, sort: 'rating', down: true, limit: 12}));
 }
 
-globalThis.solarScouting = {event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonTeams, seasonEvents,
+globalThis.solarScouting = {event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, knownBoard, seasonTeams, seasonEvents,
   matchLine, skillsTotals, eventLines, ratingsOf, record, one, whole, share, signed, tile, block, autoText, teamColumn, monthDay, place};
 })();

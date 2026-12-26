@@ -1,5 +1,5 @@
 // Scouting tools: compare teams, predict any match, simulate where a ranking is heading, keep a pick
-// list for alliance selection, and one card per match. Chances use the same OpenSkill formula as the
+// list for alliance selection, and one card per match. Chances use the same formula as the
 // predictions everywhere else on Solar (solarStats.winChance).
 (() => {
 const S = globalThis.solarStats, P = S.plots, C = globalThis.solarScouting;
@@ -50,12 +50,13 @@ function wireFields(root, board, onPick) {
   });
 }
 const address = (tab, teams) => { history.replaceState(history.state, '', '/#insights/' + tab + teams.map((team) => '/' + team).join('')); routed = location.href; };
-const skillOf = (board, number) => { const skill = board?.get(number)?.skill; return Number.isFinite(skill?.mean) && Number.isFinite(skill?.uncertainty) ? skill : null; };
-// Points an alliance is likely to score: what its teams usually add, moved by how much the other side usually allows.
-function expectedScore(own, other, typical) {
-  if (![...own, ...other].every((row) => Number.isFinite(row?.opr) && Number.isFinite(row?.dpr))) return null;
-  return Math.max(0, S.sum(own.map((row) => row.opr)) + S.sum(other.map((row) => row.dpr)) - typical);
+const skillOf = S.teamOf;
+// The usual score in the last four weeks with results, because scores climb through a season.
+function usualScore(trends, board) {
+  const weeks = (trends?.weeks || []).filter((week) => week.matches >= 50).slice(-4), matches = S.sum(weeks.map((week) => week.matches));
+  return matches ? S.sum(weeks.map((week) => week.average * week.matches)) / matches : board?.typical;
 }
+const likelyScores = (red, blue, board, trends) => { const usual = usualScore(trends, board); return [S.expectedScore(red, blue, usual), S.expectedScore(blue, red, usual)]; };
 
 // ---- Compare teams ----
 const MEASURES = [
@@ -102,7 +103,7 @@ function compare(body, state, animate) {
 }
 // With the same unknown partner on both sides, only the two teams' own ratings decide the odds.
 function headline([a, b], board) {
-  const partner = {mean: 25, uncertainty: 25 / 3};
+  const partner = {mean: 25, uncertainty: 25 / 3, adds: 0, allows: 0};
   const chance = S.winChance([skillOf(board, a.number), partner], [skillOf(board, b.number), partner]);
   const [better, worse, value] = chance >= .5 ? [a, b, chance] : [b, a, 1 - chance];
   return '<div class="versus"><p class="stat-read"><b>' + escape(better.number) + '</b> would beat <b>' + escape(worse.number) + '</b> about <b>' + Math.round(100 * value) + '%</b> of the time if both had an equally good partner.</p>' + chanceBar(chance, a.number, b.number, 'neutral') + '</div>';
@@ -142,15 +143,14 @@ function meetings(rows, season) {
 function predict(body, state, animate) {
   const {board, season, trends} = state;
   const slots = Array.from({length: 4}, (_, index) => tidy((state.args || [])[index] === '-' ? '' : (state.args || [])[index]));
-  const chosen = slots.filter(Boolean), ready = chosen.length === 4 && chosen.every((number) => skillOf(board, number)), typical = trends?.totals?.average ?? 60;
-  const [red, blue] = [slots.slice(0, 2), slots.slice(2)].map((side) => side.map((number) => board?.get(number)));
+  const chosen = slots.filter(Boolean), ready = chosen.length === 4 && chosen.every((number) => skillOf(board, number));
   let result = '';
   if (ready && new Set(chosen).size < 4) result = none('A team can only be in one spot.');
   else if (ready) {
-    const chance = S.winChance(slots.slice(0, 2).map((number) => skillOf(board, number)), slots.slice(2).map((number) => skillOf(board, number)));
-    const scores = [expectedScore(red, blue, typical), expectedScore(blue, red, typical)];
+    const [red, blue] = [slots.slice(0, 2), slots.slice(2)].map((side) => side.map((number) => skillOf(board, number)));
+    const chance = S.winChance(red, blue), scores = likelyScores(red, blue, board, trends);
     // Trades worth knowing: how the chance moves if red had one of the others instead.
-    result = '<div class="versus">' + chanceBar(chance, 'Red', 'Blue') + (scores.every(Number.isFinite) ? '<p class="stat-read">Likely score around <b class="red">' + Math.round(scores[0]) + '</b> to <b class="blue">' + Math.round(scores[1]) + '</b>, going by each team’s OPR and DPR.</p>' : '') + '</div>' +
+    result = '<div class="versus">' + chanceBar(chance, 'Red', 'Blue') + (scores.every(Number.isFinite) ? '<p class="stat-read">Likely score around <b class="red">' + Math.round(scores[0]) + '</b> to <b class="blue">' + Math.round(scores[1]) + '</b>. Half the time a score lands within 26 points of this.</p>' : '') + '</div>' +
       block('What each team brings', '', S.table(slots.map((number, index) => ({number, side: index < 2 ? 'Red' : 'Blue', index, row: board.get(number), extra: state.teams?.get(number)})), [
         {key: 'index', label: 'Side', text: true, format: (team) => '<span class="' + team.side.toLowerCase() + '">' + team.side + '</span>'},
         {key: 'number', label: 'Team', text: true, className: 'stat-team', format: (team) => teamLink(team.number, season) + '<small>' + escape(team.row.teamName || '') + '</small>'},
@@ -179,7 +179,7 @@ function predict(body, state, animate) {
 // Plays the remaining qualification matches [runs] times with Solar's odds and ranks every run the
 // way VEX does: Win Points, then Autonomous Points, then strength of schedule. The same schedule
 // always gives the same answer, because the random numbers start from a fixed seed.
-function simulate(matches, standings, {runs = 2000} = {}) {
+function simulate(matches, standings, {runs = 2000, board} = {}) {
   const left = (matches || []).filter((match) => match.round === 'qualification' && !match.completed && S.side(match, 'red')?.teams.length && S.side(match, 'blue')?.teams.length);
   const rows = (standings || []).filter((row) => row.team?.number);
   if (!left.length || !rows.length) return [];
@@ -189,7 +189,7 @@ function simulate(matches, standings, {runs = 2000} = {}) {
   // A team's own rate, pulled toward the event's until it has played enough to tell.
   const awpRate = awps.map((value, at) => (value + 4 * usual) / (played[at] + 4)), apRate = rows.map((row, at) => (Math.max(0, row.ap) + 3 * perMatch) / (played[at] + 3));
   const games = left.map((match) => ({red: S.side(match, 'red').teams.map((team) => index.get(team.number)).filter((at) => at !== undefined), blue: S.side(match, 'blue').teams.map((team) => index.get(team.number)).filter((at) => at !== undefined),
-    chance: S.redChance(match) ?? .5}));
+    chance: S.redChance(match, board) ?? .5}));
   const remaining = Array(size).fill(0);
   for (const game of games) for (const at of [...game.red, ...game.blue]) remaining[at]++;
   const total = played.map((value, at) => Math.max(1, value + remaining[at]));
@@ -217,12 +217,12 @@ function simulate(matches, standings, {runs = 2000} = {}) {
     return {number: row.team.number, rank: row.rank, wp: Math.max(0, row.wp), left: remaining[team], place: sum / runs, best: at(counts, .1), worst: at(counts, .9), eight: eight / runs, first: counts[1] / runs};
   }).sort((a, b) => a.place - b.place).map((row, spot) => ({...row, projected: spot + 1}));
 }
-function forecastTable(event, matches, standings) {
+function forecastTable(event, matches, standings, board) {
   // An event that is over can still list a match that was never played.
-  const rows = Date.parse(event.end || '') + 864e5 < Date.now() ? [] : simulate(matches, standings);
+  const rows = Date.parse(event.end || '') + 864e5 < Date.now() ? [] : simulate(matches, standings, {board});
   if (!rows.length) return '';
   const chance = (value) => value > .995 ? '>99%' : value < .005 ? value ? '<1%' : '—' : Math.round(100 * value) + '%';
-  return block('Where the ranking is heading', 'The matches still to play, simulated 2,000 times with Solar’s odds.', S.table(rows, [
+  return block('Where the ranking is heading', 'The matches still to play, simulated 2,000 times with Solar’s odds. Tested halfway through 44 events, 87% of teams ended in their likely range.', S.table(rows, [
     {key: 'projected', label: 'Predicted', low: true, format: (row) => String(row.projected)}, C.teamColumn(event.seasonId),
     {key: 'rank', label: 'Now', low: true, format: (row) => shown(row.rank)}, {key: 'wp', label: 'WP now', format: (row) => shown(row.wp)}, {key: 'left', label: 'Matches left', format: (row) => String(row.left)},
     {key: 'place', label: 'Likely finish', low: true, title: 'Eight times out of ten it finishes in this range', format: (row) => row.best === row.worst ? String(row.best) : row.best + ' to ' + row.worst},
@@ -271,7 +271,7 @@ function pickRows({event, roster, lines, board, teams, skills, saved}) {
     for (const row of rows) row[key + 'Share'] = Number.isFinite(row[key]) ? S.percentile(low ? -row[key] : row[key], values) : null;
   }
   const strongest = rows.map((row) => skillOf(board, row.number)).filter(Boolean).sort((a, b) => b.rating - a.rating).slice(0, 16);
-  const rival = strongest.length >= 4 ? {mean: S.mean(strongest.map((skill) => skill.mean)), uncertainty: S.mean(strongest.map((skill) => skill.uncertainty))} : null, me = skillOf(board, saved.mine);
+  const rival = strongest.length >= 4 ? {mean: S.mean(strongest.map((skill) => skill.mean)), uncertainty: S.mean(strongest.map((skill) => skill.uncertainty)), adds: S.mean(strongest.map((skill) => skill.adds ?? NaN)), allows: S.mean(strongest.map((skill) => skill.allows ?? NaN))} : null, me = skillOf(board, saved.mine);
   for (const row of rows) {
     const parts = WANTS.map(([, key]) => [saved.wants[key], row[key + 'Share'] ?? .25]), weight = S.sum(parts.map(([level]) => level));
     row.fit = weight ? 100 * S.sum(parts.map(([level, value]) => level * value)) / weight : null;
@@ -360,16 +360,17 @@ async function matchCard(match, {season, event, standings}) {
     const official = new Map((standings || []).map((row) => [row.team.number, row]));
     const line = (team, color) => { const row = board?.get(team.number); return {number: team.number, color, dq: S.side(match, color).disqualifiedTeamIds?.includes(team.id), row, extra: teams?.get(team.number), here: official.get(team.number)}; };
     const rows = [...red.teams.map((team) => line(team, 'red')), ...blue.teams.map((team) => line(team, 'blue'))];
-    const chance = S.redChance(match), played = match.completed && red.score >= 0 && blue.score >= 0;
-    const rate = (row) => row.here && Number.isFinite(row.here.opr) ? row.here : row.row, typical = trends?.totals?.average ?? 60;
-    const expected = [expectedScore(rows.filter((row) => row.color === 'red').map(rate), rows.filter((row) => row.color === 'blue').map(rate), typical), expectedScore(rows.filter((row) => row.color === 'blue').map(rate), rows.filter((row) => row.color === 'red').map(rate), typical)];
+    const chance = S.redChance(match, board), played = match.completed && red.score >= 0 && blue.score >= 0;
+    const rate = (row) => row.here && Number.isFinite(row.here.opr) ? row.here : row.row;
+    // Only before a match: afterwards the ratings already contain its result.
+    const expected = played ? [] : likelyScores(...[red, blue].map((side) => side.teams.map((team) => skillOf(board, team.number))), board, trends);
     const favorite = Number.isFinite(chance) && chance !== .5 ? chance > .5 ? 'Red' : 'Blue' : null, winner = played && red.score !== blue.score ? red.score > blue.score ? 'Red' : 'Blue' : null;
     const when = match.started || match.scheduled;
     const notes = [favorite && winner ? favorite === winner ? favorite + ' was favored and won.' : 'An upset: ' + winner.toLowerCase() + ' had a ' + percent(winner === 'Red' ? chance : 1 - chance) + ' chance.' : favorite ? favorite + ' is favored.' : '',
       played ? red.score === blue.score ? 'A tie.' : 'Decided by ' + Math.abs(red.score - blue.score) + '.' : '', [match.field, Number.isFinite(Date.parse(when)) ? new Date(when).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : ''].filter(Boolean).join(', ')].filter(Boolean).join(' ');
     output.innerHTML = '<div class="match-score-line"><span class="red' + (winner === 'Blue' ? ' lost' : '') + '">' + red.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span><b>' + (played ? '<span class="red">' + red.score + '</span><i>–</i><span class="blue">' + blue.score + '</span>' : '<i>vs</i>') + '</b><span class="blue' + (winner === 'Red' ? ' lost' : '') + '">' + blue.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span></div>' +
       '<p class="stat-note">' + escape(notes) + '</p>' + (Number.isFinite(chance) ? '<h3>Chance before the match</h3>' + chanceBar(chance, 'Red', 'Blue') : '') +
-      (expected.every(Number.isFinite) ? '<p class="stat-note">OPR and DPR point to about ' + Math.round(expected[0]) + ' to ' + Math.round(expected[1]) + (played ? ', using results that include this match.' : '.') + '</p>' : '') +
+      (expected.length && expected.every(Number.isFinite) ? '<p class="stat-note">Likely score around ' + Math.round(expected[0]) + ' to ' + Math.round(expected[1]) + '.</p>' : '') +
       S.table(rows.map((row, index) => ({...row, index})), [
         {key: 'index', label: 'Team', text: true, className: 'stat-team', format: (row) => '<span class="' + row.color + '">' + teamLink(row.number, season) + '</span>' + (row.dq ? ' <span class="dq-tag" title="Disqualified">DQ</span>' : '') + '<small>' + escape(row.row?.teamName || '') + '</small>'},
         ...(standings?.length ? [{key: 'rank', label: 'Rank here', low: true, sort: (row) => row.here?.rank ?? null, format: (row) => shown(row.here?.rank ?? -1)}, {key: 'record', label: 'Record here', sort: (row) => row.here ? row.here.wins - row.here.losses : null, format: (row) => row.here ? record(row.here) : '—'}] : []),
@@ -389,5 +390,5 @@ async function matchCard(match, {season, event, standings}) {
   if (matchCard.token === token && dialog.open) draw();
 }
 
-globalThis.solarTools = {compare, predict, simulate, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, expectedScore, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
+globalThis.solarTools = {compare, predict, simulate, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
 })();

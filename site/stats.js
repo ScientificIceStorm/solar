@@ -320,7 +320,7 @@ function teamSeason(matches, number, {ratings = new Map(), top = new Set()} = {}
   };
 }
 
-// Chance that the first alliance beats the second, from OpenSkill ratings ({mean, uncertainty}).
+// Chance that the first alliance beats the second. Teams come from teamOf, or are {mean, uncertainty}.
 // The same formula as SolarMatchAnalysis._openSkillForecast, then made honest.
 const BETA = 25 / 6;
 // Raw ratings are too sure of themselves: favorites given 95% won only 85% of the time. These two
@@ -328,19 +328,54 @@ const BETA = 25 / 6;
 // it, where every step from 50% to 90% then came true within about 2 points (bin/solar_trends.dart
 // uses the same ones). The top is 90.5%, because any robot can break.
 const honest = (z) => .095 + .81 * normal(.88 * z);
-// Red's chance before a match, from the forecast sent with it. Null when nobody could tell.
-function redChance(match) {
+
+// Ratings only learn from who won. What teams usually score and allow says more: together they
+// picked 69.7% of the 6,178 matches after Nov 14, 2026 right, ratings alone 65.5%. Everything here
+// was fitted on the matches before that day, with each team's numbers as they stood back then.
+// A team's numbers for the odds, from its row in the season's ratings.
+function teamOf(board, number) {
+  const row = board?.get(number), skill = row?.skill;
+  if (!Number.isFinite(skill?.mean) || !Number.isFinite(skill?.uncertainty)) return null;
+  const known = Number.isFinite(row.opr) && Number.isFinite(row.dpr) && row.scoredMatches > 0 && board.typical > 0;
+  // Compared with half an alliance's usual score, and counted less for a team with few matches.
+  const compared = (points) => (points / board.typical - .5) * row.scoredMatches / (row.scoredMatches + 4);
+  return {mean: skill.mean, uncertainty: skill.uncertainty, rating: skill.rating ?? 0, ...(known ? {adds: compared(row.opr), allows: compared(row.dpr)} : {})};
+}
+// The season's usual alliance score, from the ratings themselves.
+function typicalScore(rows) {
+  const scored = rows.filter((row) => row.scoredMatches > 0 && Number.isFinite(row.averagePoints));
+  return scored.length ? sum(scored.map((row) => row.averagePoints * row.scoredMatches)) / sum(scored.map((row) => row.scoredMatches)) : null;
+}
+const hasPoints = (teams) => teams.length > 0 && teams.every((team) => Number.isFinite(team?.adds) && Number.isFinite(team?.allows));
+// What an alliance is likely to score, as a share of the usual score.
+const scoreShare = (own, other) => 1.12 + .83 * sum(own.map((team) => team.adds)) + .29 * sum(other.map((team) => team.allows));
+function expectedScore(own, other, usual) {
+  return hasPoints(own) && hasPoints(other) && usual > 0 ? Math.max(0, usual * scoreShare(own, other)) : null;
+}
+const withPoints = (z, first, second) => Math.max(.05, Math.min(.95, 1 / (1 + Math.exp(-.25 * z - 1.8 * (scoreShare(first, second) - scoreShare(second, first))))));
+
+// Red's chance before a match, from the forecast sent with it. Null when nobody could tell. With
+// the season's ratings, a match still to be played counts scoring too. A finished one never does:
+// those numbers would already know its result.
+function redChance(match, board) {
   const raw = match.forecast?.red;
+  const [red, blue] = board && !match.completed ? ['red', 'blue'].map((color) => (side(match, color)?.teams || []).map((team) => teamOf(board, team.number))) : [[], []];
+  if (red.length === blue.length && hasPoints(red) && hasPoints(blue)) return Number.isFinite(raw) ? withPoints(unhonest(raw), red, blue) : winChance(red, blue);
   if (!Number.isFinite(raw)) return null;
   if (raw === .5) return .5;
+  return honest(unhonest(raw));
+}
+// How far apart the two sides were for the rating to give this chance.
+function unhonest(raw) {
   let low = -6, high = 6;
   for (let step = 0; step < 30; step++) { const middle = (low + high) / 2; if (normal(middle) < raw) low = middle; else high = middle; }
-  return honest((low + high) / 2);
+  return (low + high) / 2;
 }
 function winChance(first, second) {
   const all = [...first, ...second];
   const scale = Math.sqrt(sum(all.map((team) => team.uncertainty ** 2)) + 2 * BETA * BETA);
-  return honest((sum(first.map((team) => team.mean)) - sum(second.map((team) => team.mean))) / scale);
+  const z = (sum(first.map((team) => team.mean)) - sum(second.map((team) => team.mean))) / scale;
+  return first.length === second.length && hasPoints(first) && hasPoints(second) ? withPoints(z, first, second) : honest(z);
 }
 function normal(x) {
   const t = 1 / (1 + .2316419 * Math.abs(x));
@@ -502,7 +537,7 @@ function wire(document) {
 }
 
 globalThis.solarStats = {sum, mean, median, inOrder, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
-  autoShare, teamLines, alliances, teamSeason, winChance, redChance, percentile, eventLevel, eventGrade, isElimination, side,
+  autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, typicalScore, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
   table, wire, rowPlaces, glideRows, csv, sheet, download, saveFile};
 if (globalThis.document) wire(document);
 })();

@@ -23,11 +23,11 @@ function until(time, now = Date.now()) {
 
 // Every match of one team, from its side: who with, against whom, the odds and how it ended.
 function teamMatches(matches, number, board) {
-  const skill = (team) => { const own = board?.get(team.number)?.skill; return Number.isFinite(own?.mean) && Number.isFinite(own?.uncertainty) ? own : null; };
+  const skill = (team) => S.teamOf(board, team.number);
   return matches.filter((match) => match.round !== 'practice' && match.alliances.some((side) => side.teams.some((team) => team.number === number))).sort(inOrder).map((match) => {
     const color = S.side(match, 'red')?.teams.some((team) => team.number === number) ? 'red' : 'blue';
     const own = S.side(match, color), other = S.side(match, color === 'red' ? 'blue' : 'red');
-    let chance = S.redChance(match);
+    let chance = S.redChance(match, board);
     if (chance === null && other) {
       const mine = own.teams.map(skill), theirs = other.teams.map(skill);
       if (mine.length && theirs.length && [...mine, ...theirs].every(Boolean)) chance = color === 'red' ? S.winChance(mine, theirs) : 1 - S.winChance(theirs, mine);
@@ -92,7 +92,7 @@ function open(holder, data) {
   } else {
     const own = teamMatches(matches, mine, board), done = own.filter((entry) => entry.done), left = own.filter((entry) => !entry.done), next = nextMatch(own), over = Date.parse(event.end || '') + 864e5 < Date.now();
     toPlay = over ? [] : left;
-    const projection = left.some((entry) => entry.match.round === 'qualification') ? T.simulate(matches, standings).find((entry) => entry.number === mine) : null;
+    const projection = left.some((entry) => entry.match.round === 'qualification') ? T.simulate(matches, standings, {board}).find((entry) => entry.number === mine) : null;
     const rate = (number) => { const here = rows.get(number); return here && Number.isFinite(here.opr) && here.wins + here.losses + here.ties >= 3 ? here : board?.get(number); };
     const about = (number) => { const here = rows.get(number), away = board?.get(number); return [here?.rank > 0 ? '#' + here.rank + ' here' : away?.rank ? '#' + away.rank.toLocaleString('en-US') + ' in the season' : '', Number.isFinite(rate(number)?.opr) ? 'OPR ' + one(rate(number).opr) : ''].filter(Boolean).join(', '); };
     const person = (number) => '<li>' + teamLink(number, season) + '<span>' + escape(name(number)) + '</span><small>' + about(number) + '</small></li>';
@@ -309,7 +309,7 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
   try { state = {...state, ...JSON.parse(localStorage.getItem(key) || 'null')}; } catch {}
   const keep = () => { try { localStorage.setItem(key, JSON.stringify(state)); } catch {} };
   const own = new Map(standings.map((row) => [row.team.number, row]));
-  const skill = (number) => { const known = board?.get(number)?.skill || own.get(number)?.skill; return Number.isFinite(known?.mean) && Number.isFinite(known?.uncertainty) ? known : {mean: 25, uncertainty: 25 / 3, rating: 0}; };
+  const skill = (number) => { const known = S.teamOf(board, number) || own.get(number)?.skill; return Number.isFinite(known?.mean) && Number.isFinite(known?.uncertainty) ? known : {mean: 25, uncertainty: 25 / 3, rating: 0}; };
   const strength = (number) => skill(number).rating ?? 0, pair = (row) => [skill(row.captain), skill(row.partner)];
   const oddsOf = (alliances) => titleOdds(alliances.length, (a, b) => S.winChance(pair(alliances[a]), pair(alliances[b])));
   const chance = (value) => value >= .995 ? '>99%' : value < .005 ? '<1%' : Math.round(100 * value) + '%';
@@ -324,7 +324,7 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
       '<div class="table-wrap"><table class="planner"><thead><tr><th scope="col">Seed</th><th scope="col">Captain</th><th scope="col">Partner</th><th scope="col" class="numeric">Semifinals</th><th scope="col" class="numeric">Final</th><th scope="col">Wins it all</th></tr></thead><tbody>' + alliances.map((row, index) =>
         '<tr' + (index === mine ? ' class="own"' : '') + '><td>' + (index + 1) + '</td><td>' + teamLink(row.captain, season) + '<small>#' + rank.get(row.captain) + '</small></td><td><select data-partner="' + escape(row.captain) + '" class="' + (row.chosen ? 'chosen' : '') + '" aria-label="Partner of ' + escape(row.captain) + '">' + row.open.map((number) => '<option value="' + escape(number) + '"' + (number === row.partner ? ' selected' : '') + '>' + escape(number) + ' (#' + rank.get(number) + ')</option>').join('') + '</select></td>' +
         '<td class="numeric">' + chance(odds[index].semis) + '</td><td class="numeric">' + chance(odds[index].final) + '</td><td class="title-odds"><i style="width:' + (62 * odds[index].title / best).toFixed(1) + '%"></i><b>' + chance(odds[index].title) + '</b></td></tr>').join('') + '</tbody></table></div>' +
-      '<p class="stat-note">From season OpenSkill ratings' + (real ? ' as they are today, so this event’s results are already in them.' : '.') + (rated ? ' Solar’s favorite won ' + Math.round(100 * S.sum(playoffs.map((row) => row.favorites)) / rated) + '% of this season’s playoff matches.' : '') + (left.length ? ' Not picked: ' + left.length + (left.length === 1 ? ' team.' : ' teams.') : '') + '</p></section>' +
+      '<p class="stat-note">From each team’s rating and scoring this season' + (real ? ' as they are today, so this event’s results are already in them.' : '.') + (rated ? ' Solar’s favorite won ' + Math.round(100 * S.sum(playoffs.map((row) => row.favorites)) / rated) + '% of this season’s playoff matches.' : '') + (left.length ? ' Not picked: ' + left.length + (left.length === 1 ? ' team.' : ' teams.') : '') + '</p></section>' +
       (ideas.length > 1 ? block('Best partners for ' + escape(saved.mine), 'Your chance to win it all with each team still open at your turn.', '<ol class="team-list">' + ideas.map((row) => '<li>' + teamLink(row.number, season) + '<small>#' + rank.get(row.number) + ' here</small><b>' + chance(row.title) + '</b></li>').join('') + '</ol>') : '');
   };
   draw();

@@ -75,6 +75,26 @@ test('win chances are symmetric, rise with the rating and never claim to be cert
   assert.ok(Math.abs(some + S.winChance([rated(25), rated(25)], [rated(30), rated(25)]) - 1) < 1e-6);
 });
 
+test('scoring counts for matches still to play, and never for finished ones', () => {
+  const row = (opr, dpr, scoredMatches = 30) => ({skill: {mean: 25, uncertainty: 4, rating: 13}, opr, dpr, scoredMatches, averagePoints: 60});
+  const board = new Map([['1', row(50, 20)], ['2', row(45, 25)], ['3', row(20, 35)], ['4', row(25, 30)], ['5', {skill: {mean: 25, uncertainty: 4}}]]);
+  board.typical = S.typicalScore([...board.values()]);
+  assert.equal(board.typical, 60);
+  const teams = (...names) => names.map((name) => S.teamOf(board, name));
+  const [strong, weak] = [teams('1', '2'), teams('3', '4')];
+  const chance = S.winChance(strong, weak);
+  assert.ok(chance > .7 && chance <= .95, String(chance));
+  assert.ok(Math.abs(chance + S.winChance(weak, strong) - 1) < 1e-9);
+  assert.ok(S.expectedScore(strong, weak, 60) > 80 && S.expectedScore(weak, strong, 60) < 60);
+  // One team without scoring numbers: ratings alone, and no made-up score.
+  assert.equal(S.expectedScore(teams('1', '5'), weak, 60), null);
+  assert.ok(Math.abs(S.winChance(teams('1', '5'), weak) - .5) < 1e-6);
+  const next = {completed: false, forecast: {red: .5}, alliances: [['red', '1', '2'], ['blue', '3', '4']].map(([color, ...names]) => ({color, teams: names.map((number) => ({number}))}))};
+  assert.ok(S.redChance(next, board) > .7);
+  assert.equal(S.redChance({...next, completed: true}, board), .5);
+  assert.equal(S.redChance(next), .5);
+});
+
 test('a forecast sent with a match is made honest the same way', () => {
   const chance = (red) => S.redChance({forecast: {red}});
   assert.equal(chance(undefined), null);
