@@ -179,8 +179,8 @@ test('the season’s forecasts come true about as often as they say', () => {
 });
 
 test('a table file quotes commas and never lets a cell run as a formula', () => {
-  assert.equal(S.csv([['Team', 'Name'], ['1A', 'Gears, Inc "B"'], ['2B', '=1+1'], ['3C', '-Synt4x'], ['4D', '-2.1'], ['5E', '+3%']]),
-    'Team,Name\r\n1A,"Gears, Inc ""B"""\r\n2B,\'=1+1\r\n3C,\'-Synt4x\r\n4D,-2.1\r\n5E,+3%\r\n');
+  assert.equal(S.csv([['Team', 'Name'], ['1A', 'Gears, Inc "B"'], ['2B', '=1+1'], ['3C', '-Synt4x'], ['4D', '-2.1'], ['5E', '+3%'], ['6F', '−2.1']]),
+    'Team,Name\r\n1A,"Gears, Inc ""B"""\r\n2B,\'=1+1\r\n3C,\'-Synt4x\r\n4D,-2.1\r\n5E,+3%\r\n6F,-2.1\r\n');
 });
 
 test('a countdown reads like a person would say it', () => {

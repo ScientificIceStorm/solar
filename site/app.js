@@ -929,7 +929,8 @@ const stages = [
 ];
 const percent = (value) => Math.round(100 * value) + '%';
 const shown = (number) => number >= 0 ? escape(number) : '—';
-const oneDecimal = (value) => Number(value).toFixed(1);
+// With a real minus sign, and never “−0.0”.
+const oneDecimal = (value) => Number(value).toFixed(1).replace(/^-(?=0\.0$)/, '').replace('-', '−');
 
 function alliance(match, color) {
   return match.alliances.find((side) => side.color.toLowerCase() === color);

@@ -237,19 +237,31 @@ function titleChances(teams, runs = 2000) {
   };
   const beats = (edge) => random() < UPSET ? random() < .5 : edge + LUCK * bell() > 0;
   const skill = new Float64Array(size), points = new Float64Array(size), titles = new Uint32Array(size), order = teams.map((_, at) => at), spots = teams.map((_, at) => at);
+  const schedule = new Int32Array(size * ROUNDS), taken = new Uint8Array(size);
   for (let run = 0; run < runs; run++) {
     for (let at = 0; at < size; at++) { skill[at] = means[at] + spreads[at] * bell(); points[at] = .9 * random(); }
-    const schedule = [];
     for (let round = 0; round < ROUNDS; round++) {
-      for (let at = size - 1; at > 0; at--) { const other = Math.floor(random() * (at + 1)); [spots[at], spots[other]] = [spots[other], spots[at]]; }
-      schedule.push(...spots);
+      for (let at = size - 1; at > 0; at--) { const other = Math.floor(random() * (at + 1)), held = spots[at]; spots[at] = spots[other]; spots[other] = held; }
+      for (let at = 0; at < size; at++) schedule[round * size + at] = spots[at];
     }
     for (let at = 0; at + 3 < schedule.length; at += 4) {
-      const [a, b, c, d] = [schedule[at], schedule[at + 1], schedule[at + 2], schedule[at + 3]];
+      const a = schedule[at], b = schedule[at + 1], c = schedule[at + 2], d = schedule[at + 3];
       if (beats(skill[a] + skill[b] - skill[c] - skill[d])) { points[a]++; points[b]++; } else { points[c]++; points[d]++; }
     }
     order.sort((a, b) => points[b] - points[a]);
-    const alliances = selection(order, count, {}, (at) => skill[at]).alliances.map((row) => [row.captain, row.partner]);
+    // The same as selection() above: the best team left leads and takes the strongest one left.
+    const alliances = [];
+    taken.fill(0);
+    for (let at = 0; at < size && alliances.length < count; at++) {
+      const captain = order[at];
+      if (taken[captain]) continue;
+      taken[captain] = 1;
+      let partner = -1;
+      for (let next = at + 1; next < size; next++) if (!taken[order[next]] && (partner < 0 || skill[order[next]] > skill[partner])) partner = order[next];
+      if (partner < 0) break;
+      taken[partner] = 1;
+      alliances.push([captain, partner]);
+    }
     let left = places.map((seedAt) => alliances[seedAt - 1] || null);
     while (left.length > 1) {
       const next = [];

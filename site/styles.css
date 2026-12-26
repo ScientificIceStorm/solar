@@ -11,6 +11,8 @@ button,select{cursor:pointer}
 button:disabled{cursor:default;opacity:.4}
 :focus-visible{outline:2px solid var(--s-blue);outline-offset:2px}
 main{width:min(var(--s-width),calc(100% - 2*var(--s-gutter)));margin:0 auto}
+/* Keeps the footer below the screen while a page is still filling in, so it never jumps. */
+#detail,#insightsView{min-height:calc(100svh - var(--mast-h,68px))}
 h1{margin:0;font-size:clamp(34px,4.4vw,44px);font-weight:500;line-height:1.12;letter-spacing:-.035em}
 h2,h3{font-weight:500;letter-spacing:-.02em}
 .muted{color:var(--s-muted)}
@@ -90,7 +92,7 @@ select{max-width:240px;padding:10px 14px;border:0;border-radius:999px;background
 .intro{padding:30px 0 20px}
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px}
 .toolbar form{flex:1 1 260px;min-width:0}
-.count{margin-left:8px;color:var(--s-muted);font-size:14px;white-space:nowrap}
+.count{margin-left:8px;min-width:78px;color:var(--s-muted);font-size:14px;white-space:nowrap}
 .status{margin:0;padding:14px 0;color:var(--s-muted);font-size:14px}
 .status:empty{display:none}
 .table-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;color:var(--s-muted);font-size:14px}
@@ -475,7 +477,7 @@ dialog[open]::backdrop{opacity:1}
   .intro{padding:18px 0 14px}
   .toolbar form{flex-basis:100%}
   .select-wrap{flex:0 1 auto}
-  .count{margin-left:4px}
+  .count{margin-left:4px;min-width:0}
   .home{padding-top:max(20px,calc((var(--visible-h,100svh) - var(--mast-h,64px))*.17))}
   .detail-intro{padding-top:8px}
   .detail-intro h1{font-size:30px}

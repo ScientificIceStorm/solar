@@ -521,7 +521,9 @@ function sheet(rows, cols) {
     ...cells.map((row) => row.flatMap((pair, at) => extra[at] ? pair : [pair[0]]))];
 }
 // Text that starts like a formula is kept as text, so opening the file can never run anything.
-const csvCell = (value) => {
+// Spreadsheets only read “-” as a minus sign.
+const csvCell = (written) => {
+  const value = written.replace(/^−(?=[\d.])/, '-');
   const text = /^[=@\t\r]/.test(value) || /^[+-]/.test(value) && !/^[+-][\d.]+%?$/.test(value) ? "'" + value : value;
   return /[",\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
 };

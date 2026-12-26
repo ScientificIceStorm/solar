@@ -5,7 +5,7 @@ const S = globalThis.solarStats;
 const one = (value) => Number.isFinite(value) ? oneDecimal(value) : '—';
 const whole = (value) => Number.isFinite(value) ? Math.round(value).toLocaleString('en-US') : '—';
 const share = (part, all) => all ? Math.round(100 * part / all) + '%' : '—';
-const signed = (value) => Number.isFinite(value) ? (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toFixed(1) : '—';
+const signed = (value) => Number.isFinite(value) ? (value >= .05 ? '+' : value <= -.05 ? '−' : '') + Math.abs(value).toFixed(1) : '—';
 const record = (row) => row && row.wins + row.losses + (row.ties || 0) ? [row.wins, row.losses, ...(row.ties ? [row.ties] : [])].join('–') : '—';
 const isLeague = (event) => /\bleague\b/i.test(event?.name || '');
 // A tile: small label, big value, and what it means on hover.
