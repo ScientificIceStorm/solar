@@ -992,6 +992,11 @@ document.addEventListener('click', (event) => {
   solarTools.matchCard(match, {season, event: match.event || eventOnPage?.event, standings: own?.standings});
 });
 
+// On a phone the tabs run off the side: the open one is brought to the middle.
+function showOpenTab(strip, smooth = true) {
+  const on = strip.querySelector('[aria-pressed="true"]');
+  if (on && strip.scrollWidth > strip.clientWidth) strip.scrollTo({left: on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2, behavior: smooth && !calm.matches ? 'smooth' : 'instant'});
+}
 function matchTable(matches, season, showOdds = true, focusTeam) {
   if (!matches.length) return '<p class="status">No matches have been posted.</p>';
   // Match number order (Qualifier #1, #2, …; R16 #1-1, #1-2, #2-1, …), not the schedule order the
@@ -1364,7 +1369,7 @@ function renderEvent(data, loadExtras) {
   const loadComparison = () => {
     if (comparisonAsked || !event.seasonId) return;
     comparisonAsked = true;
-    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam'].includes(section)) renderSection(); };
+    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket'].includes(section)) renderSection(); };
     solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
     solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
     solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
@@ -1419,10 +1424,12 @@ function renderEvent(data, loadExtras) {
       ? 'Matches have been scored but RobotEvents hasn’t posted standings yet. Solar checks again every minute.'
       : 'Standings have not been posted.') + '</p>';
   const content = $('eventContent');
+  let planHolder;
   const tabs = ui.detail.querySelector('.detail-tabs');
   disconnectEventIndicator?.();
   const indicator = wireSlidingIndicator(tabs, 'button', '[aria-pressed="true"]', false);
   disconnectEventIndicator = indicator.disconnect;
+  showOpenTab(tabs, false);
   const renderRoster = () => {
     loadSeasonRatings();
     const ratings = new Map(standings.filter((row) => row.skill?.matches).map((row) => [row.team.number, row.skill.rating]));
@@ -1573,6 +1580,19 @@ function renderEvent(data, loadExtras) {
         'Loading event results…' : 'Showing saved results while full event data loads.') + '</p>' : '') +
       (waiting && empty ? (data.stalled ? '' : skeletonTable(['', '', '', '', ''], 6)) : html)) + '</div>';
     markAnalyses(content);
+    // Playoffs: plan the alliances before they are made, or try other ones afterwards.
+    if (section === 'bracket' && standings.length && board) {
+      const played = solarStats.played(matches), posted = matches.some(solarStats.isElimination);
+      if (planHolder) content.append(planHolder);
+      const now = String(posted) + Boolean(trends) + standings.map((row) => row.team.number).join() + played.length;
+      if (!planHolder || planHolder.dataset.now !== now) {
+        planHolder ??= Object.assign(document.createElement('div'), {className: 'stats-page planner-page'});
+        planHolder.dataset.now = now;
+        if (!posted) content.firstChild.replaceChildren();
+        content.append(planHolder);
+        solarMatchday.planner(planHolder, {event, standings, trends, board: board.size ? board : null, actual: posted ? solarStats.alliances(played, standings) : []});
+      } else if (!posted) content.firstChild.replaceChildren();
+    }
   };
   const loadRoster = () => {
     if (rosterLoading || roster) return;
@@ -1623,7 +1643,7 @@ function renderEvent(data, loadExtras) {
   });
   function loadSection() {
     if (section === 'roster') loadRoster();
-    if (['stats', 'picklist', 'myteam'].includes(section)) {
+    if (['stats', 'picklist', 'myteam', 'bracket'].includes(section)) {
       loadComparison();
       if (upcoming || !matches.length) loadRoster();
     }
@@ -1648,6 +1668,7 @@ function renderEvent(data, loadExtras) {
       tabs.querySelectorAll('[data-section]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
       section = button.dataset.section;
       indicator.sync();
+      showOpenTab(tabs);
       rememberSection(section);
       loadSection();
       renderSection(true);
@@ -1900,6 +1921,7 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
   disconnectTeamIndicator?.();
   const indicator = wireSlidingIndicator(bar, 'button', '[aria-pressed="true"]', false);
   disconnectTeamIndicator = indicator.disconnect;
+  showOpenTab(bar, false);
   bar.addEventListener('click', (click) => {
     const button = click.target.closest('[data-team-tab]');
     if (!button || button.dataset.teamTab === teamTab) return;
@@ -1909,6 +1931,7 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
     bar.querySelectorAll('button').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
     for (const [name] of teamTabs) place(name).hidden = name !== teamTab;
     indicator.sync();
+    showOpenTab(bar);
     open();
   });
   open();

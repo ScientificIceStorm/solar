@@ -233,7 +233,7 @@ small.inline{display:inline;margin:0}
 .want button:hover::before{background:var(--s-quiet)}
 .want button[aria-pressed=true]::before,.want button:not(:first-child):has(~[aria-pressed=true])::before{background:var(--s-mark)}
 .stats-page>.stat-note{margin-top:20px}
-.stats-page>.pick-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:20px;font-size:14px}
+.stats-page .pick-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:20px;font-size:14px}
 .pick-actions button{padding:9px 16px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-chip-ink);font-size:14px;font-weight:600}
 .pick-actions button:hover{background:var(--s-chip-hover)}
 .pick-actions label{display:flex;align-items:center;gap:8px}
@@ -367,6 +367,28 @@ tr.picked-taken .team-link{text-decoration:line-through}
 .matchday:fullscreen .next-match{grid-template-columns:1fr;gap:clamp(28px,5vh,64px)}
 .matchday:fullscreen .next-chance{grid-column:1;font-size:24px}
 .matchday:fullscreen .next-chance b{font-size:40px}
+
+/* ---- Alliance selection ---- */
+.planner-page{margin-top:44px}
+.planner td small{display:block;color:var(--s-muted);font-size:13px}
+.planner td:nth-child(2) a{font-weight:600}
+.planner select{min-width:132px;padding:8px 32px 8px 14px;color:var(--s-muted);font-weight:500}
+.planner select.chosen{color:var(--s-ink);font-weight:700}
+.planner tr.own td:first-child{color:var(--s-sun);font-weight:700}
+.planner th:last-child,.planner .title-odds{width:34%;padding-left:clamp(20px,3vw,56px)}
+.title-odds{white-space:nowrap}
+.title-odds i{display:inline-block;height:9px;margin-right:9px;background:var(--s-mark);vertical-align:middle;transition:width .45s var(--s-ease)}
+.title-odds b{font-weight:600}
+@media (min-width:1100px){
+  .planner-page:has(.team-list){display:grid;grid-template-columns:minmax(0,2.6fr) minmax(260px,1fr);gap:clamp(40px,5vw,110px)}
+  .planner-page>.stat-block{margin-top:0}
+}
+@media (max-width:760px){
+  .planner :is(th,td):is(:nth-child(4),:nth-child(5)){display:none}
+  .planner select{min-width:0;max-width:128px;padding-left:12px}
+  .planner th:last-child,.planner .title-odds{width:auto;padding-left:12px}
+  .title-odds i{max-width:52px}
+}
 
 /* ---- Teams and events you follow, on the front page ---- */
 #following:not(:empty){margin-bottom:clamp(40px,7vh,72px)}

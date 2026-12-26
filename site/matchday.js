@@ -119,5 +119,99 @@ function open(holder, data) {
     if (label?.dataset.until) label.textContent = until(Number(label.dataset.until));
   }, 10000);
 }
-globalThis.solarMatchday = {open, until, teamMatches};
+
+// ---- Alliance selection ----
+// How many alliances events of each size really make: 16 from 32 teams, 12 from 24, otherwise up to 8.
+const allianceCount = (teams) => teams >= 32 ? 16 : teams >= 24 ? 12 : Math.min(8, Math.floor(teams / 2));
+// Seeds in bracket order: 1 meets 8, 4 meets 5, and 1 and 2 can only meet in the final.
+function bracketOrder(size) {
+  let order = [1];
+  while (order.length < size) { const next = order.length * 2 + 1; order = order.flatMap((seed) => [seed, next - seed]); }
+  return order;
+}
+// Each alliance's exact chance to reach the semifinals, reach the final and win, given win(a, b).
+// Top seeds without an opponent move on, as they do at events with 12 alliances.
+function titleOdds(count, win) {
+  const size = 2 ** Math.ceil(Math.log2(Math.max(1, count))), reach = Array.from({length: count}, () => ({semis: 0, final: 0, title: 0}));
+  let places = bracketOrder(size).map((seed) => seed <= count ? new Map([[seed - 1, 1]]) : new Map());
+  const note = () => { for (const place of places) for (const [who, chance] of place) { if (places.length <= 4) reach[who].semis = Math.max(reach[who].semis, chance); if (places.length <= 2) reach[who].final = Math.max(reach[who].final, chance); if (places.length === 1) reach[who].title = chance; } };
+  note();
+  while (places.length > 1) {
+    const next = [];
+    for (let at = 0; at < places.length; at += 2) {
+      const [a, b] = [places[at], places[at + 1]], through = new Map();
+      if (!a.size || !b.size) { next.push(a.size ? a : b); continue; }
+      for (const [x, px] of a) for (const [y, py] of b) {
+        const wins = win(x, y);
+        through.set(x, (through.get(x) || 0) + px * py * wins);
+        through.set(y, (through.get(y) || 0) + px * py * (1 - wins));
+      }
+      next.push(through);
+    }
+    places = next;
+    note();
+  }
+  return reach;
+}
+// Goes down the ranking: the best team left leads, and takes the partner that was chosen for it, or
+// the strongest one left. [picks] holds the choices by captain.
+function selection(ranked, count, picks, strength) {
+  const left = [...ranked], alliances = [];
+  while (alliances.length < count && left.length > 1) {
+    const captain = left.shift(), chosen = left.includes(picks[captain]);
+    const partner = chosen ? picks[captain] : left.reduce((best, team) => strength(team) > strength(best) ? team : best);
+    left.splice(left.indexOf(partner), 1);
+    alliances.push({captain, partner, chosen, open: [partner, ...left]});
+  }
+  return {alliances, left};
+}
+function planner(holder, {event, standings, board, trends, actual = []}) {
+  const playoffs = (trends?.rounds || []).filter((row) => row.round !== 'qualification' && row.forecast), rated = S.sum(playoffs.map((row) => row.forecast));
+  const saved = T.savedPicks(event), season = event.seasonId, key = 'solar-alliances:' + event.sku;
+  const ranked = standings.filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).map((row) => row.team.number), rank = new Map(ranked.map((number, index) => [number, index + 1]));
+  if (ranked.length < 4) { holder.innerHTML = '<p class="status">Playoff pairings have not been posted.</p>'; return; }
+  const real = actual.length && actual.every((row) => row.teams.length === 2) ? {count: actual.length, picks: Object.fromEntries(actual.map((row) => row.teams))} : null;
+  const fresh = () => real ? {count: real.count, picks: {...real.picks}} : {count: allianceCount(ranked.length), picks: {}};
+  let state = fresh();
+  try { state = {...state, ...JSON.parse(localStorage.getItem(key) || 'null')}; } catch {}
+  const keep = () => { try { localStorage.setItem(key, JSON.stringify(state)); } catch {} };
+  const own = new Map(standings.map((row) => [row.team.number, row]));
+  const skill = (number) => { const known = board?.get(number)?.skill || own.get(number)?.skill; return Number.isFinite(known?.mean) && Number.isFinite(known?.uncertainty) ? known : {mean: 25, uncertainty: 25 / 3, rating: 0}; };
+  const strength = (number) => skill(number).rating ?? 0, pair = (row) => [skill(row.captain), skill(row.partner)];
+  const oddsOf = (alliances) => titleOdds(alliances.length, (a, b) => S.winChance(pair(alliances[a]), pair(alliances[b])));
+  const chance = (value) => value >= .995 ? '>99%' : value < .005 ? '<1%' : Math.round(100 * value) + '%';
+  const draw = () => {
+    const {alliances, left} = selection(ranked, state.count, state.picks, strength), odds = oddsOf(alliances);
+    const mine = alliances.findIndex((row) => row.captain === saved.mine || row.partner === saved.mine), leads = mine >= 0 && alliances[mine].captain === saved.mine;
+    // What each partner still open at your turn would do for your chance to win it all.
+    const ideas = leads ? alliances[mine].open.map((number) => { const plan = selection(ranked, state.count, {...state.picks, [saved.mine]: number}, strength).alliances; return {number, title: oddsOf(plan)[mine]?.title ?? 0}; }).sort((a, b) => b.title - a.title).slice(0, 8) : [];
+    const best = Math.max(...odds.map((row) => row.title), .01), touched = Object.keys(state.picks).length && JSON.stringify(state) !== JSON.stringify(fresh());
+    holder.innerHTML = '<section class="stat-block"><h2>' + (real ? 'Try other alliances' : 'Alliance selection') + '</h2><p class="stat-note">' + (real ? 'These are the real alliances. Change a partner to see how the odds would have moved.' : 'Change a partner as teams are picked, and every later captain and all odds follow. Until you choose, each captain is given the strongest team left, which is only a guess.') + '</p>' +
+      '<div class="pick-actions"><label>Alliances <select data-count>' + Array.from({length: Math.min(16, Math.floor(ranked.length / 2)) - 1}, (_, index) => index + 2).map((value) => '<option' + (value === state.count ? ' selected' : '') + '>' + value + '</option>').join('') + '</select></label><label>Your team <select data-mine><option value="">Choose…</option>' + [...ranked].sort(byNumber).map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' + (touched ? '<button type="button" data-start-over>Start over</button>' : '') + '</div>' +
+      '<div class="table-wrap"><table class="planner"><thead><tr><th scope="col">Seed</th><th scope="col">Captain</th><th scope="col">Partner</th><th scope="col" class="numeric">Semifinals</th><th scope="col" class="numeric">Final</th><th scope="col">Wins it all</th></tr></thead><tbody>' + alliances.map((row, index) =>
+        '<tr' + (index === mine ? ' class="own"' : '') + '><td>' + (index + 1) + '</td><td>' + teamLink(row.captain, season) + '<small>#' + rank.get(row.captain) + '</small></td><td><select data-partner="' + escape(row.captain) + '" class="' + (row.chosen ? 'chosen' : '') + '" aria-label="Partner of ' + escape(row.captain) + '">' + row.open.map((number) => '<option value="' + escape(number) + '"' + (number === row.partner ? ' selected' : '') + '>' + escape(number) + ' (#' + rank.get(number) + ')</option>').join('') + '</select></td>' +
+        '<td class="numeric">' + chance(odds[index].semis) + '</td><td class="numeric">' + chance(odds[index].final) + '</td><td class="title-odds"><i style="width:' + (62 * odds[index].title / best).toFixed(1) + '%"></i><b>' + chance(odds[index].title) + '</b></td></tr>').join('') + '</tbody></table></div>' +
+      '<p class="stat-note">From season OpenSkill ratings' + (real ? ' as they are today, so this event’s results are already in them.' : '.') + (rated ? ' Solar’s favorite won ' + Math.round(100 * S.sum(playoffs.map((row) => row.favorites)) / rated) + '% of this season’s playoff matches.' : '') + (left.length ? ' Not picked: ' + left.length + (left.length === 1 ? ' team.' : ' teams.') : '') + '</p></section>' +
+      (ideas.length > 1 ? block('Best partners for ' + escape(saved.mine), 'Your chance to win it all with each team still open at your turn.', '<ol class="team-list">' + ideas.map((row) => '<li>' + teamLink(row.number, season) + '<small>#' + rank.get(row.number) + ' here</small><b>' + chance(row.title) + '</b></li>').join('') + '</ol>') : '');
+  };
+  draw();
+  holder.onchange = (change) => {
+    const {target} = change;
+    if (target.matches('[data-count]')) state.count = Number(target.value);
+    else if (target.matches('[data-partner]')) state.picks[target.dataset.partner] = target.value;
+    else if (target.matches('[data-mine]')) { saved.mine = target.value; try { localStorage.setItem('solar-picks:' + event.sku, JSON.stringify(saved)); } catch {} }
+    else return;
+    const again = target.dataset.partner ? '[data-partner="' + CSS.escape(target.dataset.partner) + '"]' : target.matches('[data-count]') ? '[data-count]' : '[data-mine]';
+    if (!target.matches('[data-mine]')) keep();
+    draw();
+    holder.querySelector(again)?.focus({preventScroll: true});
+  };
+  holder.onclick = (click) => {
+    if (!click.target.closest('[data-start-over]')) return;
+    state = fresh();
+    try { localStorage.removeItem(key); } catch {}
+    draw();
+  };
+}
+globalThis.solarMatchday = {open, until, teamMatches, allianceCount, bracketOrder, titleOdds, selection, planner};
 })();

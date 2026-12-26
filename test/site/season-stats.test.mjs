@@ -149,3 +149,23 @@ test('a countdown reads like a person would say it', () => {
   assert.deepEqual([blue.own, blue.other, blue.partners.join(), blue.rivals.join()], [50, 30, '3', '1,2']);
   assert.ok(Math.abs(red.chance + blue.chance - 1) < 1e-9);
 });
+
+test('playoff odds add up, and the bracket keeps the top seeds apart', () => {
+  const {titleOdds, bracketOrder, allianceCount, selection} = page.solarMatchday, total = (list, key) => list.reduce((sum, row) => sum + row[key], 0);
+  assert.deepEqual([...bracketOrder(8)], [1, 8, 4, 5, 2, 7, 3, 6]);
+  assert.deepEqual([90, 32, 28, 20, 13].map(allianceCount), [16, 16, 12, 8, 6]);
+  for (const count of [2, 5, 8, 12, 16]) {
+    const even = titleOdds(count, () => .5);
+    assert.ok(Math.abs(total(even, 'title') - 1) < 1e-9 && Math.abs(total(even, 'final') - 2) < 1e-9);
+    if (count >= 4) assert.ok(Math.abs(total(even, 'semis') - 4) < 1e-9);
+  }
+  // With 12 alliances the first four skip a round, so an even match gives them twice the chance.
+  const twelve = titleOdds(12, () => .5);
+  assert.deepEqual([twelve[0].title, twelve[11].title], [.125, .0625]);
+  assert.equal(titleOdds(8, (a, b) => a < b ? 1 : 0)[0].title, 1);
+  const strength = (team) => ({A: 1, B: 2, C: 9, D: 3, E: 4, F: 5})[team];
+  const plan = (picks) => selection(['A', 'B', 'C', 'D', 'E', 'F'], 3, picks, strength).alliances.map((row) => row.captain + row.partner).join();
+  assert.equal(plan({}), 'AC,BF,DE');
+  assert.equal(plan({A: 'B'}), 'AB,CF,DE');
+  assert.equal(plan({A: 'B', B: 'C', C: 'D'}), 'AB,CD,EF');
+});
