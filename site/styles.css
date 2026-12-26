@@ -193,7 +193,8 @@ th.rank{font-size:13px;letter-spacing:0}
 .back-link{width:max-content;margin-bottom:12px;color:var(--s-muted);font-size:14px;text-decoration:none}
 .back-link:hover{color:var(--s-ink)}
 .detail-actions{display:flex;flex-wrap:wrap;gap:4px}
-.detail-intro .detail-actions{grid-column:2;grid-row:2/4;align-self:start}
+.detail-intro h1{grid-column:1/-1}
+.detail-intro .detail-actions{grid-column:2;grid-row:3/5;align-self:start}
 #detail>.panel,#detail>.split-layout{margin-bottom:34px}
 #detail h2{margin:0;font-size:22px}
 .detail-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
@@ -478,7 +479,10 @@ dialog[open]::backdrop{opacity:1}
   .home{padding-top:max(20px,calc((var(--visible-h,100svh) - var(--mast-h,64px))*.17))}
   .detail-intro{padding-top:8px}
   .detail-intro h1{font-size:30px}
-  .detail-intro .detail-actions{grid-column:1;grid-row:auto;flex-direction:row-reverse;justify-self:start;margin-top:12px}
+  .detail-intro .detail-actions{grid-column:1;grid-row:auto;justify-self:start;gap:0;margin-top:12px}
+  .detail-intro .detail-actions .favorite-button{order:-1}
+  .detail-intro .detail-actions .quiet-button{padding:10px 7px}
+  .detail-intro .detail-actions .favorite-button{padding-inline:14px}
   .stats{grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:18px;padding:20px}
   .season-stats,.account-tiles{grid-template-columns:1fr 1fr}
   .account-tiles{padding:20px}

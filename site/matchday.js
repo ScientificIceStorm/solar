@@ -62,8 +62,11 @@ function remind(holder, row, event) {
   const {time, match} = row, minutes = Math.round((time - Date.now()) / 60000);
   if (alertsFor !== holder.dataset.team + event.sku || globalThis.Notification?.permission !== 'granted' || !(minutes >= 0 && minutes <= 10) || alerted.has(match.id)) return;
   alerted.add(match.id);
+  const words = [match.name + (minutes < 1 ? ' is now' : ' in ' + minutes + ' min'), {body: [(row.color === 'red' ? 'Red' : 'Blue') + ' with ' + (row.partners.join(' and ') || 'no partner yet'), 'against ' + row.rivals.join(' and '), match.field].filter(Boolean).join(', '), tag: event.sku + match.id, icon: '/icon-192.png', data: {url: location.href}}];
+  // Phones only allow notifications that a service worker shows.
+  if (navigator.serviceWorker?.controller) { navigator.serviceWorker.ready.then((worker) => worker.showNotification(...words)).catch(() => {}); return; }
   let note;
-  try { note = new Notification(match.name + (minutes < 1 ? ' is now' : ' in ' + minutes + ' min'), {body: [(row.color === 'red' ? 'Red' : 'Blue') + ' with ' + (row.partners.join(' and ') || 'no partner yet'), 'against ' + row.rivals.join(' and '), match.field].filter(Boolean).join(', '), tag: event.sku + match.id}); } catch { return; }
+  try { note = new Notification(...words); } catch { return; }
   note.onclick = () => { focus(); note.close(); };
 }
 let ticking, awake;
@@ -79,7 +82,7 @@ function open(holder, data) {
   }
   const name = (number) => board?.get(number)?.teamName || (roster || []).find((team) => team.number === number)?.teamName || '';
   const picker = '<div class="pick-setup matchday-setup">' + (saved.mine ? '<strong class="pit-team">' + escape(saved.mine) + '</strong>' : '') + '<label>Your team <select data-mine><option value="">Choose…</option>' + numbers.map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
-    (saved.mine && matches.length && globalThis.Notification && !/Android/i.test(navigator.userAgent) && Date.parse(event.end || event.start || '') + 864e5 > Date.now() ? '<button type="button" class="quiet-button" data-alerts aria-pressed="' + (alertsFor === saved.mine + event.sku) + '" title="A notification 10 minutes before each of your matches, as long as this page stays open">' + (alertsFor === saved.mine + event.sku ? 'Alerts on' : 'Alert me before matches') + '</button>' : '') +
+    (saved.mine && matches.length && globalThis.Notification && (navigator.serviceWorker || !/Android/i.test(navigator.userAgent)) && Date.parse(event.end || event.start || '') + 864e5 > Date.now() ? '<button type="button" class="quiet-button" data-alerts aria-pressed="' + (alertsFor === saved.mine + event.sku) + '" title="A notification 10 minutes before each of your matches, as long as this page stays open">' + (alertsFor === saved.mine + event.sku ? 'Alerts on' : 'Alert me before matches') + '</button>' : '') +
     (saved.mine && holder.requestFullscreen ? '<button type="button" class="quiet-button" data-full>' + (document.fullscreenElement === holder ? 'Leave full screen' : 'Full screen') + '</button>' : '') + '</div>';
   const mine = saved.mine, row = rows.get(mine);
   let toPlay = [];

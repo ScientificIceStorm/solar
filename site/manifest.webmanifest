@@ -1,0 +1,21 @@
+{
+  "name": "SolarScout",
+  "short_name": "Solar",
+  "description": "VEX V5 teams, events, statistics and rankings.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f1216",
+  "theme_color": "#0f1216",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Events", "url": "/#events"},
+    {"name": "Teams", "url": "/#teams"},
+    {"name": "Match predictor", "url": "/#insights/predict"}
+  ]
+}

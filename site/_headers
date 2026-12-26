@@ -1,6 +1,9 @@
 /*
   Referrer-Policy: strict-origin-when-cross-origin
 
+/sw.js
+  Cache-Control: no-cache
+
 /scoutvision/assets/*
   Cache-Control: public, max-age=86400
 

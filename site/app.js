@@ -1167,6 +1167,8 @@ const eventVersion = (data) => JSON.stringify([data.partial === true, data.stall
   data.matchesStale === true, data.event, data.standings, data.standingsSource, data.matches]);
 const teamVersion = (data) => JSON.stringify([data.partial === true, data.team, data.events, data.matches, data.skill]);
 
+// What the open event page asked the data service for.
+let eventQuery;
 async function loadDetail(kind, code) {
   const id = ++detailId;
   clearTimeout(eventRefreshTimer);
@@ -1179,6 +1181,7 @@ async function loadDetail(kind, code) {
       const query = {sku: code};
       if (/^\d+$/.test(season)) query.seasonId = season;
       if (params.has('division')) query.division = params.get('division');
+      eventQuery = query;
       const data = await recentApi('event', query);
       if (id === detailId) {
         let extrasWanted = false;
@@ -1425,7 +1428,8 @@ function renderEvent(data, loadExtras) {
     '</select></label>' : '';
   ui.detail.innerHTML = '<div class="detail-intro"><a class="back-link" href="/#events">← Events</a><h1 title="' + escape(event.name) + '">' + escape(shortEvent(event.name)) + '</h1><p>' +
     escape([dateRange(event), locationText(event.location)].filter(Boolean).join(' · ')) + '</p>' +
-    '<div class="detail-actions">' + (upcoming ? '<button type="button" class="quiet-button" id="addToCalendar">Add to calendar</button>' : '') + '<button type="button" class="quiet-button" data-share>Share</button>' +
+    '<div class="detail-actions">' + (upcoming ? '<button type="button" class="quiet-button" id="addToCalendar"><span class="hide-small">Add to calendar</span><span class="show-small">Calendar</span></button>' : '') +
+      (navigator.serviceWorker && Date.parse(event.end || event.start || '') + 2 * 864e5 > Date.now() ? '<button type="button" class="quiet-button" id="saveOffline" title="Keeps this event on this device, for halls without Wi-Fi">Save offline</button>' : '') + '<button type="button" class="quiet-button" data-share>Share</button>' +
     '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-event="' + escape(event.sku) + '" data-name="' + escape(event.name) + '">☆ Favorite</button></div></div>' +
     '<div class="detail-toolbar event-toolbar"><div class="detail-tabs" role="group" aria-label="Event sections">' +
     '<span class="nav-indicator" aria-hidden="true"></span>' +
@@ -1695,6 +1699,7 @@ function renderEvent(data, loadExtras) {
       });
     }
   }
+  $('saveOffline')?.addEventListener('click', (click) => saveOffline(click.currentTarget, event, eventQuery));
   $('addToCalendar')?.addEventListener('click', () => solarStats.saveFile(event.sku + '.ics', solarMatchday.calendarFile(event, location.origin + '/event/' + encodeURIComponent(event.sku)), 'text/calendar;charset=utf-8'));
   $('showMetrics').addEventListener('click', () => $('metricsDialog').showModal());
   renderSection();
@@ -2414,6 +2419,32 @@ window.addEventListener('online', () => {
     if (!location.pathname.startsWith('/event/')) initialize();
   } else if (!ui.browse.hidden && listError) loadRows();
 });
+
+// Pages opened before keep working without a connection (sw.js).
+if (navigator.serviceWorker) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+const offlineBar = document.createElement('p');
+offlineBar.className = 'offline-bar';
+offlineBar.setAttribute('role', 'status');
+document.body.append(offlineBar);
+const showConnection = () => { offlineBar.textContent = navigator.onLine === false ? 'No connection. Showing what this device saved.' : ''; };
+addEventListener('offline', showConnection);
+addEventListener('online', showConnection);
+showConnection();
+// Asks for everything an event's tabs use, so all of them open later without a connection.
+async function saveOffline(button, event, query) {
+  button.disabled = true;
+  button.textContent = 'Saving…';
+  const saved = await Promise.race([navigator.serviceWorker.ready, new Promise((resolve) => setTimeout(resolve, 8000))]);
+  const season = event.seasonId;
+  const wanted = [api('event', query), ...['history', 'streams'].map((kind) => api('event', {...query, [kind]: 1})),
+    ...['roster', 'information', 'scouting'].map((kind) => api('event', {sku: event.sku, [kind]: 1})),
+    api('openskill', {seasonId: season, gradeLevel: 'All'}), api('trends', {seasonId: season}), api('team-stats', {seasonId: season}), api('events', {seasonId: season}), api('seasons')];
+  const answers = await Promise.allSettled(wanted);
+  // The event itself, its teams and the season's ratings matter; replays and the rest are extra.
+  const done = saved && [0, 3, 6].every((at) => answers[at].status === 'fulfilled');
+  button.disabled = false;
+  button.textContent = done ? 'Saved offline' : 'Could not save. Try again';
+}
 
 switchView();
 if (!location.pathname.startsWith('/event/')) initialize();
