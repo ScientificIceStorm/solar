@@ -406,7 +406,9 @@ async function teamEventDetail(team, event, divisions) {
   // The ranked division is the one with qualifications; a FINAL division has none.
   const ranked = results.filter(Boolean).map((data) => ({data, standing: data.standings?.find((row) => row.team.number === team.number)}))
     .filter(({standing}) => standing?.rank > 0).sort((a, b) => (b.standing.wins + b.standing.losses) - (a.standing.wins + a.standing.losses))[0];
-  return {standing: ranked?.standing, teams: ranked?.data.standings.length ?? null,
+  // A league's sessions count differently, so its standings cannot show who was disqualified.
+  const dqs = new Map(isLeague(event) ? [] : results.filter((data) => data && !data.partial).flatMap((data) => [...S.disqualifications(data.matches, data.standings)]));
+  return {standing: ranked?.standing, teams: ranked?.data.standings.length ?? null, dqs,
     skills: skillsTotals(extras?.skills).find((row) => row.number === team.number) || null,
     awards: (extras?.awards || []).filter((award) => award.recipients?.some((name) => String(name).toUpperCase() === team.number.toUpperCase()))
       .map((award) => String(award.title || 'Award').replace(/\s*\((?:[A-Z0-9]+\/)*[A-Z0-9]+\)\s*$/, ''))};

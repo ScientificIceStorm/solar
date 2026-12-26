@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const ui = Object.fromEntries(
-  'title searchForm search season grade region lookup count status results pagination range previous next detail home browse footer homeForm homeQuery suggestions browsePanel'.split(' ').map((id) => [id, $(id)])
+  'title searchForm search season grade region lookup count status results pagination range previous next detail home browse footer homeForm homeQuery browsePanel'.split(' ').map((id) => [id, $(id)])
 );
 const views = {
   skills: ['World Skills', 'Search teams…'],
@@ -22,7 +22,6 @@ let detailId = 0;
 let listError = '';
 let loading = false;
 let seasonsReady = false;
-let homeSearchTimer;
 // Season numbers behind the Teams table and the finished events, once they have loaded.
 let teamExtras;
 let eventStats;
@@ -309,7 +308,7 @@ async function loadSeasons() {
       const picker = $('teamSeason');
       if (picker) populateTeamSeasons(picker, picker.value);
     } else if (!location.pathname.startsWith('/event/')) switchView();
-    if (!ui.home.hidden && ui.homeQuery.value.trim()) setTimeout(searchHome);
+    if (searchDialog.open && anything.value.trim()) searchAll();
   } catch {
     const retry = () => { seasonAttempts = 0; initialize(); };
     status('Could not load VEX seasons.', retry);
@@ -466,6 +465,40 @@ function wireJumps(container, beforeJump) {
   });
 }
 
+// The highlight behind the side list: it rests on the open entry, and glides and stretches to the
+// one under the pointer. A redrawn list carries on from where the last one was.
+let listGlide = null;
+function wireListGlide(container) {
+  const list = container.querySelector('.jump-list > div');
+  if (!list) return;
+  const pill = Object.assign(document.createElement('span'), {className: 'list-glide'});
+  pill.setAttribute('aria-hidden', 'true');
+  list.prepend(pill);
+  const current = () => list.querySelector('[aria-current]');
+  const go = (item) => {
+    pill.classList.toggle('shown', Boolean(item?.offsetWidth));
+    if (!item?.offsetWidth) return;
+    // Coming back from nothing it appears in place instead of flying in from the corner.
+    if (!pill.style.width) { pill.style.transition = 'opacity .15s'; requestAnimationFrame(() => { pill.style.transition = ''; }); }
+    listGlide = {label: container.querySelector('.jump-list').getAttribute('aria-label'), at: performance.now(), transform: 'translate(' + item.offsetLeft + 'px,' + item.offsetTop + 'px)', width: item.offsetWidth + 'px', height: item.offsetHeight + 'px'};
+    const {transform, width, height} = listGlide;
+    Object.assign(pill.style, {transform, width, height});
+  };
+  if (listGlide?.label === container.querySelector('.jump-list').getAttribute('aria-label') && performance.now() - listGlide.at < 1500 && current()) {
+    const {transform, width, height} = listGlide;
+    Object.assign(pill.style, {transform, width, height, transition: 'none'});
+    pill.classList.add('shown');
+    void pill.offsetWidth;
+    pill.style.transition = '';
+  }
+  list.addEventListener('pointerover', (event) => { if (event.pointerType !== 'touch') { const item = event.target.closest('a, button'); if (item) go(item); } });
+  list.addEventListener('pointerleave', () => go(current()));
+  list.addEventListener('focusin', (event) => { if (event.target.matches(':focus-visible')) go(event.target.closest('a, button')); });
+  list.addEventListener('focusout', (event) => { if (!list.contains(event.relatedTarget) && !list.matches(':hover')) go(current()); });
+  list.addEventListener('click', (event) => { const item = event.target.closest('a, button'); if (item) go(item); });
+  new ResizeObserver(() => { if (!list.matches(':hover')) go(current()); }).observe(list);
+}
+
 function eventCount(count) {
   return count + (count === 1 ? ' event' : ' events');
 }
@@ -532,6 +565,7 @@ function renderFound(events) {
   ui.results.querySelectorAll('[data-webcast-sku]').forEach(updateWebcastBadge);
 }
 
+let biggestOpen = true;
 function renderCalendar(events) {
   const {now, current, ongoing, upcoming, archived} = groupEvents(events);
   const addTable = (rows) => (details) => details.insertAdjacentHTML('beforeend', eventTable(rows));
@@ -546,17 +580,26 @@ function renderCalendar(events) {
     {id: 'events-upcoming', name: 'Upcoming', rows: upcoming, build: addWeeks(byWeek(upcoming))},
     {id: 'events-archived', name: 'Archived', rows: archived, build: addWeeks(byWeek(archived).reverse())},
   ].filter((section) => section.rows.length);
-  const links = [{id: 'events-this-week', name: 'This week', rows: current}, ...sections]
+  const big = solarLists.biggest(events);
+  const links = [...(big.length ? [{id: 'events-biggest', name: 'Biggest', rows: big}] : []), {id: 'events-this-week', name: 'This week', rows: current}, ...sections]
     .map(({id, name, rows}) => ({id, name, caption: eventCount(rows.length)}));
   ui.results.innerHTML = '<div class="split-layout events-layout"><div class="calendar-rail">' +
     jumpList('Events', links) + '</div><div class="split-content">' +
+    (big.length ? '<details class="panel week-card" tabindex="-1" id="events-biggest"' + (biggestOpen ? ' open' : '') + '><summary class="section-heading"><h2>Biggest events coming up</h2><span>' + eventCount(big.length) + '</span></summary>' + solarLists.bigEvents(big) + '</details>' : '') +
     '<section class="panel week-card" tabindex="-1" id="events-this-week"><div class="section-heading"><div>' +
     '<h2>This week</h2><p>' + escape(weekName(now)) + '</p></div><span>' + eventCount(current.length) + '</span></div>' +
     (current.length ? eventTable(byWeek(current)[0][1]) : '<p class="status">No events this week.</p>') + '</section>' +
     sections.map(({id, name, title, rows}) =>
       disclosure('panel week-card', id, '<h2>' + (title || name) + '</h2>', rows.length)).join('') + '</div></div>';
+  const biggest = $('events-biggest');
+  if (biggest) {
+    const fill = () => { if (biggest.open && !biggest.dataset.filled) { biggest.dataset.filled = ''; solarLists.fillBigEvents(biggest, events[0]?.seasonId); } };
+    biggest.addEventListener('toggle', () => { biggestOpen = biggest.open; fill(); });
+    fill();
+  }
   const fills = new Map(sections.map(({id, build}) => [$(id), buildOnOpen($(id), build)]));
   wireJumps(ui.results, (target) => {
+    if (target === biggest) target.open = true;
     if (!fills.has(target)) return;
     target.open = true;
     fills.get(target)();
@@ -807,7 +850,6 @@ ui.results.addEventListener('click', (event) => {
 $('insightSeason').addEventListener('change', (event) => { ui.season.value = event.target.value; ui.season.dispatchEvent(new Event('change')); });
 ui.region.addEventListener('change', () => { page = 0; render(); scrollListToTop(); });
 ui.search.addEventListener('input', () => { if (seasonsReady) { page = 0; foundShown = 60; render(); scrollListToTop(); } });
-ui.searchForm.addEventListener('submit', (event) => { event.preventDefault(); if (view === 'teams') lookupTeam(); });
 ui.lookup.addEventListener('click', lookupTeam);
 // A new page starts at the top of the table rather than wherever the buttons were.
 const turnPage = (step) => {
@@ -817,8 +859,8 @@ const turnPage = (step) => {
   const top = ui.browsePanel.getBoundingClientRect().top + scrollY - (document.querySelector('.masthead')?.offsetHeight || 0) - 8;
   if (scrollY > top) scrollTo({top, behavior: 'smooth'});
 };
-ui.previous.addEventListener('click', () => turnPage(-1));
-ui.next.addEventListener('click', () => turnPage(1));
+// The circle spreading over the button is seen before the list moves on.
+for (const [button, step] of [[ui.previous, -1], [ui.next, 1]]) button.addEventListener('click', () => setTimeout(() => { if (!button.disabled) turnPage(step); }, calm.matches ? 0 : 170));
 
 
 function teamPath(number, season) {
@@ -857,7 +899,7 @@ function eventLink(sku, name, season) {
 }
 
 // Fills [list] with teams, events and pages that match what is typed in [input].
-async function searchInto(input, list) {
+async function searchInto(input, list, most) {
   const query = input.value.trim(), stale = () => query !== input.value.trim();
   list.hidden = query.length < 2;
   if (query.length < 2) return [];
@@ -865,9 +907,11 @@ async function searchInto(input, list) {
   try {
     if (!seasonsReady) await initialize();
     if (!seasonsReady) throw new Error();
-    const {items, failed} = await solarLists.find(query, ui.season.value);
+    const {items, failed} = await solarLists.find(query, ui.season.value, most);
     if (stale()) return [];
+    const before = new Map([...list.querySelectorAll('a')].map((row) => [row.getAttribute('href'), row.getBoundingClientRect().top]));
     list.innerHTML = solarLists.resultList(items);
+    settleResults(list, before);
     if (!items.length) list.textContent = failed ? 'Some results could not load. Search again to retry.' : 'No matching teams or events.';
     return items;
   } catch {
@@ -875,7 +919,16 @@ async function searchInto(input, list) {
     return [];
   }
 }
-const searchHome = () => searchInto(ui.homeQuery, ui.suggestions);
+// New results rise into place one after another; the ones that stay glide to their new spot.
+function settleResults(list, before) {
+  if (calm.matches) return;
+  let fresh = 0;
+  list.querySelectorAll('a').forEach((row) => {
+    const from = before.get(row.getAttribute('href')), move = from === undefined ? 0 : from - row.getBoundingClientRect().top;
+    if (from === undefined) row.animate([{opacity: 0, transform: 'translateY(14px)'}, {opacity: 1, transform: 'none'}], {duration: 340, delay: 32 * fresh++, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards'});
+    else if (Math.abs(move) > 1) row.animate([{transform: 'translateY(' + move + 'px)'}, {transform: 'none'}], {duration: 320, easing: 'cubic-bezier(.2,.7,.2,1)'});
+  });
+}
 // Down from the field enters the results; up and down move through them; Escape goes back.
 function wireResults(input, list, leave) {
   input.addEventListener('keydown', (event) => {
@@ -895,24 +948,30 @@ function wireResults(input, list, leave) {
   });
 }
 
-ui.homeQuery.addEventListener('input', () => {
-  clearTimeout(homeSearchTimer);
-  if (ui.homeQuery.value.trim().length < 2) ui.suggestions.hidden = true;
-  else homeSearchTimer = setTimeout(searchHome, 160);
+// Every search bar is a way into the same full-screen search.
+for (const bar of [ui.homeForm, ui.searchForm, $('mapSearch')]) {
+  const field = bar.querySelector('input') || bar;
+  field.readOnly = true;
+  bar.addEventListener('submit', (event) => { event.preventDefault(); openSearch(bar); });
+  bar.addEventListener('click', () => openSearch(bar));
+  field.addEventListener('keydown', (event) => { if ((event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) || event.key === 'ArrowDown') openSearch(bar); });
+}
+$('clearSearch').addEventListener('click', (event) => {
+  event.stopPropagation();
+  ui.search.value = '';
+  ui.search.dispatchEvent(new Event('input'));
 });
-ui.homeForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  clearTimeout(homeSearchTimer);
-  const matches = await searchHome();
-  if (matches.length) navigate(matches[0].href, {title: matches[0].label || matches[0].name});
+// The × inside the map's box empties it.
+$('mapSearch').addEventListener('pointerdown', (event) => {
+  if (!event.target.value || event.offsetX < event.target.clientWidth - 44) return;
+  event.target.value = '';
+  event.target.dispatchEvent(new Event('input', {bubbles: true}));
+  event.target.addEventListener('click', (click) => click.stopImmediatePropagation(), {once: true, capture: true});
 });
-wireResults(ui.homeQuery, ui.suggestions, () => { ui.suggestions.hidden = true; });
-// Pressing Search keeps focus where it is, so the bar does not move out from under the pointer.
-ui.homeForm.querySelector('button').addEventListener('mousedown', (event) => event.preventDefault());
 // Typing anywhere on the front page starts a search.
 document.addEventListener('keydown', (event) => {
   if (ui.home.hidden || event.target !== document.body || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (event.key.length === 1 && event.key !== ' ') ui.homeQuery.focus();
+  if (event.key.length === 1 && event.key !== ' ') openSearch(ui.homeForm);
 });
 // An on-screen keyboard covers part of the page; size the suggestions to what is still visible.
 const fitSuggestions = () => document.documentElement.style.setProperty('--visible-h',
@@ -950,8 +1009,8 @@ function odds(match) {
   const chance = solarStats.redChance(match), estimate = {red: chance, blue: 1 - chance};
   if (chance === null) return '<span class="muted" title="No earlier match data">—</span>';
   const label = percent(estimate.red) + ' red, ' + percent(estimate.blue) + ' blue';
-  return '<span class="odds" title="Predicted: ' + escape(label) + '"><b class="red">' + percent(estimate.red).slice(0, -1) +
-    '</b> / <b class="blue">' + percent(estimate.blue).slice(0, -1) + '</b></span>';
+  return '<span class="odds" role="img" aria-label="Predicted ' + escape(label) + '" title="Predicted: ' + escape(label) + '"><b class="red">' + percent(estimate.red) +
+    '</b><i><u style="width:' + (100 * estimate.red).toFixed(1) + '%"></u></i><b class="blue">' + percent(estimate.blue) + '</b></span>';
 }
 
 function score(match) {
@@ -1043,23 +1102,50 @@ function showOpenTab(strip, smooth = true) {
   const on = strip.querySelector('[aria-pressed="true"]');
   if (on && strip.scrollWidth > strip.clientWidth) strip.scrollTo({left: on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2, behavior: smooth && !calm.matches ? 'smooth' : 'instant'});
 }
-function matchTable(matches, season, showOdds = true, focusTeam) {
-  if (!matches.length) return '<p class="status">No matches have been posted.</p>';
+// The days a list of matches was played on: a night is any gap of nine hours or more, which needs
+// no time zone. [] unless there are at least two days.
+function matchDays(matches, longitude) {
+  const timed = matches.map((match) => ({match, at: Date.parse(match.scheduled || match.started || '')})).filter(({at}) => at > 0).sort((a, b) => a.at - b.at);
+  const days = [];
+  timed.forEach(({match, at}, index) => {
+    if (!index || at - timed[index - 1].at >= 9 * 36e5) days.push({first: at, ids: new Set()});
+    days.at(-1).ids.add(match.id);
+  });
+  if (days.length < 2) return [];
+  // Matches are played by day, so the sun's time at the venue is close enough to name the date.
+  return days.map(({first, ids}, index) => ({ids, name: 'Day ' + (index + 1), date: Number.isFinite(longitude) ?
+    new Date(first + longitude / 15 * 36e5).toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC'}) : ''}));
+}
+// Which rounds the visitor opened or closed, so new results never undo it.
+const roundsOpen = new Map();
+document.addEventListener('click', (event) => {
+  const round = event.target.closest?.('.match-round > summary')?.parentElement;
+  if (round) roundsOpen.set(round.dataset.round, !round.open);
+});
+
+// [fold] names the list whose rounds open and close, as an event's do; without it they are plain tables.
+function matchTable(matches, season, showOdds = true, focusTeam, {fold, longitude} = {}) {
+  if (!matches.length) return '<p class="status">No matches yet.</p>';
   // Match number order (Qualifier #1, #2, …; R16 #1-1, #1-2, #2-1, …), not the schedule order the
   // data arrives in, where matches on two fields interleave.
   const stageOf = (match) => stages.findIndex(([key]) => key === match.round);
   matches = [...matches].sort((a, b) => stageOf(a) - stageOf(b) ||
     (a.instance ?? 0) - (b.instance ?? 0) || (a.matchNumber ?? 0) - (b.matchNumber ?? 0));
-  const phases = [
+  const phases = fold ? [...stages.map(([key, name]) => [name, matches.filter((match) => match.round === key)]).reverse(),
+    ['Qualifications', matches.filter((match) => match.round === 'qualification')],
+    ['Practice', matches.filter((match) => match.round === 'practice')],
+    ['Other matches', matches.filter((match) => match.round === 'none')],
+  ] : [
     ['Qualifications', matches.filter((match) => match.round === 'qualification')],
     ['Playoffs', matches.filter((match) => stages.slice(0, -1).some(([key]) => key === match.round))],
     ['Finals', matches.filter((match) => match.round === 'finals')],
     ['Other matches', matches.filter((match) => ['practice', 'none'].includes(match.round))],
   ];
+  const newest = phases.find(([, rows]) => rows.length)?.[0];
   return '<div class="match-tables">' + phases.filter(([, rows]) => rows.length).map(([label, rows]) => {
-    const columns = [[label], ['Red'], ['Blue'], ['Score', 'numeric'], ['', 'match-result']];
-    if (showOdds) columns.splice(1, 0, ['Predicted']);
-    return table(columns, rows.map((match) => {
+    const columns = [[fold ? 'Match' : label], ['Red', 'side-red'], ['Score', 'match-score'], ['Blue', 'side-blue'], ['', 'match-result']];
+    if (showOdds) columns.splice(1, 0, ['Predicted', 'match-odds']);
+    const line = (match) => {
       const red = alliance(match, 'red');
       const blue = alliance(match, 'blue');
       const ownRed = focusTeam && red?.teams.some((team) => team.id === focusTeam);
@@ -1071,19 +1157,52 @@ function matchTable(matches, season, showOdds = true, focusTeam) {
         (difference > 0 ? 'win' : difference < 0 ? 'loss' : 'tie') : '';
       const redWon = match.completed && red?.score > blue?.score;
       const blueWon = match.completed && blue?.score > red?.score;
-      const mark = {win: 'W', loss: 'L', tie: 'T', dq: 'DQ'}[outcome] || '';
-      const spoken = {win: 'Won', loss: 'Lost', tie: 'Tied', dq: 'Disqualified'}[outcome] || '';
       return '<tr data-match="' + escape(match.id) + '" data-open-match="' + rememberMatch(match, season) + '" class="match-row ' + outcome + '"><td class="match-cell">' + matchLabel(match) + '<span class="match-actions">' + replayButton(match) + '</span></td>' +
         (showOdds ? '<td class="match-odds">' + odds(match) + (match.field ? '<small>' + escape(match.field) + '</small>' : '') + '</td>' : '') +
         '<td class="red alliance-cell' + (blueWon ? ' lost' : '') + '">' + allianceTeams(red, season, focusTeam) +
-        '</td><td class="blue alliance-cell' + (redWon ? ' lost' : '') + '">' + allianceTeams(blue, season, focusTeam) +
-        '</td><td class="match-score numeric">' + (!match.completed && match.scheduled &&
+        '</td><td class="match-score">' + (!match.completed && match.scheduled &&
           Number.isFinite(Date.parse(match.scheduled)) ? '<time datetime="' + escape(match.scheduled) +
           '">' + escape(new Date(match.scheduled).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})) +
-          '</time>' : score(match)) + '</td><td class="match-result">' +
-        (mark ? '<span aria-hidden="true">' + mark + '</span><span class="visually-hidden">' + spoken + '</span>' : '') + '</td></tr>';
-    }));
+          '</time>' : score(match)) +
+        '</td><td class="blue alliance-cell' + (redWon ? ' lost' : '') + '">' + allianceTeams(blue, season, focusTeam) + '</td><td class="match-result">' +
+        resultMark(outcome) + '</td></tr>';
+    };
+    const days = rows[0].round === 'qualification' ? matchDays(rows, longitude) : [];
+    // A match without a time stays with the first day.
+    const dayOf = (match) => Math.max(0, days.findIndex((day) => day.ids.has(match.id)));
+    const body = days.length ? days.flatMap((day, index) => {
+      const own = rows.filter((match) => dayOf(match) === index);
+      return ['<tr class="day-row"><td colspan="' + columns.length + '"><div><b>' + day.name + '</b><span>' + escape(day.date) + '</span><small>' + own.length + (own.length === 1 ? ' match' : ' matches') + '</small></div></td></tr>', ...own.map(line)];
+    }) : rows.map(line);
+    if (!fold) return table(columns, body);
+    const key = fold + ':' + label, open = roundsOpen.get(key) ?? (label === newest || rows.some((match) => match.completed) && rows.some((match) => !match.completed));
+    return '<details class="match-round" data-round="' + escape(key) + '"' + (open ? ' open' : '') + '><summary><h2>' + label + '</h2><span>' + rows.length + (rows.length === 1 ? ' match' : ' matches') + '</span></summary>' + table(columns, body) + '</details>';
   }).join('') + '</div>';
+}
+
+const resultMark = (outcome) => {
+  const mark = {win: 'W', loss: 'L', tie: 'T', dq: 'DQ'}[outcome], spoken = {win: 'Won', loss: 'Lost', tie: 'Tied', dq: 'Disqualified'}[outcome];
+  return mark ? '<span aria-hidden="true">' + mark + '</span><span class="visually-hidden">' + spoken + '</span>' : '';
+};
+// Puts the teams that were disqualified on their matches. [found] is match id → Set of team ids.
+function markDqs(matches, found) {
+  for (const match of matches) for (const side of match.alliances) {
+    const out = side.teams.filter((team) => found.get(match.id)?.has(team.id)).map((team) => team.id);
+    if (out.length) side.disqualifiedTeamIds = out;
+  }
+}
+// The same for a table that is already on the page.
+function fillDqs(root, matches, season, focusTeam) {
+  const known = new Map(matches.filter((match) => match.alliances.some((side) => side.disqualifiedTeamIds?.length)).map((match) => [String(match.id), match]));
+  root.querySelectorAll('tr[data-match]').forEach((row) => {
+    const match = known.get(row.dataset.match);
+    if (!match || row.querySelector('.dq-tag')) return;
+    for (const color of ['red', 'blue']) row.querySelector('.alliance-cell.' + color).innerHTML = allianceTeams(alliance(match, color), season, focusTeam);
+    if (!match.alliances.some((side) => side.disqualifiedTeamIds?.includes(focusTeam))) return;
+    row.classList.remove('win', 'loss', 'tie');
+    row.classList.add('dq');
+    row.querySelector('.match-result').innerHTML = resultMark('dq');
+  });
 }
 
 // Chances that arrive after the table was drawn go straight into their cells.
@@ -1126,7 +1245,7 @@ function bracket(matches, season) {
         winner: wins[0] === wins[1] ? null : keys[wins[0] > wins[1] ? 0 : 1]};
     })};
   }).filter((round) => round.series.length);
-  if (!columns.length) return '<p class="status">Playoff pairings have not been posted.</p>';
+  if (!columns.length) return '<p class="status">No playoff matches yet.</p>';
 
   const connectors = [];
   const lanes = Math.max(...columns.map((round) => round.series.length));
@@ -1594,16 +1713,7 @@ function renderEvent(data, loadExtras) {
     if (upcoming) return solarScouting.preview({event, roster, board, teams: seasonTeams, trends});
     return data.partial ? skeletonTable(['', '', '', '', ''], 8) : '<p class="status">' + (Date.parse(event.end || '') + 864e5 < Date.now() ? 'No scored matches were posted for this event.' : 'Stats appear once the first match is scored.') + '</p>';
   };
-  const markDisqualified = () => {
-    if (league || data.partial) return;
-    const found = solarStats.disqualifications(matches, standings);
-    for (const match of matches) {
-      for (const side of match.alliances) {
-        const out = side.teams.filter((team) => found.get(match.id)?.has(team.id)).map((team) => team.id);
-        if (out.length) side.disqualifiedTeamIds = out;
-      }
-    }
-  };
+  const markDisqualified = () => { if (!league && !data.partial) markDqs(matches, solarStats.disqualifications(matches, standings)); };
   markDisqualified();
   loadAnalyses({sku: event.sku}).then((added) => { if (added) markAnalyses(content); });
   // Data that arrives together is drawn together, and never in the middle of a section sliding in.
@@ -1615,6 +1725,8 @@ function renderEvent(data, loadExtras) {
   solarScouting.markChances(matches, event.seasonId, renderSoon);
   const renderSection = (animate = false) => {
     clearTimeout(renderTimer);
+    // New results wait until an open dropdown is closed, so a choice is never lost.
+    if (!animate && content.querySelector('.select-wrap.open')) { renderTimer = setTimeout(renderSection, 400); return; }
     if (animate) enteredAt = performance.now();
     if (section === 'picklist') {
       if (!animate && content.contains(document.activeElement) && document.activeElement.matches('input')) return;
@@ -1650,24 +1762,24 @@ function renderEvent(data, loadExtras) {
       section === 'standings' ? standingsTable() :
       section === 'matches' ? (webcastLinks.length ?
         '<div class="event-webcasts">' + webcastLinks.join('') + '</div>' : '') +
-        matchTable(matchRows, event.seasonId) : bracket(matches, event.seasonId);
+        matchTable(matchRows, event.seasonId, true, undefined, {fold: event.sku, longitude: Number(event.location?.longitude ?? NaN)}) : bracket(matches, event.seasonId);
     const waiting = data.partial && ['standings', 'matches', 'bracket'].includes(section);
     // Until the full results arrive, an empty list means "not loaded", not "nothing posted".
     const empty = section === 'standings' ? !standings.length : !matches.length;
+    const noneYet = Date.parse(event.end || event.start) + 2 * 864e5 < Date.now() ? 'The results have not arrived yet.' : 'No matches yet.';
     const page = '<div class="' + (section === 'information' ? '' : section === 'stats' ? 'stats-page ' : 'panel ') +
       (animate ? 'event-section-enter' : '') + '">' +
       (data.matchesStale && ['matches', 'bracket'].includes(section) ?
         '<p class="status" role="status">' + (matches.length
-          ? 'Showing the last match results received from VEX Events. Checking for updates…'
-          : 'Waiting for VEX Events to return the match schedule…') + '</p>' + html :
-      (waiting ? '<p class="status" role="status">' + (data.stalled ?
-        'Full event results are taking longer than usual. Solar keeps trying.' : empty ?
+          ? 'Showing the last match results received from VEX Events. Checking for updates…</p>' + html : noneYet + '</p>') :
+      (waiting ? '<p class="status" role="status">' + (data.stalled && empty ? noneYet : empty ?
         'Loading event results…' : 'Showing saved results while full event data loads.') + '</p>' : '') +
       (waiting && empty ? (data.stalled ? '' : skeletonTable(['', '', '', '', ''], 6)) : html)) + '</div>';
     // Nothing new: whatever is open or scrolled on the page stays as it is.
     if (!animate && section !== 'bracket' && content.dataset.drawn === section && drawn === page) return;
     content.innerHTML = drawn = page;
     content.dataset.drawn = section;
+    if (section === 'information') wireListGlide(content);
     markAnalyses(content);
     // Playoffs: plan the alliances before they are made, or try other ones afterwards.
     if (section === 'bracket' && standings.length && board) {
@@ -1899,7 +2011,7 @@ function openTeamEvent(team, event, season, initialMatches = [], divisionId) {
   const redraw = () => {
     if (token !== reportRequest || !dialog.open) return;
     const own = (match) => match.alliances.find((side) => side.teams.some((member) => member.id === team.id));
-    for (const division of divisionRows) if (!division.marked) { division.marked = true; solarScouting.markChances(division.matches, season, redraw); }
+    for (const division of divisionRows) if (!division.marked) { division.marked = true; solarScouting.markChances(division.matches, season, redraw); if (!division.partial && !/\bleague\b/i.test(event.name || '')) markDqs(division.matches || [], solarStats.disqualifications(division.matches, division.standings)); }
     const published = divisionRows.flatMap((division) => division.matches || []).filter(own);
     const matches = [...new Map([...initialMatches, ...published].map((match) => [match.id, match])).values()];
     const scored = matches.filter((match) => match.completed && own(match));
@@ -1995,7 +2107,13 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
   // Answers that arrive together are drawn together.
   let drawing;
   const drawSoon = () => { clearTimeout(drawing); drawing = setTimeout(draw, 20); };
+  const showDqs = (found) => {
+    if (!found?.dqs?.size || !current()) return;
+    markDqs(matches, found.dqs);
+    fillDqs(place('matches'), matches, season, team.id);
+  };
   const loadEvents = async () => {
+    details.found.forEach(showDqs);
     const waiting = events.filter((event) => event.sku && byEvent.get(event.id)?.length && !details.asked.has(event.id));
     waiting.forEach((event) => details.asked.add(event.id));
     // Newest first, three at a time, so a long season doesn't ask for everything at once.
@@ -2004,7 +2122,9 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
       for (let event = waiting.shift(); event; event = waiting.shift()) {
         if (!current()) { details.asked.delete(event.id); continue; }
         const divisions = [...new Set(byEvent.get(event.id).map((match) => match.division.id))];
-        details.found.set(event.id, await solarScouting.teamEventDetail(team, event, divisions).catch(() => ({})));
+        const found = await solarScouting.teamEventDetail(team, event, divisions).catch(() => ({}));
+        details.found.set(event.id, found);
+        showDqs(found);
         if (teamTab === 'events') drawSoon();
       }
     };
@@ -2012,7 +2132,7 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
   };
   const open = () => {
     draw();
-    if (teamTab === 'events' && !partial) loadEvents();
+    if (['events', 'matches'].includes(teamTab) && !partial) loadEvents();
   };
   disconnectTeamIndicator?.();
   const indicator = wireSlidingIndicator(bar, 'button', '[aria-pressed="true"]', false);
@@ -2082,7 +2202,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
         escape(event.id) + '">' + escape(shortEvent(event.name) || event.sku) + '</button></h2><p>' +
         escape([caption, place].filter(Boolean).join(' · ')) + '</p></div>' +
         '<span class="scout-report-arrow" aria-hidden="true">→</span></div>' +
-        matchTable(played, season, true, team.id),
+        matchTable(played, season, true, team.id, {longitude: Number(event.location?.longitude ?? NaN)}),
     };
   });
   ui.detail.innerHTML = '<div class="detail-intro"><a class="back-link" href="/#teams">← Teams</a><h1>' + escape(team.number) + '</h1>' +
@@ -2116,6 +2236,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   $('retryTeamResults')?.addEventListener('click', () => loadDetail('team', team.number));
   ui.detail.querySelector('[data-retry-team]')?.addEventListener('click', () => loadDetail('team', team.number));
   wireJumps(ui.detail);
+  wireListGlide(ui.detail);
   for (const event of eventRows) {
     const card = $('team-event-' + Number(event.id));
     card?.addEventListener('click', (click) => {
@@ -2228,7 +2349,7 @@ function updateReplayLink(seconds) {
   else replayUrl.hash = 't=' + seconds + 's';
   $('replayExternal').href = youtube ? 'https://www.youtube.com/watch?' +
     new URLSearchParams({v:replayUrl.pathname.split('/').pop(), t:String(seconds)}) : replayUrl.href;
-  $('replayExternal').textContent = youtube ? 'Watch on YouTube ↗' : 'Open Vimeo player ↗';
+  $('replayExternal').textContent = youtube ? 'YouTube ↗' : 'Vimeo ↗';
 }
 
 function loadReplayLibrary(provider) {
@@ -2265,9 +2386,13 @@ async function attachReplayControls(session) {
             if (!target.getAvailablePlaybackRates().includes(rate)) throw Error('Speed unavailable');
             target.setPlaybackRate(rate);
           },
+          play: () => target.playVideo(),
+          pause: () => target.pauseVideo(),
         };
-        applyReplaySpeed();
+        replayDialog.classList.add('ready');
+        showPlaying(target.getPlayerState() === 1);
       },
+      onStateChange: ({data}) => { if (session === replaySession && [0, 1, 2].includes(data)) showPlaying(data === 1); },
       onError: ({data}) => {
         if (session !== replaySession) return;
         if ([101,150].includes(data)) blockedYouTubeVideos.set(replayUrl.pathname, data);
@@ -2286,8 +2411,12 @@ async function attachReplayControls(session) {
       time: () => player.getCurrentTime(),
       seek: (seconds) => player.setCurrentTime(seconds),
       speed: (rate) => player.setPlaybackRate(rate),
+      play: () => player.play(),
+      pause: () => player.pause(),
     };
-    if ($('replaySpeed').value !== '1') applyReplaySpeed();
+    replayDialog.classList.add('ready');
+    for (const [name, on] of [['play', true], ['pause', false], ['ended', false]]) player.on(name, () => { if (session === replaySession) showPlaying(on); });
+    player.getPaused().then((paused) => { if (session === replaySession) showPlaying(!paused); }, () => {});
   }
 }
 
@@ -2295,52 +2424,88 @@ function showYouTubeFallback(code) {
   clearTimeout(replayReadyTimer);
   replayController = undefined;
   $('replayStatus').dataset.providerError = code;
-  $('replaySpeed').disabled = true;
   replayMessage([101,150].includes(code)
-    ? 'YouTube blocks this recording from playing on other sites. Watch on YouTube to start at this timestamp.'
-    : 'YouTube couldn’t play this recording here. Watch on YouTube to start at this timestamp.', true);
+    ? 'This recording’s owner only lets it play on YouTube. It opens right where the match starts.'
+    : 'This recording did not play here. It opens on YouTube right where the match starts.', true);
+  const at = replayPosition(), clock = [Math.floor(at / 3600), Math.floor(at / 60) % 60, at % 60].map((part, index) => index ? String(part).padStart(2, '0') : part);
+  $('replayPoster').src = 'https://i.ytimg.com/vi/' + encodeURIComponent(replayUrl.pathname.split('/').pop()) + '/hqdefault.jpg';
+  $('replayWatch').href = $('replayExternal').href;
+  $('replayWatchAt').textContent = 'from ' + (clock[0] ? clock.join(':') : Number(clock[1]) + ':' + clock[2]);
+  replayDialog.classList.add('elsewhere');
 }
 
-async function applyReplaySpeed() {
+// ---- The bar under the video: a clock, a line to drag, and round buttons, like the app's match timer ----
+let replayStart = 0, replayPlaying = false, replayDragging = false, replayTicking;
+const replaySeek = $('replaySeek');
+function showSpeed(rate) {
+  const buttons = [...$('replaySpeed').querySelectorAll('button')], on = buttons.find((button) => Number(button.dataset.rate) === rate) || buttons[1];
+  buttons.forEach((button) => button.setAttribute('aria-pressed', String(button === on)));
+  $('replaySpeed').style.setProperty('--at', buttons.indexOf(on));
+}
+function showPlaying(on) {
+  replayPlaying = on;
+  $('replayPlay').textContent = on ? 'Pause' : 'Play';
+}
+// [seconds] since the match started; before that it counts down to it.
+function showClock(seconds) {
+  const whole = Math.floor(Math.abs(seconds));
+  $('replayClock').textContent = (seconds <= -1 ? '−' : '') + Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
+  if (!replayDragging) replaySeek.value = seconds;
+  replaySeek.style.setProperty('--done', 100 * Math.max(0, Math.min(1, seconds / replaySeek.max)) + '%');
+  replaySeek.setAttribute('aria-valuetext', $('replayClock').textContent);
+}
+// Where the video is. A player that has not started yet says 0, which is not where it will start.
+async function replayNow() {
+  try {
+    const now = await replayController?.time();
+    if (Number.isFinite(now) && (now >= 1 || replayPosition() < 2)) return now;
+  } catch {}
+  return replayPosition();
+}
+async function tickReplay() {
+  const session = replaySession;
+  if (!replayController || replayDragging) return;
+  const now = await replayNow();
+  if (session === replaySession && !replayDragging) showClock(now - replayStart);
+}
+async function applyReplaySpeed(rate) {
   if (!replayController) return;
   const session = replaySession;
   try {
-    await replayController.speed(Number($('replaySpeed').value));
-    if (session === replaySession && !replayFrame.hidden) replayMessage('');
-  } catch {
+    await replayController.speed(rate);
     if (session !== replaySession) return;
-    $('replaySpeed').value = '1';
-    replayMessage('This recording doesn’t offer the selected speed.', replayFrame.hidden);
+    showSpeed(rate);
+    if (!replayFrame.hidden) replayMessage('');
+  } catch {
+    if (session === replaySession) replayMessage('This recording doesn’t offer that speed.', replayFrame.hidden);
   }
 }
-
-async function shiftReplay(direction) {
-  if (!replayUrl || !$('replayStep').reportValidity()) return;
-  const session = replaySession;
-  const offset = direction * Number($('replayStep').value);
-  const controller = replayController;
-  let current = replayPosition();
+async function seekReplay(seconds) {
+  const session = replaySession, controller = replayController;
+  seconds = Math.max(0, seconds);
+  updateReplayLink(Math.round(seconds));
+  showClock(seconds - replayStart);
   if (controller) {
-    try {
-      const playing = await controller.time();
-      if (Number.isFinite(playing)) current = playing;
-    } catch {}
-  }
-  if (session !== replaySession) return;
-  const seconds = Math.max(0, Math.round(current + offset));
-  updateReplayLink(seconds);
-  if (controller) {
-    try {
-      await controller.seek(seconds);
-      return;
-    } catch {}
+    try { await controller.seek(seconds); return; } catch {}
   }
   if (session === replaySession && !replayFrame.hidden) replayFrame.src = replayUrl.href;
 }
-
-$('replayEarlier').addEventListener('click', () => shiftReplay(-1));
-$('replayLater').addEventListener('click', () => shiftReplay(1));
-$('replaySpeed').addEventListener('change', applyReplaySpeed);
+async function shiftReplay(offset) {
+  if (!replayUrl) return;
+  const session = replaySession;
+  const current = await replayNow();
+  if (session === replaySession) seekReplay(current + offset);
+}
+replayDialog.querySelectorAll('[data-skip]').forEach((button) => button.addEventListener('click', () => shiftReplay(Number(button.dataset.skip))));
+$('replayPlay').addEventListener('click', () => { if (replayPlaying) replayController?.pause(); else replayController?.play(); });
+$('replaySpeed').addEventListener('click', (event) => { const button = event.target.closest('[data-rate]'); if (button) applyReplaySpeed(Number(button.dataset.rate)); });
+replaySeek.addEventListener('input', () => { replayDragging = true; showClock(Number(replaySeek.value)); });
+replaySeek.addEventListener('change', () => { replayDragging = false; if (replayUrl) seekReplay(replayStart + Number(replaySeek.value)); });
+replayDialog.addEventListener('keydown', (event) => {
+  if (event.target === replaySeek || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+  event.preventDefault();
+  shiftReplay(event.key === 'ArrowLeft' ? -5 : 5);
+});
 document.addEventListener('click', (event) => {
   const row = event.target.closest('[data-row-link]');
   if (row && !event.target.closest('a, button, input, select') && !window.getSelection()?.toString()) {
@@ -2361,8 +2526,15 @@ document.addEventListener('click', (event) => {
   const session = ++replaySession;
   replayMessage('');
   delete $('replayStatus').dataset.providerError;
-  $('replaySpeed').disabled = false;
-  $('replaySpeed').value = '1';
+  replayDialog.classList.remove('elsewhere');
+  replayDialog.classList.remove('ready');
+  replayStart = replayPosition();
+  replayDragging = false;
+  showSpeed(1);
+  showPlaying(false);
+  showClock(0);
+  clearInterval(replayTicking);
+  replayTicking = setInterval(tickReplay, 250);
   $('replayTitle').textContent = button.dataset.matchTitle || 'Match replay';
   updateReplayLink(replayPosition());
   replayDialog.showModal();
@@ -2373,16 +2545,17 @@ document.addEventListener('click', (event) => {
   replayFrame.src = url.href;
   replayReadyTimer = setTimeout(() => {
     if (session === replaySession && !replayController && !replayFrame.hidden) {
-      replayMessage('If the player doesn’t start, open the recording using the link below.');
+      replayMessage('If the player doesn’t start, open the recording with the link at the bottom.');
     }
   }, 8000);
   attachReplayControls(session).catch(() => {
-    if (session === replaySession) replayMessage('Advanced controls are unavailable. You can still change the start time or open the recording.');
+    if (session === replaySession) replayMessage('Pause and speed are not available here, but skipping still works.');
   });
 });
 $('closeReplay').addEventListener('click', () => replayDialog.close());
 replayDialog.addEventListener('close', () => {
   clearTimeout(replayReadyTimer);
+  clearInterval(replayTicking);
   replaySession++;
   replayUrl = undefined;
   replayController = undefined;
@@ -2424,42 +2597,120 @@ function wireSlidingIndicator(group, control, selected, hover = true) {
 }
 const {sync: syncNav} = wireSlidingIndicator(topNav, '.top-nav > a, .top-nav > .platforms-toggle', '.top-nav > [aria-current]');
 
-// Search from anywhere: the button in the bar, "/", or Ctrl+K.
-const searchDialog = $('searchDialog'), anything = $('anything'), anythingResults = $('anythingResults');
-let anythingTimer;
-function openSearch() {
+// Search from anywhere: a search bar, the button in the masthead, "/", or Ctrl+K. The bar grows until it
+// fills the screen, and shrinks back into its place.
+const searchDialog = $('searchDialog'), anything = $('anything'), anythingResults = $('anythingResults'), searchStart = $('searchStart');
+let anythingTimer, searchFrom = null;
+const growth = (from, back) => {
+  const box = from.getBoundingClientRect(), form = $('searchAnything'), field = form.getBoundingClientRect(), wide = document.documentElement.clientWidth;
+  const small = {clipPath: 'inset(' + box.top + 'px ' + (wide - box.right) + 'px ' + (innerHeight - box.bottom) + 'px ' + box.left + 'px round ' + box.height / 2 + 'px)', backgroundColor: getComputedStyle(from).backgroundColor};
+  const large = {clipPath: 'inset(0px 0px 0px 0px round 0px)', backgroundColor: getComputedStyle(searchDialog).backgroundColor};
+  const scale = Math.min(1, box.height / field.height);
+  const put = {transform: 'translate(' + (box.left - field.left) + 'px,' + (box.top + box.height / 2 - field.top - field.height * scale / 2) + 'px) scale(' + scale + ')'};
+  const timing = {duration: back ? 340 : 520, easing: 'cubic-bezier(.32,.72,.1,1)', direction: back ? 'reverse' : 'normal', fill: 'both'};
+  if (back) timing.easing = 'cubic-bezier(.5,0,.7,.2)';
+  const played = [searchDialog.animate([small, large], timing)];
+  if (from !== $('searchToggle')) played.push(form.animate([put, {transform: 'none'}], timing));
+  else played.push(form.animate([{opacity: 0}, {opacity: 1}], timing));
+  played.push($('searchBelow').animate([{opacity: 0, transform: 'translateY(18px)'}, {opacity: 0, transform: 'translateY(18px)', offset: .35}, {opacity: 1, transform: 'none'}], timing), $('closeSearch').animate([{opacity: 0}, {opacity: 1}], timing));
+  return played;
+};
+// The list or map a search bar can also narrow.
+const narrows = () => searchFrom === ui.searchForm ? ui.search : searchFrom === $('mapSearch') ? searchFrom : null;
+const searchLimits = () => searchFrom === $('mapSearch') || view === 'events' && !ui.browse.hidden ? {teams: 4, events: 12} : !ui.browse.hidden ? {teams: 12, events: 4} : {teams: 8, events: 8};
+const searchAll = () => searchInto(anything, anythingResults, searchLimits());
+// On a list page the same words can also narrow the list itself.
+function offerFilter() {
+  const text = anything.value.trim(), offer = $('searchFilter'), usable = narrows() && (text || narrows().value);
+  offer.hidden = !usable;
+  const place = searchFrom === $('mapSearch') ? 'on the map' : 'in the ' + (view === 'events' ? 'events' : view === 'skills' ? 'Skills' : 'team') + ' list';
+  offer.textContent = text ? 'Only show “' + text + '” ' + place : 'Show everything ' + place + ' again';
+}
+function openSearch(from = $('searchToggle')) {
   if (searchDialog.open) return;
-  if (!ui.home.hidden) { ui.homeQuery.focus(); ui.homeQuery.select(); return; }
-  anything.value = '';
+  // The front page's own bar is the one that grows, whichever way search was asked for.
+  if (!ui.home.hidden && from === $('searchToggle')) from = ui.homeForm;
+  const box = from.getBoundingClientRect();
+  searchFrom = from;
+  anything.value = narrows()?.value || '';
   anythingResults.hidden = true;
   anythingResults.replaceChildren();
+  searchStart.hidden = false;
+  searchDialog.classList.remove('shrunk');
   searchDialog.showModal();
+  anything.focus();
+  anything.select();
+  offerFilter();
+  if (anything.value.trim().length > 1) { searchStart.hidden = true; searchAll(); }
+  startSuggestions();
+  if (!calm.matches && box.width && box.bottom > 0 && box.top < innerHeight) growth(from, false).forEach((animation) => animation.finished.then(() => animation.cancel(), () => {}));
 }
-$('searchToggle').addEventListener('click', openSearch);
+async function closeSearch() {
+  if (!searchDialog.open || searchDialog.classList.contains('shrunk')) return;
+  const box = searchFrom?.getBoundingClientRect();
+  let played = [];
+  if (!calm.matches && box?.width && box.bottom > 0 && box.top < innerHeight) {
+    searchDialog.classList.add('shrunk');
+    played = growth(searchFrom, true);
+    await Promise.allSettled(played.map((animation) => animation.finished));
+  }
+  searchDialog.close();
+  setTimeout(() => played.forEach((animation) => animation.cancel()));
+}
+// Before anything is typed: the next big events.
+async function startSuggestions() {
+  if (searchStart.dataset.season === ui.season.value || !seasonsReady) return;
+  const season = ui.season.value, calendar = await recentApi('events', {seasonId: season}, 10).catch(() => null);
+  if (!calendar || season !== ui.season.value) return;
+  searchStart.dataset.season = season;
+  const big = solarLists.biggest(calendar, 5);
+  $('searchSoon').innerHTML = big.length ? '<h2>Coming up</h2>' + solarLists.resultList(big.map((event) => ({href: '/event/' + encodeURIComponent(event.sku), label: '', name: shortEvent(event.name), note: dateRange(event), kind: 'event'}))) : '';
+  settleResults($('searchSoon'), new Map());
+}
+$('searchToggle').addEventListener('click', () => openSearch());
+$('closeSearch').addEventListener('click', closeSearch);
+searchDialog.addEventListener('cancel', (event) => { event.preventDefault(); closeSearch(); });
+$('searchFilter').addEventListener('click', () => {
+  narrows().value = anything.value.trim();
+  narrows().dispatchEvent(new Event('input', {bubbles: true}));
+  closeSearch();
+});
+searchStart.addEventListener('click', (event) => {
+  const example = event.target.closest('[data-try]');
+  if (!example) return;
+  anything.value = example.dataset.try;
+  anything.dispatchEvent(new Event('input'));
+  anything.focus();
+});
 document.addEventListener('keydown', (event) => {
-  const typing = event.target.closest?.('input, textarea, select, [contenteditable]');
+  const typing = event.target.closest?.('input:not([readonly]), textarea, select, [contenteditable]');
   if ((event.key === 'k' && (event.ctrlKey || event.metaKey)) || (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey)) {
     if (document.querySelector('dialog[open]:not(#searchDialog)')) return;
     event.preventDefault();
-    openSearch();
+    openSearch(ui.browse.hidden || !ui.searchForm.offsetWidth ? undefined : ui.searchForm);
   }
 });
 anything.addEventListener('input', () => {
   clearTimeout(anythingTimer);
-  if (anything.value.trim().length < 2) anythingResults.hidden = true;
-  else anythingTimer = setTimeout(() => searchInto(anything, anythingResults), 140);
+  const short = anything.value.trim().length < 2;
+  offerFilter();
+  searchStart.hidden = !short;
+  if (short) anythingResults.hidden = true;
+  else anythingTimer = setTimeout(searchAll, 140);
 });
+anything.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); closeSearch(); } });
 wireResults(anything, anythingResults);
+wireResults(anything, $('searchSoon'));
 $('searchAnything').addEventListener('submit', async (event) => {
   event.preventDefault();
   clearTimeout(anythingTimer);
-  const [first] = await searchInto(anything, anythingResults);
+  const [first] = await searchAll();
   if (first) navigate(first.href, {title: first.label || first.name});
 });
 document.addEventListener('click', (event) => event.target.closest('[data-close]')?.closest('dialog')?.close());
 // Clicking anywhere around an open window closes it. The press has to start outside too, so letting
 // go outside after selecting text or dragging a scrollbar keeps it open.
-for (const dialog of document.querySelectorAll('dialog')) {
+for (const dialog of document.querySelectorAll('dialog:not(#searchDialog)')) {
   const outside = (event) => {
     if (event.target !== dialog) return false;
     const box = dialog.getBoundingClientRect();

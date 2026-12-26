@@ -145,11 +145,45 @@
     document.fonts?.ready.then(() => sync());
   }
 
+  // ---- Pressing a button -------------------------------------------------------------------------
+  // Like in the app: a circle spreads from where the button was pressed, then fades.
+  const spread = (button, x, y, held = false) => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = button.getBoundingClientRect();
+    const reach = Math.hypot(Math.max(x - box.left, box.right - x), Math.max(y - box.top, box.bottom - y));
+    const circle = document.createElement('i');
+    circle.className = 'press-circle';
+    circle.setAttribute('aria-hidden', 'true');
+    Object.assign(circle.style, {left: `${x - box.left - reach}px`, top: `${y - box.top - reach}px`, width: `${2 * reach}px`, height: `${2 * reach}px`});
+    button.append(circle);
+    let grown = false, released = !held;
+    const fade = () => {
+      if (!grown || !released) return;
+      circle.classList.add('gone');
+      setTimeout(() => circle.remove(), 320);
+    };
+    circle.addEventListener('animationend', () => { grown = true; fade(); });
+    if (held) for (const name of ['pointerup', 'pointercancel']) addEventListener(name, () => { released = true; fade(); }, {once: true});
+  };
+  const PRESSED = '#pages button, .replay-controls button';
+  document.addEventListener('pointerdown', (event) => {
+    const button = event.button === 0 && event.target.closest(PRESSED);
+    if (button && !button.disabled) spread(button, event.clientX, event.clientY, true);
+  });
+  document.addEventListener('click', (event) => {
+    const button = event.detail === 0 && event.target.closest(PRESSED);   // from the keyboard
+    if (!button) return;
+    const box = button.getBoundingClientRect();
+    spread(button, box.left + box.width / 2, box.top + box.height / 2);
+  }, true);
+
   // ---- Dropdowns -----------------------------------------------------------------------------------
-  // Filter selects get a custom button and list. The real <select> stays in the page (hidden), so
+  // Every select gets a custom button and list. The real <select> stays in the page (hidden), so
   // app.js keeps reading .value and listening for 'change' exactly as before.
-  const SELECTS = '.toolbar select, .detail-toolbar select, #mapFilter';
   let open = null;
+  // The last choice: when the page redraws around a dropdown, the new one still slides from the old text.
+  let chosen = null;
+  const nameOf = (select) => select.id + JSON.stringify(select.dataset);
   const labelOf = (select) => select.selectedOptions[0]?.textContent || select.options[0]?.textContent || '';
   function setLabel(dropdown, animate) {
     const text = labelOf(dropdown.select);
@@ -172,6 +206,10 @@
   }
   function enhance(select) {
     if (select.closest('.select-wrap')) return;
+    const focused = document.activeElement === select;
+    // A dropdown inside a <label> takes its name from the words in front of it.
+    const words = select.getAttribute('aria-label') || [...(select.closest('label')?.childNodes || [])].filter((node) => node.nodeType === 3).map((node) => node.data.trim()).join(' ').trim();
+    if (words) select.setAttribute('aria-label', words);
     const wrap = document.createElement('span');
     wrap.className = 'select-wrap';
     const button = document.createElement('button');
@@ -186,7 +224,18 @@
     select.setAttribute('aria-hidden', 'true');
     wrap.append(select, button);
     const dropdown = {select, wrap, button, label: button.querySelector('.select-label'), text: null};
-    setLabel(dropdown, false);
+    if (chosen && chosen.name === nameOf(select) && performance.now() - chosen.at < 600) {
+      const old = document.createElement('span');
+      old.textContent = dropdown.text = chosen.text;
+      dropdown.label.append(old);
+      chosen = null;
+    }
+    setLabel(dropdown, dropdown.text !== null);
+    // app.js may set the value or the focus itself: the button follows.
+    const value = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    Object.defineProperty(select, 'value', {configurable: true, get: () => value.get.call(select), set: (next) => { value.set.call(select, next); setLabel(dropdown, false); }});
+    select.focus = (options) => button.focus(options);
+    if (focused) button.focus({preventScroll: true});
     select.addEventListener('change', () => setLabel(dropdown, true));
     new MutationObserver(() => setLabel(dropdown, false)).observe(select, {childList: true, subtree: true, attributes: true, characterData: true});
     button.addEventListener('click', () => (open?.dropdown === dropdown ? close() : show(dropdown)));
@@ -243,7 +292,7 @@
       if (k === select.selectedIndex) { item.setAttribute('aria-selected', 'true'); selected = list.children.length - 1; }
       list.append(item);
     });
-    document.body.append(list);
+    (dropdown.wrap.closest('dialog') || document.body).append(list);
     open = {dropdown, list, pill, active: selected};
     button.setAttribute('aria-expanded', 'true');
     dropdown.wrap.classList.add('open');
@@ -283,7 +332,8 @@
     close();
     button.focus({preventScroll: true});
     if (!changed) return;
-    select.value = value;
+    chosen = {name: nameOf(select), text: labelOf(select), at: performance.now()};
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, value);
     select.dispatchEvent(new Event('input', {bubbles: true}));
     select.dispatchEvent(new Event('change', {bubbles: true}));
   }
@@ -303,7 +353,7 @@
   });
   addEventListener('resize', () => close(true));
   addEventListener('scroll', place, {passive: true});
-  const enhanceAll = () => document.querySelectorAll(SELECTS).forEach(enhance);
+  const enhanceAll = () => document.querySelectorAll('select').forEach(enhance);
   enhanceAll();
   new MutationObserver(enhanceAll).observe(document.body, {childList: true, subtree: true});
 })();

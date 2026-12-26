@@ -457,7 +457,7 @@ function percentile(value, values) {
 // What kind of event it is, read from its name as VEX writes it.
 function eventLevel(name) {
   const text = String(name || '').toLowerCase();
-  if (/world championship/.test(text)) return 'Worlds';
+  if (/world championship/.test(text) && !/qualif/.test(text)) return 'Worlds';
   if (/signature/.test(text)) return 'Signature';
   if (/championships?\b|锦标赛|总决赛/.test(text)) return 'Championship';
   if (/skills[- ]only/.test(text)) return 'Skills only';
@@ -580,23 +580,71 @@ function wire(document) {
     holder.querySelector('.table-wrap').scrollLeft = left;
     if (button.dataset.sort) holder.querySelector('[data-sort="' + button.dataset.sort + '"]')?.focus({preventScroll: true});
   }, true);
-  const label = Object.assign(document.createElement('div'), {className: 'chart-tip', hidden: true});
+  const label = Object.assign(document.createElement('div'), {className: 'chart-tip'});
   label.setAttribute('role', 'status');
   document.body.append(label);
-  const hide = () => { label.hidden = true; };
-  const show = (event) => {
-    const target = event.target.closest?.('[data-tip]');
-    if (!target) return hide();
-    label.textContent = target.dataset.tip;
-    label.hidden = false;
-    const box = target.getBoundingClientRect(), own = label.getBoundingClientRect(), width = document.documentElement.clientWidth;
-    label.style.left = Math.max(8, Math.min(width - own.width - 8, box.left + box.width / 2 - own.width / 2)) + 'px';
-    const above = Math.max(box.top, 0) - own.height - 8;
-    label.style.top = (above > 70 ? above : Math.min(box.bottom + 8, innerHeight - own.height - 8)) + 'px';
+  let shown = null, ring = null, leaving;
+  const hide = () => {
+    clearTimeout(leaving);
+    shown = null;
+    label.classList.remove('shown');
+    ring?.classList.remove('shown');
   };
-  document.addEventListener('pointerover', show);
-  document.addEventListener('pointerdown', show);
-  document.addEventListener('focusin', show);
+  const show = (target) => {
+    clearTimeout(leaving);
+    if (target === shown && target.isConnected) return;
+    const still = !label.classList.contains('shown');
+    shown = target;
+    label.textContent = target.dataset.tip;
+    const box = target.getBoundingClientRect(), width = document.documentElement.clientWidth, own = {width: label.offsetWidth, height: label.offsetHeight};
+    const above = Math.max(box.top, 0) - own.height - 8;
+    // It appears in place, then glides from point to point.
+    if (still) label.style.transition = 'opacity .14s';
+    label.style.transform = 'translate(' + Math.round(Math.max(8, Math.min(width - own.width - 8, box.left + box.width / 2 - own.width / 2))) + 'px,' + Math.round(above > 70 ? above : Math.min(box.bottom + 8, innerHeight - own.height - 8)) + 'px)';
+    if (still) { void label.offsetWidth; label.style.transition = ''; }
+    label.classList.add('shown');
+    // One ring per plot moves between its points.
+    const svg = target.matches('circle.hit') ? target.ownerSVGElement : null;
+    if (ring && ring.ownerSVGElement !== svg) { ring.remove(); ring = null; }
+    if (!svg) return;
+    if (!ring) {
+      ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      ring.setAttribute('class', 'ring');
+      svg.append(ring);
+    }
+    if (!ring.classList.contains('shown')) ring.style.transition = 'opacity .14s';
+    ring.setAttribute('r', target.getAttribute('r'));
+    ring.style.transform = 'translate(' + target.getAttribute('cx') + 'px,' + target.getAttribute('cy') + 'px)';
+    void ring.getBoundingClientRect();
+    ring.style.transition = '';
+    ring.classList.add('shown');
+  };
+  // In a plot with points, the closest one answers, so nothing blinks on the way between two.
+  const points = new WeakMap();
+  const nearest = (event) => {
+    const svg = event.target.closest?.('.plot svg');
+    if (!svg) return null;
+    if (!points.has(svg)) points.set(svg, [...svg.querySelectorAll('circle.hit')].map((node) => [Number(node.getAttribute('cx')), Number(node.getAttribute('cy')), node]));
+    const box = svg.getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top;
+    let best = null, far = event.pointerType === 'mouse' ? 90 : 60;
+    for (const [cx, cy, node] of points.get(svg)) {
+      // A point has to be clearly closer than the current one to take over.
+      const away = Math.hypot(cx - x, cy - y) + (node === shown ? -3 : 0);
+      if (away < far) { far = away; best = node; }
+    }
+    return best;
+  };
+  const follow = (event) => {
+    const target = event.target.closest?.('[data-tip]:not(circle)') || nearest(event);
+    if (target) show(target);
+    else if (shown && event.type !== 'pointerdown') { clearTimeout(leaving); leaving = setTimeout(hide, 90); }
+    else hide();
+  };
+  document.addEventListener('pointermove', follow, {passive: true});
+  document.addEventListener('pointerdown', follow, {passive: true});
+  document.addEventListener('pointerover', (event) => { if (shown) follow(event); }, {passive: true});
+  document.documentElement.addEventListener('pointerleave', hide);
+  document.addEventListener('focusin', (event) => { const target = event.target.closest?.('[data-tip]'); if (target) show(target); });
   addEventListener('scroll', hide, {passive: true, capture: true});
 }
 

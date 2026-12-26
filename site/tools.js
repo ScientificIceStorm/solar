@@ -292,13 +292,15 @@ function pickList(holder, data) {
     if (!rows.some((row) => row.number === saved.mine)) { const mine = globalThis.solarProfile?.session?.user.user_metadata?.team; saved.mine = rows.some((row) => row.number === mine) ? mine : ''; }
     const visible = rows.filter((row) => row.number !== saved.mine && !(saved.hide && ['taken', 'no'].includes(row.mark)));
     const taken = rows.filter((row) => row.mark === 'taken').length, wanted = rows.filter((row) => row.mark === 'want').sort((a, b) => (b.fit ?? 0) - (a.fit ?? 0));
+    const marked = rows.filter((row) => row.number !== saved.mine && ['taken', 'no'].includes(row.mark)).length;
+    const hiding = !marked ? 'None marked yet. Tap No or Taken on a team.' : saved.hide ? marked + ' hidden' : marked + ' to hide';
     const button = (row, mark, label, title) => '<button type="button" class="mark-button" data-mark="' + mark + '" data-number="' + escape(row.number) + '" aria-pressed="' + (row.mark === mark) + '" title="' + title + '">' + label + '</button>';
     const offered = shared && location.hash.startsWith('#picklist/') ? [Object.keys(shared.marks).length, Object.keys(shared.notes).length] : null;
     holder.innerHTML = (offered ? '<div class="shared-list" role="status"><p><b>Someone shared a pick list with you.</b> It has ' + offered[0] + (offered[0] === 1 ? ' mark' : ' marks') + ' and ' + offered[1] + (offered[1] === 1 ? ' note.' : ' notes.') + (Object.keys(saved.marks).length + Object.keys(saved.notes).length ? ' Using it replaces your own list for this event.' : '') + '</p><button type="button" data-use-shared>Use this list</button><button type="button" class="quiet-button" data-skip-shared>No thanks</button></div>' : '') +
       '<div class="pick-setup"><label>Your team <select data-mine><option value="">Choose…</option>' + rows.map((row) => row.number).sort((a, b) => a.localeCompare(b, undefined, {numeric: true})).map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
       WANTS.map(([label, key]) => '<div class="want"><span>' + label + '</span><div role="group" aria-label="How much ' + label.toLowerCase() + ' matters">' + LEVELS.map((name, level) => '<button type="button" data-want="' + key + '" data-level="' + level + '" aria-pressed="' + (saved.wants[key] === level) + '" title="' + name + '" aria-label="' + name + '"></button>').join('') + '</div></div>').join('') + '</div>' +
       '<p class="stat-note">' + (here ? 'Uses results from this event, plus each team’s season rating and best Skills runs.' : 'Uses this season’s results. It switches to this event’s once most teams have played three matches.') + ' Your marks and notes stay in this browser unless you share them.</p>' +
-      '<div class="pick-actions"><label><input type="checkbox" data-hide' + (saved.hide ? ' checked' : '') + '> Hide taken and no</label><button type="button" data-copy>Copy my list</button><button type="button" data-share-list title="A link that opens your marks and notes on a teammate’s device">Share with team</button>' + (Object.keys(saved.marks).length || Object.keys(saved.notes).length ? '<button type="button" data-reset>Clear marks</button>' : '') +
+      '<div class="pick-actions"><button type="button" class="switch" role="switch" data-hide aria-checked="' + Boolean(saved.hide) + '"><i aria-hidden="true"></i><span>Hide No and Taken teams<small>' + hiding + '</small></span></button><button type="button" data-copy>Copy my list</button><button type="button" data-share-list title="A link that opens your marks and notes on a teammate’s device">Share with team</button>' + (Object.keys(saved.marks).length || Object.keys(saved.notes).length ? '<button type="button" data-reset>Clear marks</button>' : '') +
         '<span class="muted">' + wanted.length + ' wanted, ' + taken + ' taken</span></div>' +
       S.table(visible, [
         {key: 'fit', label: 'Fit', title: 'How well the team matches what you chose above, 0 to 100, compared with everyone here', format: (row) => '<b>' + whole(row.fit) + '</b>'},
@@ -312,7 +314,26 @@ function pickList(holder, data) {
       ], {id: 'picks-' + event.sku, sort: 'fit', down: true, limit: 60, rowAttributes: (row) => row.mark ? 'class="picked-' + row.mark + '"' : ''});
   };
   draw();
+  // Redraws with the rows gliding to their new places, and the switch sliding over.
+  const redraw = (flipped) => {
+    const before = S.rowPlaces(holder);
+    draw();
+    S.glideRows(holder, before);
+    const knob = flipped && holder.querySelector('[data-hide]');
+    if (!knob) return;
+    knob.setAttribute('aria-checked', String(!saved.hide));
+    void knob.firstChild.offsetWidth;
+    knob.setAttribute('aria-checked', String(saved.hide));
+    knob.focus({preventScroll: true});
+  };
   holder.onclick = (click) => {
+    const hide = click.target.closest('[data-hide]');
+    if (hide) {
+      saved.hide = !saved.hide;
+      store();
+      redraw(true);
+      return;
+    }
     const want = click.target.closest('[data-want]'), mark = click.target.closest('[data-mark]');
     if (click.target.closest('[data-use-shared], [data-skip-shared]')) {
       if (click.target.closest('[data-use-shared]')) Object.assign(saved, shared);
@@ -336,7 +357,6 @@ function pickList(holder, data) {
   };
   holder.onchange = (change) => {
     if (change.target.matches('[data-mine]')) saved.mine = change.target.value;
-    else if (change.target.matches('[data-hide]')) saved.hide = change.target.checked;
     else return;
     store();
     draw();

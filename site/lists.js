@@ -115,6 +115,41 @@ function eventFacts(sku, facts, season) {
   return '<span>' + row.teams + ' teams · average ' + whole(row.average) + ' · high ' + whole(row.high) + '</span>' + (champions.length ? '<small>Won by ' + champions.map((team) => teamLink(team, season)).join(' ') + '</small>' : '');
 }
 
+// The events worth watching next: Worlds, signature events and championships, soonest first. Each week
+// further away counts a little less, so the list keeps itself up to date.
+function biggest(events, most = 6, weeks = 6) {
+  const now = Date.now(), week = 7 * 864e5;
+  // A national, state or province championship counts for more than a private league's own final.
+  const value = (event) => (({Worlds: 12, Signature: 6})[S.eventLevel(event.name)] ?? (/national|state|provinc|region/i.test(event.name) ? 4 : 1.5)) - Math.max(0, (Date.parse(event.start) - now) / week);
+  return events.filter((event) => ['Worlds', 'Signature', 'Championship'].includes(S.eventLevel(event.name)) && Date.parse(event.end || event.start) + 864e5 > now && Date.parse(event.start) < now + weeks * week && !/cancell?ed/i.test(event.name))
+    .sort((a, b) => value(b) - value(a) || Date.parse(a.start) - Date.parse(b.start)).slice(0, most).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+}
+function daysAway(event) {
+  const today = new Date(), midnight = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const day = (value) => { const date = new Date(value); return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()); };
+  const left = Math.round((day(event.start) - midnight) / 864e5);
+  return left > 1 ? 'In ' + left + ' days' : left === 1 ? 'Tomorrow' : day(event.end || event.start) >= midnight ? 'On now' : 'Finished';
+}
+function bigEvents(events) {
+  return '<ul class="big-events">' + events.map((event) => {
+    const start = new Date(event.start), part = (options) => escape(start.toLocaleDateString(undefined, {...options, timeZone: 'UTC'}));
+    return '<li data-row-link><span class="event-day"><small>' + part({month: 'short'}) + '</small><b>' + part({day: 'numeric'}) + '</b></span><span>' + eventLink(event.sku, event.name, event.seasonId) +
+      '<small>' + escape([S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small></span><span class="big-when"><b>' + daysAway(event) + '</b><small data-field-of="' + escape(event.sku) + '"></small></span></li>';
+  }).join('') + '</ul>';
+}
+// Who is registered for each of them, one event at a time.
+async function fillBigEvents(root, season) {
+  const board = await C.seasonBoard(season);
+  for (const slot of root.querySelectorAll('[data-field-of]')) {
+    if (!slot.isConnected) return;
+    const roster = await recentApi('event', {sku: slot.dataset.fieldOf, roster: 1}, 30).catch(() => null);
+    if (!Array.isArray(roster) || !roster.length) continue;
+    const top = roster.filter((team) => board?.get(team.number)?.rank <= 100).length;
+    slot.textContent = roster.length + (roster.length === 1 ? ' team' : ' teams') + (top ? ' · ' + top + ' of the top 100' : '');
+    slot.classList.add('event-section-enter');
+  }
+}
+
 // ---- Front page ----
 // The teams and events marked with a star: how each team is doing, and when it plays next.
 async function following(root, season) {
@@ -179,20 +214,20 @@ async function home(root, season) {
 // Pages worth reaching by name.
 const PAGES = [['World Skills rankings', '/#skills'], ['Team rankings', '/#teams'], ['Season insights', '/#insights'], ['Scoring trends', '/#insights/scoring'], ['Event statistics', '/#insights/events'], ['Skills calculator', '/#insights/skills'],
   ['Regions', '/#insights/regions'], ['Season records', '/#insights/records'], ['Compare teams', '/#insights/compare'], ['Match predictor', '/#insights/predict'], ['Events', '/#events'], ['Event map', '/#map']];
-async function find(query, season) {
+async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5} = {}) {
   const text = query.trim().toLowerCase();
   const [board, high, middle, calendar] = await Promise.all([C.seasonBoard(season), ...['High School', 'Middle School'].map((gradeLevel) => recentApi('skills', {seasonId: season, gradeLevel}, 10).catch(() => [])), recentApi('events', {seasonId: season}, 10).catch(() => null)]);
   const teams = new Map([...high, ...middle].map((row) => [row.teamNumber, row]));
   for (const [number, row] of board || []) teams.set(number, row);
   const place = (row) => { const number = row.teamNumber.toLowerCase(), name = (row.teamName || '').toLowerCase(); return number === text ? 0 : number.startsWith(text) ? 1 : name === text ? 2 : name.startsWith(text) ? 3 : 4; };
   const found = [...teams.values()].filter((row) => [row.teamNumber, row.teamName, row.organization].join(' ').toLowerCase().includes(text))
-    .sort((a, b) => place(a) - place(b) || (board?.get(a.teamNumber)?.rank || 1e9) - (board?.get(b.teamNumber)?.rank || 1e9)).slice(0, 6)
+    .sort((a, b) => place(a) - place(b) || (board?.get(a.teamNumber)?.rank || 1e9) - (board?.get(b.teamNumber)?.rank || 1e9)).slice(0, mostTeams)
     .map((row) => ({href: teamPath(row.teamNumber, season), label: row.teamNumber, name: row.teamName || row.organization || '', kind: 'team'}));
   if (/^[a-z0-9]{1,12}$/.test(text) && /\d/.test(text) && !teams.has(text.toUpperCase())) found.push({href: teamPath(text.toUpperCase(), season), label: text.toUpperCase(), name: 'Look up this team number', kind: 'team'});
   // Every word counts, in any order: "utah signature" finds a signature event in Utah. Upcoming and recent ones first.
   const words = text.split(/\s+/), now = Date.now();
   const events = (calendar || []).filter((event) => { const own = [event.name, event.sku, locationText(event.location)].join(' ').toLowerCase(); return words.every((word) => own.includes(word)); })
-    .sort((a, b) => Math.abs(Date.parse(a.start) - now) - Math.abs(Date.parse(b.start) - now)).slice(0, 5)
+    .sort((a, b) => Math.abs(Date.parse(a.start) - now) - Math.abs(Date.parse(b.start) - now)).slice(0, mostEvents)
     .map((event) => ({href: '/event/' + encodeURIComponent(event.sku), label: '', name: shortEvent(event.name), note: dateRange(event), kind: 'event'}));
   if (/^(re|ve)-[a-z0-9-]+$/.test(text) && !events.length) events.push({href: '/event/' + encodeURIComponent(text.toUpperCase()), label: '', name: text.toUpperCase(), kind: 'event'});
   const pages = PAGES.filter(([name]) => text.length > 2 && name.toLowerCase().includes(text)).slice(0, 3).map(([name, href]) => ({href, label: '', name, kind: 'page'}));
@@ -202,5 +237,5 @@ async function find(query, season) {
 }
 const resultList = (items) => items.map(({href, label, name, note, kind}) => '<a href="' + escape(href) + '"' + (label ? ' data-title="' + escape(label) + '"' : kind === 'event' ? ' data-title="' + escape(name) + '"' : '') + '><strong>' + escape(label) + '</strong><span>' + escape(name) + '</span><small>' + escape(note || kind) + '</small></a>').join('');
 
-globalThis.solarLists = {choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, LEVELS, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList};
+globalThis.solarLists = {choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, LEVELS, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList, biggest, bigEvents, fillBigEvents};
 })();

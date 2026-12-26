@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/chrome.css?v=16">
   <link rel="stylesheet" href="/footer.css?v=10">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
-  <script src="/theme.js?v=11" defer></script>
+  <script src="/theme.js?v=12" defer></script>
   <script src="/map.js?v=mapbox-8" defer></script>
   <script src="/stats.js?v=1" defer></script>
   <script src="/plots.js?v=1" defer></script>
@@ -73,10 +73,9 @@
       <div class="home-search">
         <form id="homeForm" role="search">
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-          <input id="homeQuery" type="search" placeholder="Team or event" aria-label="Search teams or events" autocomplete="off">
+          <input id="homeQuery" type="search" placeholder="Team or event" aria-label="Search teams or events" autocomplete="off" readonly>
           <button type="submit">Search</button>
         </form>
-        <div id="suggestions" class="suggestions" aria-live="polite" hidden></div>
       </div>
       <div id="homeBoard" class="home-board"></div>
     </section>
@@ -88,7 +87,8 @@
       <div class="toolbar">
         <form id="searchForm" role="search">
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-          <input id="search" type="search" placeholder="Search teams…" aria-label="Search teams">
+          <input id="search" type="search" placeholder="Search teams…" aria-label="Search teams" readonly>
+          <button type="button" id="clearSearch" aria-label="Show the whole list again">×</button>
         </form>
         <select id="season" aria-label="Season" disabled><option>Loading seasons…</option></select>
         <select id="grade" aria-label="Grade"><option value="All" hidden>All grades</option><option selected>High School</option><option>Middle School</option></select>
@@ -143,14 +143,22 @@
       <div class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></div>
     </footer>
   </main>
-  <dialog id="searchDialog" class="event-search-dialog" aria-label="Search Solar">
-    <form id="searchAnything" role="search">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-      <input id="anything" type="search" placeholder="Team, event, or page" aria-label="Search teams, events and pages" autocomplete="off" autofocus>
-      <button type="button" data-close aria-label="Close search">×</button>
-    </form>
-    <div id="anythingResults" class="search-results" aria-live="polite" hidden></div>
-    <p class="search-hint">Try a team number, “worlds”, or “1698Z vs 2982X”.</p>
+  <dialog id="searchDialog" class="search-screen" aria-label="Search Solar">
+    <button type="button" id="closeSearch" aria-label="Close search">×</button>
+    <div class="search-inside">
+      <form id="searchAnything" role="search">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <input id="anything" type="search" placeholder="Team, event, or page" aria-label="Search teams, events and pages" autocomplete="off" autofocus>
+      </form>
+      <div id="searchBelow">
+        <button type="button" id="searchFilter" hidden></button>
+        <div id="anythingResults" class="search-results" aria-live="polite" hidden></div>
+        <div id="searchStart">
+          <p class="search-tries">Try <button type="button" data-try="1698Z vs 2982X">1698Z vs 2982X</button><button type="button" data-try="utah signature">utah signature</button><button type="button" data-try="predictor">predictor</button></p>
+          <div id="searchSoon" class="search-results"></div>
+        </div>
+      </div>
+    </div>
   </dialog>
   <dialog id="metricsDialog" class="replay-dialog metrics-dialog" aria-labelledby="metricsTitle">
     <header><strong id="metricsTitle">Reading the standings</strong><button type="button" id="closeMetrics" aria-label="Close standings guide">×</button></header>
@@ -180,13 +188,22 @@
   <dialog id="replayDialog" class="replay-dialog" aria-labelledby="replayTitle">
     <header><strong id="replayTitle">Match replay</strong><button type="button" id="closeReplay" aria-label="Close replay">×</button></header>
     <iframe id="replayPlayer" title="Match replay" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
+    <a id="replayWatch" class="replay-watch" target="_blank" rel="noopener"><img id="replayPoster" alt=""><span><b>Watch on YouTube</b><small id="replayWatchAt"></small></span></a>
     <p id="replayStatus" class="replay-status" role="status" hidden></p>
-    <div class="replay-controls" aria-label="Adjust replay start">
-      <label>Seconds <input id="replayStep" type="number" min="1" max="600" step="1" value="15"></label>
-      <button type="button" id="replayEarlier">Earlier</button>
-      <button type="button" id="replayLater">Later</button>
-      <label>Speed <select id="replaySpeed"><option value="1">1×</option><option value="2">2×</option></select></label>
-      <a id="replayExternal" target="_blank" rel="noopener">Open replay in a new tab ↗</a>
+    <div class="replay-controls" role="group" aria-label="Video">
+      <input id="replaySeek" class="replay-line" type="range" min="0" max="150" step="0.1" value="0" aria-label="Place in the match">
+      <output id="replayClock" class="replay-clock">0:00</output>
+      <div class="replay-buttons">
+        <button type="button" data-skip="-15" aria-label="Back 15 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.6-5.7M7.4 2.8v3.9h3.9"/></svg><span>15</span></button>
+        <button type="button" data-skip="-5" aria-label="Back 5 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.6-5.7M7.4 2.8v3.9h3.9"/></svg><span>5</span></button>
+        <button type="button" id="replayPlay">Pause</button>
+        <button type="button" data-skip="5" aria-label="Forward 5 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7M16.6 2.8v3.9h-3.9"/></svg><span>5</span></button>
+        <button type="button" data-skip="15" aria-label="Forward 15 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7M16.6 2.8v3.9h-3.9"/></svg><span>15</span></button>
+      </div>
+      <div class="replay-side">
+        <div id="replaySpeed" class="replay-speed" role="group" aria-label="Speed"><i aria-hidden="true"></i><button type="button" data-rate="0.5" aria-pressed="false">½×</button><button type="button" data-rate="1" aria-pressed="true">1×</button><button type="button" data-rate="2" aria-pressed="false">2×</button></div>
+        <a id="replayExternal" target="_blank" rel="noopener">YouTube ↗</a>
+      </div>
     </div>
   </dialog>
 </body>

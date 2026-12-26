@@ -6,7 +6,7 @@
 html{overflow-x:clip}
 @font-face{font-family:Manrope;src:url("/manrope.woff2") format("woff2");font-weight:400 800;font-style:normal;font-display:swap}
 :root{
-  --s-bg:#fff;--s-ink:#111827;--s-sub:#4b5260;--s-muted:#6b7280;--s-line:#eceef2;
+  --s-bg:#fff;--s-ink:#111827;--s-sub:#4b5260;--s-muted:#656c79;--s-line:#eceef2;
   --s-chip:#f2f3f5;--s-chip-ink:#4b5260;--s-chip-hover:#e8eaee;--s-on:#111827;--s-on-ink:#fff;
   --s-card:#dfe9ff;--s-soft:#f6f7f9;--s-raised:#fff;--s-pill:#e4ecfd;
   --s-red:#c8364a;--s-blue:#2f5fd8;--s-red-card:#ffe8e8;--s-blue-card:#dfe9ff;

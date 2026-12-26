@@ -110,9 +110,11 @@ small.inline{display:inline;margin:0}
 .plot .stroke.average{stroke:var(--s-muted);stroke-width:1.2;stroke-dasharray:7 5;stroke-linecap:butt}
 .plot .rule.dash{stroke-dasharray:4 4}
 .plot .rule.faint{stroke:var(--s-muted);stroke-dasharray:1 4}
-.plot .hit{fill:transparent;stroke:none}
+/* The whole spot counts as hovered, painted or not; otherwise the ring would switch itself off and on. */
+.plot .hit{fill:transparent;stroke:none;pointer-events:all}
 .plot rect.hit:hover{fill:var(--s-ink);fill-opacity:.05}
-.plot circle.hit:hover{fill:none;stroke:var(--s-sun);stroke-width:1.8}
+.plot .ring{fill:none;stroke:var(--s-sun);stroke-width:2;opacity:0;pointer-events:none;transition:transform .16s cubic-bezier(.2,.7,.2,1),opacity .16s}
+.plot .ring.shown{opacity:1}
 .plot figcaption{margin-top:8px;color:var(--s-muted);font-size:13px}
 .plot-key{display:flex;flex-wrap:wrap;gap:4px 18px;margin-bottom:8px;color:var(--s-sub);font-size:13px}
 .plot-key span{display:inline-flex;align-items:center;gap:7px}
@@ -126,7 +128,8 @@ small.inline{display:inline;margin:0}
 .plot-key .blue{background:var(--s-blue)}
 .plot-key .band{background:var(--s-quiet);opacity:.45}
 .plot-key .dash{width:7px;height:7px;border:1px solid var(--s-muted);border-radius:50%;background:none}
-.chart-tip{position:fixed;z-index:80;max-width:260px;padding:9px 13px;border-radius:12px;background:var(--s-on);color:var(--s-on-ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;white-space:pre-line;pointer-events:none}
+.chart-tip{position:fixed;top:0;left:0;width:max-content;opacity:0;transition:transform .16s cubic-bezier(.2,.7,.2,1),opacity .16s;z-index:80;max-width:min(260px,calc(100vw - 16px));padding:9px 13px;border-radius:12px;background:var(--s-on);color:var(--s-on-ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;white-space:pre-line;pointer-events:none}
+.chart-tip.shown{opacity:1}
 /* One measure per row: everyone's values as a small histogram, this team as the blue line. */
 .favorites-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(5,auto);gap:0 clamp(40px,5vw,96px);margin:0;padding:0;list-style:none}
 .favorites-list li{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,1.4fr) 46px;align-items:center;gap:18px;padding:9px 0;border-bottom:1px solid var(--s-line)}
@@ -249,6 +252,7 @@ small.inline{display:inline;margin:0}
 .pick-setup{display:flex;flex-wrap:wrap;align-items:flex-end;gap:18px 34px}
 .pick-setup>label,.want>span{color:var(--s-muted);font-size:13px}
 .pick-setup>label{display:grid;gap:7px}
+.pick-setup .select-wrap{justify-self:start}
 .want{display:grid;gap:10px}
 .want>div{display:flex;gap:4px}
 .want button{width:26px;height:26px;padding:0;border:0;border-radius:0;background:none}
@@ -261,7 +265,15 @@ small.inline{display:inline;margin:0}
 .stats-page .pick-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:20px;font-size:14px}
 .pick-actions button{padding:9px 16px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-chip-ink);font-size:14px;font-weight:600}
 .pick-actions button:hover{background:var(--s-chip-hover)}
-.pick-actions label{display:flex;align-items:center;gap:8px}
+button.switch{display:flex;align-items:center;gap:12px;padding:4px 6px 4px 0;background:none;color:var(--s-ink);text-align:left}
+button.switch:hover{background:none}
+.switch i{position:relative;flex:none;width:44px;height:26px;border-radius:999px;background:var(--s-chip-hover);transition:background-color .24s var(--s-ease)}
+.switch i::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:999px;background:var(--s-muted);transition:transform .26s var(--s-ease),width .18s var(--s-ease),background-color .24s}
+.switch:active i::after{width:24px}
+.switch[aria-checked=true] i{background:var(--s-on)}
+.switch[aria-checked=true] i::after{transform:translateX(18px);background:var(--s-on-ink)}
+.switch[aria-checked=true]:active i::after{transform:translateX(14px)}
+.switch small{display:block;margin:1px 0 0;color:var(--s-muted);font-size:12.5px;font-weight:400}
 .pick-actions+.stat-table{margin-top:14px!important}
 input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--s-on)}
 .marks{display:inline-flex;gap:4px}
@@ -349,7 +361,7 @@ tr.picked-taken .team-link{text-decoration:line-through}
   .match-score-line>b{font-size:32px}
   .pick-setup{display:grid;grid-template-columns:1fr 1fr;gap:16px 22px}
   .pick-setup>label{grid-column:1/-1}
-  .pick-setup select{width:100%}
+  .pick-setup .select-wrap{width:100%;max-width:none}
 }
 @media(max-width:380px){.leader-grid{grid-template-columns:minmax(0,1fr)}}
 
@@ -402,8 +414,9 @@ tr.picked-taken .team-link{text-decoration:line-through}
 .planner-page{margin-top:44px}
 .planner td small{display:block;color:var(--s-muted);font-size:13px}
 .planner td:nth-child(2) a{font-weight:600}
-.planner select{min-width:132px;padding:8px 32px 8px 14px;color:var(--s-muted);font-weight:500}
-.planner select.chosen{color:var(--s-ink);font-weight:700}
+.planner .select-wrap{min-width:132px}
+.planner .select-button{padding:8px 12px 8px 14px;color:var(--s-muted);font-weight:500}
+.planner .select-wrap:has(select.chosen) .select-button{color:var(--s-ink);font-weight:700}
 .planner tr.own td:first-child{color:var(--s-sun);font-weight:700}
 .planner th:last-child,.planner .title-odds{width:34%;padding-left:clamp(20px,3vw,56px)}
 .title-odds{white-space:nowrap}
@@ -415,7 +428,8 @@ tr.picked-taken .team-link{text-decoration:line-through}
 }
 @media (max-width:760px){
   .planner :is(th,td):is(:nth-child(4),:nth-child(5)){display:none}
-  .planner select{min-width:0;max-width:128px;padding-left:12px}
+  .planner .select-wrap{min-width:0;max-width:128px}
+  .planner .select-button{padding-left:12px}
   .planner th:last-child,.planner .title-odds{width:auto;padding-left:12px}
   .title-odds i{max-width:52px}
 }
