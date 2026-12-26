@@ -206,6 +206,8 @@ function switchView() {
   ui.detail.hidden = !detail;
   // The ranking tables hold the header still and scroll only their data (see styles.css); Events is
   // a normal page, so its sections can open as far down as they need.
+  // A page with its own search bar does not need the second one in the masthead.
+  document.body.classList.toggle('own-search', map || !ui.browse.hidden);
   document.body.classList.toggle('list-view', !ui.browse.hidden && route !== 'events');
   ui.browsePanel.dataset.view = route;
   if (!detail) {
@@ -623,7 +625,7 @@ function render() {
   if (isTeams) filtered = solarLists.chooseTeams(filtered, teamExtras);
   $('downloadList').onclick = () => solarStats.download('solarscout ' + (isTeams ? 'teams' : 'skills') + ' ' + ui.season.selectedOptions[0]?.textContent, solarLists.listFile(view, filtered, teamExtras));
   const indexing = isTeams && ratingIndexUpdating && !rows.length;
-  ui.count.textContent = loading || listError || indexing ? '' : filtered.length.toLocaleString() + (isEvents ? ' events' : ' teams');
+  ui.count.textContent = loading || listError || indexing ? '' : filtered.length.toLocaleString() + (isEvents ? ' event' : ' team') + (filtered.length === 1 ? '' : 's');
   const pageSize = pageSizeFor();
   const start = page * pageSize;
   const visible = filtered.slice(start, start + pageSize);
@@ -907,23 +909,39 @@ async function searchInto(input, list, most) {
   try {
     if (!seasonsReady) await initialize();
     if (!seasonsReady) throw new Error();
-    const {items, failed} = await solarLists.find(query, ui.season.value, most);
+    const [{items, failed}, answer] = await Promise.all([solarLists.find(query, ui.season.value, most), solarAsk.ask(query, ui.season.value).catch(() => null)]);
     if (stale()) return [];
-    const before = new Map([...list.querySelectorAll('a')].map((row) => [row.getAttribute('href'), row.getBoundingClientRect().top]));
-    list.innerHTML = solarLists.resultList(items);
+    const before = new Map([...list.querySelectorAll(':scope > a')].map((row) => [row.getAttribute('href'), row.getBoundingClientRect().top]));
+    // The same answer again (a space was typed) stays as it is.
+    const old = list.querySelector('.answer'), same = old && answer && old.dataset.asked === answer.html;
+    list.innerHTML = (answer && !same ? '<section class="answer">' + answer.html + '</section>' : '') + solarLists.resultList(items);
+    if (same) list.prepend(old);
+    else if (answer) showAnswer(list.firstChild, answer);
     settleResults(list, before);
-    if (!items.length) list.textContent = failed ? 'Some results could not load. Search again to retry.' : 'No matching teams or events.';
-    return items;
+    if (!items.length && !answer) list.textContent = failed ? 'Some results could not load. Search again to retry.' : 'No matching teams or events.';
+    return answer?.link ? [{href: answer.link, label: '', name: ''}, ...items] : items;
   } catch {
     if (!stale()) list.textContent = 'Search is unavailable. Try again.';
     return [];
   }
 }
+// An answer arrives in one piece; what takes another request fills its place later.
+function showAnswer(section, answer) {
+  section.dataset.asked = answer.html;
+  const arrive = (part) => calm.matches || part.animate([{opacity: 0, transform: 'translateY(16px)'}, {opacity: 1, transform: 'none'}], {duration: 420, easing: 'cubic-bezier(.2,.7,.2,1)'});
+  arrive(section);
+  answer.more?.((html) => {
+    const place = section.querySelector('[data-later]');
+    if (!place || !section.isConnected) return;
+    place.innerHTML = html;
+    arrive(place);
+  })?.catch?.(() => { const place = section.querySelector('[data-later]'); if (place) place.textContent = 'This part could not load.'; });
+}
 // New results rise into place one after another; the ones that stay glide to their new spot.
 function settleResults(list, before) {
   if (calm.matches) return;
   let fresh = 0;
-  list.querySelectorAll('a').forEach((row) => {
+  list.querySelectorAll(':scope > a').forEach((row) => {
     const from = before.get(row.getAttribute('href')), move = from === undefined ? 0 : from - row.getBoundingClientRect().top;
     if (from === undefined) row.animate([{opacity: 0, transform: 'translateY(14px)'}, {opacity: 1, transform: 'none'}], {duration: 340, delay: 32 * fresh++, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards'});
     else if (Math.abs(move) > 1) row.animate([{transform: 'translateY(' + move + 'px)'}, {transform: 'none'}], {duration: 320, easing: 'cubic-bezier(.2,.7,.2,1)'});
@@ -948,25 +966,22 @@ function wireResults(input, list, leave) {
   });
 }
 
-// Every search bar is a way into the same full-screen search.
-for (const bar of [ui.homeForm, ui.searchForm, $('mapSearch')]) {
-  const field = bar.querySelector('input') || bar;
-  field.readOnly = true;
-  bar.addEventListener('submit', (event) => { event.preventDefault(); openSearch(bar); });
-  bar.addEventListener('click', () => openSearch(bar));
-  field.addEventListener('keydown', (event) => { if ((event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) || event.key === 'ArrowDown') openSearch(bar); });
-}
-$('clearSearch').addEventListener('click', (event) => {
-  event.stopPropagation();
+// The front page's bar is the way into the full-screen search. A list's own bar narrows that list as you
+// type, and Enter opens the team once only one is left.
+ui.homeQuery.readOnly = true;
+ui.homeForm.addEventListener('submit', (event) => { event.preventDefault(); openSearch(ui.homeForm); });
+ui.homeForm.addEventListener('click', () => openSearch(ui.homeForm));
+ui.homeQuery.addEventListener('keydown', (event) => { if ((event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) || event.key === 'ArrowDown') openSearch(ui.homeForm); });
+ui.searchForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const links = ui.results.querySelectorAll('.team-link');
+  if (view !== 'events' && ui.search.value.trim() && links.length === 1) links[0].click();
+  else ui.search.blur();
+});
+$('clearSearch').addEventListener('click', () => {
   ui.search.value = '';
   ui.search.dispatchEvent(new Event('input'));
-});
-// The × inside the map's box empties it.
-$('mapSearch').addEventListener('pointerdown', (event) => {
-  if (!event.target.value || event.offsetX < event.target.clientWidth - 44) return;
-  event.target.value = '';
-  event.target.dispatchEvent(new Event('input', {bubbles: true}));
-  event.target.addEventListener('click', (click) => click.stopImmediatePropagation(), {once: true, capture: true});
+  ui.search.focus();
 });
 // Typing anywhere on the front page starts a search.
 document.addEventListener('keydown', (event) => {
@@ -1123,9 +1138,46 @@ document.addEventListener('click', (event) => {
   if (round) roundsOpen.set(round.dataset.round, !round.open);
 });
 
+// Which match comes first: Q1, or the one played last. One choice for every list of matches.
+let matchOrder = stored('solar-match-order') === 'last' ? 'last' : 'first';
+const matchLists = new Map();
+const orderControl = () => '<div class="match-order" role="group" aria-label="Order of matches">' +
+  [['first', 'Q1 first'], ['last', 'Most recent first']].map(([key, name]) => '<button type="button" data-match-order="' + key + '" aria-pressed="' + (key === matchOrder) + '">' + name + '</button>').join('') + '</div>';
+document.addEventListener('click', (event) => {
+  const button = event.target.closest?.('[data-match-order]');
+  if (!button || button.dataset.matchOrder === matchOrder) return;
+  matchOrder = button.dataset.matchOrder;
+  try { localStorage.setItem('solar-match-order', matchOrder); } catch {}
+  document.querySelectorAll('.match-order button').forEach((item) => item.setAttribute('aria-pressed', String(item.dataset.matchOrder === matchOrder)));
+  // A team's events turn around with its matches.
+  const season = ui.detail.querySelector('[data-team-section="matches"]');
+  if (season) for (const [holder, items] of [['.jump-list>div', 'a'], ['.split-content', '.team-event-card']]) season.querySelector(holder)?.append(...[...season.querySelectorAll(items)].reverse());
+  document.querySelectorAll('.match-tables[data-list]').forEach((list) => {
+    const again = matchLists.get(list.dataset.list);
+    if (!again) return;
+    const at = (root) => new Map([...root.querySelectorAll('tr[data-match], .match-round > summary')].filter((row) => row.offsetParent).map((row) => [row.dataset.match || row.textContent, row.getBoundingClientRect().top]));
+    const before = at(list), holder = document.createElement('div');
+    holder.innerHTML = again();
+    const fresh = holder.firstElementChild;
+    list.replaceWith(fresh);
+    markAnalyses(fresh);
+    if (calm.matches) return;
+    // Every row on the screen glides to its new place.
+    fresh.querySelectorAll('tr[data-match], .match-round > summary').forEach((row) => {
+      if (!row.offsetParent) return;
+      const top = row.getBoundingClientRect().top, from = before.get(row.dataset.match || row.textContent);
+      if (top > innerHeight || top < -80) return;
+      if (from === undefined) row.animate([{opacity: 0}, {opacity: 1}], {duration: 260});
+      else if (Math.abs(from - top) > 1) row.animate([{transform: 'translateY(' + Math.max(-innerHeight, Math.min(innerHeight, from - top)) + 'px)'}, {transform: 'none'}], {duration: 420, easing: 'cubic-bezier(.2,.7,.2,1)'});
+    });
+  });
+});
+
 // [fold] names the list whose rounds open and close, as an event's do; without it they are plain tables.
 function matchTable(matches, season, showOdds = true, focusTeam, {fold, longitude} = {}) {
   if (!matches.length) return '<p class="status">No matches yet.</p>';
+  const list = fold || focusTeam + ':' + matches[0].event?.id, given = matches;
+  matchLists.set(list, () => matchTable(given, season, showOdds, focusTeam, {fold, longitude}));
   // Match number order (Qualifier #1, #2, …; R16 #1-1, #1-2, #2-1, …), not the schedule order the
   // data arrives in, where matches on two fields interleave.
   const stageOf = (match) => stages.findIndex(([key]) => key === match.round);
@@ -1141,8 +1193,11 @@ function matchTable(matches, season, showOdds = true, focusTeam, {fold, longitud
     ['Finals', matches.filter((match) => match.round === 'finals')],
     ['Other matches', matches.filter((match) => ['practice', 'none'].includes(match.round))],
   ];
+  if (fold ? matchOrder === 'first' : matchOrder === 'last') phases.reverse();
+  // Most recent first: what has been played, newest on top, then what is still to come.
+  if (matchOrder === 'last') phases.forEach((phase) => { phase[1] = [...phase[1].filter((match) => match.completed).reverse(), ...phase[1].filter((match) => !match.completed)]; });
   const newest = phases.find(([, rows]) => rows.length)?.[0];
-  return '<div class="match-tables">' + phases.filter(([, rows]) => rows.length).map(([label, rows]) => {
+  return '<div class="match-tables" data-list="' + escape(list) + '">' + phases.filter(([, rows]) => rows.length).map(([label, rows]) => {
     const columns = [[fold ? 'Match' : label], ['Red', 'side-red'], ['Score', 'match-score'], ['Blue', 'side-blue'], ['', 'match-result']];
     if (showOdds) columns.splice(1, 0, ['Predicted', 'match-odds']);
     const line = (match) => {
@@ -1170,8 +1225,9 @@ function matchTable(matches, season, showOdds = true, focusTeam, {fold, longitud
     const days = rows[0].round === 'qualification' ? matchDays(rows, longitude) : [];
     // A match without a time stays with the first day.
     const dayOf = (match) => Math.max(0, days.findIndex((day) => day.ids.has(match.id)));
-    const body = days.length ? days.flatMap((day, index) => {
-      const own = rows.filter((match) => dayOf(match) === index);
+    const byDay = days.map((day, index) => ({day, own: rows.filter((match) => dayOf(match) === index)}));
+    if (matchOrder === 'last') byDay.sort((a, b) => b.own.some((match) => match.completed) - a.own.some((match) => match.completed) || (a.own.some((match) => match.completed) ? -1 : 1) * (days.indexOf(a.day) - days.indexOf(b.day)));
+    const body = days.length ? byDay.flatMap(({day, own}) => {
       return ['<tr class="day-row"><td colspan="' + columns.length + '"><div><b>' + day.name + '</b><span>' + escape(day.date) + '</span><small>' + own.length + (own.length === 1 ? ' match' : ' matches') + '</small></div></td></tr>', ...own.map(line)];
     }) : rows.map(line);
     if (!fold) return table(columns, body);
@@ -1761,7 +1817,7 @@ function renderEvent(data, loadExtras) {
       section === 'roster' ? renderRoster() :
       section === 'standings' ? standingsTable() :
       section === 'matches' ? (webcastLinks.length ?
-        '<div class="event-webcasts">' + webcastLinks.join('') + '</div>' : '') +
+        '<div class="event-webcasts">' + webcastLinks.join('') + '</div>' : '') + (matches.length > 1 ? orderControl() : '') +
         matchTable(matchRows, event.seasonId, true, undefined, {fold: event.sku, longitude: Number(event.location?.longitude ?? NaN)}) : bracket(matches, event.seasonId);
     const waiting = data.partial && ['standings', 'matches', 'bracket'].includes(section);
     // Until the full results arrive, an empty list means "not loaded", not "nothing posted".
@@ -2188,7 +2244,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   const eventRows = [...allEvents.values()]
     .filter(event => !(Date.parse(event.start) > Date.now()) || byEvent.get(event.id)?.length)
     .sort((a, b) => (a.start || '9999').localeCompare(b.start || '9999'));
-  const eventCards = eventRows.map((event) => {
+  const eventCards = (matchOrder === 'last' ? [...eventRows].reverse() : eventRows).map((event) => {
     const played = byEvent.get(event.id) || [];
     const caption = dateRange(event);
     const place = locationText(event.location);
@@ -2223,7 +2279,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
         '" aria-pressed="' + (key === teamTab) + '">' + label + '</button>').join('') + '</div></div>' +
       teamTabs.slice(0, 3).map(([key]) => '<div class="stats-page" data-team-section="' + key + '"' + (key === teamTab ? '' : ' hidden') + '></div>').join('') +
       '<div class="split-layout" data-team-section="matches"' + (teamTab === 'matches' ? '' : ' hidden') + '>' + jumpList('Season events', eventCards) +
-      '<div class="split-content">' + eventCards.map((event) =>
+      '<div class="split-content">' + orderControl() + eventCards.map((event) =>
         '<section class="panel team-event-card" tabindex="-1" id="' + event.id + '">' +
         event.html + '</section>').join('') + '</div></div>' :
       (partial && !failed ? '<section class="panel awaiting-matches">' + skeletonTable(['Match', 'Red', 'Blue', 'Score'], 5) + '</section>' :
@@ -2615,33 +2671,22 @@ const growth = (from, back) => {
   played.push($('searchBelow').animate([{opacity: 0, transform: 'translateY(18px)'}, {opacity: 0, transform: 'translateY(18px)', offset: .35}, {opacity: 1, transform: 'none'}], timing), $('closeSearch').animate([{opacity: 0}, {opacity: 1}], timing));
   return played;
 };
-// The list or map a search bar can also narrow.
-const narrows = () => searchFrom === ui.searchForm ? ui.search : searchFrom === $('mapSearch') ? searchFrom : null;
-const searchLimits = () => searchFrom === $('mapSearch') || view === 'events' && !ui.browse.hidden ? {teams: 4, events: 12} : !ui.browse.hidden ? {teams: 12, events: 4} : {teams: 8, events: 8};
-const searchAll = () => searchInto(anything, anythingResults, searchLimits());
-// On a list page the same words can also narrow the list itself.
-function offerFilter() {
-  const text = anything.value.trim(), offer = $('searchFilter'), usable = narrows() && (text || narrows().value);
-  offer.hidden = !usable;
-  const place = searchFrom === $('mapSearch') ? 'on the map' : 'in the ' + (view === 'events' ? 'events' : view === 'skills' ? 'Skills' : 'team') + ' list';
-  offer.textContent = text ? 'Only show “' + text + '” ' + place : 'Show everything ' + place + ' again';
-}
+const searchAll = () => searchInto(anything, anythingResults, {teams: 8, events: 8});
+// The bar of the page that is open, on pages that have one.
+const ownSearch = () => !ui.browse.hidden ? ui.search : !$('mapView').hidden ? $('mapSearch') : null;
 function openSearch(from = $('searchToggle')) {
   if (searchDialog.open) return;
   // The front page's own bar is the one that grows, whichever way search was asked for.
   if (!ui.home.hidden && from === $('searchToggle')) from = ui.homeForm;
   const box = from.getBoundingClientRect();
   searchFrom = from;
-  anything.value = narrows()?.value || '';
+  anything.value = '';
   anythingResults.hidden = true;
   anythingResults.replaceChildren();
   searchStart.hidden = false;
   searchDialog.classList.remove('shrunk');
   searchDialog.showModal();
   anything.focus();
-  anything.select();
-  offerFilter();
-  if (anything.value.trim().length > 1) { searchStart.hidden = true; searchAll(); }
   startSuggestions();
   if (!calm.matches && box.width && box.bottom > 0 && box.top < innerHeight) growth(from, false).forEach((animation) => animation.finished.then(() => animation.cancel(), () => {}));
 }
@@ -2670,12 +2715,7 @@ async function startSuggestions() {
 $('searchToggle').addEventListener('click', () => openSearch());
 $('closeSearch').addEventListener('click', closeSearch);
 searchDialog.addEventListener('cancel', (event) => { event.preventDefault(); closeSearch(); });
-$('searchFilter').addEventListener('click', () => {
-  narrows().value = anything.value.trim();
-  narrows().dispatchEvent(new Event('input', {bubbles: true}));
-  closeSearch();
-});
-searchStart.addEventListener('click', (event) => {
+$('searchBelow').addEventListener('click', (event) => {
   const example = event.target.closest('[data-try]');
   if (!example) return;
   anything.value = example.dataset.try;
@@ -2687,13 +2727,13 @@ document.addEventListener('keydown', (event) => {
   if ((event.key === 'k' && (event.ctrlKey || event.metaKey)) || (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey)) {
     if (document.querySelector('dialog[open]:not(#searchDialog)')) return;
     event.preventDefault();
-    openSearch(ui.browse.hidden || !ui.searchForm.offsetWidth ? undefined : ui.searchForm);
+    const own = ownSearch();
+    if (own) { own.focus(); own.select(); } else openSearch();
   }
 });
 anything.addEventListener('input', () => {
   clearTimeout(anythingTimer);
   const short = anything.value.trim().length < 2;
-  offerFilter();
   searchStart.hidden = !short;
   if (short) anythingResults.hidden = true;
   else anythingTimer = setTimeout(searchAll, 140);

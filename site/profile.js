@@ -8,6 +8,7 @@
   const teamForm = document.getElementById('profileTeamForm');
   const teamInput = document.getElementById('profileTeam');
   const SIGNED_IN = 'solar-signed-in';
+  const OWN = 'solar-own-team';
   let connection, current = null;
   const listeners = new Set();
   // Storage can be blocked outright; sign-in simply isn't remembered then.
@@ -75,6 +76,7 @@
     }
     // Remembered so the front page can open on the dashboard without waiting for sign-in.
     remember(Boolean(session));
+    try { if (session?.user.user_metadata?.team) localStorage.setItem(OWN, session.user.user_metadata.team); else localStorage.removeItem(OWN); } catch {}
     syncFavorites();
     listeners.forEach((listener) => listener(session));
     if (session) moveFavorites();
@@ -191,6 +193,8 @@
   window.solarProfile = {
     connect,
     get session() { return current; },
+    // The team this account follows, remembered so pages can mark it before the sign-in has loaded.
+    get team() { try { return String(current?.user.user_metadata?.team || (current ? '' : localStorage.getItem(OWN)) || '').toUpperCase(); } catch { return ''; } },
     get favorites() { return favorites(); },
     onChange(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     open, saveTeam, saveData, toggleFavorite,

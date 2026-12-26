@@ -19,6 +19,7 @@
 .stat-tiles{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}
 /* Two even rows instead of a full one and a few left over. */
 @media(min-width:1100px){
+  .stat-tiles:has(>:nth-child(8):last-child){grid-template-columns:repeat(8,1fr)}
   .stat-tiles:has(>:nth-child(9):last-child,>:nth-child(10):last-child){grid-template-columns:repeat(5,1fr)}
   .stat-tiles:has(>:nth-child(11):last-child,>:nth-child(12):last-child){grid-template-columns:repeat(6,1fr)}
   .stat-tiles:has(>:nth-child(13):last-child,>:nth-child(14):last-child){grid-template-columns:repeat(7,1fr)}
@@ -472,3 +473,18 @@ tr.picked-taken .team-link{text-decoration:line-through}
   *{animation:none!important;transition:none!important}
 }
 .favorites-list+.stat-note{margin-top:14px}
+
+/* What to expect of one team before its event. */
+.outlook-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px clamp(20px,3vw,56px);margin:14px 0 8px}
+.outlook-steps>div{display:grid;align-content:start;gap:8px}
+.outlook-steps b{font-size:30px;font-weight:500;letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums}
+.outlook-steps i{order:3;display:block;height:3px;background:var(--s-line)}
+.outlook-steps u{display:block;height:100%;background:var(--s-mark);animation:grow-in .7s var(--s-ease) both;transform-origin:0 50%}
+.outlook-steps small{margin:0;color:var(--s-muted);font-size:13px}
+@keyframes grow-in{from{transform:scaleX(0)}}
+.outlook-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px clamp(40px,5vw,96px);margin-top:26px}
+.outlook-lists h3{margin:0;font-size:17px;font-weight:600}
+.outlook-lists .stat-note{margin:3px 0 8px}
+@media(max-width:760px){.outlook-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.outlook-lists{grid-template-columns:minmax(0,1fr)}}
+.stat-table tr.own td:first-child{box-shadow:-3px 0 0 var(--s-sun)}
+.stat-table tr.own td{font-weight:600}

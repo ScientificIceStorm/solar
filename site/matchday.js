@@ -81,7 +81,7 @@ function open(holder, data) {
     saved.mine = [mine, ...(profile?.favorites.teams || [])].find((number) => numbers.includes(number)) || '';
   }
   const name = (number) => board?.get(number)?.teamName || (roster || []).find((team) => team.number === number)?.teamName || '';
-  const picker = '<div class="pick-setup matchday-setup">' + (saved.mine ? '<strong class="pit-team">' + escape(saved.mine) + '</strong>' : '') + '<label>Your team <select data-mine><option value="">Choose…</option>' + numbers.map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
+  const picker = '<div class="pick-setup matchday-setup">' + (saved.mine ? '<strong class="pit-team">' + escape(saved.mine) + '</strong>' : '') + '<label>Your team <select data-mine><option value="">Choose…</option>' + numbers.map((number) => '<option data-note="' + escape(name(number)) + '"' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
     (saved.mine && matches.length && globalThis.Notification && (navigator.serviceWorker || !/Android/i.test(navigator.userAgent)) && Date.parse(event.end || event.start || '') + 864e5 > Date.now() ? '<button type="button" class="quiet-button" data-alerts aria-pressed="' + (alertsFor === saved.mine + event.sku) + '" title="A notification 10 minutes before each of your matches, as long as this page stays open">' + (alertsFor === saved.mine + event.sku ? 'Alerts on' : 'Alert me before matches') + '</button>' : '') +
     (saved.mine && holder.requestFullscreen ? '<button type="button" class="quiet-button" data-full>' + (document.fullscreenElement === holder ? 'Leave full screen' : 'Full screen') + '</button>' : '') + '</div>';
   const mine = saved.mine, row = rows.get(mine);
@@ -222,7 +222,9 @@ function selection(ranked, count, picks, strength) {
 // 143 after it: teams given 14% won 14% of the time, those given 26% won 29%.
 const FORM = .1, LUCK = .55, UPSET = .03, ROUNDS = 7;
 const chances = new Map();
-function titleChances(teams, runs = 2000) {
+// Returns team number → {title, final, semis, picked, top, low, mid, high}: chances to get that far, and the
+// seeds it lands between in 8 of 10 runs; and who it ends up playing with.
+function playOut(teams, runs = 2000) {
   const key = teams.map((team) => team.number + ':' + team.value).join();
   if (chances.has(key)) return chances.get(key);
   const size = teams.length, count = allianceCount(size), places = bracketOrder(2 ** Math.ceil(Math.log2(Math.max(1, count))));
@@ -236,7 +238,7 @@ function titleChances(teams, runs = 2000) {
     return far * Math.cos(turn);
   };
   const beats = (edge) => random() < UPSET ? random() < .5 : edge + LUCK * bell() > 0;
-  const skill = new Float64Array(size), points = new Float64Array(size), titles = new Uint32Array(size), order = teams.map((_, at) => at), spots = teams.map((_, at) => at);
+  const skill = new Float64Array(size), points = new Float64Array(size), titles = new Uint32Array(size), finals = new Uint32Array(size), semis = new Uint32Array(size), picked = new Uint32Array(size), seeds = new Uint16Array(size * size), pairs = new Uint16Array(size * size), order = teams.map((_, at) => at), spots = teams.map((_, at) => at);
   const schedule = new Int32Array(size * ROUNDS), taken = new Uint8Array(size);
   for (let run = 0; run < runs; run++) {
     for (let at = 0; at < size; at++) { skill[at] = means[at] + spreads[at] * bell(); points[at] = .9 * random(); }
@@ -249,6 +251,7 @@ function titleChances(teams, runs = 2000) {
       if (beats(skill[a] + skill[b] - skill[c] - skill[d])) { points[a]++; points[b]++; } else { points[c]++; points[d]++; }
     }
     order.sort((a, b) => points[b] - points[a]);
+    for (let at = 0; at < size; at++) seeds[order[at] * size + at]++;
     // The same as selection() above: the best team left leads and takes the strongest one left.
     const alliances = [];
     taken.fill(0);
@@ -261,10 +264,13 @@ function titleChances(teams, runs = 2000) {
       if (partner < 0) break;
       taken[partner] = 1;
       alliances.push([captain, partner]);
+      picked[captain]++; picked[partner]++;
+      pairs[captain * size + partner]++; pairs[partner * size + captain]++;
     }
     let left = places.map((seedAt) => alliances[seedAt - 1] || null);
     while (left.length > 1) {
-      const next = [];
+      const next = [], stage = left.length === 4 ? semis : left.length === 2 ? finals : null;
+      if (stage) for (const pair of left) for (const at of pair || []) stage[at]++;
       for (let at = 0; at < left.length; at += 2) {
         const [first, second] = [left[at], left[at + 1]];
         if (!first || !second) { next.push(first || second); continue; }
@@ -278,22 +284,79 @@ function titleChances(teams, runs = 2000) {
     }
     for (const at of left[0] || []) titles[at]++;
   }
-  const result = new Map(teams.map((team, at) => [team.number, titles[at] / runs]));
+  const result = new Map(teams.map((team, at) => {
+    let sum = 0, low = 0, mid = 0, high = 0, top = 0;
+    for (let place = 0; place < size; place++) {
+      sum += seeds[at * size + place];
+      if (place < 8) top = sum;
+      if (!low && sum >= .1 * runs) low = place + 1;
+      if (!mid && sum >= .5 * runs) mid = place + 1;
+      if (!high && sum >= .9 * runs) high = place + 1;
+    }
+    const partners = () => teams.map((other, to) => ({number: other.number, share: pairs[at * size + to] / Math.max(1, picked[at])})).filter((row) => row.share > 0).sort((a, b) => b.share - a.share);
+    return [team.number, {title: titles[at] / runs, final: finals[at] / runs, semis: semis[at] / runs, picked: picked[at] / runs, top: top / runs, low, mid, high, partners}];
+  }));
   chances.set(key, result);
   return result;
 }
+const titleChances = (teams, runs) => new Map([...playOut(teams, runs)].map(([number, row]) => [number, row.title]));
 // Only for the kind of event it was checked on: one division, at least 12 teams, and at least half
-// of them with results this season. Returns team number → chance, or null.
-function favorites(event, numbers, board) {
+// of them with results this season. Returns what playOut does, or null.
+function outlook(event, numbers, board) {
   const known = numbers.filter((number) => board?.get(number)?.skill?.matches > 0).length;
   if (!board?.size || !board.form || numbers.length < 12 || known < numbers.length / 2 || event.divisions?.length > 1 || ['League', 'Skills only', 'Worlds'].includes(S.eventLevel(event.name))) return null;
-  return titleChances(numbers.map((number) => ({number, ...S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now())})));
+  return playOut(numbers.map((number) => ({number, ...S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now())})));
+}
+const favorites = (event, numbers, board) => { const rows = outlook(event, numbers, board); return rows && new Map([...rows].map(([number, row]) => [number, row.title])); };
+// The average alliance score to expect. On 143 past events it was 5 points off on average.
+function expectedAverage(event, numbers, board) {
+  const values = numbers.map((number) => S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now()).value);
+  return S.expectedScore([{value: S.mean(values), doubt: 0}, {value: S.mean(values), doubt: 0}], board.form.usual);
+}
+const span = (row) => row.low === row.high ? '#' + row.low : '#' + row.low + ' to ' + row.high;
+// The teams [mine] already played this season among [numbers]: how often with and against, and how it went.
+function met(matches, mine, numbers) {
+  const here = new Set(numbers), found = new Map();
+  for (const entry of teamMatches(matches || [], mine, null)) if (entry.done) for (const [list, side] of [[entry.partners, 'with'], [entry.rivals, 'against']]) for (const number of list) {
+    if (!here.has(number) || number === mine) continue;
+    if (!found.has(number)) found.set(number, {number, with: [0, 0], against: [0, 0]});
+    if (entry.own !== entry.other) found.get(number)[side][entry.own > entry.other ? 0 : 1]++;
+  }
+  return found;
+}
+// Before the first match: how far each team is likely to get.
+function outlookBlock(event, rows, board, mine) {
+  if (!rows) return '';
+  const season = event.seasonId, list = [...rows].map(([number, row]) => ({number, ...row}));
+  const cell = (key) => (row) => likely(row[key]);
+  return block('How far each team is likely to get', 'The seeds a team lands between in 8 of 10 tries, then its chance of each step.', S.table(list, [
+    {...C.teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + escape(board.get(row.number)?.teamName || '') + '</small>'},
+    {key: 'mid', label: 'Seed', title: 'Where it is likely to rank after qualifications', low: true, format: span},
+    {key: 'top', label: 'Top 8', title: 'Chance to be a top 8 seed', format: cell('top')},
+    {key: 'picked', label: 'Playoffs', title: 'Chance to play in the playoffs, as a captain or a partner', format: cell('picked')},
+    {key: 'semis', label: 'Semifinals', format: cell('semis')}, {key: 'final', label: 'Final', format: cell('final')},
+    {key: 'title', label: 'Wins it', format: (row) => '<b>' + likely(row.title) + '</b>'},
+  ], {id: 'outlook-' + event.sku, sort: 'title', down: true, limit: 16, rowAttributes: (row) => row.number === mine ? 'class="own"' : ''}) +
+    '<p class="stat-note">Checked on 143 past events: of the teams given about 60% to reach the semifinals, 62% did. 86% of teams ended inside their range of seeds.</p>');
+}
+// The same for one team: its own chances, who it may play with, and who stands in the way.
+function ownOutlook(event, rows, board, mine, matches) {
+  const own = rows?.get(mine);
+  if (!own) return '';
+  const season = event.seasonId, name = (number) => '<small>' + escape(board.get(number)?.teamName || '') + '</small>', known = met(matches, mine, [...rows.keys()]);
+  const steps = [['Playoffs', own.picked], ['Semifinals', own.semis], ['Final', own.final], ['Wins it', own.title]];
+  const rivals = [...rows].filter(([number]) => number !== mine).sort((a, b) => b[1].title - a[1].title).slice(0, 5);
+  const past = (number) => { const row = known.get(number); return row ? [row.with[0] + row.with[1] ? row.with.join('–') + ' with you' : '', row.against[0] + row.against[1] ? row.against.join('–') + ' against' : ''].filter(Boolean).join(', ') : ''; };
+  const list = (title, note, items) => '<div><h3>' + title + '</h3><p class="stat-note">' + note + '</p><ol class="team-list">' + items.join('') + '</ol></div>';
+  return '<section class="stat-block own-outlook"><h2>' + escape(mine) + ' here</h2><div class="outlook-steps"><div><b>' + span(own) + '</b><small>Likely seed</small></div>' +
+    steps.map(([label, value]) => '<div><b>' + likely(value) + '</b><i><u style="width:' + (100 * value).toFixed(1) + '%"></u></i><small>' + label + '</small></div>').join('') + '</div>' +
+    '<div class="outlook-lists">' + list('Likely partners', 'Who it ended up with most often.', own.partners().slice(0, 5).map((row) => '<li>' + teamLink(row.number, season) + '<small>' + escape(past(row.number) || board.get(row.number)?.teamName || '') + '</small><b>' + likely(row.share) + '</b></li>')) +
+    list('Teams to beat', 'The strongest others, by their chance to win.', rivals.map(([number, row]) => '<li>' + teamLink(number, season) + '<small>' + escape(past(number) || board.get(number)?.teamName || '') + '</small><b>' + likely(row.title) + '</b></li>')) + '</div></section>';
 }
 const likely = (value) => value < .01 ? '<1%' : Math.round(100 * value) + '%';
 function favoritesBlock(event, chance, board, mine) {
   if (!chance) return '';
-  const rows = [...chance].sort((a, b) => b[1] - a[1]), shownRows = rows.slice(0, 10), own = rows.find(([number]) => number === mine);
-  if (own && !shownRows.includes(own)) shownRows.push(own);
+  const rows = [...chance].sort((a, b) => b[1] - a[1]), shownRows = rows.slice(0, 10);
   const most = rows[0][1];
   return block('Who is likely to win', 'The whole event played out 2,000 times with what each team adds to a score. Two teams win together, so all the chances add up to 200%.',
     '<ol class="favorites-list">' + shownRows.map(([number, value]) => '<li' + (number === mine ? ' class="mine"' : '') + '><span>' + teamLink(number, event.seasonId) + '<small>' + escape(board.get(number)?.teamName || '') + '</small></span><i><u style="width:' + (100 * value / most).toFixed(1) + '%"></u></i><b>' + likely(value) + '</b></li>').join('') +
@@ -331,7 +394,7 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
     const ideas = leads ? alliances[mine].open.map((number) => { const plan = selection(ranked, state.count, {...state.picks, [saved.mine]: number}, strength).alliances; return {number, title: oddsOf(plan)[mine]?.title ?? 0}; }).sort((a, b) => b.title - a.title).slice(0, 8) : [];
     const best = Math.max(...odds.map((row) => row.title), .01), touched = Object.keys(state.picks).length && JSON.stringify(state) !== JSON.stringify(fresh());
     holder.innerHTML = '<section class="stat-block"><h2>' + (real ? 'Try other alliances' : 'Alliance selection') + '</h2><p class="stat-note">' + (real ? 'These are the real alliances. Change a partner to see how the odds would have moved.' : 'Change a partner as teams are picked, and every later captain and all odds follow. Until you choose, each captain is given the strongest team left, which is only a guess.') + '</p>' +
-      '<div class="pick-actions"><label>Alliances <select data-count>' + Array.from({length: Math.min(16, Math.floor(ranked.length / 2)) - 1}, (_, index) => index + 2).map((value) => '<option' + (value === state.count ? ' selected' : '') + '>' + value + '</option>').join('') + '</select></label><label>Your team <select data-mine><option value="">Choose…</option>' + [...ranked].sort(byNumber).map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' + (touched ? '<button type="button" data-start-over>Start over</button>' : '') + '</div>' +
+      '<div class="pick-actions"><label>Alliances <select data-count>' + Array.from({length: Math.min(16, Math.floor(ranked.length / 2)) - 1}, (_, index) => index + 2).map((value) => '<option' + (value === state.count ? ' selected' : '') + '>' + value + '</option>').join('') + '</select></label><label>Your team <select data-mine><option value="">Choose…</option>' + [...ranked].sort(byNumber).map((number) => '<option data-note="' + escape(board?.get(number)?.teamName || '') + '"' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' + (touched ? '<button type="button" data-start-over>Start over</button>' : '') + '</div>' +
       '<div class="table-wrap"><table class="planner"><thead><tr><th scope="col">Seed</th><th scope="col">Captain</th><th scope="col">Partner</th><th scope="col" class="numeric">Semifinals</th><th scope="col" class="numeric">Final</th><th scope="col">Wins it all</th></tr></thead><tbody>' + alliances.map((row, index) =>
         '<tr' + (index === mine ? ' class="own"' : '') + '><td>' + (index + 1) + '</td><td>' + teamLink(row.captain, season) + '<small>#' + rank.get(row.captain) + '</small></td><td><select data-partner="' + escape(row.captain) + '" class="' + (row.chosen ? 'chosen' : '') + '" aria-label="Partner of ' + escape(row.captain) + '">' + row.open.map((number) => '<option value="' + escape(number) + '"' + (number === row.partner ? ' selected' : '') + '>' + escape(number) + ' (#' + rank.get(number) + ')</option>').join('') + '</select></td>' +
         '<td class="numeric">' + chance(odds[index].semis) + '</td><td class="numeric">' + chance(odds[index].final) + '</td><td class="title-odds"><i style="width:' + (62 * odds[index].title / best).toFixed(1) + '%"></i><b>' + chance(odds[index].title) + '</b></td></tr>').join('') + '</tbody></table></div>' +
@@ -357,5 +420,5 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
     draw();
   };
 }
-globalThis.solarMatchday = {calendarFile, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, selection, titleChances, favorites, favoritesBlock, likely, planner};
+globalThis.solarMatchday = {calendarFile, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, selection, titleChances, favorites, outlook, outlookBlock, ownOutlook, expectedAverage, met, span, favoritesBlock, likely, planner};
 })();

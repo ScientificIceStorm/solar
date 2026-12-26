@@ -243,15 +243,18 @@ function preview({event, roster, board, teams, trends}) {
   const rated = rows.filter((team) => team.row);
   const strength = fieldStrength(rows.map((team) => team.number), board, trends);
   const best = rated.filter((team) => team.row.combinedScore > 0).sort((a, b) => b.row.combinedScore - a.row.combinedScore)[0];
-  const M = globalThis.solarMatchday, chance = M?.favorites(event, rows.map((team) => team.number), board);
+  const M = globalThis.solarMatchday, numbers = rows.map((team) => team.number), outlook = M?.outlook(event, numbers, board), chance = outlook && new Map([...outlook].map(([number, row]) => [number, row.title]));
+  const own = globalThis.solarProfile?.session?.user.user_metadata?.team, mine = numbers.includes(own) ? own : globalThis.solarTools?.savedPicks(event).mine;
+  const average = outlook ? M.expectedAverage(event, numbers, board) : null;
   const value = (key, from = 'row') => (team) => team[from]?.[key] ?? null;
   return '<div class="stats stat-tiles">' + tile('Teams registered', rows.length) + tile('Played this season', rated.length) +
     (strength ? tile('Field strength', one(strength.value), 'Average Solar score of the registered teams',
       strength.better === null ? '' : 'top ' + Math.max(1, Math.ceil(100 * (1 - strength.better))) + '%') : '') +
     tile('Top 100 teams', rated.filter((team) => team.row.rank <= 100).length, 'In the season’s top 100 by Solar score') +
     tile('Won an event', rated.filter((team) => team.extra?.titles > 0).length, 'Teams that have already won a tournament this season') +
-    (best ? tile('Best Skills', best.row.combinedScore, 'Best Skills score of any registered team', best.number) : '') + '</div>' +
-    (chance ? M.favoritesBlock(event, chance, board, globalThis.solarTools?.savedPicks(event).mine) : '') +
+    (best ? tile('Best Skills', best.row.combinedScore, 'Best Skills score of any registered team', best.number) : '') +
+    (Number.isFinite(average) ? tile('Expected score', Math.round(average), 'The average alliance score to expect. On 143 past events it was 5 points off on average') + tile('Expected high', Math.round(2.98 * average - 29) + '–' + Math.round(2.98 * average + 50), 'The best score of the event. Set on 68 early events, and 83% of the 149 after them landed inside') : '') + '</div>' +
+    (outlook ? M.ownOutlook(event, outlook, board, mine, own === mine ? globalThis.solarMine?.matches : null) + M.favoritesBlock(event, chance, board, mine) + M.outlookBlock(event, outlook, board, mine) : '') +
     block('Teams to watch', 'Everyone registered, strongest first by this season’s results.', S.table(rows, [
       {key: 'solar', label: 'Solar rank', low: true, sort: value('rank'), format: (team) => team.row ? '#' + team.row.rank.toLocaleString('en-US') : '—'},
       {...teamColumn(season), format: (team) => teamLink(team.number, season) + '<small>' + escape(team.name) + '</small>'},

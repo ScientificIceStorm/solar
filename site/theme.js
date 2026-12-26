@@ -259,7 +259,7 @@
   }
   function highlight(index, scroll) {
     if (!open) return;
-    const items = [...open.list.querySelectorAll('[role=option]')];
+    const items = [...open.list.querySelectorAll('[role=option]:not([hidden])')];
     index = Math.max(0, Math.min(items.length - 1, index));
     open.active = index;
     items.forEach((item, k) => item.classList.toggle('active', k === index));
@@ -281,15 +281,29 @@
     const pill = document.createElement('i');
     pill.className = 'select-pill';
     list.append(pill);
-    let selected = 0;
+    // A long list can be searched: by the words in it, and by a team's name.
+    const long = [...select.options].filter((option) => !option.hidden).length > 10;
+    let find;
+    if (long) {
+      const holder = document.createElement('div');
+      holder.className = 'select-find';
+      find = document.createElement('input');
+      Object.assign(find, {type: 'search', autocomplete: 'off', spellcheck: false, placeholder: /team/i.test(select.getAttribute('aria-label') || '') ? 'Team number or name' : 'Search'});
+      find.setAttribute('aria-label', find.placeholder);
+      holder.append(find);
+      list.append(holder);
+    }
+    let selected = 0, added = 0;
     [...select.options].forEach((option, k) => {
       if (option.hidden || option.disabled) return;
       const item = document.createElement('div');
       item.setAttribute('role', 'option');
       item.dataset.value = option.value;
-      item.style.setProperty('--i', Math.min(list.children.length, 12));
+      item.style.setProperty('--i', Math.min(added + 1, 12));
       item.textContent = option.textContent;
-      if (k === select.selectedIndex) { item.setAttribute('aria-selected', 'true'); selected = list.children.length - 1; }
+      if (option.dataset.note) item.append(Object.assign(document.createElement('small'), {textContent: option.dataset.note}));
+      if (k === select.selectedIndex) { item.setAttribute('aria-selected', 'true'); selected = added; }
+      added++;
       list.append(item);
     });
     (dropdown.wrap.closest('dialog') || document.body).append(list);
@@ -301,23 +315,48 @@
     requestAnimationFrame(() => list.classList.add('shown'));
     list.addEventListener('pointermove', (event) => {
       const item = event.target.closest('[role=option]');
-      if (item) highlight([...list.querySelectorAll('[role=option]')].indexOf(item));
+      if (item) highlight([...list.querySelectorAll('[role=option]:not([hidden])')].indexOf(item));
     });
     list.addEventListener('click', (event) => {
       const item = event.target.closest('[role=option]');
       if (item) choose(item.dataset.value);
     });
-    list.focus({preventScroll: true});
+    (find || list).focus({preventScroll: true});
+    const none = document.createElement('p');
+    find?.addEventListener('input', () => {
+      const text = find.value.trim().toLowerCase(), items = [...list.querySelectorAll('[role=option]')], words = text.split(/\s+/);
+      let left = 0;
+      items.forEach((item) => { item.hidden = !words.every((word) => item.textContent.toLowerCase().includes(word)); if (!item.hidden) left++; });
+      // Nothing fits: the closest spelling is shown instead.
+      const close = globalThis.solarAsk?.distance;
+      if (!left && close && text.length > 2) items.forEach((item) => {
+        const parts = [item.firstChild?.data || '', item.querySelector('small')?.textContent || ''].map((part) => part.toLowerCase());
+        item.hidden = !parts.some((part) => part && Math.min(close(text, part, 2), close(text, part.slice(0, text.length), 2)) <= (text.length > 6 ? 2 : 1));
+        if (!item.hidden) left++;
+      });
+      none.textContent = left ? '' : 'Nothing found.';
+      if (left) none.remove(); else list.append(none);
+      items.forEach((item) => item.classList.remove('active'));
+      open?.pill.classList.toggle('shown', left > 0);
+      // Whatever starts with the typed text comes first under the pointer.
+      const shown = items.filter((item) => !item.hidden), first = shown.findIndex((item) => item.textContent.toLowerCase().startsWith(text));
+      if (left) highlight(Math.max(0, first), true);
+      if (first <= 0) list.scrollTop = 0;
+      place();
+    });
     list.addEventListener('keydown', (event) => {
-      const count = list.querySelectorAll('[role=option]').length;
+      const shown = [...list.querySelectorAll('[role=option]:not([hidden])')], count = shown.length;
+      // In the search field, letters, spaces and Home/End belong to the text.
+      if (event.target === find && (event.key.length === 1 || ['Home', 'End'].includes(event.key))) return;
+      if (event.target === find && event.key === 'Escape' && find.value) { find.value = ''; find.dispatchEvent(new Event('input')); event.preventDefault(); event.stopPropagation(); return; }
       if (event.key === 'ArrowDown') highlight(open.active + 1, true);
       else if (event.key === 'ArrowUp') highlight(open.active - 1, true);
       else if (event.key === 'Home') highlight(0, true);
       else if (event.key === 'End') highlight(count - 1, true);
-      else if (event.key === 'Enter' || event.key === ' ') choose(list.querySelectorAll('[role=option]')[open.active]?.dataset.value);
+      else if (event.key === 'Enter' || event.key === ' ') choose(shown[open.active]?.dataset.value);
       else if (event.key === 'Escape' || event.key === 'Tab') { close(); button.focus(); return; }
       else if (event.key.length === 1) {
-        const items = [...list.querySelectorAll('[role=option]')];
+        const items = shown;
         const hit = items.findIndex((item, k) => k > open.active && item.textContent.toLowerCase().includes(event.key.toLowerCase()));
         const any = items.findIndex((item) => item.textContent.toLowerCase().includes(event.key.toLowerCase()));
         if (hit >= 0 || any >= 0) highlight(hit >= 0 ? hit : any, true);
@@ -351,7 +390,8 @@
   document.addEventListener('pointerdown', (event) => {
     if (open && !open.list.contains(event.target) && !open.dropdown.wrap.contains(event.target)) close();
   });
-  addEventListener('resize', () => close(true));
+  // A phone's keyboard changes the height of the page while a list is being searched.
+  addEventListener('resize', () => { if (open?.list.contains(document.activeElement) && document.activeElement !== open.list) place(); else close(true); });
   addEventListener('scroll', place, {passive: true});
   const enhanceAll = () => document.querySelectorAll('select').forEach(enhance);
   enhanceAll();

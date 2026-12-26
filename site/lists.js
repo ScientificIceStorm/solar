@@ -224,6 +224,8 @@ async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5
     .sort((a, b) => place(a) - place(b) || (board?.get(a.teamNumber)?.rank || 1e9) - (board?.get(b.teamNumber)?.rank || 1e9)).slice(0, mostTeams)
     .map((row) => ({href: teamPath(row.teamNumber, season), label: row.teamNumber, name: row.teamName || row.organization || '', kind: 'team'}));
   if (/^[a-z0-9]{1,12}$/.test(text) && /\d/.test(text) && !teams.has(text.toUpperCase())) found.push({href: teamPath(text.toUpperCase(), season), label: text.toUpperCase(), name: 'Look up this team number', kind: 'team'});
+  // Nothing by that name: the closest teams, in case of a slip.
+  if (!found.some((team) => teams.has(team.label))) found.unshift(...(globalThis.solarAsk?.nearTeams(text, board) || []).map((number) => ({href: teamPath(number, season), label: number, name: board.get(number)?.teamName || '', note: 'Did you mean this?', kind: 'team'})));
   // Every word counts, in any order: "utah signature" finds a signature event in Utah. Upcoming and recent ones first.
   const words = text.split(/\s+/), now = Date.now();
   const events = (calendar || []).filter((event) => { const own = [event.name, event.sku, locationText(event.location)].join(' ').toLowerCase(); return words.every((word) => own.includes(word)); })
@@ -231,11 +233,9 @@ async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5
     .map((event) => ({href: '/event/' + encodeURIComponent(event.sku), label: '', name: shortEvent(event.name), note: dateRange(event), kind: 'event'}));
   if (/^(re|ve)-[a-z0-9-]+$/.test(text) && !events.length) events.push({href: '/event/' + encodeURIComponent(text.toUpperCase()), label: '', name: text.toUpperCase(), kind: 'event'});
   const pages = PAGES.filter(([name]) => text.length > 2 && name.toLowerCase().includes(text)).slice(0, 3).map(([name, href]) => ({href, label: '', name, kind: 'page'}));
-  const versus = /^([a-z0-9]{2,12})\s+(?:vs?\.?|and|&)\s+([a-z0-9]{2,12})$/.exec(text);
-  if (versus) pages.unshift({href: '/#insights/compare/' + versus[1].toUpperCase() + '/' + versus[2].toUpperCase(), label: '', name: 'Compare ' + versus[1].toUpperCase() + ' and ' + versus[2].toUpperCase(), kind: 'page'});
   return {items: [...found, ...events, ...pages], failed: !calendar && !board};
 }
 const resultList = (items) => items.map(({href, label, name, note, kind}) => '<a href="' + escape(href) + '"' + (label ? ' data-title="' + escape(label) + '"' : kind === 'event' ? ' data-title="' + escape(name) + '"' : '') + '><strong>' + escape(label) + '</strong><span>' + escape(name) + '</span><small>' + escape(note || kind) + '</small></a>').join('');
 
-globalThis.solarLists = {choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, LEVELS, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList, biggest, bigEvents, fillBigEvents};
+globalThis.solarLists = {choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, LEVELS, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList, biggest, bigEvents, fillBigEvents, daysAway};
 })();
