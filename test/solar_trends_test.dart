@@ -121,6 +121,15 @@ void main() {
     expect(calibration.fold<int>(0, (sum, row) => sum + (row['matches'] as int)), 1);
   });
 
+  test('keeps what a team added after each of its events', () {
+    final progress = result['progress']!;
+    expect(progress['events'], [7]);
+    final day = (progress['days'] as List).last as List;
+    expect(day, [_start.add(const Duration(minutes: 24)).millisecondsSinceEpoch ~/ Duration.millisecondsPerDay, result['form']!['usual']]);
+    final own = ((progress['teams'] as Map)['1A'] as List).cast<int>();
+    expect(own, [0, (progress['days'] as List).length - 1, ((result['form']!['teams'] as Map)['1A'] as List)[0]]);
+  });
+
   test('a team that adds more is favored, never past 95%', () {
     final form = SolarForm();
     double? chance;

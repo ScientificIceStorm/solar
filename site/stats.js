@@ -385,10 +385,30 @@ function setChances(matches, known) {
   }
 }
 // One team's share of that, in points.
+const addedPoints = (value, usual) => Math.max(0, usual * ((.29 + .81 * FORM.base) / 2 + .81 * value));
 const pointsAdded = (form, number) => {
   const team = form?.teams.get(String(number).toUpperCase());
-  return team && form.usual > 0 ? Math.max(0, form.usual * ((.29 + .81 * FORM.base) / 2 + .81 * team.value)) : null;
+  return team && form.usual > 0 ? addedPoints(team.value, form.usual) : null;
 };
+// What teams added after each of their events. An average team adds half of the usual score.
+function openProgress(file) {
+  const last = Math.max(...file.days.map(([day]) => day)) * DAY;
+  const path = (number) => {
+    const list = file.teams[String(number).toUpperCase()] || [], out = [];
+    for (let at = 0; at < list.length; at += 3) {
+      const [day, usual] = file.days[list[at + 1]], value = list[at + 2] / 1000;
+      out.push({id: file.events[list[at]], at: day * DAY, value, adds: addedPoints(value, usual), average: usual / 2});
+    }
+    return out;
+  };
+  // How many more points a team adds now than [days] before the newest match. Null for teams that did
+  // not play in that time, or had fewer than two events before it.
+  const gain = (number, usual, days = 28) => {
+    const steps = path(number), before = steps.filter((step) => step.at <= last - days * DAY);
+    return before.length > 1 && before.length < steps.length ? addedPoints(steps.at(-1).value, usual) - before.at(-1).adds : null;
+  };
+  return {last, path, gain};
+}
 // What two teams are likely to score together.
 function expectedScore(own, usual) {
   return own.length === 2 && hasForm(own) && usual > 0 ? Math.max(0, usual * (.29 + .81 * (FORM.base + totalOf(own, 'value')))) : null;
@@ -579,7 +599,7 @@ function wire(document) {
 }
 
 globalThis.solarStats = {sum, mean, median, inOrder, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
-  autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, openForm, formOf, openOdds, setChances, pointsAdded, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
+  autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, openForm, formOf, openOdds, setChances, pointsAdded, openProgress, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
   table, wire, rowPlaces, glideRows, csv, sheet, download, saveFile};
 if (globalThis.document) wire(document);
 })();

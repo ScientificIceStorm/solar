@@ -266,6 +266,21 @@ function ratingTimeline(entries, monthDay, eventName) {
     note: 'The range narrows as a team plays more. OpenSkill is the estimate minus three times its uncertainty.'});
 }
 
+// Points one to four teams add after each of their events: [{number, steps, tone}], with an average
+// team as the dashed line.
+function addedTimeline(lines, monthDay, eventName) {
+  const all = lines.flatMap((line) => line.steps), first = Math.min(...all.map((step) => step.at)), last = Math.max(...all.map((step) => step.at)), pad = Math.max(864e5, (last - first) * .03);
+  const single = lines.length === 1, months = [];
+  for (const date = new Date(first - pad); date <= last + pad; date.setUTCDate(date.getUTCDate() + 1)) if (date.getUTCDate() === 1) months.push([date.getTime(), date.toLocaleDateString('en-US', {month: 'short', timeZone: 'UTC'})]);
+  const averages = [...new Map(all.map((step) => [step.at, step.average]))].sort((a, b) => a[0] - b[0]);
+  const place = (step) => { const gap = step.adds - step.average; return Math.abs(gap) < .05 ? 'Same as an average team' : plain(Math.abs(gap)) + (gap > 0 ? ' more' : ' less') + ' than an average team'; };
+  return figure({height: 300, label: 'Points ' + lines.map((line) => line.number).join(', ') + ' added after each event, next to an average team',
+    x: {min: first - pad, max: last + pad, ...(months.length > 1 ? {ticks: months} : {format: (at) => monthDay(at)})}, y: {min: 0, max: axisEnd(Math.max(...all.map((step) => Math.max(step.adds, step.average))), 5), unit: 'points'},
+    key: [...lines.map((line) => ['stroke ' + (line.tone === 'main' ? '' : line.tone === 'dotted' ? 'dotted-key' : line.tone), line.number]), ['average-key', 'Average team']],
+    layers: [{type: 'line', tone: 'average', points: averages}, ...lines.flatMap((line) => [{type: 'line', tone: line.tone, points: line.steps.map((step) => [step.at, step.adds])},
+      {type: 'dots', size: single ? 3.6 : 3.2, tone: line.tone === 'dotted' ? 'quiet' : line.tone, data: line.steps.map((step) => ({x: step.at, y: step.adds, tip: (single ? '' : line.number + ' ') + (step.now ? single ? 'Now' : 'now' : (single ? '' : 'after ') + (eventName(step.id) || 'an event') + ', ' + monthDay(step.at)) + '\nAdds ' + plain(step.adds) + ' points\n' + place(step)}))}])]});
+}
+
 // Box plots: [{label, tip, at: [10%, 25%, 50%, 75%, 90%]}], evenly spaced in the order given.
 function boxes(rows, {label, title, note, every = 1}) {
   return figure({height: 280, label, x: {min: -.5, max: rows.length - .5, ticks: rows.map((row, index) => [index, index % every ? '' : row.label]).filter(([, text]) => text), title},
@@ -286,5 +301,5 @@ function strip(value, values, {low = false} = {}) {
     '<line class="middle" x1="' + X(middle).toFixed(2) + '" x2="' + X(middle).toFixed(2) + '" y1="0" y2="26"/><line class="own" x1="' + X(at).toFixed(2) + '" x2="' + X(at).toFixed(2) + '" y1="0" y2="26"/></svg>';
 }
 
-Object.assign(S, {plots: {draw, figure, ticks, axisEnd, interval, plain, scoreDistribution, winCurve, scoreTimeline, teamTimeline, ratingTimeline, boxes, strip}});
+Object.assign(S, {plots: {draw, figure, ticks, axisEnd, interval, plain, scoreDistribution, winCurve, scoreTimeline, teamTimeline, ratingTimeline, addedTimeline, boxes, strip}});
 })();

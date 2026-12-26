@@ -7,6 +7,7 @@ const routes = {
   '/api/team-stats': ['seasonId'],
   '/api/form': ['seasonId'],
   '/api/odds': ['seasonId'],
+  '/api/progress': ['seasonId'],
   '/api/openskill': ['seasonId', 'gradeLevel'],
   '/api/ratings': ['seasonId', 'gradeLevel'],
   '/api/team': ['seasonId', 'number', 'summary', 'upcoming', 'history', 'awp'],
@@ -15,7 +16,7 @@ const routes = {
 
 const SCORE_WAIT_MS = 4000;
 // Worked out from the whole season by the scheduled job; the data service has no copy.
-const seasonTotals = new Set(['/api/trends', '/api/team-stats', '/api/form', '/api/odds']);
+const seasonTotals = new Set(['/api/trends', '/api/team-stats', '/api/form', '/api/odds', '/api/progress']);
 
 const snapshotOrigin = 'https://raw.githubusercontent.com/ScientificIceStorm/solar/solar-score-data/';
 const snapshotGrades = new Map([['All', 'all'], ['High School', 'high-school'],

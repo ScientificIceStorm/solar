@@ -22,6 +22,7 @@
   .stat-tiles:has(>:nth-child(9):last-child,>:nth-child(10):last-child){grid-template-columns:repeat(5,1fr)}
   .stat-tiles:has(>:nth-child(11):last-child,>:nth-child(12):last-child){grid-template-columns:repeat(6,1fr)}
   .stat-tiles:has(>:nth-child(13):last-child,>:nth-child(14):last-child){grid-template-columns:repeat(7,1fr)}
+  .stat-tiles:has(>:nth-child(17):last-child,>:nth-child(18):last-child){grid-template-columns:repeat(9,1fr)}
 }
 .stat-tiles em{color:var(--s-muted);font-size:14px;font-style:normal;letter-spacing:0;white-space:nowrap}
 small.inline{display:inline;margin:0}
@@ -106,6 +107,7 @@ small.inline{display:inline;margin:0}
 .plot .median{stroke:var(--s-sun);stroke-width:2.4}
 .plot .rule{stroke:var(--s-sun);stroke-width:1.4}
 .plot .rule.plain{stroke:var(--s-ink)}
+.plot .stroke.average{stroke:var(--s-muted);stroke-width:1.2;stroke-dasharray:7 5;stroke-linecap:butt}
 .plot .rule.dash{stroke-dasharray:4 4}
 .plot .rule.faint{stroke:var(--s-muted);stroke-dasharray:1 4}
 .plot .hit{fill:transparent;stroke:none}
@@ -191,6 +193,7 @@ small.inline{display:inline;margin:0}
 .calculator output{font-size:16px}
 .calculator output b{font-weight:600}
 .plot-key .dashed-key{width:16px;height:0;border-top:2px dashed var(--s-sun);background:none}
+.plot-key .average-key{width:18px;height:0;border-top:1.5px dashed var(--s-muted);background:none}
 .plot-key .dotted-key{height:0;border-top:2px dotted var(--s-muted);background:none}
 /* Each region's teams on one 0–100 line. */
 .range-list>div{display:grid;grid-template-columns:minmax(110px,190px) minmax(0,1fr) 44px;align-items:center;gap:18px;padding:7px 0;font-size:14.5px}

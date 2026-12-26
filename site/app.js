@@ -1983,12 +1983,12 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
   // An event from the last few days can still gain matches, standings and awards.
   for (const event of events) if (Date.now() - Date.parse(event.end || event.start) < 3 * 864e5) details.asked.delete(event.id);
   const query = {seasonId: season, number: team.number};
-  let board, teams, history, awp;
+  let board, teams, history, awp, progress;
   const current = () => requestId === detailId && bar.isConnected;
   const draw = () => {
     if (!current() || teamTab === 'matches') return;
     const shared = {team, season, matches, board, teams};
-    place(teamTab).innerHTML = teamTab === 'stats' ? solarScouting.teamStats({...shared, history, awp}) :
+    place(teamTab).innerHTML = teamTab === 'stats' ? solarScouting.teamStats({...shared, history, awp, progress}) :
       teamTab === 'events' ? solarScouting.teamEvents({...shared, events, details: details.found, history}) : solarScouting.teamPeople(shared);
   };
   // Answers that arrive together are drawn together.
@@ -2032,6 +2032,7 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
   open();
   solarScouting.seasonBoard(season).then((data) => { board = data; drawSoon(); });
   solarScouting.seasonTeams(season).then((data) => { teams = data; drawSoon(); });
+  solarScouting.seasonProgress(season).then((data) => { progress = data; drawSoon(); });
   if (partial) return;
   details.history ||= api('team', {...query, history: 1}, {quick: true}).catch(() => null);
   details.awp ||= api('team', {...query, awp: 1}, {quick: true}).catch(() => null);

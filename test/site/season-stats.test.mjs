@@ -256,3 +256,15 @@ test('the odds of winning an event favor strong teams and always count two winne
   // The same teams always give the same answer.
   assert.deepEqual([...titleChances(teams.map((team) => ({...team, extra: 1})))], [...chance]);
 });
+
+test('a team’s path runs forward in time and its gain compares with four weeks earlier', () => {
+  const S = page.solarStats, day = 864e5;
+  const {path, gain, last} = S.openProgress({events: [5, 9, 11], days: [[100, 40], [110, 50], [150, 60]], teams: {'1A': [1, 0, 0, 0, 1, 100, 2, 2, 300], '2B': [0, 1, 0, 2, 2, 500], '3C': [1, 0, 0, 0, 1, 100]}});
+  assert.equal(last, 150 * day);
+  const steps = path('1a');
+  assert.deepEqual([...steps].map((step) => [step.id, step.at / day, step.average]), [[9, 100, 20], [5, 110, 25], [11, 150, 30]]);
+  assert.ok(Math.abs(gain('1A', 60) - (60 * (.44875 + .81 * .3) - 50 * (.44875 + .81 * .1))) < 1e-9);
+  assert.equal(gain('2B', 60), null);
+  assert.equal(gain('3C', 60), null);
+  assert.equal(path('9Z').length, 0);
+});

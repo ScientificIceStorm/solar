@@ -90,7 +90,7 @@ function compare(body, state, animate) {
     (chosen.length < 2 ? none('Choose two to four teams to see them side by side.') + (board ? '<p class="stat-note">Try <a class="text-link" data-try href="/#insights/compare">the two best teams of the season</a>.</p>' : '') : (board ? '' : skeletonTable(['', '', ''], 8)) +
       (known.length === 2 && known.every((team) => skillOf(board, team.number)) ? headline(known, board) : '') +
       (known.length ? block('Side by side', 'The best of each row is marked. Season numbers, all events together.', '<div class="stat-table compare-table"><div class="table-wrap"><table><thead><tr><th scope="col"></th>' + rows.map((team) => '<th scope="col" class="numeric">' + teamLink(team.number, season) + '</th>').join('') + '</tr></thead><tbody>' + MEASURES.map(cells).join('') + '</tbody></table></div></div>') : '') +
-      overlay(rows) + meetings(rows, season));
+      growth(rows, state.progress) + overlay(rows) + meetings(rows, season));
   if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
   const choose = (teamsNow) => { state.args = teamsNow; address('compare', teamsNow); compare(body, state); };
   wireFields(body, board, (slot, value) => { const next = [...chosen]; if (value) next[slot] = value; else next.splice(slot, 1); document.activeElement?.blur(); choose(next.filter(Boolean)); });
@@ -104,6 +104,11 @@ function headline([a, b], board) {
   return '<div class="versus"><p class="stat-read"><b>' + escape(better.number) + '</b> would beat <b>' + escape(worse.number) + '</b> about <b>' + Math.round(100 * value) + '%</b> of the time if both had an equally good partner.</p>' + chanceBar(chance, a.number, b.number, 'neutral') + '</div>';
 }
 const chanceBar = (chance, left, right, className = '') => '<div class="chance ' + className + '" role="img" aria-label="' + escape(left + ' ' + Math.round(100 * chance) + '%, ' + right + ' ' + Math.round(100 - 100 * chance) + '%') + '"><b>' + Math.round(100 * chance) + '%</b><i><u style="width:' + (100 * chance).toFixed(1) + '%"></u></i><b>' + (100 - Math.round(100 * chance)) + '%</b></div>';
+function growth(rows, progress) {
+  const names = new Map(rows.flatMap((team) => team.matches || []).map((match) => [match.event?.id, match.event?.name]));
+  const lines = rows.map((team, index) => ({number: team.number, tone: lineTones[index], steps: progress?.path(team.number) || []})).filter((line) => line.steps.length > 1);
+  return lines.length ? block('Points added, event by event', 'How many points each team was likely to add to a score after each event.', P.addedTimeline(lines, C.monthDay, (id) => names.has(id) ? shortEvent(names.get(id)) : '')) : '';
+}
 const lineTones = ['sun', 'main', 'quiet', 'dotted'];
 function overlay(rows) {
   const lines = rows.map((team, index) => ({number: team.number, tone: lineTones[index], points: (team.history || []).filter((entry) => Number.isFinite(entry.rating) && Number.isFinite(Date.parse(entry.date))).map((entry) => ({...entry, at: Date.parse(entry.date)}))})).filter((line) => line.points.length > 1);

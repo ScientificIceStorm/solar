@@ -47,6 +47,7 @@ function overview({trends, board, teams, calendar, season}) {
   const list = [...(teams || [])].map(([number, row]) => ({number, name: board?.get(number)?.teamName, rank: board?.get(number)?.rank ?? Infinity, ...row}));
   const recent = Date.parse(trends.through) - 21 * 864e5;
   const hot = list.filter((row) => Number.isFinite(row.recentEdge) && row.rank <= 1500 && Date.parse(row.last) >= recent).sort((a, b) => b.recentEdge - a.recentEdge || a.rank - b.rank).slice(0, 8);
+  const better = list.filter((row) => row.gain > 0 && row.qualWins + row.qualLosses + row.elimWins + row.elimLosses >= 15 && Date.parse(row.last) >= recent).sort((a, b) => b.gain - a.gain || a.rank - b.rank).slice(0, 8);
   const streaks = list.filter((row) => row.streak >= 5 && Date.parse(row.last) >= recent).sort((a, b) => b.streak - a.streak || a.rank - b.rank).slice(0, 8);
   const top = [...(board?.values() || [])].filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).slice(0, 8);
   const winners = eventRows(trends, calendar).filter((row) => row.champions.length).sort((a, b) => b.ended - a.ended || b.strength - a.strength).slice(0, 8);
@@ -66,6 +67,7 @@ function overview({trends, board, teams, calendar, season}) {
       (hot.length ? block('In form', 'Won more of their last 10 matches than predicted. Top 1,500 teams.', teamList(hot, season, (row) => signed(row.recentEdge), (row) => row.recentWins + '–' + row.recentLosses + ' lately' + (Number.isFinite(row.rank) ? ' · #' + count(row.rank) : ''))) : '') +
       (streaks.length ? block('Winning streaks', 'Matches won in a row, still going.', teamList(streaks, season, (row) => String(row.streak), (row) => escape(row.name || '') + (Number.isFinite(row.rank) ? ' · #' + count(row.rank) : ''))) : '') +
     '</div><div class="insight-columns">' +
+      (better.length ? block('Most improved', 'How many more points they add to a score than four weeks ago.', teamList(better, season, (row) => signed(row.gain), (row) => escape(row.name || '') + ' · now adds ' + one(row.adds))) : '') +
       block('Latest champions', '', '<ol class="team-list events">' + winners.map((row) => '<li><span>' + row.champions.map((team) => teamLink(team, season)).join(' ') + '</span><small>' + eventLink(row.sku, row.name, season) + '</small><b>' + day(row.ended) + '</b></li>').join('') + '</ol>') +
       block('Toughest events', 'By the average Solar score of the teams there.', '<ol class="team-list events">' + strongest.map((row) => '<li><span>' + eventLink(row.sku, row.name, season) + '</span><small>' + row.teams + ' teams · ' + row.top100 + ' from the top 100</small><b>' + one(row.strength) + '</b></li>').join('') + '</ol><a class="more-link" href="/#insights/events">Every event</a>') +
     '</div>' +
@@ -288,7 +290,7 @@ function open(root, {season, tab, args = []}) {
   const known = tabs.some(([key]) => key === tab) ? tab : 'overview';
   const fresh = !state || state.root !== root || state.season !== season || !root.querySelector('.insight-tabs');
   if (fresh) {
-    state = {root, season, trends: undefined, board: undefined, teams: undefined, calendar: undefined};
+    state = {root, season, trends: undefined, board: undefined, teams: undefined, calendar: undefined, progress: undefined};
     root.innerHTML = '<div class="detail-toolbar insight-tabs"><div class="detail-tabs" role="group" aria-label="Insights"><span class="nav-indicator" aria-hidden="true"></span>' +
       tabs.map(([key, label]) => '<button type="button" data-insight="' + key + '">' + label + '</button>').join('') + '</div></div><div class="stats-page" id="insightBody"></div>';
     state.indicator = wireSlidingIndicator(root.querySelector('.detail-tabs'), 'button', '[aria-pressed="true"]', false);
@@ -297,6 +299,7 @@ function open(root, {season, tab, args = []}) {
     C.seasonFile('trends', season).then(got('trends'));
     C.seasonBoard(season).then(got('board'));
     C.seasonTeams(season).then(got('teams'));
+    C.seasonProgress(season).then(got('progress'));
     recentApi('events', {seasonId: season}, 10).then(got('calendar'), () => got('calendar')([]));
   }
   state.tab = known;

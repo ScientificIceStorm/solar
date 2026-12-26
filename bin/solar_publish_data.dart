@@ -115,6 +115,7 @@ Future<void> _publishSolarData(
   await write('team-stats/$season.json', trends['teams']!);
   await write('form/$season.json', trends['form']!);
   await write('odds/$season.json', trends['odds']!);
+  await write('progress/$season.json', trends['progress']!);
   await write('seasons.json', {
     'program': solarPrimaryProgramFilter,
     'gradeLevels': _gradeLevels,

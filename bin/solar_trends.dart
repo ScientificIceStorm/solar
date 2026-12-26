@@ -9,8 +9,8 @@ import 'package:solar_v6/solar_v6.dart';
 /// [autoPoints] is each team's average Autonomous Points per qualification match, by team number.
 ///
 /// Returns 'trends' (totals, spreads, weeks, records and one short row per event), 'teams' (one
-/// short row per team), 'form' (what each team adds to a score now) and 'odds' (every match's
-/// chance beforehand), kept apart because most pages need only some of them.
+/// short row per team), 'form' (what each team adds to a score now), 'progress' (the same after
+/// each of its events) and 'odds' (every match's chance beforehand), kept apart because most pages need only some of them.
 Map<String, Map<String, Object?>> solarTrends({
   required int season,
   required List<EventSummary> events,
@@ -35,11 +35,24 @@ Map<String, Map<String, Object?>> solarTrends({
   ];
   // In the order they were played, each match gets its chance before its result is learned from.
   final form = SolarForm();
+  // What each team added after each of its events, in the order it finished them.
+  final progress = <String, Map<int, (int, double)>>{};
+  // Days since 1970, with the usual score at the end of each.
+  final days = <int, double>{};
   for (final match in [...matches]..sort((a, b) {
     final order = a.at.compareTo(b.at);
     return order != 0 ? order : a.id.compareTo(b.id);
   })) {
     match.redChance = form.play(match.at, match.red, match.blue, match.redScore, match.blueScore);
+    final day = match.at.millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
+    days[day] = form._usual;
+    for (final team in [...match.red, ...match.blue]) {
+      final value = form.valueOf(team);
+      if (value == null) continue;
+      progress.putIfAbsent(team, () => {})
+        ..remove(match.event.id)
+        ..[match.event.id] = (day, value);
+    }
   }
 
   final winning = <int>[], losing = <int>[], scores = <int>[];
@@ -325,6 +338,27 @@ Map<String, Map<String, Object?>> solarTrends({
     },
     'form': {'season': season, ...form.toJson()},
     'odds': {'season': season, 'red': _packedOdds(matches)},
+    'progress': () {
+      // Teams as event index, day index, value in thousandths, event index, …
+      final events = {for (final path in progress.values) ...path.keys}.toList()..sort();
+      final eventAt = {for (final (at, id) in events.indexed) id: at};
+      final dayAt = {for (final (at, day) in days.keys.indexed) day: at};
+      return <String, Object?>{
+        'season': season,
+        'events': events,
+        'days': [for (final entry in days.entries) [entry.key, _round(entry.value)]],
+        'teams': {
+          for (final team in progress.keys.toList()..sort())
+            team: [
+              for (final MapEntry(key: event, value: (day, value)) in progress[team]!.entries) ...[
+                eventAt[event]!,
+                dayAt[day]!,
+                (value * 1000).round(),
+              ],
+            ],
+        },
+      };
+    }(),
   };
 }
 
@@ -613,6 +647,8 @@ class SolarForm {
     _seasonCount++;
     return chance;
   }
+
+  double? valueOf(String team) => _teams[team]?.value;
 
   static double _value(List<_Form> side) => side.fold(0, (sum, team) => sum + team.value);
   static double _doubt(List<_Form> side) => side.fold(0, (sum, team) => sum + team.doubt);

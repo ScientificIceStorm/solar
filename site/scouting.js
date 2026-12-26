@@ -54,14 +54,30 @@ function markChances(matches, season, later) {
   }
   return matches;
 }
+// What every team added after each of its events, with today's figure at the end. Null for older seasons.
+const progressFiles = new Map();
+function seasonProgress(season) {
+  if (!progressFiles.has(season)) {
+    progressFiles.set(season, Promise.all([seasonFile('progress', season), seasonChances(season)]).then(([file, chances]) => {
+      if (!file?.teams || !chances?.form) { progressFiles.delete(season); return null; }
+      const {last, path, gain} = S.openProgress(file), usual = chances.form.usual;
+      return {last, gain: (number) => gain(number, usual), path: (number) => {
+        const steps = path(number), adds = S.pointsAdded(chances.form, number);
+        if (steps.length && adds !== null && steps.at(-1).at < last) steps.push({now: true, at: last, adds, average: usual / 2});
+        return steps;
+      }};
+    }).catch(() => { progressFiles.delete(season); return null; }));
+  }
+  return progressFiles.get(season);
+}
 // {number: {high, median, …}} from the season's team rows, which are stored as plain lists.
 const teamRows = new Map();
 function seasonTeams(season) {
   if (!teamRows.has(season)) {
-    teamRows.set(season, Promise.all([seasonFile('team-stats', season), seasonChances(season)]).then(([file, chances]) => {
+    teamRows.set(season, Promise.all([seasonFile('team-stats', season), seasonChances(season), seasonProgress(season)]).then(([file, chances, progress]) => {
       if (!file?.teams) { teamRows.delete(season); return null; }
       return new Map(Object.entries(file.teams).map(([number, values]) =>
-        [number, {...Object.fromEntries(file.columns.map((column, index) => [column, values[index]])), adds: S.pointsAdded(chances?.form, number)}]));
+        [number, {...Object.fromEntries(file.columns.map((column, index) => [column, values[index]])), adds: S.pointsAdded(chances?.form, number), gain: progress?.gain(number) ?? null}]));
     }));
   }
   return teamRows.get(season);
@@ -302,7 +318,7 @@ function splits(season) {
       '</td><td class="numeric">' + one(row.conceded) + '</td><td class="numeric">' + signed(row.average - row.conceded) + '</td></tr>').join('') + '</tbody></table></div></div>';
 }
 
-function teamStats({team, season, matches, board, teams, history, awp}) {
+function teamStats({team, season, matches, board, teams, history, awp, progress}) {
   const ratings = ratingsOf(board);
   const top = new Set([...(board || [])].filter(([, row]) => row.rank <= 100).map(([number]) => number));
   const own = S.teamSeason(matches, team.number, {ratings, top});
@@ -312,13 +328,14 @@ function teamStats({team, season, matches, board, teams, history, awp}) {
   const strong = parts.filter((part) => part.share >= .9 && part.label !== 'Schedule').sort((a, b) => b.share - a.share).slice(0, 4);
   const weak = parts.filter((part) => part.share < .5 && !['Schedule', 'Overall'].includes(part.label)).sort((a, b) => a.share - b.share).slice(0, 3);
   const luck = own.expected === null ? null : own.actual - own.expected;
-  const names = (list) => list.map((part) => part.label.toLowerCase() + ' (' + place(part.share).toLowerCase() + ')').join(', ');
+  const listed = (list) => list.map((part) => part.label.toLowerCase() + ' (' + place(part.share).toLowerCase() + ')').join(', ');
   const read = [
-    strong.length ? '<b>Strong at</b> ' + names(strong) + '.' : '',
-    weak.length ? '<b>Weaker at</b> ' + names(weak) + '.' : '',
+    strong.length ? '<b>Strong at</b> ' + listed(strong) + '.' : '',
+    weak.length ? '<b>Weaker at</b> ' + listed(weak) + '.' : '',
     own.streak?.result === 'W' && own.streak.length >= 4 ? 'On a ' + own.streak.length + '-match winning streak.' : '',
     luck !== null && own.forecast >= 10 && Math.abs(luck) >= 2 ? 'Won ' + one(Math.abs(luck)) + (luck > 0 ? ' more' : ' fewer') + ' matches than predicted.' : '',
   ].filter(Boolean).join(' ');
+  const steps = progress?.path(team.number) || [], names = new Map(matches.map((match) => [match.event?.id, match.event?.name]));
   const rated = (history?.events || []).filter((entry) => Number.isFinite(entry.rating) && Number.isFinite(entry.mean));
 
   return (read ? '<p class="stat-read">' + read + '</p>' : '') +
@@ -340,6 +357,7 @@ function teamStats({team, season, matches, board, teams, history, awp}) {
     (parts.length ? block('Compared with every team', 'Gray shows every team with at least 5 matches this season, better toward the right. The thin line is the middle team, the yellow line is ' + escape(team.number) + '.',
       '<div class="strip-list">' + parts.map((part) => '<div data-tip="' + escape(part.note) + '"><span>' + part.label + '</span>' + S.plots.strip(part.raw, part.field) + '<b>' + part.text + '</b><small>' +
         '#' + part.rank.toLocaleString('en-US') + ' of ' + part.field.length.toLocaleString('en-US') + '</small><small>' + place(part.share) + '</small></div>').join('') + '</div>') : '') +
+    (steps.length > 1 ? block('Points added, event by event', 'How many points ' + escape(team.number) + ' was likely to add to a score after each event.', S.plots.addedTimeline([{number: team.number, steps, tone: 'sun'}], monthDay, (id) => shortEvent(names.get(id)))) : '') +
     (rated.length > 1 ? block('Skill over the season', '', S.plots.ratingTimeline(rated, monthDay, (entry) => shortEvent(entry.name))) : '') +
     block('Season splits', 'Counted by match score. Official records can differ when a robot is disqualified.', splits(own));
 }
@@ -413,6 +431,6 @@ function teamPeople({team, season, matches, board}) {
     block('Opponents', 'Records are this team’s, against each opponent.', S.table(own.rivalList, columns(['Met', 'Record']), {id: 'rivals-' + team.number, sort: 'rating', down: true, limit: 12}));
 }
 
-globalThis.solarScouting = {event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonEvents,
+globalThis.solarScouting = {event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
   matchLine, skillsTotals, eventLines, ratingsOf, record, one, whole, share, signed, tile, block, autoText, teamColumn, monthDay, place};
 })();
