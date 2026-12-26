@@ -57,7 +57,7 @@ function matchLine(game, season, note = '') {
   const {match, red, blue} = game;
   const names = (own, color) => '<span class="' + color + (game.winner && game.winner !== own ? ' lost' : '') + '">' +
     own.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span>';
-  return '<li><span class="match-label" title="' + escape(match.name) + '">' + escape(shortMatch(match)) + '</span>' + names(red, 'red') +
+  return '<li data-open-match="' + rememberMatch(match, season) + '">' + matchLabel(match) + names(red, 'red') +
     '<b><span class="red">' + red.score + '</span>–<span class="blue">' + blue.score + '</span></b>' + names(blue, 'blue') +
     (note ? '<small>' + escape(note) + '</small>' : '') + replayButton(match) + '</li>';
 }
@@ -131,17 +131,21 @@ function fieldStrength(numbers, board, trends) {
   return {value, better: others.length >= 30 ? S.percentile(value, others) : null};
 }
 
+// Every team's numbers at one event.
+function eventLines({event, standings, matches, board}) {
+  const ratings = board ? ratingsOf(board) : new Map(standings.filter((row) => row.skill?.matches).map((row) => [row.team.number, row.skill.rating]));
+  return S.teamLines(S.played(matches), standings, ratings, {season: event.seasonId, league: isLeague(event)});
+}
+
 function event({event, standings, matches, skills, board, trends}) {
   const games = S.played(matches);
   if (!games.length) return '';
   const season = event.seasonId;
   const total = S.summary(games);
-  const ratings = board ? ratingsOf(board) : new Map(standings.filter((row) => row.skill?.matches).map((row) => [row.team.number, row.skill.rating]));
-  const lines = S.teamLines(games, standings, ratings, {season, league: isLeague(event)});
+  const lines = eventLines({event, standings, matches, board});
   const numbers = [...new Set(games.flatMap((game) => [...game.red.teams, ...game.blue.teams]).map((team) => team.number))];
   const strength = fieldStrength(numbers, board, trends);
   const top = board ? numbers.filter((number) => board.get(number)?.rank <= 100).length : null;
-  const projected = S.projection(matches, standings);
   const ranks = new Map(standings.map((row) => [row.team.number, row.rank]));
   const picks = S.alliances(games, standings);
   const awps = lines.map((row) => row.awp).filter(Number.isFinite);
@@ -173,13 +177,7 @@ function event({event, standings, matches, skills, board, trends}) {
   ].filter(([, rows]) => rows.length);
 
   return tiles +
-    (projected.length ? block('Where the ranking is heading', 'Win Points so far, plus what Solar’s predictions expect from the matches still to play.',
-      S.table(projected, [
-        {key: 'projected', label: 'Predicted', low: true, format: (row) => String(row.projected)}, teamColumn(season),
-        {key: 'rank', label: 'Now', low: true, format: (row) => shown(row.rank)},
-        {key: 'wp', label: 'WP now', format: (row) => shown(row.wp)}, {key: 'left', label: 'Matches left', format: (row) => String(row.left)},
-        {key: 'expected', label: 'Predicted WP', format: (row) => one(row.expected)},
-      ], {id: 'projection-' + event.sku, sort: 'projected', limit: 10})) : '') +
+    solarTools.forecastTable(event, matches, standings) +
     (games.length >= 8 ? block('Every score', 'Each match has two marks, one per alliance.', S.plots.scoreTimeline(games, shortMatch)) + '<div class="stat-pair">' +
       block('Score distribution', '', S.plots.scoreDistribution(won, lost, step, {mean: total.average, median: total.median, deviation: S.deviation(scores)})) +
       block('Chance of winning by score', sentence, S.plots.winCurve(won, lost, step)) + '</div>' : '') +
@@ -240,7 +238,7 @@ const RATED = [
   ['Overall', (row) => row.score, 'Solar score: OpenSkill compared with every team', one],
   ['Scoring', (row) => row.opr, 'OPR: points the team adds to its alliance each match', one],
   ['Defense', (row) => Number.isFinite(row.dpr) ? -row.dpr : null, 'DPR: points opponents score against the team. Lower is better', (value) => one(-value)],
-  ['Average score', (row) => row.averagePoints, 'Average alliance score', one],
+  ['Qualification average', (row) => row.averagePoints, 'Average alliance score in qualifications', one],
   ['Autonomous', (row, extra) => extra?.autoPoints, 'Share of qualification autonomous periods won', null],
   ['Consistency', (row, extra) => !Number.isFinite(extra?.spread) || !row.averagePoints ? null : -extra.spread / row.averagePoints,
     'How steady the scores are compared with their size', (value) => '±' + Math.round(-100 * value) + '%'],
@@ -295,7 +293,7 @@ function teamStats({team, season, matches, board, teams, history, awp}) {
 
   return (read ? '<p class="stat-read">' + read + '</p>' : '') +
     '<div class="stats stat-tiles">' + tile('Win rate', share(own.wins, own.matches), record(own) + ' in ' + own.matches + ' matches') +
-    tile('Average score', one(own.average), 'Average alliance score') + tile('Median score', one(own.median), 'Half of its matches were higher, half lower') +
+    tile('Average score', one(own.average), 'Average alliance score, playoffs included') + tile('Median score', one(own.median), 'Half of its matches were higher, half lower') +
     tile('High score', whole(own.high)) + tile('Average margin', signed(own.average - own.conceded), 'Average score minus average opponent score') +
     tile('Score spread', '±' + one(own.spread), 'How far its scores usually land from the average. Lower is steadier') +
     (row ? tile('OPR', one(row.opr), 'Points it adds to its alliance each match, averaged over its events') + tile('DPR', one(row.dpr), 'Points opponents score against it. Lower is better') +
@@ -385,5 +383,5 @@ function teamPeople({team, season, matches, board}) {
 }
 
 globalThis.solarScouting = {event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonTeams, seasonEvents,
-  ratingsOf, record, one, whole, share, signed, tile, block, autoText, teamColumn, monthDay, place};
+  matchLine, skillsTotals, eventLines, ratingsOf, record, one, whole, share, signed, tile, block, autoText, teamColumn, monthDay, place};
 })();

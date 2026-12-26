@@ -42,12 +42,12 @@ function played(matches) {
     const red = side(match, 'red'), blue = side(match, 'blue');
     if (!match.completed || !red || !blue || !(red.score >= 0) || !(blue.score >= 0) ||
         (!red.score && !blue.score) || !(match.round === 'qualification' || isElimination(match))) return [];
-    const chance = match.forecast?.red;
-    const known = Number.isFinite(chance) && chance !== .5 && red.score !== blue.score;
+    const chance = redChance(match);
+    const known = chance !== null && chance !== .5 && red.score !== blue.score;
     return [{match, red, blue, high: Math.max(red.score, blue.score), low: Math.min(red.score, blue.score),
       margin: Math.abs(red.score - blue.score), winner: red.score > blue.score ? red : blue.score > red.score ? blue : null,
-      redChance: Number.isFinite(chance) ? chance : null,
-      favorite: Number.isFinite(chance) ? Math.max(chance, 1 - chance) : null,
+      redChance: chance,
+      favorite: chance === null ? null : Math.max(chance, 1 - chance),
       favoriteWon: known ? (chance > .5) === (red.score > blue.score) : null}];
   }).sort((a, b) => timeOf(a.match) - timeOf(b.match) ||
     ELIMINATIONS.indexOf(a.match.round) - ELIMINATIONS.indexOf(b.match.round) ||
@@ -169,7 +169,7 @@ function autoWinPoints(row, league = false) {
 const AUTO_POINTS = {204: 12};
 function autoShare(points, matches, season) {
   const most = AUTO_POINTS[season];
-  return most && matches > 0 && points >= 0 && points <= most * matches ? points / (most * matches) : null;
+  return most && matches > 0 && Number.isFinite(points) && points >= 0 && points <= most * matches ? points / (most * matches) : null;
 }
 
 // One row per team that played, from its own matches plus its official standing. [ratings] is a
@@ -268,29 +268,6 @@ function alliances(games, standings = []) {
     });
 }
 
-// Where the qualification ranking is heading: points so far plus 2 per win the odds expect.
-function projection(matches, standings) {
-  const left = (matches || []).filter((match) => match.round === 'qualification' && !match.completed &&
-    side(match, 'red')?.teams.length && side(match, 'blue')?.teams.length);
-  if (!left.length || !standings?.length) return [];
-  const rows = new Map(standings.map((row) => [row.team.number, {number: row.team.number, rank: row.rank, wp: Math.max(0, row.wp),
-    ap: row.ap, sp: row.sp, left: 0, expected: Math.max(0, row.wp)}]));
-  for (const match of left) {
-    const red = Number.isFinite(match.forecast?.red) ? match.forecast.red : .5;
-    for (const [color, chance] of [['red', red], ['blue', 1 - red]]) {
-      for (const team of side(match, color).teams) {
-        const row = rows.get(team.number);
-        if (!row) continue;
-        row.left++;
-        row.expected += 2 * chance;
-      }
-    }
-  }
-  // Teams can have played a different number of matches, so points per match decide the order.
-  return [...rows.values()].sort((a, b) => b.expected - a.expected || b.ap - a.ap || b.sp - a.sp)
-    .map((row, index) => ({...row, projected: index + 1}));
-}
-
 // ---- One team's season ----
 function teamSeason(matches, number, {ratings = new Map(), top = new Set()} = {}) {
   const games = played(matches).map((game) => {
@@ -337,12 +314,26 @@ function teamSeason(matches, number, {ratings = new Map(), top = new Set()} = {}
 }
 
 // Chance that the first alliance beats the second, from OpenSkill ratings ({mean, uncertainty}).
-// The same formula as SolarMatchAnalysis._openSkillForecast.
+// The same formula as SolarMatchAnalysis._openSkillForecast, then made honest.
 const BETA = 25 / 6;
+// Raw ratings are too sure of themselves: favorites given 95% won only 85% of the time. These two
+// numbers were fitted on the season's matches up to Nov 14, 2026 and checked on the 15,800 after
+// it, where every step from 50% to 90% then came true within about 2 points (bin/solar_trends.dart
+// uses the same ones). The top is 90.5%, because any robot can break.
+const honest = (z) => .095 + .81 * normal(.88 * z);
+// Red's chance before a match, from the forecast sent with it. Null when nobody could tell.
+function redChance(match) {
+  const raw = match.forecast?.red;
+  if (!Number.isFinite(raw)) return null;
+  if (raw === .5) return .5;
+  let low = -6, high = 6;
+  for (let step = 0; step < 30; step++) { const middle = (low + high) / 2; if (normal(middle) < raw) low = middle; else high = middle; }
+  return honest((low + high) / 2);
+}
 function winChance(first, second) {
   const all = [...first, ...second];
   const scale = Math.sqrt(sum(all.map((team) => team.uncertainty ** 2)) + 2 * BETA * BETA);
-  return normal((sum(first.map((team) => team.mean)) - sum(second.map((team) => team.mean))) / scale);
+  return honest((sum(first.map((team) => team.mean)) - sum(second.map((team) => team.mean))) / scale);
 }
 function normal(x) {
   const t = 1 / (1 + .2316419 * Math.abs(x));
@@ -410,6 +401,21 @@ function tableBody(key) {
       visible.length + ' of ' + ordered.length.toLocaleString('en-US') + '</span></button>' : '');
 }
 
+// Sorting moves each row to its new place instead of swapping the table in one blink. Rows are told
+// apart by their first link or button.
+const rowName = (row) => row.querySelector('a, td button')?.textContent || row.cells[0]?.textContent;
+const rowPlaces = (holder) => new Map([...holder.querySelectorAll('tbody tr')].slice(0, 80).map((row) => [rowName(row), row.getBoundingClientRect().top]));
+function glideRows(holder, before) {
+  if (!holder.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const rows = [...holder.querySelectorAll('tbody tr')].slice(0, 80).map((row) => [row, row.getBoundingClientRect().top]);
+  for (const [row, top] of rows) {
+    if (top > innerHeight) break;
+    const from = before.get(rowName(row));
+    if (from === undefined) row.animate([{opacity: 0}, {opacity: 1}], {duration: 260});
+    else if (Math.abs(from - top) > 1) row.animate([{transform: 'translateY(' + Math.max(-600, Math.min(600, from - top)) + 'px)'}, {transform: 'none'}], {duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)'});
+  }
+}
+
 // Headings that sort, "Show more", and the small dark label for whatever the pointer is on in a plot.
 function wire(document) {
   document.addEventListener('click', (event) => {
@@ -425,8 +431,9 @@ function wire(document) {
       state.down = state.sort === column.key ? !state.down : !(column.low || column.text);
       state.sort = column.key;
     } else state.limit += Math.max(state.step, 50);
-    const scroller = holder.querySelector('.table-wrap'), left = scroller.scrollLeft;
+    const scroller = holder.querySelector('.table-wrap'), left = scroller.scrollLeft, before = rowPlaces(holder);
     holder.innerHTML = tableBody(holder.dataset.statTable);
+    glideRows(holder, before);
     holder.querySelector('.table-wrap').scrollLeft = left;
     if (button.dataset.sort) holder.querySelector('[data-sort="' + button.dataset.sort + '"]')?.focus({preventScroll: true});
   }, true);
@@ -451,7 +458,7 @@ function wire(document) {
 }
 
 globalThis.solarStats = {sum, mean, median, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
-  autoShare, teamLines, alliances, projection, teamSeason, winChance, percentile, eventLevel, eventGrade, isElimination, side,
-  table, wire};
+  autoShare, teamLines, alliances, teamSeason, winChance, redChance, percentile, eventLevel, eventGrade, isElimination, side,
+  table, wire, rowPlaces, glideRows};
 if (globalThis.document) wire(document);
 })();

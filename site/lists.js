@@ -1,0 +1,157 @@
+// The Teams table with its views and quick filters, the facts beside each finished event, the lists
+// on the front page, and search from anywhere. Requests, links and names come from app.js.
+(() => {
+const S = globalThis.solarStats, C = globalThis.solarScouting;
+const {one, whole, signed, record, autoText} = C;
+const count = (value) => Number(value || 0).toLocaleString('en-US');
+const percentOf = (part, all) => all ? 100 * part / all : null;
+const rounded = (value) => Number.isFinite(value) ? Math.round(value) + '%' : '—';
+
+// ---- Teams ----
+// [heading, what it means, value to sort by, how it reads, lower is better]. x is the team's season row.
+const COLUMNS = {
+  region: ['Region', '', (row) => row.eventRegion || row.region || '', (value) => '<span class="muted">' + escape(value || '—') + '</span>', true],
+  record: ['Record', 'Wins, losses and ties in every rated match', (row) => row.skill?.matches ? row.skill.wins - row.skill.losses : null, (value, row) => record({wins: row.skill.wins, losses: row.skill.losses, ties: row.skill.draws})],
+  score: ['Solar score', 'OpenSkill compared with every team, 0 to 100', (row) => row.score, one],
+  rating: ['OpenSkill', 'Solar’s cautious strength estimate from match results', (row) => row.skill?.rating, one],
+  scout: ['ScoutVision', 'From matches ScoutVision has analyzed. 50 is an average team.', (row) => row.scout, whole],
+  winRate: ['Win %', '', (row) => percentOf(row.skill?.wins, row.skill?.matches), rounded],
+  average: ['Avg', 'Average alliance score in qualifications', (row) => row.averagePoints, one],
+  recent: ['Last 10', 'Record in its last 10 matches', (row, x) => x && x.recentWins + x.recentLosses ? x.recentWins - x.recentLosses : null, (value, row, x) => x.recentWins + '–' + x.recentLosses],
+  edge: ['Form', 'Wins in its last 10 matches above what Solar’s predictions expected', (row, x) => x?.recentEdge, signed],
+  high: ['High', 'Highest alliance score', (row, x) => x?.high, whole], median: ['Median', 'Middle alliance score', (row, x) => x?.median, one],
+  allowed: ['Allowed', 'Average opponent score', (row) => row.averageConceded, one, true],
+  opr: ['OPR', 'Points the team adds to its alliance each match', (row) => row.opr, one], dpr: ['DPR', 'Points opponents score against the team. Lower is better', (row) => row.dpr, one, true],
+  ccwm: ['CCWM', 'OPR minus DPR', (row) => row.ccwm, signed], spread: ['Spread', 'How far its scores usually land from the average. Lower is steadier', (row, x) => x?.spread, (value) => '±' + one(value), true],
+  auto: ['Auto', 'Share of qualification autonomous periods won. Ties count half', (row, x) => x?.autoPoints, (value) => autoText(value, ui.season.value)],
+  quals: ['Quals', 'Qualification record', (row, x) => x && x.qualWins + x.qualLosses ? x.qualWins - x.qualLosses : null, (value, row, x) => x.qualWins + '–' + x.qualLosses],
+  playoffs: ['Playoffs', 'Playoff record', (row, x) => x && x.elimWins + x.elimLosses ? x.elimWins - x.elimLosses / 100 : null, (value, row, x) => x.elimWins + '–' + x.elimLosses],
+  titles: ['Titles', 'Tournaments won', (row, x) => x?.titles, whole], events: ['Events', 'Events played', (row) => row.eventsPlayed, whole],
+  streak: ['Streak', 'Matches won in a row right now', (row, x) => x?.streak, (value) => value ? String(value) : '—'], best: ['Best streak', 'Longest winning streak', (row, x) => x?.bestStreak, whole],
+  top: ['Vs top 100', 'Record against the season’s top 100', (row, x) => x && x.topWins + x.topLosses ? x.topWins - x.topLosses / 100 : null, (value, row, x) => x.topWins + '–' + x.topLosses],
+  close: ['Close', 'Record in matches decided by 10 points or fewer', (row, x) => x && x.closeWins + x.closeLosses ? x.closeWins - x.closeLosses / 100 : null, (value, row, x) => x.closeWins + '–' + x.closeLosses],
+  luck: ['Vs expected', 'Wins above what Solar’s predictions expected', (row, x) => Number.isFinite(x?.expected) ? x.forecast - x.expected : null, signed],
+  opponents: ['Schedule', 'Average OpenSkill rating of its opponents', (row, x) => x?.opponents, one],
+  skills: ['Skills', 'Best driver run plus best autonomous run', (row) => row.combinedScore > 0 ? row.combinedScore : null, whole],
+  driver: ['Driver', 'Best driver Skills run', (row) => row.driverScore > 0 ? row.driverScore : null, whole], coding: ['Autonomous', 'Best autonomous Skills run', (row) => row.programmingScore > 0 ? row.programmingScore : null, whole],
+  awards: ['Awards', '', (row) => row.awardCount, whole],
+};
+const VIEWS = {
+  overview: ['Overview', ['region', 'record', 'winRate', 'average', 'edge', 'scout', 'rating', 'score']],
+  scoring: ['Scoring', ['average', 'median', 'high', 'spread', 'allowed', 'opr', 'dpr', 'ccwm', 'auto', 'score']],
+  results: ['Results', ['record', 'winRate', 'quals', 'playoffs', 'titles', 'recent', 'streak', 'best', 'close', 'top', 'luck', 'opponents', 'score']],
+  skills: ['Skills', ['region', 'skills', 'driver', 'coding', 'awards', 'score']],
+  all: ['Every number', ['region', ...Object.keys(COLUMNS).filter((key) => !['region', 'score', 'rating'].includes(key)), 'rating', 'score']],
+};
+const QUICK = {
+  '': ['Every team', () => true], top: ['Top 100', (row) => row.rank > 0 && row.rank <= 100], champions: ['Tournament winners', (row, x) => x?.titles > 0],
+  form: ['In form', (row, x) => x?.recentEdge >= 1.5], streak: ['On a winning streak', (row, x) => x?.streak >= 5], unbeaten: ['Won 80% or more', (row) => row.skill?.matches >= 10 && row.skill.wins / row.skill.matches >= .8],
+  proven: ['10 or more matches', (row) => row.skill?.matches >= 10], both: ['Strong at Skills too', (row) => row.rank > 0 && row.rank <= 500 && row.componentRanks?.skills <= 500],
+};
+const choice = {view: 'overview', quick: '', sort: 'rank', down: false};
+const reads = (key, row, x) => key === 'rank' ? row.rank > 0 ? row.rank : null : key === 'team' ? row.teamNumber : COLUMNS[key][2](row, x) ?? null;
+function chooseTeams(rows, extras) {
+  const keep = QUICK[choice.quick][1], x = (row) => extras?.get(row.teamNumber);
+  const kept = rows.filter((row) => keep(row, x(row))).map((row) => [row, reads(choice.sort, row, x(row))]);
+  const missing = (value) => value === null || value === '' || Number.isNaN(value);
+  return kept.sort(([a, first], [b, second]) => {
+    if (missing(first) || missing(second)) return missing(first) - missing(second) || (a.rank || 1e9) - (b.rank || 1e9);
+    const order = typeof first === 'string' ? first.localeCompare(second, undefined, {numeric: true}) : first - second;
+    return (choice.down ? -order : order) || (a.rank || 1e9) - (b.rank || 1e9);
+  }).map(([row]) => row);
+}
+function teamTable(rows, extras, season) {
+  const keys = VIEWS[choice.view][1], simple = choice.view === 'overview';
+  // Phones keep the simple row: number, team, and the number the list is sorted by.
+  const spoken = simple ? keys.includes(choice.sort) ? choice.sort : 'score' : null;
+  const heading = (key, label, title, className) => '<th scope="col" class="' + className + '"' + (choice.sort === key ? ' aria-sort="' + (choice.down ? 'descending' : 'ascending') + '"' : '') +
+    '><button type="button" class="sort-button" data-team-sort="' + key + '"' + (title ? ' title="' + escape(title) + '"' : '') + '>' + label + '</button></th>';
+  const small = (key) => simple && key !== spoken ? ' hide-small' : '', side = (key) => key === 'region' ? '' : 'numeric';
+  return '<div class="stat-table team-table' + (simple ? '' : ' all-columns') + '"><div class="table-wrap"><table><thead><tr>' + heading('rank', '#', 'Solar rank', 'rank') + heading('team', 'Team', '', 'team-cell') +
+    keys.map((key) => { const [label, title] = COLUMNS[key]; return heading(key, label, title, side(key) + small(key)); }).join('') + '</tr></thead><tbody>' +
+    rows.map((row) => {
+      const x = extras?.get(row.teamNumber);
+      return '<tr data-row-link><td class="rank">' + shown(row.rank) + '</td>' + teamCell(row) + keys.map((key) => {
+        const value = reads(key, row, x);
+        return '<td class="' + side(key) + small(key) + (choice.sort === key ? ' sorted' : '') + '">' + (value === null || value === undefined || Number.isNaN(value) ? '—' : COLUMNS[key][3](value, row, x)) + '</td>';
+      }).join('') + '</tr>';
+    }).join('') + '</tbody></table></div></div>';
+}
+function sortTeams(key) {
+  const low = key === 'rank' || key === 'team' || key === 'region' || COLUMNS[key]?.[4];
+  choice.down = choice.sort === key ? !choice.down : !low;
+  choice.sort = key;
+}
+const options = (entries, chosen) => entries.map(([key, [name]]) => '<option value="' + key + '"' + (key === chosen ? ' selected' : '') + '>' + escape(name) + '</option>').join('');
+
+// ---- Events ----
+const eventFilter = {level: ''};
+const LEVELS = ['Signature', 'Championship', 'Tournament', 'League', 'Worlds', 'Scrimmage', 'Skills only'];
+const regionOf = (event) => event.location?.region || event.location?.country || '';
+function keepEvent(event, {grade, region}) {
+  const own = S.eventGrade(event.name);
+  return (!eventFilter.level || S.eventLevel(event.name) === eventFilter.level) && (!region || regionOf(event) === region) && (grade === 'All' || own === 'Blended' || own === grade);
+}
+// Teams, scores and champions of an event that has been played.
+function eventFacts(sku, facts, season) {
+  const row = facts?.get(sku);
+  if (!row) return '';
+  const champions = row.champions ? row.champions.split(' ') : [];
+  return '<span>' + row.teams + ' teams · average ' + whole(row.average) + ' · high ' + whole(row.high) + '</span>' + (champions.length ? '<small>Won by ' + champions.map((team) => teamLink(team, season)).join(' ') + '</small>' : '');
+}
+
+// ---- Front page ----
+const homeLists = {season: '', html: ''};
+async function home(root, season) {
+  if (!season || homeLists.season === season && root.childElementCount) return;
+  homeLists.season = season;
+  root.innerHTML = '<div class="home-lists">' + ('<section>' + skeletonTable(['', ''], 5) + '</section>').repeat(3) + '</div>';
+  const [trends, board, teams, calendar] = await Promise.all([C.seasonFile('trends', season), C.seasonBoard(season), C.seasonTeams(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]);
+  if (homeLists.season !== season) return;
+  const now = Date.now(), week = 7 * 864e5, I = globalThis.solarInsights;
+  const soon = calendar.filter((event) => Date.parse(event.end || event.start) >= now - 864e5 && Date.parse(event.start) <= now + 3 * week && !/cancell?ed/i.test(event.name));
+  // The biggest events of the next three weeks first in kind, then by date.
+  const weight = (event) => ({Worlds: 0, Signature: 1, Championship: 2})[S.eventLevel(event.name)] ?? 3;
+  const coming = soon.sort((a, b) => weight(a) - weight(b) || Date.parse(a.start) - Date.parse(b.start)).slice(0, 6).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const best = [...(board?.values() || [])].filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).slice(0, 6);
+  const through = Date.parse(trends?.through) || now;
+  const form = [...(teams || [])].map(([number, row]) => ({number, name: board?.get(number)?.teamName, rank: board?.get(number)?.rank ?? Infinity, ...row}))
+    .filter((row) => Number.isFinite(row.recentEdge) && row.rank <= 1500 && through - Date.parse(row.last) < 4 * week).sort((a, b) => b.recentEdge - a.recentEdge || a.rank - b.rank).slice(0, 6);
+  const section = (title, body, link, name) => body ? '<section><h2>' + title + '</h2>' + body + '<a class="more-link" href="' + link + '">' + name + '</a></section>' : '';
+  const t = trends?.totals;
+  root.innerHTML = (t ? '<p class="home-facts"><span><b>' + count(t.matches) + '</b> matches</span><span><b>' + count(t.events) + '</b> events</span><span><b>' + count(t.teams) + '</b> teams</span><span><b>' + one(t.average) + '</b> average score</span><span><b>' +
+      whole(Math.max(...(trends.records.high[0]?.score || [0]))) + '</b> highest score</span></p>' : '') + '<div class="home-lists event-section-enter">' +
+    section('Coming up', coming.length ? '<ol class="team-list events">' + coming.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small><b>' + I.day(event.start) + '</b></li>').join('') + '</ol>' : '', '/#events', 'All events') +
+    section('Top teams', best.length ? I.teamList(best.map((row) => ({number: row.teamNumber, row})), season, ({row}) => one(row.score), ({row}) => escape(row.teamName || '')) : '', '/#teams', 'All teams') +
+    section('Beating the predictions', form.length ? I.teamList(form, season, (row) => row.recentWins + '–' + row.recentLosses, (row) => escape(row.name || '')) : '', '/#insights', 'Season trends') + '</div>';
+}
+
+// ---- Search from anywhere ----
+// Pages worth reaching by name.
+const PAGES = [['World Skills rankings', '/#skills'], ['Team rankings', '/#teams'], ['Season insights', '/#insights'], ['Scoring trends', '/#insights/scoring'], ['Event statistics', '/#insights/events'], ['Skills calculator', '/#insights/skills'],
+  ['Regions', '/#insights/regions'], ['Season records', '/#insights/records'], ['Compare teams', '/#insights/compare'], ['Match predictor', '/#insights/predict'], ['Events', '/#events'], ['Event map', '/#map']];
+async function find(query, season) {
+  const text = query.trim().toLowerCase();
+  const [board, high, middle, calendar] = await Promise.all([C.seasonBoard(season), ...['High School', 'Middle School'].map((gradeLevel) => recentApi('skills', {seasonId: season, gradeLevel}, 10).catch(() => [])), recentApi('events', {seasonId: season}, 10).catch(() => null)]);
+  const teams = new Map([...high, ...middle].map((row) => [row.teamNumber, row]));
+  for (const [number, row] of board || []) teams.set(number, row);
+  const place = (row) => { const number = row.teamNumber.toLowerCase(), name = (row.teamName || '').toLowerCase(); return number === text ? 0 : number.startsWith(text) ? 1 : name === text ? 2 : name.startsWith(text) ? 3 : 4; };
+  const found = [...teams.values()].filter((row) => [row.teamNumber, row.teamName, row.organization].join(' ').toLowerCase().includes(text))
+    .sort((a, b) => place(a) - place(b) || (board?.get(a.teamNumber)?.rank || 1e9) - (board?.get(b.teamNumber)?.rank || 1e9)).slice(0, 6)
+    .map((row) => ({href: teamPath(row.teamNumber, season), label: row.teamNumber, name: row.teamName || row.organization || '', kind: 'team'}));
+  if (/^[a-z0-9]{1,12}$/.test(text) && /\d/.test(text) && !teams.has(text.toUpperCase())) found.push({href: teamPath(text.toUpperCase(), season), label: text.toUpperCase(), name: 'Look up this team number', kind: 'team'});
+  // Every word counts, in any order: "utah signature" finds a signature event in Utah. Upcoming and recent ones first.
+  const words = text.split(/\s+/), now = Date.now();
+  const events = (calendar || []).filter((event) => { const own = [event.name, event.sku, locationText(event.location)].join(' ').toLowerCase(); return words.every((word) => own.includes(word)); })
+    .sort((a, b) => Math.abs(Date.parse(a.start) - now) - Math.abs(Date.parse(b.start) - now)).slice(0, 5)
+    .map((event) => ({href: '/event/' + encodeURIComponent(event.sku), label: '', name: shortEvent(event.name), note: dateRange(event), kind: 'event'}));
+  if (/^(re|ve)-[a-z0-9-]+$/.test(text) && !events.length) events.push({href: '/event/' + encodeURIComponent(text.toUpperCase()), label: '', name: text.toUpperCase(), kind: 'event'});
+  const pages = PAGES.filter(([name]) => text.length > 2 && name.toLowerCase().includes(text)).slice(0, 3).map(([name, href]) => ({href, label: '', name, kind: 'page'}));
+  const versus = /^([a-z0-9]{2,12})\s+(?:vs?\.?|and|&)\s+([a-z0-9]{2,12})$/.exec(text);
+  if (versus) pages.unshift({href: '/#insights/compare/' + versus[1].toUpperCase() + '/' + versus[2].toUpperCase(), label: '', name: 'Compare ' + versus[1].toUpperCase() + ' and ' + versus[2].toUpperCase(), kind: 'page'});
+  return {items: [...found, ...events, ...pages], failed: !calendar && !board};
+}
+const resultList = (items) => items.map(({href, label, name, note, kind}) => '<a href="' + escape(href) + '"' + (label ? ' data-title="' + escape(label) + '"' : kind === 'event' ? ' data-title="' + escape(name) + '"' : '') + '><strong>' + escape(label) + '</strong><span>' + escape(name) + '</span><small>' + escape(note || kind) + '</small></a>').join('');
+
+globalThis.solarLists = {choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, LEVELS, regionOf, keepEvent, eventFacts, home, find, resultList};
+})();

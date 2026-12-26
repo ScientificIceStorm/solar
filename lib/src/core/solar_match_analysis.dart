@@ -143,7 +143,7 @@ class SolarMatchAnalysis {
       });
       if (completed &&
           contest != null &&
-          (!conservativeOdds || match.started != null)) {
+          (!conservativeOdds || openSkill || match.started != null)) {
         updates.add((
           availableAt: conservativeOdds ? time.add(_resultDelay) : time,
           contest: contest,

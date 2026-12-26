@@ -294,6 +294,18 @@ Duration _divisionMatchAge(EventSummary event, DateTime now) {
       : const Duration(hours: 12);
 }
 
+/// Whether a finished event's saved matches are empty or were saved while it was still being played.
+/// Results posted after that would otherwise stay missing for weeks.
+Future<bool> _savedBeforeResults(EventSummary event, DivisionSummary division, DateTime now) async {
+  final end = event.end ?? event.start;
+  if (end == null || end.isAfter(now)) return false;
+  final saved = await _readSiteSnapshot(_divisionMatchesKey(event.id, division.id));
+  final at = DateTime.tryParse(saved?['_cachedAt'] as String? ?? '');
+  return at == null ||
+      at.isBefore(end.add(const Duration(days: 1))) ||
+      (saved?['matches'] as List?)?.isNotEmpty != true;
+}
+
 String _divisionMatchesKey(int event, int? division) =>
     'rated-matches-$event-$division';
 
@@ -455,12 +467,15 @@ Future<void> _refreshOpenSkillIndex(
       if (api.isRateLimited || (deadline != null && DateTime.now().isAfter(deadline))) return;
       for (final division in event.divisions) {
         try {
+          final unfinished = await _savedBeforeResults(event, division, now);
           final data = await _officialDivisionMatches(
             api,
             event,
             division,
             maxAge: _watchEventResults(event, now)
                 ? const Duration(minutes: 5)
+                : unfinished
+                ? const Duration(days: 2)
                 : Duration(days: deadline == null ? 14 : 45),
             waitForRefresh: true,
             backfill: true,
@@ -474,7 +489,7 @@ Future<void> _refreshOpenSkillIndex(
           if (matches.isEmpty) continue;
           final signals = await _siteSnapshot(
             'rating-signals-${event.id}-${division.id}',
-            Duration(hours: deadline != null && !_watchEventResults(event, now) ? 720 : 3),
+            Duration(hours: deadline != null && !unfinished && !_watchEventResults(event, now) ? 720 : 3),
             () async {
               final standings = await _officialDivisionStandings(
                 api,

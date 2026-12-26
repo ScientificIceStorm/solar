@@ -148,7 +148,7 @@
   // ---- Dropdowns -----------------------------------------------------------------------------------
   // Filter selects get a custom button and list. The real <select> stays in the page (hidden), so
   // app.js keeps reading .value and listening for 'change' exactly as before.
-  const SELECTS = '.toolbar select, .detail-toolbar select, #mapFilter, #insightMetric';
+  const SELECTS = '.toolbar select, .detail-toolbar select, #mapFilter';
   let open = null;
   const labelOf = (select) => select.selectedOptions[0]?.textContent || select.options[0]?.textContent || '';
   function setLabel(dropdown, animate) {

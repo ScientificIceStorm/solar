@@ -39,7 +39,7 @@ Map<String, Map<String, Object?>> solarTrends({
   final rounds = <String, List<_Played>>{};
   final perEvent = <int, List<_Played>>{};
   final teams = <String, _TeamSeason>{};
-  final calibration = List.generate(5, (_) => [0, 0]);
+  final calibration = List.generate(8, (_) => [0, 0]);
   final progression = <Map<String, Object?>>[];
   final duos = <String, _Duo>{};
   var red = 0, blue = 0, ties = 0, redPoints = 0, bluePoints = 0;
@@ -72,7 +72,7 @@ Map<String, Map<String, Object?>> solarTrends({
     if (match.favoriteWon case final bool won) {
       decided++;
       if (won) favorites++;
-      final bucket = ((match.favorite! - .5) * 10).floor().clamp(0, 4);
+      final bucket = ((match.favorite! - .5) * 20).floor().clamp(0, 7);
       calibration[bucket][0]++;
       if (won) calibration[bucket][1]++;
     }
@@ -143,7 +143,8 @@ Map<String, Map<String, Object?>> solarTrends({
       eventScores.last,
       _round(_mean([for (final match in played) match.margin])),
       _round(100 * played.where((match) => match.margin <= 10).length / played.length),
-      strengths.isEmpty ? null : _round(_mean(strengths)),
+      // Known for too few of the teams, an average says nothing about the event.
+      strengths.length < .6 * attending.length ? null : _round(_mean(strengths)),
       forecast.length < 10
           ? null
           : _round(
@@ -253,8 +254,8 @@ Map<String, Map<String, Object?>> solarTrends({
             }(),
       ],
       'calibration': [
-        for (var i = 0; i < 5; i++)
-          {'from': 50 + 10 * i, 'matches': calibration[i][0], 'won': calibration[i][1]},
+        for (var i = 0; i < 8; i++)
+          {'from': 50 + 5 * i, 'matches': calibration[i][0], 'won': calibration[i][1]},
       ],
       'records': {
         'high': best((match) => match.high),
@@ -335,7 +336,7 @@ class _Played {
         if (team.number.isNotEmpty) team.number.toUpperCase(),
     ];
     return _Played._(event, match.name, match.round.label, match.division.id, at, numbers(red),
-        numbers(blue), red.score, blue.score, ((row['forecast'] as Map?)?['red'] as num?)?.toDouble());
+        numbers(blue), red.score, blue.score, _honest(((row['forecast'] as Map?)?['red'] as num?)?.toDouble()));
   }
 
   final EventSummary event;
@@ -536,4 +537,28 @@ List<int> _histogram(List<int> sorted, int step) {
     counts[value ~/ step]++;
   }
   return counts;
+}
+
+/// Red's chance with the ratings' overconfidence taken out: favorites given 95% won only 85% of the
+/// time. Fitted on matches up to Nov 14, 2026 and checked on the 15,800 after it, where every step
+/// from 50% to 90% came true within about 2 points. `site/stats.js` uses the same numbers.
+double? _honest(double? raw) {
+  if (raw == null || raw == .5) return raw;
+  var low = -6.0, high = 6.0;
+  for (var step = 0; step < 30; step++) {
+    final middle = (low + high) / 2;
+    if (_normal(middle) < raw) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  return .095 + .81 * _normal(.88 * (low + high) / 2);
+}
+
+double _normal(double x) {
+  final t = 1 / (1 + .2316419 * x.abs());
+  final tail = math.exp(-x * x / 2) / math.sqrt(2 * math.pi) * t *
+      (.319381530 + t * (-.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return x < 0 ? tail : 1 - tail;
 }

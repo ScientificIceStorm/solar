@@ -111,12 +111,13 @@ const chanceBar = (chance, left, right, className = '') => '<div class="chance '
 const lineTones = ['sun', 'main', 'quiet', 'dotted'];
 function overlay(rows) {
   const lines = rows.map((team, index) => ({number: team.number, tone: lineTones[index], points: (team.history || []).filter((entry) => Number.isFinite(entry.rating) && Number.isFinite(Date.parse(entry.date))).map((entry) => ({...entry, at: Date.parse(entry.date)}))})).filter((line) => line.points.length > 1);
-  if (!lines.length) return rows.some((team) => !team.history) ? '' : '';
+  if (!lines.length) return '';
   const all = lines.flatMap((line) => line.points), first = Math.min(...all.map((point) => point.at)), last = Math.max(...all.map((point) => point.at)), pad = Math.max(864e5, (last - first) * .02);
   const low = Math.min(0, ...all.map((point) => point.rating)), high = Math.max(...all.map((point) => point.rating)), {step} = P.ticks(low, high, 5);
   const months = [];
   for (const date = new Date(first - pad); date <= last + pad; date.setUTCDate(date.getUTCDate() + 1)) if (date.getUTCDate() === 1) months.push([date.getTime(), date.toLocaleDateString('en-US', {month: 'short', timeZone: 'UTC'})]);
-  return block('Rating after each event', '', P.figure({height: 320, label: 'OpenSkill rating of each team after each of its events', x: {min: first - pad, max: last + pad, ...(months.length > 1 ? {ticks: months} : {format: (at) => C.monthDay(at)})}, y: {min: Math.floor(low / step) * step, max: Math.ceil(high / step) * step, unit: 'OpenSkill'},
+  const waiting = rows.filter((team) => !team.history).map((team) => team.number);
+  return block('Rating after each event', waiting.length ? 'Still loading ' + escape(waiting.join(' and ')) + '.' : '', P.figure({height: 320, label: 'OpenSkill rating of each team after each of its events', x: {min: first - pad, max: last + pad, ...(months.length > 1 ? {ticks: months} : {format: (at) => C.monthDay(at)})}, y: {min: Math.floor(low / step) * step, max: Math.ceil(high / step) * step, unit: 'OpenSkill'},
     key: lines.map((line) => ['stroke ' + (line.tone === 'main' ? '' : line.tone === 'dotted' ? 'dotted-key' : line.tone), line.number]),
     layers: lines.flatMap((line) => [{type: 'line', tone: line.tone, points: line.points.map((point) => [point.at, point.rating])}, {type: 'dots', size: 3.2, tone: line.tone === 'dotted' ? 'quiet' : line.tone, data: line.points.map((point) => ({x: point.at, y: point.rating, tip: line.number + ' after ' + shortEvent(point.name) + '\n' + one(point.rating) + (point.rank ? ', #' + count(point.rank) : '') + '\n' + point.wins + '–' + point.losses + ' so far'}))}])}));
 }
@@ -187,7 +188,7 @@ function simulate(matches, standings, {runs = 2000} = {}) {
   // A team's own rate, pulled toward the event's until it has played enough to tell.
   const awpRate = awps.map((value, at) => (value + 4 * usual) / (played[at] + 4)), apRate = rows.map((row, at) => (Math.max(0, row.ap) + 3 * perMatch) / (played[at] + 3));
   const games = left.map((match) => ({red: S.side(match, 'red').teams.map((team) => index.get(team.number)).filter((at) => at !== undefined), blue: S.side(match, 'blue').teams.map((team) => index.get(team.number)).filter((at) => at !== undefined),
-    chance: Number.isFinite(match.forecast?.red) ? match.forecast.red : .5}));
+    chance: S.redChance(match) ?? .5}));
   const remaining = Array(size).fill(0);
   for (const game of games) for (const at of [...game.red, ...game.blue]) remaining[at]++;
   const total = played.map((value, at) => Math.max(1, value + remaining[at]));
@@ -323,16 +324,17 @@ function pickList(holder, data) {
 
 // ---- One match ----
 // Who was in it, what was expected and what happened. [standings] are the event's, when known.
-async function matchCard(match, {season, event, standings = []}) {
+async function matchCard(match, {season, event, standings}) {
   const dialog = $('matchDialog'), output = $('matchReport');
   const red = S.side(match, 'red'), blue = S.side(match, 'blue');
   if (!red || !blue) return;
   $('matchTitle').textContent = (match.name || 'Match') + (event ? ' · ' + shortEvent(event.name) : '');
-  const draw = (board, teams, trends) => {
-    const official = new Map(standings.map((row) => [row.team.number, row]));
+  let board, teams, trends;
+  const draw = () => {
+    const official = new Map((standings || []).map((row) => [row.team.number, row]));
     const line = (team, color) => { const row = board?.get(team.number); return {number: team.number, color, dq: S.side(match, color).disqualifiedTeamIds?.includes(team.id), row, extra: teams?.get(team.number), here: official.get(team.number)}; };
     const rows = [...red.teams.map((team) => line(team, 'red')), ...blue.teams.map((team) => line(team, 'blue'))];
-    const chance = match.forecast?.red, played = match.completed && red.score >= 0 && blue.score >= 0;
+    const chance = S.redChance(match), played = match.completed && red.score >= 0 && blue.score >= 0;
     const rate = (row) => row.here && Number.isFinite(row.here.opr) ? row.here : row.row, typical = trends?.totals?.average ?? 60;
     const expected = [expectedScore(rows.filter((row) => row.color === 'red').map(rate), rows.filter((row) => row.color === 'blue').map(rate), typical), expectedScore(rows.filter((row) => row.color === 'blue').map(rate), rows.filter((row) => row.color === 'red').map(rate), typical)];
     const favorite = Number.isFinite(chance) && chance !== .5 ? chance > .5 ? 'Red' : 'Blue' : null, winner = played && red.score !== blue.score ? red.score > blue.score ? 'Red' : 'Blue' : null;
@@ -344,7 +346,7 @@ async function matchCard(match, {season, event, standings = []}) {
       (expected.every(Number.isFinite) ? '<p class="stat-note">OPR and DPR point to about ' + Math.round(expected[0]) + ' to ' + Math.round(expected[1]) + (played ? ', using results that include this match.' : '.') + '</p>' : '') +
       S.table(rows.map((row, index) => ({...row, index})), [
         {key: 'index', label: 'Team', text: true, className: 'stat-team', format: (row) => '<span class="' + row.color + '">' + teamLink(row.number, season) + '</span>' + (row.dq ? ' <span class="dq-tag" title="Disqualified">DQ</span>' : '') + '<small>' + escape(row.row?.teamName || '') + '</small>'},
-        ...(standings.length ? [{key: 'rank', label: 'Rank here', low: true, sort: (row) => row.here?.rank ?? null, format: (row) => shown(row.here?.rank ?? -1)}, {key: 'record', label: 'Record here', sort: (row) => row.here ? row.here.wins - row.here.losses : null, format: (row) => row.here ? record(row.here) : '—'}] : []),
+        ...(standings?.length ? [{key: 'rank', label: 'Rank here', low: true, sort: (row) => row.here?.rank ?? null, format: (row) => shown(row.here?.rank ?? -1)}, {key: 'record', label: 'Record here', sort: (row) => row.here ? row.here.wins - row.here.losses : null, format: (row) => row.here ? record(row.here) : '—'}] : []),
         {key: 'solar', label: 'Solar rank', low: true, sort: (row) => row.row?.rank ?? null, format: (row) => row.row?.rank ? '#' + count(row.row.rank) : '—'}, {key: 'rating', label: 'OpenSkill', sort: (row) => row.row?.skill?.rating ?? null, format: (row) => one(row.row?.skill?.rating)},
         {key: 'opr', label: 'OPR', sort: (row) => rate(row)?.opr ?? null, format: (row) => one(rate(row)?.opr)}, {key: 'dpr', label: 'DPR', low: true, sort: (row) => rate(row)?.dpr ?? null, format: (row) => one(rate(row)?.dpr)},
         {key: 'auto', label: 'Auto', title: 'Share of autonomous periods won this season', sort: (row) => row.extra?.autoPoints ?? null, format: (row) => autoText(row.extra?.autoPoints, season)},
@@ -355,8 +357,10 @@ async function matchCard(match, {season, event, standings = []}) {
   draw();
   if (!dialog.open) dialog.showModal();
   const token = matchCard.token = {};
-  const [board, teams, trends] = await Promise.all([C.seasonBoard(season), C.seasonTeams(season), C.seasonFile('trends', season)]);
-  if (matchCard.token === token && dialog.open) draw(board, teams, trends);
+  [board, teams, trends] = await Promise.all([C.seasonBoard(season), C.seasonTeams(season), C.seasonFile('trends', season),
+    // Away from the event's own page, its standings are asked for as well.
+    standings || !event?.sku ? null : recentApi('event', {sku: event.sku, ...(match.division?.id == null ? {} : {division: match.division.id})}).then((data) => { standings = data.standings; }, () => {})]);
+  if (matchCard.token === token && dialog.open) draw();
 }
 
 globalThis.solarTools = {compare, predict, simulate, forecastTable, pickList, pickRows, savedPicks, matchCard, expectedScore, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};

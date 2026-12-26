@@ -5,27 +5,27 @@ const ui = Object.fromEntries(
 const views = {
   skills: ['World Skills', 'Search teams…'],
   teams: ['Teams', 'Team number, name, or school…'],
-  insights: ['Insights', 'Find a team, school, or city…'],
-  events: ['Events', 'Search events or cities…'],
+  events: ['Events', 'Event, city, or team that won…'],
 };
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[char]);
 const locationText = (item = {}) => [item.city, item.region, item.country].filter(Boolean).join(', ');
-// World Skills shows 100 teams a page; the other lists stay at 20.
-const pageSizeFor = () => view === 'skills' ? 100 : 20;
+// World Skills shows 100 teams a page, team rankings 50.
+const pageSizeFor = () => view === 'skills' ? 100 : 50;
 let skillsEvents = new Map();
 let view = 'skills';
 let rows = [];
 let page = 0;
 let loadId = 0;
 let detailId = 0;
-let searchIndex;
-let searchSeason;
 let listError = '';
 let loading = false;
 let seasonsReady = false;
 let homeSearchTimer;
+// Season numbers behind the Teams table and the finished events, once they have loaded.
+let teamExtras;
+let eventStats;
 let eventRefreshTimer;
 let teamReplayObserver;
 let disconnectEventIndicator;
@@ -33,7 +33,6 @@ let browseRefreshTimer;
 let webcastIndex = {};
 let ratingIndexUpdating = false;
 let ratingDataThrough = null;
-let insightMetric = 'score';
 const pendingApi = new Map();
 // How teams played in matches ScoutVision has analyzed: {seasonId, teams: {number: {rating, matches}}}.
 let scoutRatings;
@@ -41,7 +40,7 @@ const loadScoutRatings = () => scoutRatings ||= fetch('/scoutvision/ratings.json
   .then((response) => { if (!response.ok) throw new Error(); return response.json(); })
   .catch(() => { scoutRatings = undefined; return null; });
 const scoutTitle = 'From matches ScoutVision has analyzed. 50 is an average team.';
-const isRatingView = () => view === 'teams' || view === 'insights';
+const isRatingView = () => view === 'teams';
 
 function api(path, params, {quick = false} = {}) {
   const query = params ? '?' + new URLSearchParams(params) : '';
@@ -130,7 +129,6 @@ async function fetchApi(path, query, quick) {
 const skeletonColumns = {
   skills: ['', 'Team', 'Region', 'Set at', 'Driver', 'Autonomous', 'Score'],
   teams: ['', 'Team', 'Region', 'Matches', 'OpenSkill', 'Solar score'],
-  insights: ['', 'Team', 'Record', 'Solar score', 'OpenSkill', 'Win %'],
   events: ['', 'Event', 'Dates'],
 };
 function skeletonTable(columns, rows = 9) {
@@ -170,15 +168,16 @@ function status(message, retry) {
 
 function switchView() {
   clearTimeout(browseRefreshTimer);
-  const route = location.hash.slice(1);
+  const [route, ...routeParts] = location.hash.slice(1).split('/').map((part) => { try { return decodeURIComponent(part); } catch { return part; } });
   const detail = location.pathname.match(/^\/(team|event)\/([a-z0-9-]+)$/i);
   if (!detail) document.title = 'solarscout.';
-  const map = !detail && route === 'map';
+  const map = !detail && route === 'map', insights = !detail && route === 'insights';
   // Signed in, the front page is your dashboard (profile.js remembers the sign-in).
   const account = !detail && (route === 'account' || (!route && stored('solar-signed-in') === '1'));
   $('mapView').hidden = !map;
   $('accountView').hidden = !account;
-  ui.home.hidden = Boolean(detail) || map || account || Object.hasOwn(views, route);
+  $('insightsView').hidden = !insights;
+  ui.home.hidden = Boolean(detail) || map || account || insights || Object.hasOwn(views, route);
   ui.browse.hidden = Boolean(detail) || !Object.hasOwn(views, route);
   ui.detail.hidden = !detail;
   // The ranking tables hold the header still and scroll only their data (see styles.css); Events is
@@ -212,8 +211,18 @@ function switchView() {
     syncNav();
     return;
   }
+  if (insights) {
+    document.title = 'Insights · solarscout.';
+    document.querySelector('.top-nav a[href="/#insights"]').setAttribute('aria-current', 'page');
+    syncNav();
+    if (!seasonsReady) return;
+    populateTeamSeasons($('insightSeason'), ui.season.value);
+    solarInsights.open($('insightsRoot'), {season: ui.season.value, tab: routeParts[0], args: routeParts.slice(1)});
+    return;
+  }
   if (!ui.home.hidden) {
     syncNav();
+    if (seasonsReady) solarLists.home($('homeBoard'), ui.season.value);
     return;
   }
   view = route;
@@ -223,12 +232,16 @@ function switchView() {
   ui.search.setAttribute('aria-label', placeholder.replace('…', ''));
   ui.search.value = '';
   ui.lookup.hidden = view !== 'teams';
-  ui.grade.hidden = view === 'events';
-  ui.grade.querySelector('[value="All"]').hidden = !isRatingView();
-  ui.grade.value = isRatingView() ? 'All' : 'High School';
-  ui.region.hidden = view === 'events';
-  ui.searchForm.hidden = view === 'events';
-  $('eventSearchFallback').hidden = view !== 'events';
+  ui.grade.querySelector('[value="All"]').hidden = view === 'skills';
+  ui.grade.value = view === 'skills' ? 'High School' : 'All';
+  for (const id of ['teamQuick', 'teamView']) $(id).hidden = view !== 'teams';
+  $('eventLevel').hidden = view !== 'events';
+  if (view === 'teams') {
+    $('teamQuick').innerHTML = solarLists.options(Object.entries(solarLists.QUICK), solarLists.choice.quick);
+    $('teamView').innerHTML = solarLists.options(Object.entries(solarLists.VIEWS), solarLists.choice.view);
+  } else if (view === 'events') {
+    $('eventLevel').innerHTML = solarLists.options([['', ['Every kind']], ...solarLists.LEVELS.map((level) => [level, [level]])], solarLists.eventFilter.level);
+  }
   ui.browsePanel.classList.toggle('calendar-mode', view === 'events');
   document.querySelectorAll('nav a').forEach((link) => {
     if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
@@ -250,6 +263,7 @@ function initialize() {
 async function loadSeasons() {
   status('Loading seasons…');
   if (Object.hasOwn(views, location.hash.slice(1))) showListSkeleton();
+  if (!$('insightsView').hidden) $('insightsRoot').innerHTML = skeletonTable(['', '', '', ''], 8);
   try {
     const data = await api('seasons');
     const year = new Date().getFullYear();
@@ -266,7 +280,7 @@ async function loadSeasons() {
     if (explicitTeamSeason) {
       const picker = $('teamSeason');
       if (picker) populateTeamSeasons(picker, picker.value);
-    } else switchView();
+    } else if (!location.pathname.startsWith('/event/')) switchView();
     if (!ui.home.hidden && ui.homeQuery.value.trim()) setTimeout(searchHome);
   } catch {
     status('Could not load VEX seasons.', initialize);
@@ -295,7 +309,8 @@ async function loadRows() {
   try {
     const params = {seasonId: ui.season.value};
     if (view !== 'events') params.gradeLevel = ui.grade.value;
-    const source = {events:'events', skills:'skills', teams:'openskill', insights:'openskill'}[view];
+    const source = {events:'events', skills:'skills', teams:'openskill'}[view];
+    teamExtras = eventStats = undefined;
     if (view === 'skills') {
       skillsEvents = new Map();
       // Event names for the "Set at" column; the table renders without them and fills in after.
@@ -316,13 +331,15 @@ async function loadRows() {
         for (const row of rows) row.scout = data.teams[row.teamNumber.toUpperCase()]?.rating;
         render();
       });
+      solarScouting.seasonTeams(params.seasonId).then((data) => { if (id === loadId && data) { teamExtras = data; render(); } });
     }
     if (isRatingView() && result.snapshot && Number.isFinite(Date.parse(result.sourceLatestMatchAt))) {
       ratingDataThrough = new Date(result.sourceLatestMatchAt);
     }
-    if (view !== 'events') {
-      const regions = [...new Set(rows.map((row) => row.eventRegion || row.region).filter(Boolean))].sort();
-      ui.region.append(...regions.map((region) => new Option(region, region)));
+    const regions = [...new Set(rows.map((row) => view === 'events' ? solarLists.regionOf(row) : row.eventRegion || row.region).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    ui.region.append(...regions.map((region) => new Option(region, region)));
+    if (view === 'events') {
+      solarScouting.seasonFile('trends', params.seasonId).then((trends) => { if (id === loadId && trends) { eventStats = solarScouting.seasonEvents(trends); render(); } });
     }
     if (view === 'events') {
       const poll = async () => {
@@ -375,7 +392,8 @@ function eventRow(event) {
   const part = (options) => escape(start.toLocaleDateString(undefined, {...options, timeZone: 'UTC'}));
   return '<tr data-row-link><td class="event-day">' + (known ? '<small>' + part({month: 'short'}) + '</small><b>' +
     part({day: 'numeric'}) + '</b>' : '<small>TBD</small>') + '</td><td class="event-name">' + tag + link +
-    '<small>' + escape(locationText(event.location)) + '</small></td><td class="event-dates numeric"><span data-webcast-sku="' +
+    '<small>' + escape(locationText(event.location)) + '</small></td><td class="event-facts hide-small">' + solarLists.eventFacts(event.sku, eventStats, event.seasonId) +
+    '</td><td class="event-dates numeric"><span data-webcast-sku="' +
     escape(event.sku) + '"></span><span class="event-range">' + escape(dateRange(event)) + '</span></td></tr>';
 }
 
@@ -419,7 +437,7 @@ function eventCount(count) {
 }
 
 function eventTable(events) {
-  return table([['Date'], ['Event'], ['Dates', 'numeric']], events.map(eventRow));
+  return table([['Date'], ['Event'], ['Results', 'hide-small'], ['Dates', 'numeric']], events.map(eventRow));
 }
 
 function weekName(start) {
@@ -468,6 +486,18 @@ function buildOnOpen(details, build) {
   return fill;
 }
 
+// A search or a filter lists what it finds straight away: coming up first, then the most recent.
+let foundShown = 60;
+function renderFound(events) {
+  const now = weekStart(new Date()), time = (event) => Date.parse(event.start) || Infinity;
+  const ahead = events.filter((event) => !(weekStart(event.end || event.start) < now)).sort((a, b) => time(a) - time(b));
+  const past = events.filter((event) => weekStart(event.end || event.start) < now && time(event) < Infinity).sort((a, b) => time(b) - time(a));
+  const list = (name, rows) => rows.length ? '<section class="panel week-card"><div class="section-heading"><h2>' + name + '</h2><span>' + eventCount(rows.length) + '</span></div>' + eventTable(rows.slice(0, foundShown)) +
+    (rows.length > foundShown ? '<button type="button" class="show-more" data-more-events>Show more <span>' + foundShown + ' of ' + rows.length.toLocaleString() + '</span></button>' : '') + '</section>' : '';
+  ui.results.innerHTML = '<div class="split-content events-found">' + list('Coming up', ahead) + list('Finished', past) + '</div>';
+  ui.results.querySelectorAll('[data-webcast-sku]').forEach(updateWebcastBadge);
+}
+
 function renderCalendar(events) {
   const {now, current, ongoing, upcoming, archived} = groupEvents(events);
   const addTable = (rows) => (details) => details.insertAdjacentHTML('beforeend', eventTable(rows));
@@ -484,9 +514,7 @@ function renderCalendar(events) {
   ].filter((section) => section.rows.length);
   const links = [{id: 'events-this-week', name: 'This week', rows: current}, ...sections]
     .map(({id, name, rows}) => ({id, name, caption: eventCount(rows.length)}));
-  $('eventSearchFallback').hidden = true;
   ui.results.innerHTML = '<div class="split-layout events-layout"><div class="calendar-rail">' +
-    '<button type="button" class="event-search-trigger" data-event-search aria-haspopup="dialog">Search events</button>' +
     jumpList('Events', links) + '</div><div class="split-content">' +
     '<section class="panel week-card" tabindex="-1" id="events-this-week"><div class="section-heading"><div>' +
     '<h2>This week</h2><p>' + escape(weekName(now)) + '</p></div><span>' + eventCount(current.length) + '</span></div>' +
@@ -507,58 +535,43 @@ function render() {
   const region = ui.region.value;
   const isEvents = view === 'events';
   const isTeams = isRatingView();
-  const filtered = rows.filter((row) => {
-    if (!isEvents && region && (row.eventRegion || row.region) !== region) return false;
+  let filtered = rows.filter((row) => {
+    if (isEvents ? !solarLists.keepEvent(row, {grade: ui.grade.value, region}) : region && (row.eventRegion || row.region) !== region) return false;
     const fields = isEvents
-      ? [row.name, row.sku, locationText(row.location)]
+      ? [row.name, row.sku, locationText(row.location), eventStats?.get(row.sku)?.champions]
       : [row.teamNumber, row.teamName, row.organization, locationText(row),
         ...(view === 'skills' ? [row.eventSku, skillsEvents.get(row.eventSku)?.name] : [])];
     return fields.join(' ').toLowerCase().includes(query);
   });
+  if (isTeams) filtered = solarLists.chooseTeams(filtered, teamExtras);
   const indexing = isTeams && ratingIndexUpdating && !rows.length;
   ui.count.textContent = loading || listError || indexing ? '' : filtered.length.toLocaleString() + (isEvents ? ' events' : ' teams');
   const pageSize = pageSizeFor();
   const start = page * pageSize;
-  if (view === 'insights') filtered.sort((a, b) =>
-    (insightValue(b, insightMetric) ?? -Infinity) - (insightValue(a, insightMetric) ?? -Infinity) || a.rank - b.rank);
   const visible = filtered.slice(start, start + pageSize);
   ui.pagination.hidden = isEvents || filtered.length <= pageSize;
   ui.range.textContent = (start + 1) + '–' + Math.min(start + pageSize, filtered.length) + ' of ' + filtered.length.toLocaleString();
   ui.previous.disabled = !page;
   ui.next.disabled = start + pageSize >= filtered.length;
   if (!visible.length) {
-    $('eventSearchFallback').hidden = !isEvents;
     ui.results.replaceChildren();
     if (loading && !listError) { showListSkeleton(); return; }
     if (listError) status(listError, loadRows);
     else status(loading ? 'Loading ' + (isEvents ? 'events' : isTeams ? 'OpenSkill rankings' : 'Skills results') + '…' :
       indexing ? 'Loading team rankings…' :
-      query ? 'No results match your search.' : isEvents ? 'No events for this season.' : 'No Skills results for these filters.');
+      query ? 'Nothing matches your search.' : rows.length ? 'Nothing matches these filters.' : isEvents ? 'No events for this season.' : 'No Skills results for these filters.');
     return;
   }
   status(isTeams && ratingDataThrough ? 'Includes results through ' + ratingDataThrough.toLocaleDateString(undefined, {
     month: 'short', day: 'numeric', year: 'numeric',
   }) + '.' : '');
   if (isEvents) {
-    renderCalendar(filtered);
+    if (query || region || ui.grade.value !== 'All' || solarLists.eventFilter.level) renderFound(filtered);
+    else renderCalendar(filtered);
     return;
   }
   if (isTeams) {
-    if (view === 'insights') {
-      renderInsights(visible, filtered);
-      return;
-    }
-    ui.results.innerHTML = table(
-      [['', 'rank'], ['Team'], ['Region', 'hide-small'], ['Matches', 'numeric hide-small'], ['OpenSkill', 'numeric hide-small'], ['ScoutVision', 'numeric hide-small'], ['Solar score', 'numeric']],
-      visible.map((row) => '<tr data-row-link><td class="rank">' + shown(row.rank) + '</td>' + teamCell(row) +
-        '<td class="muted hide-small">' + escape(row.eventRegion || row.region || '—') +
-        '</td><td class="numeric muted hide-small">' + shown(row.skill.matches) +
-        '</td><td class="numeric hide-small">' + oneDecimal(row.skill.rating) +
-        '</td><td class="numeric hide-small" title="' + scoutTitle + '">' + shown(row.scout) +
-        '</td><td class="numeric"><span class="score">' + oneDecimal(row.score ?? row.skill.rating) +
-        '</span><small class="show-phone">' + oneDecimal(row.skill.rating) + ' OpenSkill</small>' +
-        (row.scout ? '<small class="show-phone">' + row.scout + ' ScoutVision</small>' : '') + '</td></tr>')
-    );
+    ui.results.innerHTML = solarLists.teamTable(visible, teamExtras, ui.season.value);
     return;
   }
   ui.results.innerHTML = table(
@@ -721,10 +734,34 @@ function rememberSection(key) {
 
 // Back and forward are handled by popstate; what is left is the sign-in code asking for a redraw.
 window.addEventListener('hashchange', (event) => { if (!event.isTrusted || location.href !== routed) showRoute(); });
-ui.season.addEventListener('change', loadRows);
-ui.grade.addEventListener('change', loadRows);
+ui.season.addEventListener('change', () => { if ($('insightsView').hidden) loadRows(); else switchView(); });
+ui.grade.addEventListener('change', () => { if (view === 'events') render(); else loadRows(); });
+$('eventLevel').addEventListener('change', (event) => { solarLists.eventFilter.level = event.target.value; foundShown = 60; render(); });
+for (const [id, key] of [['teamQuick', 'quick'], ['teamView', 'view']]) {
+  $(id).addEventListener('change', (event) => {
+    solarLists.choice[key] = event.target.value;
+    // The list can't stay sorted by a column that is no longer there.
+    if (key === 'view' && !['rank', 'team', ...solarLists.VIEWS[event.target.value][1]].includes(solarLists.choice.sort)) Object.assign(solarLists.choice, {sort: 'rank', down: false});
+    page = 0;
+    render();
+    scrollListToTop();
+  });
+}
+ui.results.addEventListener('click', (event) => {
+  const heading = event.target.closest('[data-team-sort]');
+  if (heading) {
+    const before = solarStats.rowPlaces(ui.results), wrap = ui.results.scrollLeft;
+    solarLists.sortTeams(heading.dataset.teamSort);
+    page = 0;
+    render();
+    ui.results.scrollTo(wrap, 0);
+    solarStats.glideRows(ui.results, before);
+    ui.results.querySelector('[data-team-sort="' + heading.dataset.teamSort + '"]')?.focus({preventScroll: true});
+  } else if (event.target.closest('[data-more-events]')) { foundShown += 100; render(); }
+});
+$('insightSeason').addEventListener('change', (event) => { ui.season.value = event.target.value; ui.season.dispatchEvent(new Event('change')); });
 ui.region.addEventListener('change', () => { page = 0; render(); scrollListToTop(); });
-ui.search.addEventListener('input', () => { if (seasonsReady) { page = 0; render(); scrollListToTop(); } });
+ui.search.addEventListener('input', () => { if (seasonsReady) { page = 0; foundShown = 60; render(); scrollListToTop(); } });
 ui.searchForm.addEventListener('submit', (event) => { event.preventDefault(); if (view === 'teams') lookupTeam(); });
 ui.lookup.addEventListener('click', lookupTeam);
 // A new page starts at the top of the table rather than wherever the buttons were.
@@ -752,9 +789,15 @@ function teamLink(number, season) {
 // "Harbor Havoc: VEX V5 Robotics Competition Override (HS)" → "Harbor Havoc · HS". The part every event
 // shares goes; a tail that names one grade level stays as a tag, since both grades often share a name.
 function shortEvent(name) {
-  const full = String(name || '');
+  const full = String(name || '').replace(/[™®]|ᵀᴹ/g, '').replace(/\s{2,}/g, ' ').trim();
   const cut = full.search(/\s*[:\-–|]\s*(?:VEX\s+)?(?:V5RC|V5|VEX|VRC|Robotics)\b|\s+VEX V5 Robotics Competition\s*:/i);
-  if (cut < 4) return full;
+  // With nothing to cut at, the competition's name still comes out of the middle: "Sunshine Showdown
+  // VEX V5 Robotics Competition Signature Event" → "Sunshine Showdown Signature Event".
+  if (cut < 4) {
+    const rest = full.replace(/\s*(?:VEX\s+)?(?:V5RC|(?:V5\s+)?Robotics Competition)(?=$|[^A-Za-z0-9])/i, ' ').replace(/\s*:?\s*\bOverride\b(?=\s+(?:Tournament|League|Scrimmage|Skills)|\s*$)/i, '')
+      .replace(/\s*\([^()]{26,}\)\s*$/, '').replace(/^[\s:|–-]+|[\s:|–-]+$/g, '').replace(/\|\s*(?=[(:|])/g, '').replace(/:?\s*Season:.*$/i, '').replace(/\s{2,}/g, ' ').replace(/\s+(?=[:,)])/g, '');
+    return rest.length >= 6 ? rest : full;
+  }
   const tail = full.slice(cut), high = /\bHS\b|high|高中/i.test(tail), middle = /\bMS\b|middle|初中/i.test(tail);
   return full.slice(0, cut) + (high !== middle ? high ? ' · HS' : ' · MS' : '');
 }
@@ -766,98 +809,63 @@ function eventLink(sku, name, season) {
     : escape(name || 'Event');
 }
 
-async function searchHome() {
-  const query = ui.homeQuery.value.trim().toLowerCase();
-  ui.suggestions.hidden = query.length < 2;
+// Fills [list] with teams, events and pages that match what is typed in [input].
+async function searchInto(input, list) {
+  const query = input.value.trim(), stale = () => query !== input.value.trim();
+  list.hidden = query.length < 2;
   if (query.length < 2) return [];
-  ui.suggestions.textContent = 'Searching…';
+  if (!list.querySelector('a')) list.textContent = 'Searching…';
   try {
     if (!seasonsReady) await initialize();
-    if (!seasonsReady) {
-      ui.suggestions.textContent = 'Search is unavailable. Try again.';
-      return [];
-    }
-    const seasonId = ui.season.value;
-    if (searchSeason !== seasonId) searchIndex = undefined;
-    searchSeason = seasonId;
-    searchIndex ??= Promise.allSettled([
-      api('skills', {seasonId, gradeLevel: 'High School'}),
-      api('skills', {seasonId, gradeLevel: 'Middle School'}),
-      api('events', {seasonId}),
-    ]);
-    const [high, middle, upcoming] = await searchIndex;
-    if (query !== ui.homeQuery.value.trim().toLowerCase()) return [];
-    const teams = [...(high.value || []), ...(middle.value || [])];
-    const matches = [...new Map(teams.map((row) => [row.teamNumber, row])).values()]
-      .filter((row) => [row.teamNumber, row.teamName, row.organization].join(' ').toLowerCase().includes(query))
-      .sort((a, b) => Number(b.teamNumber.toLowerCase() === query) - Number(a.teamNumber.toLowerCase() === query))
-      .slice(0, 5)
-      .map((row) => [teamPath(row.teamNumber, seasonId), row.teamNumber, row.teamName, 'TEAM']);
-    for (const event of (upcoming.value || []).filter((row) =>
-      [row.name, row.sku, locationText(row.location)].join(' ').toLowerCase().includes(query)).slice(0, 4)) {
-      matches.push(['/event/' + encodeURIComponent(event.sku), '', event.name, 'EVENT']);
-    }
-    if (/^[a-z0-9]{1,12}$/.test(query) && /\d/.test(query) &&
-        !matches.some((match) => match[1].toLowerCase() === query)) {
-      matches.push([teamPath(query.toUpperCase(), seasonId), query.toUpperCase(), 'Look up team number', 'TEAM']);
-    }
-    if (/^(re|ve)-[a-z0-9-]+$/.test(query) && !matches.length) {
-      matches.push(['/event/' + encodeURIComponent(query.toUpperCase()), '', query.toUpperCase(), 'EVENT']);
-    }
-    ui.suggestions.innerHTML = matches.map(([url, label, name, type]) =>
-      '<a href="' + escape(url) + '"><strong>' + escape(label) + '</strong><span>' +
-      escape(name) + '</span><small>' + type + '</small></a>').join('');
-    if (!matches.length) {
-      ui.suggestions.textContent = [high, middle, upcoming].some((result) => result.status === 'rejected')
-        ? 'Some results could not load. Search again to retry.' : 'No matching teams or events.';
-    }
-    if ([high, middle, upcoming].some((result) => result.status === 'rejected')) searchIndex = undefined;
-    return matches;
+    if (!seasonsReady) throw new Error();
+    const {items, failed} = await solarLists.find(query, ui.season.value);
+    if (stale()) return [];
+    list.innerHTML = solarLists.resultList(items);
+    if (!items.length) list.textContent = failed ? 'Some results could not load. Search again to retry.' : 'No matching teams or events.';
+    return items;
   } catch {
-    searchIndex = undefined;
-    ui.suggestions.textContent = 'Search is unavailable. Try again.';
+    if (!stale()) list.textContent = 'Search is unavailable. Try again.';
     return [];
   }
+}
+const searchHome = () => searchInto(ui.homeQuery, ui.suggestions);
+// Down from the field enters the results; up and down move through them; Escape goes back.
+function wireResults(input, list, leave) {
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown') {
+      const first = list.querySelector('a');
+      if (first && !list.hidden) { event.preventDefault(); first.focus(); }
+    }
+    if (event.key === 'Escape') leave?.();
+  });
+  list.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && leave) { input.focus(); leave(); return; }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const links = [...list.querySelectorAll('a')], next = links.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1);
+    if (next < 0) input.focus();
+    else links[Math.min(next, links.length - 1)]?.focus();
+  });
 }
 
 ui.homeQuery.addEventListener('input', () => {
   clearTimeout(homeSearchTimer);
   if (ui.homeQuery.value.trim().length < 2) ui.suggestions.hidden = true;
-  else homeSearchTimer = setTimeout(searchHome, 220);
+  else homeSearchTimer = setTimeout(searchHome, 160);
 });
 ui.homeForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   clearTimeout(homeSearchTimer);
   const matches = await searchHome();
-  if (matches.length) navigate(matches[0][0], {title: matches[0][1]});
+  if (matches.length) navigate(matches[0].href, {title: matches[0].label || matches[0].name});
 });
-ui.homeQuery.addEventListener('keydown', (event) => {
-  if (event.key === 'ArrowDown') {
-    const first = ui.suggestions.querySelector('a');
-    if (first) { event.preventDefault(); first.focus(); }
-  }
-  if (event.key === 'Escape') ui.suggestions.hidden = true;
-});
+wireResults(ui.homeQuery, ui.suggestions, () => { ui.suggestions.hidden = true; });
 // Pressing Search keeps focus where it is, so the bar does not move out from under the pointer.
 ui.homeForm.querySelector('button').addEventListener('mousedown', (event) => event.preventDefault());
 // Typing anywhere on the front page starts a search.
 document.addEventListener('keydown', (event) => {
   if (ui.home.hidden || event.target !== document.body || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key.length === 1 && event.key !== ' ') ui.homeQuery.focus();
-});
-// Arrow keys step through the suggestions, scrolling their list rather than the page.
-ui.suggestions.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
-    ui.homeQuery.focus();
-    ui.suggestions.hidden = true;
-    return;
-  }
-  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-  event.preventDefault();
-  const links = [...ui.suggestions.querySelectorAll('a')];
-  const next = links.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1);
-  if (next < 0) ui.homeQuery.focus();
-  else links[Math.min(next, links.length - 1)]?.focus();
 });
 // An on-screen keyboard covers part of the page; size the suggestions to what is still visible.
 const fitSuggestions = () => document.documentElement.style.setProperty('--visible-h',
@@ -891,8 +899,8 @@ function odds(match) {
   const redCount = alliance(match, 'red')?.teams.length;
   const blueCount = alliance(match, 'blue')?.teams.length;
   if (!redCount || redCount !== blueCount) return '<span class="muted">—</span>';
-  const estimate = match.forecast;
-  if (!estimate) return '<span class="muted" title="No earlier match data">—</span>';
+  const chance = solarStats.redChance(match), estimate = {red: chance, blue: 1 - chance};
+  if (chance === null) return '<span class="muted" title="No earlier match data">—</span>';
   const label = percent(estimate.red) + ' red, ' + percent(estimate.blue) + ' blue';
   return '<span class="odds" title="Predicted: ' + escape(label) + '"><b class="red">' + percent(estimate.red).slice(0, -1) +
     '</b> / <b class="blue">' + percent(estimate.blue).slice(0, -1) + '</b></span>';
@@ -964,6 +972,24 @@ function replayButton(match) {
     escape(match.name || 'match replay') + '">▶</button>';
 }
 
+// Every match on screen by id, so clicking one can open its card.
+const matchesShown = new Map();
+function rememberMatch(match, season) {
+  matchesShown.set(String(match.id), {match, season});
+  return escape(match.id);
+}
+const matchLabel = (match) => '<button type="button" class="match-label" title="' + escape(match.name || match.round || '') + '">' + escape(shortMatch(match)) + '</button>';
+// The event page's own standings; other pages ask for them when a card opens.
+let eventOnPage;
+document.addEventListener('click', (event) => {
+  const row = event.target.closest('[data-open-match]');
+  if (!row || event.target.closest('a, input, select, button:not(.match-label)') || window.getSelection()?.toString()) return;
+  const {match, season} = matchesShown.get(row.dataset.openMatch) || {};
+  if (!match) return;
+  const own = eventOnPage && (!match.event || match.event.id === eventOnPage.event.id) && eventOnPage.standings.length ? eventOnPage : null;
+  solarTools.matchCard(match, {season, event: match.event || eventOnPage?.event, standings: own?.standings});
+});
+
 function matchTable(matches, season, showOdds = true, focusTeam) {
   if (!matches.length) return '<p class="status">No matches have been posted.</p>';
   // Match number order (Qualifier #1, #2, …; R16 #1-1, #1-2, #2-1, …), not the schedule order the
@@ -994,8 +1020,7 @@ function matchTable(matches, season, showOdds = true, focusTeam) {
       const blueWon = match.completed && blue?.score > red?.score;
       const mark = {win: 'W', loss: 'L', tie: 'T', dq: 'DQ'}[outcome] || '';
       const spoken = {win: 'Won', loss: 'Lost', tie: 'Tied', dq: 'Disqualified'}[outcome] || '';
-      return '<tr data-match="' + escape(match.id) + '" class="match-row ' + outcome + '"><td class="match-cell"><span class="match-label" title="' +
-        escape(match.name || match.round) + '">' + escape(shortMatch(match)) + '</span><span class="match-actions">' + replayButton(match) + '</span></td>' +
+      return '<tr data-match="' + escape(match.id) + '" data-open-match="' + rememberMatch(match, season) + '" class="match-row ' + outcome + '"><td class="match-cell">' + matchLabel(match) + '<span class="match-actions">' + replayButton(match) + '</span></td>' +
         (showOdds ? '<td class="match-odds">' + odds(match) + (match.field ? '<small>' + escape(match.field) + '</small>' : '') + '</td>' : '') +
         '<td class="red alliance-cell' + (blueWon ? ' lost' : '') + '">' + allianceTeams(red, season, focusTeam) +
         '</td><td class="blue alliance-cell' + (redWon ? ' lost' : '') + '">' + allianceTeams(blue, season, focusTeam) +
@@ -1080,8 +1105,7 @@ function bracket(matches, season) {
           (points.length ? points.map(shown).join(' · ') : '—') + '</b></div>';
       };
       return '<article class="bracket-node" style="left:' + index * roundWidth + 'px;top:' +
-        (series.y - 39) + 'px"><header><span>' + escape(shortMatch(series.first) || series.first.matchNumber) +
-        '</span>' + series.games.map(replayButton).join('') + '</header>' +
+        (series.y - 39) + 'px" data-open-match="' + rememberMatch(series.games.findLast((game) => game.completed) || series.first, season) + '"><header>' + matchLabel(series.first) + series.games.map(replayButton).join('') + '</header>' +
         row(series.red, 'red', 0) + row(series.blue, 'blue', 1) + '</article>';
     }).join('')).join('') + '</div></div>';
 }
@@ -1226,6 +1250,11 @@ async function loadTeamDetail(code, season, id) {
     rankingRequest.then((leaderboard) => {
       if (id !== detailId || !stats.isConnected) return;
       const row = leaderboard?.rows.find((item) => item.teamNumber === data.team.number);
+      // The same rating as the rankings: it knows how strong every partner and opponent was, which
+      // this team's matches alone don't show.
+      const skill = row?.skill?.matches ? row.skill : data.skill;
+      if (skill?.matches) for (const [key, text] of [['rating', oneDecimal(skill.rating)], ['mean', oneDecimal(skill.mean)],
+        ['uncertainty', '±' + oneDecimal(skill.uncertainty)], ['rated', skill.matches]]) stats.querySelector('[data-stat=' + key + '] b').textContent = text;
       if (!row) return;
       const ranks = row.componentRanks || {};
       if (row.rank) stats.querySelector('[data-stat=solar] b').textContent = '#' + row.rank.toLocaleString();
@@ -1306,6 +1335,7 @@ async function loadTeamDetail(code, season, id) {
 
 function renderEvent(data, loadExtras) {
   const {event, division} = data;
+  eventOnPage = data;
   let {standings = [], matches = []} = data;
   let forecasts = {};
   let replays = {};
@@ -1327,18 +1357,19 @@ function renderEvent(data, loadExtras) {
   let trends;
   let seasonTeams;
   let comparisonAsked = false;
+  // Everything the pick list weighs up, drawn again only when nobody is typing a note in it.
   const loadComparison = () => {
     if (comparisonAsked || !event.seasonId) return;
     comparisonAsked = true;
-    const redraw = () => { if (content.isConnected && section === 'stats') renderSection(); };
+    const redraw = () => { if (content.isConnected && ['stats', 'picklist'].includes(section)) renderSection(); };
     solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
     solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
-    if (upcoming) solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
+    solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
   };
   const upcoming = Boolean(event.start && new Date(event.start) > new Date());
   const sections = [
     ...(upcoming ? [['roster', 'Teams'], ['stats', 'Preview']] : []),
-    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ['skills', 'Skills'],
+    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ['picklist', 'Pick list'], ['skills', 'Skills'],
     ...(!upcoming ? [['roster', 'Teams']] : []),
     ['bracket', '<span class="hide-narrow">Alliance bracket</span><span class="show-small">Bracket</span>'], ['awards', 'Awards'], ['information', 'Information'],
   ];
@@ -1390,6 +1421,7 @@ function renderEvent(data, loadExtras) {
   const indicator = wireSlidingIndicator(tabs, 'button', '[aria-pressed="true"]', false);
   disconnectEventIndicator = indicator.disconnect;
   const renderRoster = () => {
+    loadSeasonRatings();
     const ratings = new Map(standings.filter((row) => row.skill?.matches).map((row) => [row.team.number, row.skill.rating]));
     const rating = (team) => ratings.get(team.number) ?? seasonRatings?.get(team.number);
     const alphabetical = (a, b) => a.number.localeCompare(b.number, undefined, {numeric:true});
@@ -1439,7 +1471,7 @@ function renderEvent(data, loadExtras) {
       awardsError = !awards || !skills;
     }).catch(() => { awardsError = true; }).finally(() => {
         awardsLoading = false;
-        if (content.isConnected && ['awards', 'skills', 'stats'].includes(section)) renderSection();
+        if (content.isConnected && ['awards', 'skills', 'stats', 'picklist'].includes(section)) renderSection();
       });
   };
   // One row per team: driver and autonomous runs side by side, ranked as RobotEvents ranks them.
@@ -1491,6 +1523,15 @@ function renderEvent(data, loadExtras) {
   markDisqualified();
   loadAnalyses({sku: event.sku}).then((added) => { if (added) markAnalyses(content); });
   const renderSection = (animate = false) => {
+    if (section === 'picklist') {
+      if (!animate && content.contains(document.activeElement) && document.activeElement.matches('input')) return;
+      content.innerHTML = '<div class="stats-page' + (animate ? ' event-section-enter' : '') + '"></div>';
+      const ready = board && (standings.length || matches.length || roster || rosterError);
+      if (!ready) content.firstChild.innerHTML = skeletonTable(['', '', '', '', ''], 8);
+      else solarTools.pickList(content.firstChild, {event, roster, board: board.size ? board : null, teams: seasonTeams, skills: solarScouting.skillsTotals(skills),
+        lines: solarScouting.eventLines({event, standings, matches, board: board.size ? board : null})});
+      return;
+    }
     const webcastLinks = section === 'matches' ? eventWebcastLinks(event, information) : [];
     const matchRows = section === 'matches' && information?.webcasts?.length ?
       matches.map((match) => ({...match, webcast: match.completed ? information.webcasts[0] : null})) : matches;
@@ -1527,7 +1568,7 @@ function renderEvent(data, loadExtras) {
         rosterError = error.status === 503 ? error.message : 'Could not load registered teams.';
       }).finally(() => {
         rosterLoading = false;
-        if (content.isConnected && ['roster', 'stats'].includes(section)) renderSection();
+        if (content.isConnected && ['roster', 'stats', 'picklist'].includes(section)) renderSection();
       });
   };
   content.addEventListener('change', (change) => {
@@ -1535,13 +1576,17 @@ function renderEvent(data, loadExtras) {
     rosterOrder = change.target.value;
     renderSection();
     $('rosterOrder')?.focus();
-    if (rosterOrder !== 'rating' || seasonRatings || !event.seasonId) return;
+  });
+  let ratingsAsked = false;
+  const loadSeasonRatings = () => {
+    if (ratingsAsked || !event.seasonId) return;
+    ratingsAsked = true;
     api('openskill', {seasonId:event.seasonId, gradeLevel:'All'}).then(({rows}) => {
       seasonRatings = new Map(rows.filter((row) => Number.isFinite(row.skill?.rating))
         .map((row) => [row.teamNumber, row.skill.rating]));
       if (content.isConnected && section === 'roster') renderSection();
-    }).catch(() => {});
-  });
+    }).catch(() => { ratingsAsked = false; });
+  };
   content.addEventListener('click', (event) => {
     const item = event.target.closest('[data-info-section]');
     if (item) {
@@ -1563,12 +1608,12 @@ function renderEvent(data, loadExtras) {
   });
   function loadSection() {
     if (section === 'roster') loadRoster();
-    if (['stats', 'picklist', 'forecast'].includes(section)) {
+    if (['stats', 'picklist'].includes(section)) {
       loadComparison();
-      if (upcoming) loadRoster();
+      if (upcoming || !matches.length) loadRoster();
     }
     if (['awards', 'skills', 'stats', 'picklist'].includes(section)) loadAwards();
-    if (['matches', 'bracket', 'stats', 'forecast'].includes(section)) loadExtras?.();
+    if (['matches', 'bracket', 'stats'].includes(section)) loadExtras?.();
     if (['information', 'matches'].includes(section) && !information && !informationPending) {
       informationPending = true;
       api('event', {sku: event.sku, information: 1}).then((result) => {
@@ -1607,7 +1652,7 @@ function renderEvent(data, loadExtras) {
       const next = eventVersion(payload);
       if (next === version) return;
       version = next;
-      data = payload;
+      data = eventOnPage = payload;
       standings = payload.standings || [];
       matches = payload.matches || [];
       markDisqualified();
@@ -1687,46 +1732,6 @@ function dateRange(event) {
 
 function metric(label, value) {
   return '<span><small>' + label + '</small><b>' + escape(value) + '</b></span>';
-}
-
-const insightColumns = [
-  ['score', 'Solar score'], ['rating', 'OpenSkill'], ['scout', 'ScoutVision'], ['winRate', 'Win %'],
-  ['averagePoints', 'Avg points'], ['averageConceded', 'Avg conceded'],
-  ['opr', 'OPR'], ['dpr', 'DPR'], ['ccwm', 'CCWM'], ['matches', 'Rated matches'],
-  ['eventsPlayed', 'Events'], ['combinedScore', 'Skills'], ['driverScore', 'Driving'],
-  ['programmingScore', 'Programming'], ['awardCount', 'Awards'],
-];
-
-function insightValue(row, key) {
-  if (key === 'rating') return row.skill?.rating;
-  if (key === 'matches') return row.skill?.matches;
-  if (key === 'winRate') return row.skill?.matches ? 100 * row.skill.wins / row.skill.matches : null;
-  return Number.isFinite(row[key]) ? row[key] : null;
-}
-
-function renderInsights(visible, filtered) {
-  const value = (row, key) => {
-    const number = insightValue(row, key);
-    if (!Number.isFinite(number)) return '—';
-    return ['score', 'rating', 'averagePoints', 'averageConceded', 'opr', 'dpr', 'ccwm'].includes(key) ?
-      oneDecimal(number) : shown(Math.round(number)) + (key === 'winRate' ? '%' : '');
-  };
-  ui.results.innerHTML = '<div class="insights-top">' +
-    '<label>Sort by <select id="insightMetric">' +
-    insightColumns.map(([key, name]) => '<option value="' + key + '"' +
-      (key === insightMetric ? ' selected' : '') + '>' + name + '</option>').join('') +
-    '</select></label></div>' +
-    table([['', 'rank'], ['Team'], ['Record'], ...insightColumns.map(([, name]) => [name, 'numeric'])],
-      visible.map((row) => '<tr data-row-link><td class="rank">' + shown(row.rank) + '</td>' + teamCell(row) + '<td class="record">' +
-        [row.skill?.wins, row.skill?.losses, row.skill?.draws].map(shown).join('–') +
-        '</td>' + insightColumns.map(([key]) => '<td class="numeric">' + value(row, key) + '</td>').join('') + '</tr>'));
-  $('insightMetric').onchange = (event) => {
-    insightMetric = event.target.value;
-    page = 0;
-    render();
-    scrollListToTop();
-    $('insightMetric')?.focus();
-  };
 }
 
 let reportRequest = 0;
@@ -1909,11 +1914,10 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   document.title = [team.number, team.teamName, 'solarscout.'].filter(Boolean).join(' · ');
   // Two ranks arrive a moment later (loadTeamDetail fills these in by name).
   const slot = (key, label) => '<span data-stat="' + key + '"><small>' + label + '</small><b>—</b></span>';
-  const headline = stat('OpenSkill', skill?.matches ? oneDecimal(skill.rating) : partial ? '—' : 'Unrated') +
+  const headline = (skill?.matches || partial ? slot('rating', 'OpenSkill') : stat('OpenSkill', 'Unrated')) +
     stat('Record', skill?.matches ? [skill.wins, skill.losses, skill.draws].join('–') : '—') +
     '<span data-stat="scout" title="' + scoutTitle + '" hidden><small>ScoutVision</small><b></b></span>';
-  const ratings = skill?.matches ? stat('Skill mean', oneDecimal(skill.mean)) +
-    stat('Uncertainty', '±' + oneDecimal(skill.uncertainty)) + stat('Rated matches', skill.matches) : '';
+  const ratings = skill?.matches ? slot('mean', 'Skill mean') + slot('uncertainty', 'Uncertainty') + slot('rated', 'Rated matches') : '';
   const byEvent = new Map();
   for (const match of matches) {
     if (!byEvent.has(match.event.id)) byEvent.set(match.event.id, []);
@@ -1947,6 +1951,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     (team.teamName ? '<p class="team-name">' + escape(team.teamName) + '</p>' : '') + '<p>' +
     escape([team.organization, locationText(team.location)].filter(Boolean).join(' · ')) + '</p>' +
     '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button></div>' +
+    '<p class="team-tools"><a href="/#insights/compare/' + encodeURIComponent(team.number) + '">Compare with another team</a><a href="/#insights/predict/' + encodeURIComponent(team.number) + '">Predict a match</a></p>' +
     '<section class="panel" id="officialStats"><div class="detail-toolbar"><h2>Season</h2><select id="teamSeason" aria-label="Season"></select></div>' +
     '<div class="stats season-stats">' + slot('solar', 'Solar rank') + slot('skills', 'Skills rank') + headline + '</div>' +
     '<details class="more-stats"><summary>More stats</summary><div class="stats">' + ratings +
@@ -1975,7 +1980,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   for (const event of eventRows) {
     const card = $('team-event-' + Number(event.id));
     card?.addEventListener('click', (click) => {
-      if (click.target.closest('a, button:not([data-event-report]), input, select') ||
+      if (click.target.closest('a, button:not([data-event-report]), input, select, [data-open-match]') ||
           window.getSelection()?.toString()) return;
       openTeamEvent(team, event, season, byEvent.get(event.id) || []);
     });
@@ -2039,10 +2044,13 @@ function renderTeamUpcoming(container, events, failed, loading = false) {
   const upcoming = events.filter(event => event.sku && Date.parse(event.start) > now)
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   if (upcoming.length) {
-    container.innerHTML = '<ul class="upcoming-list">' + upcoming.map(event =>
+    const rows = upcoming.map(event =>
       '<li><a href="/event/' + encodeURIComponent(event.sku) + '"><span><strong>' + escape(shortEvent(event.name) || event.sku) +
       '</strong><small>' + escape([dateRange(event), locationText(event.location)].filter(Boolean).join(' · ')) +
-      '</small></span><span aria-hidden="true">→</span></a></li>').join('') + '</ul>';
+      '</small></span><span aria-hidden="true">→</span></a></li>');
+    const list = (items) => '<ul class="upcoming-list">' + items.join('') + '</ul>';
+    container.innerHTML = rows.length < 5 ? list(rows) : list(rows.slice(0, 3)) +
+      '<details class="more-rows"><summary>Show ' + (rows.length - 3) + ' more</summary>' + list(rows.slice(3)) + '</details>';
   } else {
     container.innerHTML = '<p class="status">' + (loading ? 'Checking registrations…' :
       failed ? 'Upcoming registrations are temporarily unavailable.' : 'No upcoming competitions listed for this season.') + '</p>';
@@ -2277,38 +2285,39 @@ function wireSlidingIndicator(group, control, selected, hover = true) {
 }
 const {sync: syncNav} = wireSlidingIndicator(topNav, '.top-nav > a, .top-nav > .platforms-toggle', '.top-nav > [aria-current]');
 
-const eventSearchDialog = $('eventSearchDialog');
-const eventQuery = $('eventQuery');
-const eventSearchResults = $('eventSearchResults');
-ui.browse.addEventListener('click', (event) => {
-  if (!event.target.closest('[data-event-search]')) return;
-  eventQuery.value = '';
-  eventSearchResults.hidden = true;
-  eventSearchResults.replaceChildren();
-  eventSearchDialog.showModal();
-});
-eventQuery.addEventListener('input', () => {
-  const query = eventQuery.value.trim().toLowerCase();
-  eventSearchResults.hidden = !query;
-  if (!query) return;
-  const results = rows.filter((row) => [row.name, row.sku, locationText(row.location)]
-    .join(' ').toLowerCase().includes(query)).slice(0, 10);
-  eventSearchResults.innerHTML = results.length ? results.map((row) =>
-    '<a href="/event/' + encodeURIComponent(row.sku) + '"><strong>' + escape(row.name) +
-    '</strong><small>' + escape([dateRange(row), locationText(row.location)].filter(Boolean).join(' · ')) +
-    '</small></a>').join('') : '<p>' + (loading ? 'Loading events…' : 'No events found.') + '</p>';
-});
-eventQuery.addEventListener('keydown', (event) => {
-  if (event.key === 'ArrowDown' && !eventSearchResults.hidden) {
+// Search from anywhere: the button in the bar, "/", or Ctrl+K.
+const searchDialog = $('searchDialog'), anything = $('anything'), anythingResults = $('anythingResults');
+let anythingTimer;
+function openSearch() {
+  if (searchDialog.open) return;
+  if (!ui.home.hidden) { ui.homeQuery.focus(); ui.homeQuery.select(); return; }
+  anything.value = '';
+  anythingResults.hidden = true;
+  anythingResults.replaceChildren();
+  searchDialog.showModal();
+}
+$('searchToggle').addEventListener('click', openSearch);
+document.addEventListener('keydown', (event) => {
+  const typing = event.target.closest?.('input, textarea, select, [contenteditable]');
+  if ((event.key === 'k' && (event.ctrlKey || event.metaKey)) || (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey)) {
+    if (document.querySelector('dialog[open]:not(#searchDialog)')) return;
     event.preventDefault();
-    eventSearchResults.querySelector('a')?.focus();
+    openSearch();
   }
 });
-$('eventSearchForm').addEventListener('submit', (event) => {
-  event.preventDefault();
-  if (!eventSearchResults.hidden) eventSearchResults.querySelector('a')?.click();
+anything.addEventListener('input', () => {
+  clearTimeout(anythingTimer);
+  if (anything.value.trim().length < 2) anythingResults.hidden = true;
+  else anythingTimer = setTimeout(() => searchInto(anything, anythingResults), 140);
 });
-$('closeEventSearch').addEventListener('click', () => eventSearchDialog.close());
+wireResults(anything, anythingResults);
+$('searchAnything').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  clearTimeout(anythingTimer);
+  const [first] = await searchInto(anything, anythingResults);
+  if (first) navigate(first.href, {title: first.label || first.name});
+});
+document.addEventListener('click', (event) => event.target.closest('[data-close]')?.closest('dialog')?.close());
 // Clicking anywhere around an open window closes it. The press has to start outside too, so letting
 // go outside after selecting text or dragging a scrollbar keeps it open.
 for (const dialog of document.querySelectorAll('dialog')) {

@@ -17,6 +17,9 @@
   <script src="/stats.js?v=1" defer></script>
   <script src="/plots.js?v=1" defer></script>
   <script src="/scouting.js?v=1" defer></script>
+  <script src="/tools.js?v=1" defer></script>
+  <script src="/insights.js?v=1" defer></script>
+  <script src="/lists.js?v=1" defer></script>
   <script src="/app.js?v=stats-1" defer></script>
   <script src="/profile.js?v=account-5" defer></script>
   <script src="/account.js?v=dash-5" defer></script>
@@ -39,6 +42,7 @@
       <a href="/app/">App <span class="out-now">Out now</span></a>
     </div>
     <div class="header-actions">
+      <button id="searchToggle" type="button" aria-label="Search" title="Search (press /)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button>
       <button id="profileToggle" type="button" aria-expanded="false" aria-controls="profilePanel" aria-label="Profile" title="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg></button>
       <button type="button" class="theme-toggle" aria-pressed="false" aria-label="Dark mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 15a8 8 0 0 1-11-11 8.5 8.5 0 1 0 11 11Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4"/></g></svg></button>
     </div>
@@ -71,6 +75,7 @@
         </form>
         <div id="suggestions" class="suggestions" aria-live="polite" hidden></div>
       </div>
+      <div id="homeBoard" class="home-board"></div>
     </section>
     <div id="browse" hidden>
     <section class="intro" aria-labelledby="title">
@@ -82,10 +87,12 @@
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
           <input id="search" type="search" placeholder="Search teams…" aria-label="Search teams">
         </form>
-        <button type="button" id="eventSearchFallback" class="event-search-trigger" data-event-search aria-haspopup="dialog" hidden>Search events</button>
         <select id="season" aria-label="Season" disabled><option>Loading seasons…</option></select>
         <select id="grade" aria-label="Grade"><option value="All" hidden>All grades</option><option selected>High School</option><option>Middle School</option></select>
+        <select id="eventLevel" aria-label="Kind of event" hidden></select>
         <select id="region" aria-label="Region"><option value="">All regions</option></select>
+        <select id="teamQuick" aria-label="Which teams" hidden></select>
+        <select id="teamView" aria-label="Columns" hidden></select>
         <button type="button" id="lookup" hidden>Find team</button>
         <span id="count" class="count"></span>
       </div>
@@ -99,6 +106,10 @@
       </div>
     </section>
     </div>
+    <section id="insightsView" aria-labelledby="insightsTitle" hidden>
+      <div class="intro insights-intro"><h1 id="insightsTitle">Insights</h1><div class="detail-toolbar"><select id="insightSeason" aria-label="Season"></select></div></div>
+      <div id="insightsRoot"></div>
+    </section>
     <section id="mapView" hidden aria-labelledby="mapTitle">
       <div class="intro map-intro"><h1 id="mapTitle">Event map</h1></div>
       <div class="map-layout">
@@ -128,13 +139,14 @@
       <div class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></div>
     </footer>
   </main>
-  <dialog id="eventSearchDialog" class="event-search-dialog" aria-label="Search events">
-    <form id="eventSearchForm" role="search">
+  <dialog id="searchDialog" class="event-search-dialog" aria-label="Search Solar">
+    <form id="searchAnything" role="search">
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-      <input id="eventQuery" type="search" placeholder="Search events or cities…" aria-label="Search events or cities" autocomplete="off" autofocus>
-      <button type="button" id="closeEventSearch" aria-label="Close search">×</button>
+      <input id="anything" type="search" placeholder="Team, event, or page" aria-label="Search teams, events and pages" autocomplete="off" autofocus>
+      <button type="button" data-close aria-label="Close search">×</button>
     </form>
-    <div id="eventSearchResults" aria-live="polite" hidden></div>
+    <div id="anythingResults" class="search-results" aria-live="polite" hidden></div>
+    <p class="search-hint">Try a team number, “worlds”, or “1698Z vs 2982X”.</p>
   </dialog>
   <dialog id="metricsDialog" class="replay-dialog metrics-dialog" aria-labelledby="metricsTitle">
     <header><strong id="metricsTitle">Reading the standings</strong><button type="button" id="closeMetrics" aria-label="Close standings guide">×</button></header>
@@ -143,6 +155,9 @@
       <dt>WP</dt><dd>Win Points. The official qualification ranking points, including any autonomous win points earned.</dd>
       <dt>AP</dt><dd>Autonomous Points. The official ranking points for autonomous performance.</dd>
       <dt>SP</dt><dd>Strength of Schedule Points, as reported by VEX.</dd>
+      <dt>AWP</dt><dd>Autonomous Win Points. Extra Win Points a team earned by finishing the autonomous task: its Win Points minus two per win and one per tie.</dd>
+      <dt>Auto</dt><dd>Share of autonomous periods won. A tied autonomous counts as half.</dd>
+      <dt>Avg and High</dt><dd>Average and highest alliance score, as posted by VEX. A match the team was disqualified from counts as 0.</dd>
       <dt>OpenSkill</dt><dd>Solar’s estimate of team strength in this division. The displayed rating is the estimated skill minus three times its uncertainty.</dd>
       <dt>Rated</dt><dd>Number of scored matches included in the OpenSkill rating.</dd>
       <dt>OPR</dt><dd>Offensive Power Rating. Estimated points contributed per qualification match.</dd>
@@ -153,6 +168,10 @@
   <dialog id="teamEventDialog" class="replay-dialog scouting-dialog" aria-labelledby="teamEventTitle">
     <header><strong id="teamEventTitle">Event scouting report</strong><button type="button" id="closeTeamEvent" aria-label="Close scouting report">×</button></header>
     <div id="teamEventReport"></div>
+  </dialog>
+  <dialog id="matchDialog" class="replay-dialog scouting-dialog match-dialog" aria-labelledby="matchTitle">
+    <header><strong id="matchTitle">Match</strong><button type="button" data-close aria-label="Close match">×</button></header>
+    <div id="matchReport"></div>
   </dialog>
   <dialog id="replayDialog" class="replay-dialog" aria-labelledby="replayTitle">
     <header><strong id="replayTitle">Match replay</strong><button type="button" id="closeReplay" aria-label="Close replay">×</button></header>
