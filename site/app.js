@@ -35,6 +35,12 @@ let ratingIndexUpdating = false;
 let ratingDataThrough = null;
 let insightMetric = 'score';
 const pendingApi = new Map();
+// How teams played in matches ScoutVision has analyzed: {seasonId, teams: {number: {rating, matches}}}.
+let scoutRatings;
+const loadScoutRatings = () => scoutRatings ||= fetch('/scoutvision/ratings.json', {signal: AbortSignal.timeout(10000)})
+  .then((response) => { if (!response.ok) throw new Error(); return response.json(); })
+  .catch(() => { scoutRatings = undefined; return null; });
+const scoutTitle = 'From matches ScoutVision has analyzed. 50 is an average team.';
 const isRatingView = () => view === 'teams' || view === 'insights';
 
 function api(path, params, {quick = false} = {}) {
@@ -288,6 +294,13 @@ async function loadRows() {
     rows = isRatingView() ? result.rows : view === 'skills' ?
       result.sort((a, b) => a.rank - b.rank) : result;
     ratingIndexUpdating = isRatingView() && result.updating;
+    if (isRatingView()) {
+      loadScoutRatings().then((data) => {
+        if (id !== loadId || data?.seasonId !== Number(params.seasonId)) return;
+        for (const row of rows) row.scout = data.teams[row.teamNumber.toUpperCase()]?.rating;
+        render();
+      });
+    }
     if (isRatingView() && result.snapshot && Number.isFinite(Date.parse(result.sourceLatestMatchAt))) {
       ratingDataThrough = new Date(result.sourceLatestMatchAt);
     }
@@ -520,13 +533,15 @@ function render() {
       return;
     }
     ui.results.innerHTML = table(
-      [['', 'rank'], ['Team'], ['Region', 'hide-small'], ['Matches', 'numeric hide-small'], ['OpenSkill', 'numeric hide-small'], ['Solar score', 'numeric']],
+      [['', 'rank'], ['Team'], ['Region', 'hide-small'], ['Matches', 'numeric hide-small'], ['OpenSkill', 'numeric hide-small'], ['ScoutVision', 'numeric hide-small'], ['Solar score', 'numeric']],
       visible.map((row) => '<tr data-row-link><td class="rank">' + shown(row.rank) + '</td>' + teamCell(row) +
         '<td class="muted hide-small">' + escape(row.eventRegion || row.region || '—') +
         '</td><td class="numeric muted hide-small">' + shown(row.skill.matches) +
         '</td><td class="numeric hide-small">' + oneDecimal(row.skill.rating) +
+        '</td><td class="numeric hide-small" title="' + scoutTitle + '">' + shown(row.scout) +
         '</td><td class="numeric"><span class="score">' + oneDecimal(row.score ?? row.skill.rating) +
-        '</span><small class="show-phone">' + oneDecimal(row.skill.rating) + ' OpenSkill</small></td></tr>')
+        '</span><small class="show-phone">' + oneDecimal(row.skill.rating) + ' OpenSkill</small>' +
+        (row.scout ? '<small class="show-phone">' + row.scout + ' ScoutVision</small>' : '') + '</td></tr>')
     );
     return;
   }
@@ -1524,7 +1539,7 @@ function metric(label, value) {
 }
 
 const insightColumns = [
-  ['score', 'Solar score'], ['rating', 'OpenSkill'], ['winRate', 'Win %'],
+  ['score', 'Solar score'], ['rating', 'OpenSkill'], ['scout', 'ScoutVision'], ['winRate', 'Win %'],
   ['averagePoints', 'Avg points'], ['averageConceded', 'Avg conceded'],
   ['opr', 'OPR'], ['dpr', 'DPR'], ['ccwm', 'CCWM'], ['matches', 'Rated matches'],
   ['eventsPlayed', 'Events'], ['combinedScore', 'Skills'], ['driverScore', 'Driving'],
@@ -1676,7 +1691,8 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   // Two ranks arrive a moment later (loadTeamDetail fills these in by name).
   const slot = (key, label) => '<span data-stat="' + key + '"><small>' + label + '</small><b>—</b></span>';
   const headline = stat('OpenSkill', skill?.matches ? oneDecimal(skill.rating) : partial ? '—' : 'Unrated') +
-    stat('Record', skill?.matches ? [skill.wins, skill.losses, skill.draws].join('–') : '—');
+    stat('Record', skill?.matches ? [skill.wins, skill.losses, skill.draws].join('–') : '—') +
+    '<span data-stat="scout" title="' + scoutTitle + '" hidden><small>ScoutVision</small><b></b></span>';
   const ratings = skill?.matches ? stat('Skill mean', oneDecimal(skill.mean)) +
     stat('Uncertainty', '±' + oneDecimal(skill.uncertainty)) + stat('Rated matches', skill.matches) : '';
   const byEvent = new Map();
@@ -1741,6 +1757,14 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     });
   }
   const requestId = detailId;
+  loadScoutRatings().then((data) => {
+    const entry = data?.seasonId === Number(season) && data.teams[team.number.toUpperCase()];
+    const tile = ui.detail.querySelector('[data-stat="scout"]');
+    if (requestId !== detailId || !entry || !tile) return;
+    tile.querySelector('small').textContent = 'ScoutVision (' + entry.matches + ' matches)';
+    tile.querySelector('b').textContent = entry.rating;
+    tile.hidden = false;
+  });
   teamReplayObserver = new IntersectionObserver((entries, observer) => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;

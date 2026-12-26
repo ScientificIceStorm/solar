@@ -70,6 +70,11 @@ body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-dec
 .group-title a:hover{text-decoration:underline}
 .event .round{display:flex;justify-content:space-between;gap:8px}
 .event .round time{text-transform:none;letter-spacing:0}
+.rating-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.rating-table th,.rating-table td{padding:10px 6px;text-align:right}
+.rating-table th:first-child,.rating-table td:first-child{text-align:left}
+.rating-table tr.extra{display:none}.rating-table.open tr.extra{display:table-row}
+#all-ratings{margin-top:14px}
 </style><link rel="stylesheet" href="/scoutvision/solar-theme.css?v=10">
 <script src="/profile.js?v=account-5" defer></script>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
@@ -119,6 +124,12 @@ body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-dec
     <p>Every published ScoutVision replay</p></div>
     <div class="hub-actions"><a class="sv-primary" href="/scoutvision/import/">Analyze a match</a><a class="sv-secondary" href="/scoutvision/import/?mode=train">Review &amp; train</a></div>
   </header>
+  <section id="ratings" hidden>
+    <h2 class="section-title">Team ratings</h2>
+    <p class="why">How much of the official score each team earned for its alliance, from the video. 50 is an average team.</p>
+    <div class="panel"><table class="rating-table"><thead><tr><th>Team</th><th>Rating</th><th>Points a match</th><th>Matches</th></tr></thead><tbody></tbody></table>
+      <button type="button" class="sv-secondary" id="all-ratings">Show all teams</button></div>
+  </section>
   <h2 id="replays" class="section-title">Match replays</h2>
   <p class="why" id="replays-count">Loading published matches…</p>
   <div id="published"></div>
@@ -147,6 +158,22 @@ body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-dec
     </a></div>
 </main></div>
 <script>
+// Ratings worked out from analyzed matches (ratings.json).
+(async () => {
+  try {
+    const {teams} = await (await fetch('/scoutvision/ratings.json', {signal: AbortSignal.timeout(15000)})).json();
+    const section = document.getElementById('ratings'), table = section.querySelector('table'), more = document.getElementById('all-ratings');
+    Object.entries(teams).forEach(([team, entry], i) => {
+      const row = table.tBodies[0].insertRow(), link = document.createElement('a');
+      link.href = '/team/' + encodeURIComponent(team); link.textContent = team;
+      row.insertCell().append(link);
+      for (const value of [entry.rating, Math.round(entry.points), entry.matches]) row.insertCell().textContent = value;
+      if (i >= 10) row.className = 'extra';
+    });
+    more.onclick = () => { table.classList.add('open'); more.hidden = true; };
+    section.hidden = false;
+  } catch { /* The page works without them. */ }
+})();
 // Every analysis published to Solar (Match studio or ScoutVision imports), grouped by event.
 (async () => {
   const host = document.getElementById('published'), count = document.getElementById('replays-count');
