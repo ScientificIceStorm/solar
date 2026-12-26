@@ -116,6 +116,9 @@ test('line-ups are compared by what teams add to a score', () => {
   assert.ok(Math.abs(S.winChance(strong, weak) + S.winChance(weak, strong) - 1) < 1e-9);
   assert.ok(S.expectedScore(strong, 60) > S.expectedScore(weak, 60));
   assert.equal(S.expectedScore(strong, undefined), null);
+  // Two teams' points add up to what they are likely to score together.
+  assert.ok(Math.abs(S.pointsAdded(board.form, '1') + S.pointsAdded(board.form, '2') - S.expectedScore(strong, 60)) < 1e-9);
+  assert.equal(S.pointsAdded(board.form, '99Z'), null);
   delete board.form;
   assert.ok(Math.abs(S.winChance(teams('1', '2'), teams('3', '4')) - .5) < 1e-6);
 });
@@ -246,7 +249,7 @@ test('a match that was skipped does not stay the next one', () => {
 
 test('the odds of winning an event favor strong teams and always count two winners', () => {
   const {titleChances} = page.solarMatchday;
-  const teams = Array.from({length: 24}, (_, at) => ({number: 'T' + at, mean: at ? 25 : 45, uncertainty: 3}));
+  const teams = Array.from({length: 24}, (_, at) => ({number: 'T' + at, value: at ? 0 : .8, doubt: .03}));
   const chance = titleChances(teams), rest = [...chance.values()].slice(1);
   assert.ok(Math.abs([...chance.values()].reduce((sum, value) => sum + value, 0) - 2) < 1e-9);
   assert.ok(chance.get('T0') > .4 && Math.max(...rest) < .2, String(chance.get('T0')));

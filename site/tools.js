@@ -56,7 +56,7 @@ const likelyScores = (red, blue, board) => [red, blue].map((side) => S.expectedS
 // ---- Compare teams ----
 const MEASURES = [
   ['Solar rank', (row) => row.rank || null, (value) => '#' + count(value), true], ['Solar score', (row) => row.score, one], ['OpenSkill', (row) => row.skill?.rating, one],
-  ['Win rate', (row) => row.skill?.matches ? row.skill.wins / row.skill.matches : null, (value) => Math.round(100 * value) + '%'], ['Average score', (row) => row.averagePoints, one], ['High score', (row, extra) => extra?.high, whole],
+  ['Win rate', (row) => row.skill?.matches ? row.skill.wins / row.skill.matches : null, (value) => Math.round(100 * value) + '%'], ['Average score', (row) => row.averagePoints, one], ['Adds now', (row, extra) => extra?.adds, one], ['High score', (row, extra) => extra?.high, whole],
   ['Average allowed', (row) => row.averageConceded, one, true], ['OPR', (row) => row.opr, one], ['DPR', (row) => row.dpr, one, true], ['CCWM', (row) => row.ccwm, signed],
   ['Autonomous won', (row, extra) => extra?.autoPoints, null], ['Score spread', (row, extra) => extra?.spread, (value) => '±' + one(value), true],
   ['Skills', (row) => row.combinedScore > 0 ? row.combinedScore : null, whole], ['Driver Skills', (row) => row.driverScore > 0 ? row.driverScore : null, whole], ['Autonomous Skills', (row) => row.programmingScore > 0 ? row.programmingScore : null, whole],
@@ -151,6 +151,7 @@ function predict(body, state, animate) {
         {key: 'number', label: 'Team', text: true, className: 'stat-team', format: (team) => teamLink(team.number, season) + '<small>' + escape(team.row.teamName || '') + '</small>'},
         {key: 'rating', label: 'OpenSkill', sort: (team) => team.row.skill.rating, format: (team) => one(team.row.skill.rating)},
         {key: 'record', label: 'Record', sort: (team) => team.row.skill.wins / team.row.skill.matches, format: (team) => record({wins: team.row.skill.wins, losses: team.row.skill.losses, ties: team.row.skill.draws})},
+        {key: 'adds', label: 'Adds', title: 'Points it is likely to add to its alliance’s next score. Updated after every match, and new matches count most', sort: (team) => team.extra?.adds ?? null, format: (team) => one(team.extra?.adds)},
         {key: 'opr', label: 'OPR', sort: (team) => team.row.opr, format: (team) => one(team.row.opr)}, {key: 'dpr', label: 'DPR', low: true, sort: (team) => team.row.dpr, format: (team) => one(team.row.dpr)},
         {key: 'average', label: 'Avg', sort: (team) => team.row.averagePoints, format: (team) => one(team.row.averagePoints)}, {key: 'auto', label: 'Auto', sort: (team) => team.extra?.autoPoints ?? null, format: (team) => autoText(team.extra?.autoPoints, season)},
         {key: 'skills', label: 'Skills', sort: (team) => team.row.combinedScore, format: (team) => team.row.combinedScore > 0 ? whole(team.row.combinedScore) : '—'},

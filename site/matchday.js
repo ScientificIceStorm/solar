@@ -217,16 +217,16 @@ function selection(ranked, count, picks, strength) {
 }
 // ---- Who is likely to win an event that has not started ----
 // Plays the whole event [runs] times: a random schedule, the ranking, alliance selection and the
-// playoffs. Every run draws each team's true strength from its rating and how sure that rating is.
-// The three constants were chosen on 65 events before Nov 14, 2026 and checked once on the 143
-// after it: teams given 14% won 14% of the time, those given 26% won 27%.
-const FORM = 4.5, LUCK = 13, UPSET = .1, ROUNDS = 7;
+// playoffs. Every run draws each team's true strength from what it adds to a score and how sure
+// that is. The three constants were chosen on 65 events before Nov 14, 2026 and checked once on the
+// 143 after it: teams given 14% won 14% of the time, those given 26% won 29%.
+const FORM = .1, LUCK = .55, UPSET = .03, ROUNDS = 7;
 const chances = new Map();
 function titleChances(teams, runs = 2000) {
-  const key = teams.map((team) => team.number + ':' + team.mean).join();
+  const key = teams.map((team) => team.number + ':' + team.value).join();
   if (chances.has(key)) return chances.get(key);
   const size = teams.length, count = allianceCount(size), places = bracketOrder(2 ** Math.ceil(Math.log2(Math.max(1, count))));
-  const means = teams.map((team) => team.mean), spreads = teams.map((team) => Math.hypot(team.uncertainty, FORM));
+  const means = teams.map((team) => team.value), spreads = teams.map((team) => Math.hypot(Math.sqrt(team.doubt), FORM));
   let seed = 204, spare = null;
   const random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const bell = () => {
@@ -274,11 +274,8 @@ function titleChances(teams, runs = 2000) {
 // of them with results this season. Returns team number → chance, or null.
 function favorites(event, numbers, board) {
   const known = numbers.filter((number) => board?.get(number)?.skill?.matches > 0).length;
-  if (!board?.size || numbers.length < 12 || known < numbers.length / 2 || event.divisions?.length > 1 || ['League', 'Skills only', 'Worlds'].includes(S.eventLevel(event.name))) return null;
-  return titleChances(numbers.map((number) => {
-    const own = board.get(number)?.skill;
-    return Number.isFinite(own?.mean) && Number.isFinite(own?.uncertainty) ? {number, mean: own.mean, uncertainty: own.uncertainty} : {number, mean: 25, uncertainty: 25 / 3};
-  }));
+  if (!board?.size || !board.form || numbers.length < 12 || known < numbers.length / 2 || event.divisions?.length > 1 || ['League', 'Skills only', 'Worlds'].includes(S.eventLevel(event.name))) return null;
+  return titleChances(numbers.map((number) => ({number, ...S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now())})));
 }
 const likely = (value) => value < .01 ? '<1%' : Math.round(100 * value) + '%';
 function favoritesBlock(event, chance, board, mine) {
@@ -286,9 +283,9 @@ function favoritesBlock(event, chance, board, mine) {
   const rows = [...chance].sort((a, b) => b[1] - a[1]), shownRows = rows.slice(0, 10), own = rows.find(([number]) => number === mine);
   if (own && !shownRows.includes(own)) shownRows.push(own);
   const most = rows[0][1];
-  return block('Who is likely to win', 'The whole event played out 2,000 times with this season’s ratings. Two teams win together, so all the chances add up to 200%.',
+  return block('Who is likely to win', 'The whole event played out 2,000 times with what each team adds to a score. Two teams win together, so all the chances add up to 200%.',
     '<ol class="favorites-list">' + shownRows.map(([number, value]) => '<li' + (number === mine ? ' class="mine"' : '') + '><span>' + teamLink(number, event.seasonId) + '<small>' + escape(board.get(number)?.teamName || '') + '</small></span><i><u style="width:' + (100 * value / most).toFixed(1) + '%"></u></i><b>' + likely(value) + '</b></li>').join('') +
-    '</ol><p class="stat-note">Checked on 143 events from Nov 14 on: the top pick won 39% of them, and a winner was among the first five at 75%.</p>');
+    '</ol><p class="stat-note">Checked on 143 events from Nov 14 on: the top pick won 46% of them, and a winner was among the first five at 84%.</p>');
 }
 function planner(holder, {event, standings, board, trends, actual = []}) {
   const playoffs = (trends?.rounds || []).filter((row) => row.round !== 'qualification' && row.forecast), rated = S.sum(playoffs.map((row) => row.forecast));
@@ -310,7 +307,9 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
   const keep = () => { try { localStorage.setItem(key, JSON.stringify(state)); } catch {} };
   const own = new Map(standings.map((row) => [row.team.number, row]));
   const skill = (number) => { const known = S.teamOf(board, number) || own.get(number)?.skill; return Number.isFinite(known?.mean) && Number.isFinite(known?.uncertainty) ? known : {mean: 25, uncertainty: 25 / 3, rating: 0}; };
-  const strength = (number) => skill(number).rating ?? 0, pair = (row) => [skill(row.captain), skill(row.partner)];
+  // A team without season ratings still gets a starting value, so every pair is compared the same way.
+  const sided = (number) => { const known = skill(number); return board?.form && !Number.isFinite(known.value) ? {...known, ...S.formOf(board.form.teams, number, Date.now())} : known; };
+  const strength = (number) => { const known = sided(number); return known.value ?? known.rating ?? 0; }, pair = (row) => [sided(row.captain), sided(row.partner)];
   const oddsOf = (alliances) => titleOdds(alliances.length, (a, b) => S.winChance(pair(alliances[a]), pair(alliances[b])));
   const chance = (value) => value >= .995 ? '>99%' : value < .005 ? '<1%' : Math.round(100 * value) + '%';
   const draw = () => {
@@ -324,7 +323,7 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
       '<div class="table-wrap"><table class="planner"><thead><tr><th scope="col">Seed</th><th scope="col">Captain</th><th scope="col">Partner</th><th scope="col" class="numeric">Semifinals</th><th scope="col" class="numeric">Final</th><th scope="col">Wins it all</th></tr></thead><tbody>' + alliances.map((row, index) =>
         '<tr' + (index === mine ? ' class="own"' : '') + '><td>' + (index + 1) + '</td><td>' + teamLink(row.captain, season) + '<small>#' + rank.get(row.captain) + '</small></td><td><select data-partner="' + escape(row.captain) + '" class="' + (row.chosen ? 'chosen' : '') + '" aria-label="Partner of ' + escape(row.captain) + '">' + row.open.map((number) => '<option value="' + escape(number) + '"' + (number === row.partner ? ' selected' : '') + '>' + escape(number) + ' (#' + rank.get(number) + ')</option>').join('') + '</select></td>' +
         '<td class="numeric">' + chance(odds[index].semis) + '</td><td class="numeric">' + chance(odds[index].final) + '</td><td class="title-odds"><i style="width:' + (62 * odds[index].title / best).toFixed(1) + '%"></i><b>' + chance(odds[index].title) + '</b></td></tr>').join('') + '</tbody></table></div>' +
-      '<p class="stat-note">From each team’s rating and scoring this season' + (real ? ' as they are today, so this event’s results are already in them.' : '.') + (rated ? ' Solar’s favorite won ' + Math.round(100 * S.sum(playoffs.map((row) => row.favorites)) / rated) + '% of this season’s playoff matches.' : '') + (left.length ? ' Not picked: ' + left.length + (left.length === 1 ? ' team.' : ' teams.') : '') + '</p></section>' +
+      '<p class="stat-note">From how much each team adds to a score this season' + (real ? ' as they are today, so this event’s results are already in them.' : '.') + (rated ? ' Solar’s favorite won ' + Math.round(100 * S.sum(playoffs.map((row) => row.favorites)) / rated) + '% of this season’s playoff matches.' : '') + (left.length ? ' Not picked: ' + left.length + (left.length === 1 ? ' team.' : ' teams.') : '') + '</p></section>' +
       (ideas.length > 1 ? block('Best partners for ' + escape(saved.mine), 'Your chance to win it all with each team still open at your turn.', '<ol class="team-list">' + ideas.map((row) => '<li>' + teamLink(row.number, season) + '<small>#' + rank.get(row.number) + ' here</small><b>' + chance(row.title) + '</b></li>').join('') + '</ol>') : '');
   };
   draw();

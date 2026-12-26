@@ -17,6 +17,7 @@ const COLUMNS = {
   scout: ['ScoutVision', 'From matches ScoutVision has analyzed. 50 is an average team.', (row) => row.scout, whole],
   winRate: ['Win %', '', (row) => percentOf(row.skill?.wins, row.skill?.matches), rounded],
   average: ['Avg', 'Average alliance score in qualifications', (row) => row.averagePoints, one],
+  adds: ['Adds', 'Points it is likely to add to its alliance’s next score. Updated after every match, and new matches count most', (row, x) => x?.adds, one],
   recent: ['Last 10', 'Record in its last 10 matches', (row, x) => x && x.recentWins + x.recentLosses ? x.recentWins - x.recentLosses : null, (value, row, x) => x.recentWins + '–' + x.recentLosses],
   edge: ['Form', 'Wins in its last 10 matches above what Solar’s predictions expected', (row, x) => x?.recentEdge, signed],
   high: ['High', 'Highest alliance score', (row, x) => x?.high, whole], median: ['Median', 'Middle alliance score', (row, x) => x?.median, one],
@@ -37,8 +38,8 @@ const COLUMNS = {
   awards: ['Awards', '', (row) => row.awardCount, whole],
 };
 const VIEWS = {
-  overview: ['Overview', ['region', 'record', 'winRate', 'average', 'edge', 'scout', 'rating', 'score']],
-  scoring: ['Scoring', ['average', 'median', 'high', 'spread', 'allowed', 'opr', 'dpr', 'ccwm', 'auto', 'score']],
+  overview: ['Overview', ['region', 'record', 'winRate', 'average', 'adds', 'edge', 'scout', 'rating', 'score']],
+  scoring: ['Scoring', ['average', 'adds', 'median', 'high', 'spread', 'allowed', 'opr', 'dpr', 'ccwm', 'auto', 'score']],
   results: ['Results', ['record', 'winRate', 'quals', 'playoffs', 'titles', 'recent', 'streak', 'best', 'close', 'top', 'luck', 'opponents', 'score']],
   skills: ['Skills', ['region', 'skills', 'driver', 'coding', 'awards', 'score']],
   all: ['Every number', ['region', ...Object.keys(COLUMNS).filter((key) => !['region', 'score', 'rating'].includes(key)), 'rating', 'score']],

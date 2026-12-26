@@ -58,10 +58,10 @@ function markChances(matches, season, later) {
 const teamRows = new Map();
 function seasonTeams(season) {
   if (!teamRows.has(season)) {
-    teamRows.set(season, seasonFile('team-stats', season).then((file) => {
+    teamRows.set(season, Promise.all([seasonFile('team-stats', season), seasonChances(season)]).then(([file, chances]) => {
       if (!file?.teams) { teamRows.delete(season); return null; }
       return new Map(Object.entries(file.teams).map(([number, values]) =>
-        [number, Object.fromEntries(file.columns.map((column, index) => [column, values[index]]))]));
+        [number, {...Object.fromEntries(file.columns.map((column, index) => [column, values[index]])), adds: S.pointsAdded(chances?.form, number)}]));
     }));
   }
   return teamRows.get(season);
@@ -242,6 +242,7 @@ function preview({event, roster, board, teams, trends}) {
       {key: 'rating', label: 'OpenSkill', sort: (team) => team.row?.skill?.rating ?? null, format: (team) => one(team.row?.skill?.rating)},
       {key: 'record', label: 'Record', sort: (team) => team.row?.skill ? team.row.skill.wins - team.row.skill.losses : null, format: (team) => team.row?.skill ? record({wins: team.row.skill.wins, losses: team.row.skill.losses, ties: team.row.skill.draws}) : '—'},
       {key: 'averagePoints', label: 'Avg', title: 'Average alliance score', sort: value('averagePoints'), format: (team) => one(team.row?.averagePoints)},
+      {key: 'adds', label: 'Adds', title: 'Points it is likely to add to its alliance’s next score. Updated after every match, and new matches count most', sort: value('adds', 'extra'), format: (team) => one(team.extra?.adds)},
       {key: 'high', label: 'High', title: 'Highest alliance score', sort: value('high', 'extra'), format: (team) => whole(team.extra?.high)},
       {key: 'opr', label: 'OPR', title: 'Points the team adds to its alliance each match', sort: value('opr'), format: (team) => one(team.row?.opr)},
       {key: 'dpr', label: 'DPR', title: 'Points opponents score against the team. Lower is better', low: true, sort: value('dpr'), format: (team) => one(team.row?.dpr)},
@@ -323,6 +324,7 @@ function teamStats({team, season, matches, board, teams, history, awp}) {
   return (read ? '<p class="stat-read">' + read + '</p>' : '') +
     '<div class="stats stat-tiles">' + tile('Win rate', share(own.wins, own.matches), record(own) + ' in ' + own.matches + ' matches') +
     tile('Average score', one(own.average), 'Average alliance score, playoffs included') + tile('Median score', one(own.median), 'Half of its matches were higher, half lower') +
+    (Number.isFinite(extra?.adds) ? tile('Adds now', one(extra.adds), 'Points it is likely to add to its alliance’s next score. Updated after every match, and new matches count most') : '') +
     tile('High score', whole(own.high)) + tile('Average margin', signed(own.average - own.conceded), 'Average score minus average opponent score') +
     tile('Score spread', '±' + one(own.spread), 'How far its scores usually land from the average. Lower is steadier') +
     (row ? tile('OPR', one(row.opr), 'Points it adds to its alliance each match, averaged over its events') + tile('DPR', one(row.dpr), 'Points opponents score against it. Lower is better') +

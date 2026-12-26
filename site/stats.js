@@ -384,6 +384,11 @@ function setChances(matches, known) {
     }
   }
 }
+// One team's share of that, in points.
+const pointsAdded = (form, number) => {
+  const team = form?.teams.get(String(number).toUpperCase());
+  return team && form.usual > 0 ? Math.max(0, form.usual * ((.29 + .81 * FORM.base) / 2 + .81 * team.value)) : null;
+};
 // What two teams are likely to score together.
 function expectedScore(own, usual) {
   return own.length === 2 && hasForm(own) && usual > 0 ? Math.max(0, usual * (.29 + .81 * (FORM.base + totalOf(own, 'value')))) : null;
@@ -574,7 +579,7 @@ function wire(document) {
 }
 
 globalThis.solarStats = {sum, mean, median, inOrder, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
-  autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, openForm, openOdds, setChances, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
+  autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, openForm, formOf, openOdds, setChances, pointsAdded, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
   table, wire, rowPlaces, glideRows, csv, sheet, download, saveFile};
 if (globalThis.document) wire(document);
 })();
