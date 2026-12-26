@@ -169,3 +169,25 @@ test('playoff odds add up, and the bracket keeps the top seeds apart', () => {
   assert.equal(plan({A: 'B'}), 'AB,CF,DE');
   assert.equal(plan({A: 'B', B: 'C', C: 'D'}), 'AB,CD,EF');
 });
+
+test('a shared pick list survives the trip, and anything odd in a link is dropped', () => {
+  Object.assign(page, {TextEncoder, TextDecoder, btoa, atob});
+  vm.runInContext(readFileSync(new URL('../../site/tools.js', import.meta.url), 'utf8'), page);
+  const {packPicks, unpackPicks} = page.solarTools, plain = (value) => JSON.parse(JSON.stringify(value));
+  const wants = {overall: 3, scoring: 0, defense: 1, auto: 1, steady: 1, skills: 1};
+  const saved = {mine: '1698Z', wants, marks: {'2982X': 'want', '7983C': 'taken'}, notes: {'2982X': 'Fast goals – très bien 机器人'}};
+  const text = packPicks({...saved, hide: true});
+  assert.match(text, /^[\w-]+$/);
+  assert.deepEqual(plain(unpackPicks(text)), saved);
+  const odd = plain(unpackPicks(packPicks({mine: '<b>', wants: {overall: 99}, marks: {'1A': 'evil', '<img>': 'want', '2B': 'no'}, notes: {'3C': 'x'.repeat(500), '4D': {}}})));
+  assert.deepEqual([odd.mine, odd.wants.overall, odd.marks, odd.notes['3C'].length, odd.notes['4D']], ['', 2, {'2B': 'no'}, 160, undefined]);
+  assert.equal(unpackPicks('not a list'), null);
+});
+
+test('a calendar file covers whole days and keeps every line short', () => {
+  const file = page.solarMatchday.calendarFile({sku: 'RE-V5RC-26-1', name: 'Sunshine; Showdown, 第十七届VEX机器人竞赛BDS锦标赛厦门站 with a very long name indeed', start: '2026-12-27T05:00:00.000Z', end: '2026-12-29T05:00:00.000Z', location: {city: 'Orlando', region: 'Florida'}}, 'https://skyloft.tech/event/RE-V5RC-26-1');
+  assert.match(file, /DTSTART;VALUE=DATE:20261227\r\nDTEND;VALUE=DATE:20261230\r\n/);
+  assert.match(file, /SUMMARY:Sunshine\\; Showdown\\, /);
+  assert.match(file, /LOCATION:Orlando\\, Florida\r\n/);
+  assert.ok(file.split('\r\n').every((line) => new TextEncoder().encode(line).length <= 75));
+});

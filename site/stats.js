@@ -427,11 +427,12 @@ const csvCell = (value) => {
   return /[",\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
 };
 const csv = (lines) => lines.map((line) => line.map((value) => csvCell(String(value ?? ''))).join(',')).join('\r\n') + '\r\n';
-function download(name, lines) {
+// The first character tells Excel the file is UTF-8, so accents and dashes come out right.
+const download = (name, lines) => saveFile(name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) + '.csv', '\ufeff' + csv(lines), 'text/csv;charset=utf-8');
+function saveFile(name, text, type) {
   const link = document.createElement('a');
-  // The first character tells Excel the file is UTF-8, so accents and dashes come out right.
-  link.href = URL.createObjectURL(new Blob(['\ufeff' + csv(lines)], {type: 'text/csv;charset=utf-8'}));
-  link.download = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) + '.csv';
+  link.href = URL.createObjectURL(new Blob([text], {type}));
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
@@ -500,6 +501,6 @@ function wire(document) {
 
 globalThis.solarStats = {sum, mean, median, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
   autoShare, teamLines, alliances, teamSeason, winChance, redChance, percentile, eventLevel, eventGrade, isElimination, side,
-  table, wire, rowPlaces, glideRows, csv, sheet, download};
+  table, wire, rowPlaces, glideRows, csv, sheet, download, saveFile};
 if (globalThis.document) wire(document);
 })();

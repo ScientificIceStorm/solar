@@ -368,6 +368,11 @@ tr.picked-taken .team-link{text-decoration:line-through}
 .matchday:fullscreen .next-chance{grid-column:1;font-size:24px}
 .matchday:fullscreen .next-chance b{font-size:40px}
 
+.quiet-button[aria-pressed=true]{color:var(--s-ink)}
+.matchday-setup label{margin-right:auto}
+.shared-list{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:26px;padding:16px 20px;border-radius:18px;background:var(--s-pill)}
+.shared-list p{flex:1 1 320px;margin:0}
+
 /* ---- Alliance selection ---- */
 .planner-page{margin-top:44px}
 .planner td small{display:block;color:var(--s-muted);font-size:13px}
@@ -401,6 +406,9 @@ tr.picked-taken .team-link{text-decoration:line-through}
 .follow-facts,.follow-next{color:var(--s-muted);font-size:14px}
 .follow-facts b{margin-right:6px;color:var(--s-ink);font-weight:600}
 @media (max-width:760px){
+  .stats-page>.matchday-setup{display:flex;flex-wrap:wrap;gap:6px 4px}
+  .matchday-setup label{flex:1 0 100%}
+  .matchday-setup .quiet-button:first-of-type{margin-left:-14px}
   .next-match,.next-sides{grid-template-columns:1fr}
   .next-chance{grid-column:1}
   .following li{grid-template-columns:32px 1fr auto;padding:9px 0}
@@ -413,7 +421,7 @@ tr.picked-taken .team-link{text-decoration:line-through}
   html:root:root[data-theme],html:root:root{--s-bg:#fff;--s-ink:#000;--s-sub:#222;--s-muted:#444;--s-line:#bbb;--s-soft:#fff;--s-chip:#eee;--s-chip-ink:#222;--s-rule:#0003;--s-red:#b3202f;--s-blue:#1f4fc4;--s-sun:#c98a00;--s-mark:#1f2734;--s-quiet:#c3c8d1;color-scheme:light}
   @page{margin:14mm}
   body{background:#fff;color:#000;font-size:11pt}
-  .masthead,footer,.detail-toolbar,.back-link,.favorite-button,.toolbar,.pick-actions,.pick-setup,.quiet-button,.show-more,.table-footer,.chart-tip,.match-actions,.metrics-help,.marks .mark-button[aria-pressed=false],.jump-list,.calendar-rail,.nav-indicator{display:none!important}
+  .masthead,footer,.detail-actions,.shared-list,.detail-toolbar,.back-link,.favorite-button,.toolbar,.pick-actions,.pick-setup,.quiet-button,.show-more,.table-footer,.chart-tip,.match-actions,.metrics-help,.marks .mark-button[aria-pressed=false],.jump-list,.calendar-rail,.nav-indicator{display:none!important}
   main,.stats-page,.panel{max-width:none!important;margin:0!important;padding:0!important}
   .table-wrap{overflow:visible!important;-webkit-mask:none!important;mask:none!important}
   table{width:100%;font-size:8.5pt}

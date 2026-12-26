@@ -240,6 +240,22 @@ function savedPicks(event) {
   try { saved = JSON.parse(localStorage.getItem(listKey(event)) || 'null'); } catch {}
   return {mine: '', wants: Object.fromEntries(WANTS.map(([, key, level]) => [key, level])), marks: {}, notes: {}, hide: false, ...saved};
 }
+// A pick list as the end of a link, so a teammate can open it: marks, notes and settings, nothing else.
+function packPicks(saved) {
+  const bytes = new TextEncoder().encode(JSON.stringify({mine: saved.mine, wants: saved.wants, marks: saved.marks, notes: saved.notes}));
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+// Whatever a link holds is checked piece by piece; anything that is not a mark, note or setting is dropped.
+function unpackPicks(text) {
+  try {
+    const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (letter) => letter.charCodeAt(0))));
+    const team = (value) => typeof value === 'string' && /^[A-Z0-9]{1,12}$/.test(value), entries = (value) => Object.entries(value && typeof value === 'object' ? value : {}).filter(([number]) => team(number)).slice(0, 400);
+    const wants = {};
+    for (const [, key, usual] of WANTS) wants[key] = [0, 1, 2, 3].includes(data.wants?.[key]) ? data.wants[key] : usual;
+    return {mine: team(data.mine) ? data.mine : '', wants, marks: Object.fromEntries(entries(data.marks).filter(([, mark]) => ['want', 'no', 'taken'].includes(mark))),
+      notes: Object.fromEntries(entries(data.notes).filter(([, note]) => typeof note === 'string' && note.trim()).map(([number, note]) => [number, note.slice(0, 160)]))};
+  } catch { return null; }
+}
 function pickRows({event, roster, lines, board, teams, skills, saved}) {
   // Results at this event count once there are enough of them; before that, the season's.
   const here = lines.filter((row) => row.matches >= 3).length >= lines.length / 2 && lines.length > 0;
@@ -266,7 +282,7 @@ function pickRows({event, roster, lines, board, teams, skills, saved}) {
   return {rows, here, deep: strongest.length};
 }
 function pickList(holder, data) {
-  const {event, board} = data, saved = savedPicks(event);
+  const {event, board} = data, saved = savedPicks(event), sent = /^#picklist\/([\w-]{8,60000})$/.exec(location.hash), shared = sent && unpackPicks(sent[1]);
   const store = () => { try { localStorage.setItem(listKey(event), JSON.stringify(saved)); } catch {} };
   const season = event.seasonId;
   const draw = () => {
@@ -276,10 +292,12 @@ function pickList(holder, data) {
     const visible = rows.filter((row) => row.number !== saved.mine && !(saved.hide && ['taken', 'no'].includes(row.mark)));
     const taken = rows.filter((row) => row.mark === 'taken').length, wanted = rows.filter((row) => row.mark === 'want').sort((a, b) => (b.fit ?? 0) - (a.fit ?? 0));
     const button = (row, mark, label, title) => '<button type="button" class="mark-button" data-mark="' + mark + '" data-number="' + escape(row.number) + '" aria-pressed="' + (row.mark === mark) + '" title="' + title + '">' + label + '</button>';
-    holder.innerHTML = '<div class="pick-setup"><label>Your team <select data-mine><option value="">Choose…</option>' + rows.map((row) => row.number).sort((a, b) => a.localeCompare(b, undefined, {numeric: true})).map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
+    const offered = shared && location.hash.startsWith('#picklist/') ? [Object.keys(shared.marks).length, Object.keys(shared.notes).length] : null;
+    holder.innerHTML = (offered ? '<div class="shared-list" role="status"><p><b>Someone shared a pick list with you.</b> It has ' + offered[0] + (offered[0] === 1 ? ' mark' : ' marks') + ' and ' + offered[1] + (offered[1] === 1 ? ' note.' : ' notes.') + (Object.keys(saved.marks).length + Object.keys(saved.notes).length ? ' Using it replaces your own list for this event.' : '') + '</p><button type="button" data-use-shared>Use this list</button><button type="button" class="quiet-button" data-skip-shared>No thanks</button></div>' : '') +
+      '<div class="pick-setup"><label>Your team <select data-mine><option value="">Choose…</option>' + rows.map((row) => row.number).sort((a, b) => a.localeCompare(b, undefined, {numeric: true})).map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
       WANTS.map(([label, key]) => '<div class="want"><span>' + label + '</span><div role="group" aria-label="How much ' + label.toLowerCase() + ' matters">' + LEVELS.map((name, level) => '<button type="button" data-want="' + key + '" data-level="' + level + '" aria-pressed="' + (saved.wants[key] === level) + '" title="' + name + '" aria-label="' + name + '"></button>').join('') + '</div></div>').join('') + '</div>' +
-      '<p class="stat-note">' + (here ? 'Uses results from this event, plus each team’s season rating and best Skills runs.' : 'Uses this season’s results. It switches to this event’s once most teams have played three matches.') + ' Your marks and notes are saved in this browser only.</p>' +
-      '<div class="pick-actions"><label><input type="checkbox" data-hide' + (saved.hide ? ' checked' : '') + '> Hide taken and no</label><button type="button" data-copy>Copy my list</button>' + (Object.keys(saved.marks).length || Object.keys(saved.notes).length ? '<button type="button" data-reset>Clear marks</button>' : '') +
+      '<p class="stat-note">' + (here ? 'Uses results from this event, plus each team’s season rating and best Skills runs.' : 'Uses this season’s results. It switches to this event’s once most teams have played three matches.') + ' Your marks and notes stay in this browser unless you share them.</p>' +
+      '<div class="pick-actions"><label><input type="checkbox" data-hide' + (saved.hide ? ' checked' : '') + '> Hide taken and no</label><button type="button" data-copy>Copy my list</button><button type="button" data-share-list title="A link that opens your marks and notes on a teammate’s device">Share with team</button>' + (Object.keys(saved.marks).length || Object.keys(saved.notes).length ? '<button type="button" data-reset>Clear marks</button>' : '') +
         '<span class="muted">' + wanted.length + ' wanted, ' + taken + ' taken</span></div>' +
       S.table(visible, [
         {key: 'fit', label: 'Fit', title: 'How well the team matches what you chose above, 0 to 100, compared with everyone here', format: (row) => '<b>' + whole(row.fit) + '</b>'},
@@ -295,7 +313,13 @@ function pickList(holder, data) {
   draw();
   holder.onclick = (click) => {
     const want = click.target.closest('[data-want]'), mark = click.target.closest('[data-mark]');
-    if (want) saved.wants[want.dataset.want] = Number(want.dataset.level);
+    if (click.target.closest('[data-use-shared], [data-skip-shared]')) {
+      if (click.target.closest('[data-use-shared]')) Object.assign(saved, shared);
+      rememberSection('picklist');
+    } else if (click.target.closest('[data-share-list]')) {
+      shareLink(click.target, location.origin + location.pathname + location.search + '#picklist/' + packPicks(saved), shortEvent(event.name) + ' pick list');
+      return;
+    } else if (want) saved.wants[want.dataset.want] = Number(want.dataset.level);
     else if (mark) { const {number} = mark.dataset; if (saved.marks[number] === mark.dataset.mark) delete saved.marks[number]; else saved.marks[number] = mark.dataset.mark; }
     else if (click.target.closest('[data-reset]')) {
       if (!confirm('Clear every mark and note for this event?')) return;
@@ -365,5 +389,5 @@ async function matchCard(match, {season, event, standings}) {
   if (matchCard.token === token && dialog.open) draw();
 }
 
-globalThis.solarTools = {compare, predict, simulate, forecastTable, pickList, pickRows, savedPicks, matchCard, expectedScore, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
+globalThis.solarTools = {compare, predict, simulate, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, expectedScore, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
 })();

@@ -39,6 +39,28 @@ function teamMatches(matches, number, board) {
 }
 const results = (row) => row.out ? 'DQ' : row.own > row.other ? 'W' : row.own < row.other ? 'L' : 'T';
 
+// An event as a calendar file: whole days, because start times are not published.
+function calendarFile(event, link) {
+  const text = (value) => String(value || '').replace(/[\\;,]/g, (mark) => '\\' + mark).replace(/\r?\n/g, '\\n'), day = (value) => String(value).slice(0, 10).replaceAll('-', '');
+  const last = new Date(String(event.end || event.start).slice(0, 10) + 'T00:00:00Z');
+  last.setUTCDate(last.getUTCDate() + 1);
+  const place = [event.location?.venue, event.location?.address1, event.location?.city, event.location?.region, event.location?.country].filter(Boolean).join(', ');
+  // Lines longer than 75 bytes go on in the next one, after a space.
+  const fold = (line) => { const out = ['']; let size = 0; for (const letter of line) { const own = new TextEncoder().encode(letter).length; if (size + own > 73) { out.push(' '); size = 1; } out[out.length - 1] += letter; size += own; } return out.join('\r\n'); };
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SolarScout//Events//EN', 'BEGIN:VEVENT', 'UID:' + text(event.sku) + '@skyloft.tech', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''),
+    'DTSTART;VALUE=DATE:' + day(event.start), 'DTEND;VALUE=DATE:' + day(last.toISOString()), 'SUMMARY:' + text(event.name), ...(place ? ['LOCATION:' + text(place)] : []), 'URL:' + link, 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+}
+
+// Alerts come from this open page, so they need it to stay open (it may be in the background).
+const alerted = new Set();
+let alertsFor = '';
+function remind(holder, row, event) {
+  const {time, match} = row || {}, minutes = Math.round((time - Date.now()) / 60000);
+  if (alertsFor !== holder.dataset.team + event.sku || globalThis.Notification?.permission !== 'granted' || !(minutes >= 0 && minutes <= 10) || alerted.has(match.id)) return;
+  alerted.add(match.id);
+  const note = new Notification(match.name + (minutes < 1 ? ' is now' : ' in ' + minutes + ' min'), {body: [(row.color === 'red' ? 'Red' : 'Blue') + ' with ' + (row.partners.join(' and ') || 'no partner yet'), 'against ' + row.rivals.join(' and '), match.field].filter(Boolean).join(', '), tag: event.sku + match.id});
+  note.onclick = () => { focus(); note.close(); };
+}
 let ticking, awake;
 function open(holder, data) {
   const {event, matches, standings, board, teams, roster} = data, season = event.seasonId;
@@ -52,13 +74,16 @@ function open(holder, data) {
   }
   const name = (number) => board?.get(number)?.teamName || (roster || []).find((team) => team.number === number)?.teamName || '';
   const picker = '<div class="pick-setup matchday-setup">' + (saved.mine ? '<strong class="pit-team">' + escape(saved.mine) + '</strong>' : '') + '<label>Your team <select data-mine><option value="">Choose…</option>' + numbers.map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
+    (saved.mine && matches.length && globalThis.Notification && Date.parse(event.end || event.start || '') + 864e5 > Date.now() ? '<button type="button" class="quiet-button" data-alerts aria-pressed="' + (alertsFor === saved.mine + event.sku) + '" title="A notification 10 minutes before each of your matches, as long as this page stays open">' + (alertsFor === saved.mine + event.sku ? 'Alerts on' : 'Alert me before matches') + '</button>' : '') +
     (saved.mine && holder.requestFullscreen ? '<button type="button" class="quiet-button" data-full>' + (document.fullscreenElement === holder ? 'Leave full screen' : 'Full screen') + '</button>' : '') + '</div>';
   const mine = saved.mine, row = rows.get(mine);
+  let upcomingMatch = null;
   holder.dataset.team = mine;
   if (!mine) {
     holder.innerHTML = picker + '<p class="status">Choose your team to see its next match, odds and likely finish.</p>';
   } else {
     const own = teamMatches(matches, mine, board), done = own.filter((entry) => entry.done), left = own.filter((entry) => !entry.done), next = left[0], over = Date.parse(event.end || '') + 864e5 < Date.now();
+    upcomingMatch = over ? null : next;
     const projection = left.some((entry) => entry.match.round === 'qualification') ? T.simulate(matches, standings).find((entry) => entry.number === mine) : null;
     const rate = (number) => { const here = rows.get(number); return here && Number.isFinite(here.opr) && here.wins + here.losses + here.ties >= 3 ? here : board?.get(number); };
     const about = (number) => { const here = rows.get(number), away = board?.get(number); return [here?.rank > 0 ? '#' + here.rank + ' here' : away?.rank ? '#' + away.rank.toLocaleString('en-US') + ' in the season' : '', Number.isFinite(rate(number)?.opr) ? 'OPR ' + one(rate(number).opr) : ''].filter(Boolean).join(', '); };
@@ -69,10 +94,15 @@ function open(holder, data) {
       (next.chance === null ? '' : '<p class="next-chance"><b>' + percent(next.chance) + '</b> chance to win</p>') + '</section>' : '';
     const played = row ? row.wins + row.losses + row.ties : 0, qualDone = done.filter((entry) => entry.match.round === 'qualification' && !entry.out), form = done.slice(-6);
     const finish = projection ? projection.best === projection.worst ? '#' + projection.best : '#' + projection.best + ' to ' + projection.worst : '';
-    holder.innerHTML = picker + upNext + '<div class="stats stat-tiles">' + (row ? tile('Rank', shown(row.rank), 'of ' + standings.length) + tile('Record', record(row), 'Qualifications') + tile('WP', shown(row.wp), played ? one(row.wp / played) + ' per match' : '') : '') +
+    // Where the season's ratings put this team among everyone here, shown until it has played.
+    const ratings = numbers.map((number) => board?.get(number)?.skill?.rating).filter(Number.isFinite), strength = board?.get(mine)?.skill?.rating, ownSeason = board?.get(mine);
+    const before = !done.length && Number.isFinite(strength) ? tile('Strength here', '#' + (ratings.filter((value) => value > strength).length + 1), 'By season OpenSkill rating', 'of ' + ratings.length) + (ownSeason.rank > 0 ? tile('Solar rank', '#' + ownSeason.rank.toLocaleString('en-US'), '') : '') +
+      tile('Season average', one(ownSeason.averagePoints), 'Average alliance score') + tile('Season high', whole(teams?.get(mine)?.high), '') + (teams?.get(mine) ? tile('Last ' + (teams.get(mine).recentWins + teams.get(mine).recentLosses), teams.get(mine).recentWins + '–' + teams.get(mine).recentLosses, 'Wins and losses') : '') : '';
+    const facts = before + (row ? tile('Rank', shown(row.rank), 'of ' + standings.length) + tile('Record', record(row), 'Qualifications') + tile('WP', shown(row.wp), played ? one(row.wp / played) + ' per match' : '') : '') +
         (projection ? tile('Likely finish', finish, Math.round(100 * projection.eight) + '% chance of top 8') : '') +
         (qualDone.length ? tile('Average score', one(S.mean(qualDone.map((entry) => entry.own))), 'Best ' + Math.max(...qualDone.map((entry) => entry.own))) : '') +
-        (form.length ? tile('Last ' + form.length, form.map(results).join(' '), '') : '') + '</div>' +
+        (form.length ? tile('Last ' + form.length, form.map(results).join(' '), '') : '');
+    holder.innerHTML = picker + upNext + (facts ? '<div class="stats stat-tiles">' + facts + '</div>' : '') +
       (own.length ? block('Matches', next && !over ? left.length + ' still to play.' : '', S.table(own.map((entry, index) => ({...entry, index})), [
         {key: 'index', label: 'Match', text: true, low: true, format: (entry) => '<button type="button" class="match-name" data-open-match="' + rememberMatch(entry.match, season) + '">' + escape(entry.match.name) + '</button>'},
         {key: 'time', label: 'Time', text: true, low: true, sort: (entry) => entry.time || null, format: (entry) => escape(clock(entry.time)) || '—'},
@@ -100,7 +130,17 @@ function open(holder, data) {
     }
   }
   holder.onchange = (change) => { if (change.target.matches('[data-mine]')) { saved.mine = change.target.value; store(); open(holder, data); } };
-  holder.onclick = (click) => {
+  holder.onclick = async (click) => {
+    const alerts = click.target.closest('[data-alerts]');
+    if (alerts) {
+      if (alertsFor === mine + event.sku) alertsFor = '';
+      else if (await Notification.requestPermission().catch(() => '') === 'granted') alertsFor = mine + event.sku;
+      else { alerts.textContent = 'Allow notifications for this site first'; return; }
+      alerts.setAttribute('aria-pressed', String(Boolean(alertsFor)));
+      alerts.textContent = alertsFor ? 'Alerts on' : 'Alert me before matches';
+      remind(holder, upcomingMatch, event);
+      return;
+    }
     if (!click.target.closest('[data-full]')) return;
     if (document.fullscreenElement) document.exitFullscreen(); else holder.requestFullscreen().catch(() => {});
   };
@@ -117,6 +157,7 @@ function open(holder, data) {
     if (!holder.isConnected) return clearInterval(ticking);
     const label = holder.querySelector('[data-until]');
     if (label?.dataset.until) label.textContent = until(Number(label.dataset.until));
+    remind(holder, upcomingMatch, event);
   }, 10000);
 }
 
@@ -213,5 +254,5 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
     draw();
   };
 }
-globalThis.solarMatchday = {open, until, teamMatches, allianceCount, bracketOrder, titleOdds, selection, planner};
+globalThis.solarMatchday = {calendarFile, open, until, teamMatches, allianceCount, bracketOrder, titleOdds, selection, planner};
 })();

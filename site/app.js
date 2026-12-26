@@ -729,6 +729,15 @@ function sectionFromAddress(keys) {
   const wanted = location.hash.slice(1).split('/')[0];
   return keys.includes(wanted) ? wanted : null;
 }
+// Phones open their own share menu; elsewhere the link is copied.
+async function shareLink(button, url = location.href, title = document.title) {
+  const say = (text) => { button.dataset.name ??= button.textContent; button.textContent = text; clearTimeout(button.timer); button.timer = setTimeout(() => { button.textContent = button.dataset.name; }, 1800); };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { return await navigator.share({title, url}); } catch (error) { if (error.name === 'AbortError') return; }
+  }
+  await navigator.clipboard.writeText(url).then(() => say('Link copied'), () => say('Could not copy'));
+}
+document.addEventListener('click', (event) => { const button = event.target.closest('[data-share]'); if (button) shareLink(button); });
 function rememberSection(key) {
   history.replaceState(history.state, '', location.pathname + location.search + '#' + key);
   routed = location.href;
@@ -1390,7 +1399,8 @@ function renderEvent(data, loadExtras) {
     '</select></label>' : '';
   ui.detail.innerHTML = '<div class="detail-intro"><a class="back-link" href="/#events">← Events</a><h1 title="' + escape(event.name) + '">' + escape(shortEvent(event.name)) + '</h1><p>' +
     escape([dateRange(event), locationText(event.location)].filter(Boolean).join(' · ')) + '</p>' +
-    '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-event="' + escape(event.sku) + '" data-name="' + escape(event.name) + '">☆ Favorite</button></div>' +
+    '<div class="detail-actions">' + (upcoming ? '<button type="button" class="quiet-button" id="addToCalendar">Add to calendar</button>' : '') + '<button type="button" class="quiet-button" data-share>Share</button>' +
+    '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-event="' + escape(event.sku) + '" data-name="' + escape(event.name) + '">☆ Favorite</button></div></div>' +
     '<div class="detail-toolbar event-toolbar"><div class="detail-tabs" role="group" aria-label="Event sections">' +
     '<span class="nav-indicator" aria-hidden="true"></span>' +
     sections.map(([key, label]) => '<button type="button" data-section="' + key + '" aria-pressed="' +
@@ -1659,6 +1669,7 @@ function renderEvent(data, loadExtras) {
       });
     }
   }
+  $('addToCalendar')?.addEventListener('click', () => solarStats.saveFile(event.sku + '.ics', solarMatchday.calendarFile(event, location.origin + '/event/' + encodeURIComponent(event.sku)), 'text/calendar;charset=utf-8'));
   $('showMetrics').addEventListener('click', () => $('metricsDialog').showModal());
   renderSection();
   if (upcoming) loadRoster();
@@ -1988,7 +1999,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   ui.detail.innerHTML = '<div class="detail-intro"><a class="back-link" href="/#teams">← Teams</a><h1>' + escape(team.number) + '</h1>' +
     (team.teamName ? '<p class="team-name">' + escape(team.teamName) + '</p>' : '') + '<p>' +
     escape([team.organization, locationText(team.location)].filter(Boolean).join(' · ')) + '</p>' +
-    '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button></div>' +
+    '<div class="detail-actions"><button type="button" class="quiet-button" data-share>Share</button><button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button></div></div>' +
     '<p class="team-tools"><a href="/#insights/compare/' + encodeURIComponent(team.number) + '">Compare with another team</a><a href="/#insights/predict/' + encodeURIComponent(team.number) + '">Predict a match</a></p>' +
     '<section class="panel" id="officialStats"><div class="detail-toolbar"><h2>Season</h2><select id="teamSeason" aria-label="Season"></select></div>' +
     '<div class="stats season-stats">' + slot('solar', 'Solar rank') + slot('skills', 'Skills rank') + headline + '</div>' +
