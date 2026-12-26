@@ -73,7 +73,8 @@ body.sv-body .group-title a{color:#fff;font-size:.82rem;font-weight:650;text-dec
 .rating-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .rating-table th,.rating-table td{padding:10px 6px;text-align:right}
 .rating-table th:first-child,.rating-table td:first-child{text-align:left}
-.rating-table tr.extra{display:none}.rating-table.open tr.extra{display:table-row}
+body.sv-body .sv-main .rating-table{display:table}body.sv-body .sv-main .rating-table thead{display:table-header-group}body.sv-body .sv-main .rating-table tbody{display:table-row-group}body.sv-body .sv-main .rating-table tr{display:table-row}body.sv-body .sv-main .rating-table tr :is(th,td){display:table-cell;padding:10px 6px;text-align:right}body.sv-body .sv-main .rating-table tr :is(th,td):first-child{text-align:left}
+body.sv-body .sv-main .rating-table:not(.open) tr.extra{display:none}
 #all-ratings{margin-top:14px}
 </style><link rel="stylesheet" href="/scoutvision/solar-theme.css?v=10">
 <script src="/profile.js?v=account-5" defer></script>
