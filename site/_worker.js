@@ -286,6 +286,8 @@ async function publishMatch(request, env) {
     {headers: {'Cache-Control': 'no-store'}});
 }
 
+const TEST_UPLOAD = /rate.?limit|\btest\b.*\bdelete\b|[<>]/i;
+
 async function matches(request, env, url, ctx) {
   if (!env.MATCHES) return error('Published matches are not set up yet.', 503);
   const rest = url.pathname.slice('/api/scoutvision/matches'.length).replace(/^\//, '');
@@ -305,7 +307,7 @@ async function matches(request, env, url, ctx) {
   }
   if (request.method !== 'GET') return error('Method not allowed.', 405);
   const cache = globalThis.caches?.default;
-  const cacheKey = new Request(new URL('/solar-matches-v1' + url.pathname + url.search, url.origin));
+  const cacheKey = new Request(new URL('/solar-matches-v2' + url.pathname + url.search, url.origin));
   const cached = cache ? await cache.match(cacheKey).catch(() => null) : null;
   if (cached) return cached;
   let response;
@@ -319,9 +321,10 @@ async function matches(request, env, url, ctx) {
     const sku = (url.searchParams.get('sku') || '').toUpperCase();
     const team = (url.searchParams.get('team') || '').toUpperCase();
     const prefix = SKU_PATTERN.test(sku) ? `event:${sku}:` : TEAM_PATTERN.test(team) ? `team:${team}:` : 'recent:';
-    const listing = await env.MATCHES.list({prefix, limit: 200});
-    const rows = listing.keys.map(key => key.metadata).filter(Boolean)
-      .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    // Test uploads stay stored but are not listed, and do not use up the 200 places.
+    const listing = await env.MATCHES.list({prefix, limit: 1000});
+    const rows = listing.keys.map(key => key.metadata).filter(row => row && !TEST_UPLOAD.test(`${row.r} ${row.ev}`))
+      .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 200);
     response = Response.json({matches: rows}, {headers: {'Cache-Control': 'public, max-age=60'}});
   }
   if (cache) ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));

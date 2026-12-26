@@ -75,3 +75,12 @@ test('published rankings and calendars work without a Railway origin', async () 
     assert.deepEqual(await response.json(), {snapshot: true});
   }
 });
+
+test('test uploads are left out of the match list, real matches stay', async () => {
+  globalThis.caches = undefined;
+  const row = (r, at) => ({metadata: {id: r, r, ev: 'Test Valley Open', at}});
+  const keys = [row('RATE LIMIT TEST — delete', '5'), row('"><svg onload=alert(2)>', '4'), row('Qualifier #2', '3'), row('Final #1-1', '2'), {}];
+  const response = await worker.fetch(new Request('https://skyloft.tech/api/scoutvision/matches'),
+    {MATCHES: {list: async () => ({keys})}}, {waitUntil: () => {}});
+  assert.deepEqual((await response.json()).matches.map((match) => match.r), ['Qualifier #2', 'Final #1-1']);
+});
