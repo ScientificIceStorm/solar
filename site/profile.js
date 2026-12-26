@@ -27,18 +27,18 @@
   function favorites(session = current) {
     return session ? lists(session.user.user_metadata?.favorites) : localFavorites();
   }
-  let moving = false;
-  async function moveFavorites() {
+  // Each save writes both whole lists, so saves run one after another, each from the newest lists.
+  let saving = Promise.resolve();
+  const inTurn = (work) => (saving = saving.then(work).catch(() => {}));
+  const moveFavorites = () => inTurn(async () => {
     const local = localFavorites();
-    if (moving || !local.teams.length && !local.events.length) return;
-    moving = true;
+    if (!current || !local.teams.length && !local.events.length) return;
     const saved = favorites();
     const known = new Set(saved.events.map((event) => event.sku));
     const data = await saveData({favorites: {teams: [...new Set([...saved.teams, ...local.teams])].slice(-LIMIT),
       events: [...saved.events, ...local.events.filter((event) => !known.has(event.sku))].slice(-LIMIT)}});
     try { if (data) localStorage.removeItem(LOCAL); } catch {}
-    moving = false;
-  }
+  });
   // Every page's favourite buttons show whether that team or event is saved.
   function syncFavorites() {
     const saved = favorites();
@@ -162,6 +162,9 @@
   };
   async function toggleFavorite(kind, item) {
     if (!current && remembered()) await connect().catch(() => {});
+    return inTurn(() => changeFavorite(kind, item));
+  }
+  async function changeFavorite(kind, item) {
     const saved = favorites();
     if (kind === 'team') {
       saved.teams = saved.teams.includes(item) ? saved.teams.filter((team) => team !== item) : [...saved.teams, item].slice(-LIMIT);

@@ -37,6 +37,8 @@ function teamMatches(matches, number, board) {
       done: Boolean(match.completed && own.score >= 0 && other?.score >= 0), out, chance: chance === null ? null : color === 'red' ? chance : 1 - chance, time: startOf(match)};
   });
 }
+// The first match still open after the last one played: an earlier one without a score was skipped.
+const nextMatch = (own) => own.slice(own.findLastIndex((entry) => entry.done) + 1).find((entry) => !entry.done) || own.find((entry) => !entry.done);
 const results = (row) => row.out ? 'DQ' : row.own > row.other ? 'W' : row.own < row.other ? 'L' : 'T';
 
 // An event as a calendar file: whole days, because start times are not published.
@@ -54,11 +56,14 @@ function calendarFile(event, link) {
 // Alerts come from this open page, so they need it to stay open (it may be in the background).
 const alerted = new Set();
 let alertsFor = '';
+// Every match left is checked, because results do not refresh while the page is in the background.
+const remindAll = (holder, rows, event) => rows.forEach((row) => remind(holder, row, event));
 function remind(holder, row, event) {
-  const {time, match} = row || {}, minutes = Math.round((time - Date.now()) / 60000);
+  const {time, match} = row, minutes = Math.round((time - Date.now()) / 60000);
   if (alertsFor !== holder.dataset.team + event.sku || globalThis.Notification?.permission !== 'granted' || !(minutes >= 0 && minutes <= 10) || alerted.has(match.id)) return;
   alerted.add(match.id);
-  const note = new Notification(match.name + (minutes < 1 ? ' is now' : ' in ' + minutes + ' min'), {body: [(row.color === 'red' ? 'Red' : 'Blue') + ' with ' + (row.partners.join(' and ') || 'no partner yet'), 'against ' + row.rivals.join(' and '), match.field].filter(Boolean).join(', '), tag: event.sku + match.id});
+  let note;
+  try { note = new Notification(match.name + (minutes < 1 ? ' is now' : ' in ' + minutes + ' min'), {body: [(row.color === 'red' ? 'Red' : 'Blue') + ' with ' + (row.partners.join(' and ') || 'no partner yet'), 'against ' + row.rivals.join(' and '), match.field].filter(Boolean).join(', '), tag: event.sku + match.id}); } catch { return; }
   note.onclick = () => { focus(); note.close(); };
 }
 let ticking, awake;
@@ -74,16 +79,16 @@ function open(holder, data) {
   }
   const name = (number) => board?.get(number)?.teamName || (roster || []).find((team) => team.number === number)?.teamName || '';
   const picker = '<div class="pick-setup matchday-setup">' + (saved.mine ? '<strong class="pit-team">' + escape(saved.mine) + '</strong>' : '') + '<label>Your team <select data-mine><option value="">Choose…</option>' + numbers.map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
-    (saved.mine && matches.length && globalThis.Notification && Date.parse(event.end || event.start || '') + 864e5 > Date.now() ? '<button type="button" class="quiet-button" data-alerts aria-pressed="' + (alertsFor === saved.mine + event.sku) + '" title="A notification 10 minutes before each of your matches, as long as this page stays open">' + (alertsFor === saved.mine + event.sku ? 'Alerts on' : 'Alert me before matches') + '</button>' : '') +
+    (saved.mine && matches.length && globalThis.Notification && !/Android/i.test(navigator.userAgent) && Date.parse(event.end || event.start || '') + 864e5 > Date.now() ? '<button type="button" class="quiet-button" data-alerts aria-pressed="' + (alertsFor === saved.mine + event.sku) + '" title="A notification 10 minutes before each of your matches, as long as this page stays open">' + (alertsFor === saved.mine + event.sku ? 'Alerts on' : 'Alert me before matches') + '</button>' : '') +
     (saved.mine && holder.requestFullscreen ? '<button type="button" class="quiet-button" data-full>' + (document.fullscreenElement === holder ? 'Leave full screen' : 'Full screen') + '</button>' : '') + '</div>';
   const mine = saved.mine, row = rows.get(mine);
-  let upcomingMatch = null;
+  let toPlay = [];
   holder.dataset.team = mine;
   if (!mine) {
     holder.innerHTML = picker + '<p class="status">Choose your team to see its next match, odds and likely finish.</p>';
   } else {
-    const own = teamMatches(matches, mine, board), done = own.filter((entry) => entry.done), left = own.filter((entry) => !entry.done), next = left[0], over = Date.parse(event.end || '') + 864e5 < Date.now();
-    upcomingMatch = over ? null : next;
+    const own = teamMatches(matches, mine, board), done = own.filter((entry) => entry.done), left = own.filter((entry) => !entry.done), next = nextMatch(own), over = Date.parse(event.end || '') + 864e5 < Date.now();
+    toPlay = over ? [] : left;
     const projection = left.some((entry) => entry.match.round === 'qualification') ? T.simulate(matches, standings).find((entry) => entry.number === mine) : null;
     const rate = (number) => { const here = rows.get(number); return here && Number.isFinite(here.opr) && here.wins + here.losses + here.ties >= 3 ? here : board?.get(number); };
     const about = (number) => { const here = rows.get(number), away = board?.get(number); return [here?.rank > 0 ? '#' + here.rank + ' here' : away?.rank ? '#' + away.rank.toLocaleString('en-US') + ' in the season' : '', Number.isFinite(rate(number)?.opr) ? 'OPR ' + one(rate(number).opr) : ''].filter(Boolean).join(', '); };
@@ -104,7 +109,7 @@ function open(holder, data) {
         (form.length ? tile('Last ' + form.length, form.map(results).join(' '), '') : '');
     holder.innerHTML = picker + upNext + (facts ? '<div class="stats stat-tiles">' + facts + '</div>' : '') +
       (own.length ? block('Matches', next && !over ? left.length + ' still to play.' : '', S.table(own.map((entry, index) => ({...entry, index})), [
-        {key: 'index', label: 'Match', text: true, low: true, format: (entry) => '<button type="button" class="match-name" data-open-match="' + rememberMatch(entry.match, season) + '">' + escape(entry.match.name) + '</button>'},
+        {key: 'index', label: 'Match', text: true, low: true, format: (entry) => '<button type="button" class="match-label match-name" data-open-match="' + rememberMatch(entry.match, season) + '">' + escape(entry.match.name) + '</button>'},
         {key: 'time', label: 'Time', text: true, low: true, sort: (entry) => entry.time || null, format: (entry) => escape(clock(entry.time)) || '—'},
         {key: 'partners', label: 'With', text: true, format: (entry) => '<span class="' + entry.color + '">' + (entry.partners.map((team) => teamLink(team, season)).join(' ') || '—') + '</span>'},
         {key: 'rivals', label: 'Against', text: true, format: (entry) => '<span class="' + (entry.color === 'red' ? 'blue' : 'red') + '">' + entry.rivals.map((team) => teamLink(team, season)).join(' ') + '</span>'},
@@ -138,7 +143,7 @@ function open(holder, data) {
       else { alerts.textContent = 'Allow notifications for this site first'; return; }
       alerts.setAttribute('aria-pressed', String(Boolean(alertsFor)));
       alerts.textContent = alertsFor ? 'Alerts on' : 'Alert me before matches';
-      remind(holder, upcomingMatch, event);
+      remindAll(holder, toPlay, event);
       return;
     }
     if (!click.target.closest('[data-full]')) return;
@@ -157,7 +162,7 @@ function open(holder, data) {
     if (!holder.isConnected) return clearInterval(ticking);
     const label = holder.querySelector('[data-until]');
     if (label?.dataset.until) label.textContent = until(Number(label.dataset.until));
-    remind(holder, upcomingMatch, event);
+    remindAll(holder, toPlay, event);
   }, 10000);
 }
 
@@ -208,10 +213,18 @@ function selection(ranked, count, picks, strength) {
 }
 function planner(holder, {event, standings, board, trends, actual = []}) {
   const playoffs = (trends?.rounds || []).filter((row) => row.round !== 'qualification' && row.forecast), rated = S.sum(playoffs.map((row) => row.forecast));
-  const saved = T.savedPicks(event), season = event.seasonId, key = 'solar-alliances:' + event.sku;
-  const ranked = standings.filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).map((row) => row.team.number), rank = new Map(ranked.map((number, index) => [number, index + 1]));
+  const saved = T.savedPicks(event), season = event.seasonId;
+  let ranked = standings.filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).map((row) => row.team.number);
+  const rank = new Map(ranked.map((number, index) => [number, index + 1]));
   if (ranked.length < 4) { holder.innerHTML = '<p class="status">Playoff pairings have not been posted.</p>'; return; }
   const real = actual.length && actual.every((row) => row.teams.length === 2) ? {count: actual.length, picks: Object.fromEntries(actual.map((row) => row.teams))} : null;
+  // A plan made before the playoffs is kept apart from changes to the real alliances.
+  const key = (real ? 'solar-what-if:' : 'solar-alliances:') + event.sku;
+  if (real) {
+    const took = new Set(actual.flatMap((row) => row.teams));
+    // Teams that left before the selection can still be tried as partners, but were never captains.
+    ranked = [...ranked.filter((number) => took.has(number)), ...ranked.filter((number) => !took.has(number))];
+  }
   const fresh = () => real ? {count: real.count, picks: {...real.picks}} : {count: allianceCount(ranked.length), picks: {}};
   let state = fresh();
   try { state = {...state, ...JSON.parse(localStorage.getItem(key) || 'null')}; } catch {}
@@ -254,5 +267,5 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
     draw();
   };
 }
-globalThis.solarMatchday = {calendarFile, open, until, teamMatches, allianceCount, bracketOrder, titleOdds, selection, planner};
+globalThis.solarMatchday = {calendarFile, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, selection, planner};
 })();

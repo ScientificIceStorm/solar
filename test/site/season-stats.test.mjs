@@ -191,3 +191,10 @@ test('a calendar file covers whole days and keeps every line short', () => {
   assert.match(file, /LOCATION:Orlando\\, Florida\r\n/);
   assert.ok(file.split('\r\n').every((line) => new TextEncoder().encode(line).length <= 75));
 });
+
+test('a match that was skipped does not stay the next one', () => {
+  const {nextMatch} = page.solarMatchday, row = (id, done) => ({id, done});
+  assert.equal(nextMatch([row(1, true), row(2, false), row(3, true), row(4, false), row(5, false)]).id, 4);
+  assert.equal(nextMatch([row(1, true), row(2, false), row(3, true)]).id, 2);
+  assert.equal(nextMatch([row(1, true)]), undefined);
+});

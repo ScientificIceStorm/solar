@@ -133,7 +133,7 @@ Map<String, Map<String, Object?>> solarTrends({
     final finished = event.end != null && _dayAfter(event.end!).isBefore(now);
     final champions = finished ? _champions(played) : const <String>[];
     for (final team in champions) {
-      teams[team]!.titles++;
+      teams[team]?.titles++;
     }
     eventRows[event.sku] = [
       attending.length,
@@ -498,6 +498,8 @@ List<String> _champions(List<_Played> played) {
   for (final match in finals.where((match) => match.division == division)) {
     if (match.margin == 0) continue;
     final winner = key(match.redScore > match.blueScore ? match.red : match.blue);
+    // A final posted without its team numbers cannot name a champion.
+    if (winner.isEmpty) continue;
     wins[winner] = (wins[winner] ?? 0) + 1;
   }
   if (wins.isEmpty) return const [];

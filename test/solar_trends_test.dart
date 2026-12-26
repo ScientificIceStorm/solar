@@ -96,6 +96,22 @@ void main() {
     expect(team('3A')['autoPoints'], isNull);
   });
 
+  test('a final without team numbers names no champion', () {
+    final rows = [
+      _row(1, ['1A', '2A'], 60, 40, ['3A', '4A']),
+      _row(2, [], 50, 20, ['3A', '4A'], round: 5),
+    ];
+    final odd = solarTrends(
+      season: 204,
+      events: [event],
+      rows: rows,
+      board: const [],
+      autoPoints: const {},
+      now: _start.add(const Duration(days: 9)),
+    );
+    expect(((odd['trends']!['events'] as Map)['RE-V5RC-26-0007'] as List)[9], isNot(contains('A')));
+  });
+
   test('takes the overconfidence out of a forecast', () {
     final calibration = (trends['calibration'] as List).cast<Map>();
     expect(calibration.map((row) => row['from']), [50, 55, 60, 65, 70, 75, 80, 85]);
