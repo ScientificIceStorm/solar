@@ -383,7 +383,10 @@ $("match-form").onsubmit=async event=>{
     },current.signal);
     const id=crypto.randomUUID();
     const setup={start:meta.start, driver:meta.driver, end:meta.end, wall:meta.wall, corners:meta.corners, robots:meta.robots};
-    await access("replays","put",{id,event:meta.event,round:meta.round,date:Date.now(),video:file,data,setup});
+    // Kept with the replay, so the official score can be found later when it is not posted yet.
+    const known=officialMatch?.sku && officialMatch.round===meta.round && officialMatch.names===names().join()?
+      {sku:officialMatch.sku,division:officialMatch.division,matchId:officialMatch.matchId}:null;
+    await access("replays","put",{id,event:meta.event,round:meta.round,date:Date.now(),video:file,data,setup,official:known});
     await refreshLibrary();
     const link=document.createElement("a");
     link.href="/scoutvision/replay/?id="+id;
@@ -606,7 +609,7 @@ async function restoreReplay(id) {
     $("event").value = entry.event;
     $("round").value = entry.round;
     entry.data.teams.forEach((team,i)=>{ $("team-"+i).value=team.team; });
-    officialMatch={event:entry.event,round:entry.round,names:names().join()};
+    officialMatch={...entry.official,event:entry.event,round:entry.round,names:names().join()};
     officialFinal=entry.data.finalScore;
     $("detector-choice").value="auto";
     openVideo(entry.video);

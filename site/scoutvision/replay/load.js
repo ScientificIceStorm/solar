@@ -1,5 +1,6 @@
 import {access} from "../import/storage.js?v=load11";
-import {showTeams} from "./team-panel.js?v=reader1";
+import {findOfficial} from "../import/official.js?v=1";
+import {showTeams} from "./team-panel.js?v=official1";
 
 // Two kinds of replay open here:
 //   ?id=<uuid>     a replay saved in this browser by the Match studio (with its video file);
@@ -53,9 +54,10 @@ try {
     const record = await publishedRecord(published);
     const meta = record.meta;
     data = record.replay;
-    data.finalScore = meta.official || data.finalScore;
     data.videoFile = "";
-    const video = await matchVideo(meta);
+    // Asked for again: the score may have been posted or corrected after the match was published.
+    const [video, official] = await Promise.all([matchVideo(meta), findOfficial(meta, meta.teams)]);
+    data.finalScore = official || (meta.official?.every(Number.isInteger) ? meta.official : data.finalScore);
     if (video) {
       // Replay time 0 is the start of autonomous; Solar's links open ~35 s before the match starts.
       data.youtube = {id: video.id, label: "Open on YouTube ↗"};
@@ -77,6 +79,11 @@ try {
     if (!uuid.test(key || "")) throw new Error("Choose a saved match from the Match studio.");
     const entry = await access("replays", "get", key);
     if (!entry) throw new Error("This replay is saved in the browser that created it.");
+    // Analyzed before the score was posted: look for it now, and keep it with the replay.
+    if (!entry.data.finalScore) {
+      entry.data.finalScore = await findOfficial(entry.official, entry.data.teams);
+      if (entry.data.finalScore) await access("replays", "put", entry).catch(() => {});
+    }
     entry.data.videoFile = URL.createObjectURL(entry.video);
     const rebuild = document.createElement("button");
     rebuild.type = "button";

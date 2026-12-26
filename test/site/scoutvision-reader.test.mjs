@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {explains, fieldPoints, floorPoint, makeCamera, sensible, solveCamera} from "../../site/scoutvision/import/camera.js";
+import {officialScore} from "../../site/scoutvision/import/official.js";
 import {CELLS, followGoal, followToggle, KINDS, letters, likelyTowers, pinsOf} from "../../site/scoutvision/import/towers.js";
 
 const WIDE = 1280, TALL = 720;
@@ -86,4 +87,16 @@ test("the scoreboard's BONUS label is read, and nothing is read where there is n
   assert.deepEqual(agreedBonus(["red", null, "red", "red"]), [12, 0]);
   assert.equal(agreedBonus(["red", "blue", "red", "blue", "red"]), null);
   assert.equal(agreedBonus(["red", "red"]), null);
+});
+
+test("the official score is used only for a finished match with the same teams", () => {
+  const side = (color, score, ...names) => ({color, score, teams:names.map(number => ({number}))});
+  const teams = [["1A","red"],["2B","red"],["3C","blue"],["4D","blue"]].map(([team, alliance]) => ({team, alliance}));
+  const event = row => ({matches:[{id:7, completed:true, alliances:[side("blue", 80, "4D", "3C"), side("red", 128, "1a", "2B")], ...row}]});
+  assert.deepEqual(officialScore(event(), 7, teams), [128, 80]);
+  assert.equal(officialScore(event(), 8, teams), null);
+  assert.equal(officialScore(event({completed:false}), 7, teams), null);
+  assert.equal(officialScore(event({alliances:[side("red", 128, "1A", "9Z"), side("blue", 80, "3C", "4D")]}), 7, teams), null);
+  assert.equal(officialScore(event({alliances:[side("red", null, "1A", "2B"), side("blue", 80, "3C", "4D")]}), 7, teams), null);
+  assert.equal(officialScore(null, 7, teams), null);
 });
