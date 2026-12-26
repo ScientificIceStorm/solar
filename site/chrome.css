@@ -11,7 +11,7 @@ html{overflow-x:clip}
   --s-card:#dfe9ff;--s-soft:#f6f7f9;--s-raised:#fff;--s-pill:#e4ecfd;
   --s-red:#c8364a;--s-blue:#2f5fd8;--s-red-card:#ffe8e8;--s-blue-card:#dfe9ff;
   --s-rule:#11182726;--s-bone:#edeff2;--s-bone-light:#f8f9fa;--s-shadow:0 12px 40px #1118271f;
-  --s-font:Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;--s-width:1160px;--s-gutter:24px;--s-ease:cubic-bezier(.2,.8,.2,1);
+  --s-font:Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;--s-width:100vw;--s-gutter:clamp(24px,3.4vw,84px);--s-ease:cubic-bezier(.2,.8,.2,1);
   color-scheme:light}
 :root[data-theme=dark]{
   --s-bg:#0f1217;--s-ink:#eef0f4;--s-sub:#b9bfca;--s-muted:#9ba2ae;--s-line:#252a33;
@@ -128,6 +128,23 @@ html{overflow-x:clip}
   body:has(.top-nav:not(.legal-nav)){padding-bottom:calc(64px + env(safe-area-inset-bottom))!important}
 }
 @media(prefers-reduced-motion:reduce){.platforms-menu,#profilePanel{animation:none!important}.nav-indicator,.platforms-toggle svg,.top-nav>*::after{transition:none!important}}
+
+/* ---- Moving between pages ----
+   The page cross-fades while the top bar stays put (its new copy is live, so the nav pill glides). A clicked
+   team or event name travels into the next page's title. */
+@view-transition{navigation:auto}
+:root body header.masthead{view-transition-name:masthead}
+::view-transition-group(masthead){z-index:10;animation:none}
+::view-transition-old(masthead){display:none}
+::view-transition-new(masthead){animation:none}
+@keyframes page-out{to{opacity:0}}
+@keyframes page-in{from{opacity:0;transform:translateY(10px)}}
+::view-transition-old(root){animation:page-out .14s ease-out both}
+::view-transition-new(root){animation:page-in .34s var(--s-ease) both}
+::view-transition-group(page-title){animation-duration:.38s;animation-timing-function:var(--s-ease)}
+::view-transition-old(page-title),::view-transition-new(page-title){width:auto;height:100%;overflow:clip}
+.theme-shift::view-transition-new(root){animation:page-out .25s reverse both}
+.theme-shift::view-transition-old(root){animation:none}
 
 /* Theme switch (theme.js): the page cross-fades as a whole, so nothing eases on its own underneath. */
 .theme-shift,.theme-shift *,.theme-shift::before,.theme-shift ::before,.theme-shift ::after{transition:none!important}

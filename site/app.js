@@ -52,6 +52,22 @@ function api(path, params, {quick = false} = {}) {
   return pendingApi.get(key);
 }
 
+// Answers from the last few minutes, so a page seen a moment ago opens at once. Live pages still
+// ask again on their own timers.
+const recentAnswers = new Map();
+function recentApi(path, params, minutes = 2) {
+  const key = path + '?' + new URLSearchParams(params);
+  const saved = recentAnswers.get(key);
+  if (saved && Date.now() - saved.at < minutes * 60000) return saved.promise;
+  const promise = api(path, params);
+  recentAnswers.set(key, {promise, at: Date.now()});
+  while (recentAnswers.size > 40) recentAnswers.delete(recentAnswers.keys().next().value);
+  // Failures and unfinished answers are not worth keeping.
+  promise.then((data) => { if (data?.partial || data?.updating || data?.matchesStale) recentAnswers.delete(key); },
+    () => recentAnswers.delete(key));
+  return promise;
+}
+
 // Most API calls retry quietly (the page keeps its loading skeleton) when the data service is
 // slow, rate-limited or briefly down, and falls back to the last copy this browser saw. Only a
 // request that keeps failing with nothing saved reaches the page as an error.
@@ -283,13 +299,13 @@ async function loadRows() {
     if (view === 'skills') {
       skillsEvents = new Map();
       // Event names for the "Set at" column; the table renders without them and fills in after.
-      api('events', {seasonId: params.seasonId}).then((events) => {
+      recentApi('events', {seasonId: params.seasonId}, 10).then((events) => {
         if (id !== loadId) return;
         skillsEvents = new Map(events.map((event) => [event.sku, event]));
         render();
       }).catch(() => {});
     }
-    const result = await api(source, params);
+    const result = await recentApi(source, params, 10);
     if (id !== loadId) return;
     rows = isRatingView() ? result.rows : view === 'skills' ?
       result.sort((a, b) => a.rank - b.rank) : result;
@@ -598,30 +614,113 @@ function dateLabelSafe(day) {
 
 function lookupTeam() {
   const number = ui.search.value.trim().toUpperCase();
-  if (seasonsReady && /^[A-Z0-9]{1,12}$/.test(number)) location.href = teamPath(number, ui.season.value);
+  if (seasonsReady && /^[A-Z0-9]{1,12}$/.test(number)) navigate(teamPath(number, ui.season.value), {title: number});
   else if (seasonsReady) status('Enter an exact team number, such as 98601B.');
 }
 
-// Tabs fade out, swap, and fade the next one in. The swap runs on a timer, not on the animation
-// finishing, so a page in a background tab (where animations pause) still switches.
+// ---- Moving between pages ----
+// Links to teams, events and the lists change the page in place: nothing reloads, the old page
+// cross-fades into the new one, and a clicked team or event name travels into the next page's title.
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const isRoute = (url) => url.origin === location.origin && (url.pathname === '/' || /^\/(team|event)\/[a-z0-9-]+$/i.test(url.pathname));
+let routed = location.href;
 let viewSwap = 0;
-function switchViewSmoothly() {
-  const main = document.querySelector('main');
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !main.animate) return switchView();
+// What the page being opened is called, so its title shows before its data arrives.
+let openingTitle = '';
+function showRoute({from, scroll = 0} = {}) {
+  routed = location.href;
   const token = ++viewSwap;
-  main.getAnimations().forEach((animation) => animation.cancel());
-  const out = main.animate([{opacity: 1}, {opacity: 0, transform: 'translateY(4px)'}],
-    {duration: 130, easing: 'ease-in', fill: 'forwards'});
-  setTimeout(() => {
+  const swap = () => {
     if (token !== viewSwap) return;
+    document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
+    if (!seasonsReady && !location.pathname.startsWith('/event/')) initialize();
     switchView();
-    scrollTo({top: 0, behavior: 'instant'});
-    out.cancel();
-    main.animate([{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}],
-      {duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)'});
-  }, 130);
+    scrollTo({top: scroll, behavior: 'instant'});
+    if (scroll) restoreScroll(scroll, token);
+  };
+  if (calm.matches || document.hidden || !document.startViewTransition) {
+    const main = document.querySelector('main');
+    swap();
+    if (!calm.matches) main.animate?.([{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)'});
+    return;
+  }
+  const travels = from && openingTitle;
+  if (travels) from.style.viewTransitionName = 'page-title';
+  const change = document.startViewTransition(() => {
+    if (travels) from.style.viewTransitionName = '';
+    swap();
+    const title = travels && ui.detail.querySelector('.detail-intro h1');
+    if (title) title.style.viewTransitionName = 'page-title';
+  });
+  change.ready.catch(() => {});
+  change.finished.finally(() => {
+    const title = ui.detail.querySelector('.detail-intro h1');
+    if (title) title.style.viewTransitionName = '';
+  });
 }
-window.addEventListener('hashchange', switchViewSmoothly);
+// Coming back to a page returns to where it was left, waiting for its content if need be.
+function restoreScroll(top, token) {
+  const until = Date.now() + 4000;
+  let moved = false;
+  const stop = () => { moved = true; };
+  for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(type, stop, {once: true, passive: true});
+  const step = () => {
+    if (moved || token !== viewSwap || Date.now() > until || Math.abs(scrollY - top) < 2) return;
+    if (document.documentElement.scrollHeight - innerHeight >= top) scrollTo({top, behavior: 'instant'});
+    else setTimeout(step, 60);
+  };
+  step();
+}
+function navigate(href, {from, title = ''} = {}) {
+  const url = new URL(href, location.href);
+  if (!isRoute(url)) { location.href = url.href; return; }
+  if (url.href === location.href) { scrollTo({top: 0, behavior: calm.matches ? 'instant' : 'smooth'}); return; }
+  rememberScroll();
+  openingTitle = /^\/(team|event)\//.test(url.pathname) ? title : '';
+  history.pushState({scroll: 0}, '', url);
+  showRoute({from});
+}
+const rememberScroll = () => { try { history.replaceState({...history.state, scroll: Math.round(scrollY)}, ''); } catch {} };
+history.scrollRestoration = 'manual';
+let scrollTimer;
+addEventListener('scroll', () => { clearTimeout(scrollTimer); scrollTimer = setTimeout(rememberScroll, 150); }, {passive: true});
+addEventListener('popstate', (event) => {
+  clearTimeout(scrollTimer);
+  openingTitle = '';
+  showRoute({scroll: event.state?.scroll || 0});
+});
+// Clicks on links to pages this script draws. Runs last, so anything that handled the click wins.
+addEventListener('click', (event) => {
+  if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const link = event.target.closest?.('a[href]');
+  if (!link || link.target || link.hasAttribute('download')) return;
+  const url = new URL(link.href);
+  if (!isRoute(url)) return;
+  event.preventDefault();
+  const named = link.matches('.team-link, .event-link') ? link : null;
+  navigate(url, {from: named, title: named ? named.textContent : link.dataset.title || ''});
+});
+// The next page's data is asked for as the button goes down, a moment before the click lands.
+addEventListener('pointerdown', (event) => {
+  const link = event.button ? null : event.target.closest?.('a[href]');
+  const page = link && !link.target && /^\/(team|event)\/([a-z0-9-]+)$/i.exec(new URL(link.href).pathname);
+  if (!page || new URL(link.href).origin !== location.origin) return;
+  const season = new URL(link.href).searchParams.get('season') || ui.season.value;
+  if (page[1] === 'event') recentApi('event', {sku: page[2], ...(/^\d+$/.test(season) ? {seasonId: season} : {})}).catch(() => {});
+  else if (/^\d+$/.test(season)) recentApi('team', {seasonId: season, number: page[2]}).catch(() => {});
+}, {passive: true});
+// The page address can name a section: /event/…#matches, /team/…#events.
+function sectionFromAddress(keys) {
+  const wanted = location.hash.slice(1).split('/')[0];
+  return keys.includes(wanted) ? wanted : null;
+}
+function rememberSection(key) {
+  history.replaceState(history.state, '', location.pathname + location.search + '#' + key);
+  routed = location.href;
+}
+
+// Back and forward are handled by popstate; what is left is the sign-in code asking for a redraw.
+window.addEventListener('hashchange', (event) => { if (!event.isTrusted || location.href !== routed) showRoute(); });
 ui.season.addEventListener('change', loadRows);
 ui.grade.addEventListener('change', loadRows);
 ui.region.addEventListener('change', () => { page = 0; render(); scrollListToTop(); });
@@ -730,7 +829,7 @@ ui.homeForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   clearTimeout(homeSearchTimer);
   const matches = await searchHome();
-  if (matches.length) location.href = matches[0][0];
+  if (matches.length) navigate(matches[0][0], {title: matches[0][1]});
 });
 ui.homeQuery.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowDown') {
@@ -989,8 +1088,10 @@ function bracket(matches, season) {
 function detailError(message, retry) {
   if (!retry && /^Loading /.test(message)) {
     // Page placeholder: a title bar, a row of stat tiles and a table, all shimmering.
+    const list = location.pathname.startsWith('/event/') ? ['events', 'Events'] : ['teams', 'Teams'];
     ui.detail.innerHTML = '<div class="detail-intro skeleton-intro" role="status" aria-label="' + escape(message) + '">' +
-      '<span class="sk sk-light" style="width:180px"></span><span class="sk sk-light sk-title"></span></div>' +
+      '<a class="back-link" href="/#' + list[0] + '">← ' + list[1] + '</a>' + (openingTitle ? '<h1>' + escape(openingTitle) + '</h1>' : '<span class="sk sk-light sk-title"></span>') +
+      '<span class="sk sk-light" style="width:260px;margin-top:8px"></span></div>' +
       '<section class="panel skeleton-panel"><div class="stats">' + '<span><i class="sk"></i><i class="sk sk-big"></i></span>'.repeat(4) + '</div>' +
       skeletonTable(['', '', '', '', ''], 6) + '</section>';
     return;
@@ -1026,7 +1127,7 @@ async function loadDetail(kind, code) {
       const query = {sku: code};
       if (/^\d+$/.test(season)) query.seasonId = season;
       if (params.has('division')) query.division = params.get('division');
-      const data = await api('event', query);
+      const data = await recentApi('event', query);
       if (id === detailId) {
         let extrasWanted = false;
         const extrasRequested = new Set();
@@ -1090,7 +1191,7 @@ async function loadDetail(kind, code) {
 
 async function loadTeamDetail(code, season, id) {
   const query = {seasonId: season, number: code};
-  const upcomingRequest = api('team', {...query, upcoming: 1}).then(
+  const upcomingRequest = recentApi('team', {...query, upcoming: 1}).then(
     data => Array.isArray(data.events) ? data.events : null, () => null);
   let complete = false;
   let identity;
@@ -1110,7 +1211,7 @@ async function loadTeamDetail(code, season, id) {
     });
     const stats = $('officialStats');
     const awp = stats.querySelector('[data-season-awp]');
-    awpRequest ||= api('team', {...query, awp: 1}).catch(() => null);
+    awpRequest ||= recentApi('team', {...query, awp: 1}, 10).catch(() => null);
     awpRequest.then((value) => {
       if (id !== detailId || !awp.isConnected) return;
       const missing = value?.missingDivisions || 0;
@@ -1121,7 +1222,7 @@ async function loadTeamDetail(code, season, id) {
         ? 'Confirmed subtotal. Some division standings did not report enough information.'
         : 'Autonomous Win Points from official qualification standings.';
     });
-    rankingRequest ||= api('openskill', {seasonId:season, gradeLevel:'All'}).catch(() => null);
+    rankingRequest ||= recentApi('openskill', {seasonId:season, gradeLevel:'All'}, 10).catch(() => null);
     rankingRequest.then((leaderboard) => {
       if (id !== detailId || !stats.isConnected) return;
       const row = leaderboard?.rows.find((item) => item.teamNumber === data.team.number);
@@ -1135,7 +1236,7 @@ async function loadTeamDetail(code, season, id) {
       ].filter(([, rank]) => rank).map(([label, rank]) => metric(label, '#' + rank)).join(''));
     });
     const grade = data.team.grade?.toLowerCase().includes('middle') ? 'Middle School' : 'High School';
-    skillsRequest ||= api('skills', {seasonId: season, gradeLevel: grade}).catch(() => []);
+    skillsRequest ||= recentApi('skills', {seasonId: season, gradeLevel: grade}, 10).catch(() => []);
     skillsRequest.then((rankings) => {
       if (id !== detailId || !stats.isConnected) return;
       const skills = rankings.find((row) => row.teamId === data.team.id);
@@ -1147,7 +1248,7 @@ async function loadTeamDetail(code, season, id) {
   let summaryRequest;
   const loadSummary = () => {
     if (complete || id !== detailId) return;
-    summaryRequest ||= api('team', {...query, summary: 1}).then((data) => {
+    summaryRequest ||= recentApi('team', {...query, summary: 1}, 10).then((data) => {
       if (!complete && data.team) {
         identity = data;
         show(data, true);
@@ -1157,7 +1258,7 @@ async function loadTeamDetail(code, season, id) {
   };
   void loadSummary();
   try {
-    const data = await api('team', query);
+    const data = await recentApi('team', query);
     complete = true;
     if (id !== detailId) return;
     if (!data.team) return detailError('Team not found.');
@@ -1221,14 +1322,27 @@ function renderEvent(data, loadExtras) {
   let awardsLoading = false;
   // Skills runs come back with the awards (one request), so the two tabs share a loader.
   let skills;
+  // What the Stats tab compares this event with: every team's season, and every other event.
+  let board;
+  let trends;
+  let seasonTeams;
+  let comparisonAsked = false;
+  const loadComparison = () => {
+    if (comparisonAsked || !event.seasonId) return;
+    comparisonAsked = true;
+    const redraw = () => { if (content.isConnected && section === 'stats') renderSection(); };
+    solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
+    solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
+    if (upcoming) solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
+  };
   const upcoming = Boolean(event.start && new Date(event.start) > new Date());
   const sections = [
-    ...(upcoming ? [['roster', 'Teams']] : []),
-    ['standings', 'Standings'], ['matches', 'Matches'], ['skills', 'Skills'],
+    ...(upcoming ? [['roster', 'Teams'], ['stats', 'Preview']] : []),
+    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ['skills', 'Skills'],
     ...(!upcoming ? [['roster', 'Teams']] : []),
     ['bracket', '<span class="hide-narrow">Alliance bracket</span><span class="show-small">Bracket</span>'], ['awards', 'Awards'], ['information', 'Information'],
   ];
-  let section = sections[0][0];
+  let section = sectionFromAddress(sections.map(([key]) => key)) || sections[0][0];
   let version = eventVersion(data);
   document.title = event.name + ' · solarscout.';
   const divPicker = event.divisions.length > 1 ? '<label>Division <select id="division">' +
@@ -1246,20 +1360,26 @@ function renderEvent(data, loadExtras) {
     '<button type="button" class="metrics-help" id="showMetrics" aria-haspopup="dialog" aria-label="Explain standings metrics">?</button></div>' +
     '</div><div id="eventContent"></div>';
   const decimalCell = (value) => '<td class="numeric">' + (Number.isFinite(value) ? oneDecimal(value) : '—') + '</td>';
+  const number = (key, label, title, low) => ({key, label, title, low, format: (row) => Number.isFinite(row[key]) ? oneDecimal(row[key]) : '—'});
+  const points = (key, title) => ({key, label: key.toUpperCase(), title, format: (row) => shown(row[key])});
+  const league = /\bleague\b/i.test(event.name || '');
   const standingsTable = () => standings.length ? (data.standingsSource === 'previous'
-    ? '<p class="status" role="status">Showing the last posted standings while RobotEvents updates them.</p>' : '') + table(
-    [['', 'rank'], ['Team'], ['W–L–T'], ['WP', 'numeric'], ['AP', 'numeric'], ['SP', 'numeric'],
-      ['OpenSkill', 'numeric'], ['Rated', 'numeric'], ['OPR', 'numeric'], ['DPR', 'numeric'], ['CCWM', 'numeric']],
-    standings.map((row) => '<tr data-team-report="' + escape(row.team.id) + '"><td class="rank">' + shown(row.rank) + '</td><td>' +
-      '<button type="button" class="scout-report-link" data-report-team="' + escape(row.team.id) +
-      '">' + escape(row.team.number) + '</button></td><td>' +
-      [row.wins, row.losses, row.ties].map(shown).join('–') +
-      '</td><td class="numeric">' + shown(row.wp) + '</td><td class="numeric">' + shown(row.ap) +
-      '</td><td class="numeric">' + shown(row.sp) + '</td><td class="numeric">' +
-      (row.skill?.matches ? '<span class="score">' + oneDecimal(row.skill.rating) + '</span>' : '—') +
-      '</td><td class="numeric">' + (row.skill?.matches || '—') + '</td>' +
-      decimalCell(row.opr) + decimalCell(row.dpr) + decimalCell(row.ccwm) + '</tr>')
-  )
+    ? '<p class="status" role="status">Showing the last posted standings while RobotEvents updates them.</p>' : '') + solarStats.table(
+    standings.map((row) => ({...row, played: row.wins + row.losses + row.ties, rating: row.skill?.matches ? row.skill.rating : null,
+      extra: solarStats.autoWinPoints(row, league), autos: solarStats.autoShare(row.ap, row.wins + row.losses + row.ties, event.seasonId)})), [
+      {key: 'rank', label: '#', low: true, text: true, className: 'rank', sort: (row) => row.rank > 0 ? row.rank : null, format: (row) => shown(row.rank)},
+      {key: 'team', label: 'Team', text: true, className: 'stat-team', sort: (row) => row.team.number, format: (row) =>
+        '<button type="button" class="scout-report-link" data-report-team="' + escape(row.team.id) + '">' + escape(row.team.number) + '</button>'},
+      {key: 'record', label: 'W–L–T', text: true, sort: (row) => -(row.wins + row.ties / 2) / Math.max(1, row.played), format: (row) => [row.wins, row.losses, row.ties].map(shown).join('–')},
+      points('wp', 'Win Points'), points('ap', 'Autonomous Points'), points('sp', 'Strength of Schedule Points'),
+      {key: 'extra', label: 'AWP', title: 'Autonomous Win Points: extra Win Points earned in autonomous', format: (row) => row.extra ?? '—'},
+      ...(standings.some((row) => solarStats.autoShare(row.ap, row.wins + row.losses + row.ties, event.seasonId) !== null) ? [{key: 'autos', label: 'Auto',
+        title: 'Share of autonomous periods won. Ties count half', format: (row) => row.autos === null ? '—' : percent(row.autos)}] : []),
+      number('averagePoints', 'Avg', 'Average alliance score'),
+      {key: 'highScore', label: 'High', title: 'Highest alliance score', format: (row) => shown(row.highScore)},
+      number('opr', 'OPR', 'Points a team adds to its alliance each match'), number('dpr', 'DPR', 'Points opponents score against a team. Lower is better', true),
+      number('ccwm', 'CCWM', 'OPR minus DPR'), number('rating', 'OpenSkill', 'Solar’s strength estimate from this division’s matches'),
+    ], {id: 'standings-' + event.sku + '-' + division?.id, sort: 'rank', rowAttributes: (row) => 'data-team-report="' + escape(row.team.id) + '"'})
     : data.standingsSource === 'retrying' ? skeletonTable(['', 'Team', 'W–L–T', 'WP', 'AP', 'SP'], 8)
     : '<p class="status">' + (data.standingsSource === 'missing'
       ? 'Matches have been scored but RobotEvents hasn’t posted standings yet. Solar checks again every minute.'
@@ -1319,7 +1439,7 @@ function renderEvent(data, loadExtras) {
       awardsError = !awards || !skills;
     }).catch(() => { awardsError = true; }).finally(() => {
         awardsLoading = false;
-        if (content.isConnected && ['awards', 'skills'].includes(section)) renderSection();
+        if (content.isConnected && ['awards', 'skills', 'stats'].includes(section)) renderSection();
       });
   };
   // One row per team: driver and autonomous runs side by side, ranked as RobotEvents ranks them.
@@ -1351,6 +1471,24 @@ function renderEvent(data, loadExtras) {
         teamLink(row.team.number, event.seasonId) + '</td><td class="numeric"><span class="score">' + total(row) +
         '</span></td><td class="numeric">' + run(row.driver) + '</td><td class="numeric">' + run(row.programming) + '</td></tr>'));
   };
+  const renderStats = () => {
+    const html = !upcoming || matches.some((match) => match.completed)
+      ? solarScouting.event({event, standings, matches, skills, board: board?.size ? board : null, trends}) : '';
+    if (html) return html;
+    if (upcoming) return solarScouting.preview({event, roster, board, teams: seasonTeams, trends});
+    return data.partial ? skeletonTable(['', '', '', '', ''], 8) : '<p class="status">Stats appear once the first match is scored.</p>';
+  };
+  const markDisqualified = () => {
+    if (league || data.partial) return;
+    const found = solarStats.disqualifications(matches, standings);
+    for (const match of matches) {
+      for (const side of match.alliances) {
+        const out = side.teams.filter((team) => found.get(match.id)?.has(team.id)).map((team) => team.id);
+        if (out.length) side.disqualifiedTeamIds = out;
+      }
+    }
+  };
+  markDisqualified();
   loadAnalyses({sku: event.sku}).then((added) => { if (added) markAnalyses(content); });
   const renderSection = (animate = false) => {
     const webcastLinks = section === 'matches' ? eventWebcastLinks(event, information) : [];
@@ -1358,6 +1496,7 @@ function renderEvent(data, loadExtras) {
       matches.map((match) => ({...match, webcast: match.completed ? information.webcasts[0] : null})) : matches;
     const html = section === 'information' ? eventInformation(event, information, informationPending, infoSelection) :
       section === 'awards' ? renderAwards() :
+      section === 'stats' ? renderStats() :
       section === 'skills' ? renderSkills() :
       section === 'roster' ? renderRoster() :
       section === 'standings' ? standingsTable() :
@@ -1367,7 +1506,7 @@ function renderEvent(data, loadExtras) {
     const waiting = data.partial && ['standings', 'matches', 'bracket'].includes(section);
     // Until the full results arrive, an empty list means "not loaded", not "nothing posted".
     const empty = section === 'standings' ? !standings.length : !matches.length;
-    content.innerHTML = '<div class="' + (section === 'information' ? '' : 'panel ') +
+    content.innerHTML = '<div class="' + (section === 'information' ? '' : section === 'stats' ? 'stats-page ' : 'panel ') +
       (animate ? 'event-section-enter' : '') + '">' +
       (data.matchesStale && ['matches', 'bracket'].includes(section) ?
         '<p class="status" role="status">' + (matches.length
@@ -1388,7 +1527,7 @@ function renderEvent(data, loadExtras) {
         rosterError = error.status === 503 ? error.message : 'Could not load registered teams.';
       }).finally(() => {
         rosterLoading = false;
-        if (content.isConnected && section === 'roster') renderSection();
+        if (content.isConnected && ['roster', 'stats'].includes(section)) renderSection();
       });
   };
   content.addEventListener('change', (change) => {
@@ -1422,6 +1561,24 @@ function renderEvent(data, loadExtras) {
         match.alliances.some((side) => side.teams.some((member) => member.id === team.id))), division?.id);
     }
   });
+  function loadSection() {
+    if (section === 'roster') loadRoster();
+    if (['stats', 'picklist', 'forecast'].includes(section)) {
+      loadComparison();
+      if (upcoming) loadRoster();
+    }
+    if (['awards', 'skills', 'stats', 'picklist'].includes(section)) loadAwards();
+    if (['matches', 'bracket', 'stats', 'forecast'].includes(section)) loadExtras?.();
+    if (['information', 'matches'].includes(section) && !information && !informationPending) {
+      informationPending = true;
+      api('event', {sku: event.sku, information: 1}).then((result) => {
+        information = result;
+      }).catch(() => {}).finally(() => {
+        informationPending = false;
+        if (['information', 'matches'].includes(section) && content.isConnected) renderSection();
+      });
+    }
+  }
   $('showMetrics').addEventListener('click', () => $('metricsDialog').showModal());
   renderSection();
   if (upcoming) loadRoster();
@@ -1430,26 +1587,19 @@ function renderEvent(data, loadExtras) {
       if (section === button.dataset.section) return;
       tabs.querySelectorAll('[data-section]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
       section = button.dataset.section;
-      if (section === 'roster') loadRoster();
-      if (section === 'awards' || section === 'skills') loadAwards();
-      if (section === 'matches' || section === 'bracket') loadExtras?.();
       indicator.sync();
-      if (['information', 'matches'].includes(section) && !information && !informationPending) {
-        informationPending = true;
-        api('event', {sku: event.sku, information: 1}).then((result) => {
-          information = result;
-        }).catch(() => {}).finally(() => {
-          informationPending = false;
-          if (['information', 'matches'].includes(section) && content.isConnected) renderSection();
-        });
-      }
+      rememberSection(section);
+      loadSection();
       renderSection(true);
     });
   });
+  // A page opened straight at a section needs that section's data too.
+  if (section !== sections[0][0]) queueMicrotask(loadSection);
   $('division')?.addEventListener('change', (change) => {
     const url = new URL(location.href);
     url.searchParams.set('division', change.target.value);
-    history.replaceState(null, '', url);
+    history.replaceState(history.state, '', url);
+    routed = location.href;
     loadDetail('event', event.sku);
   });
   return (kind, payload) => {
@@ -1460,6 +1610,7 @@ function renderEvent(data, loadExtras) {
       data = payload;
       standings = payload.standings || [];
       matches = payload.matches || [];
+      markDisqualified();
     } else if (kind === 'history') forecasts = payload;
     else replays = payload;
     for (const match of matches) {
@@ -1683,9 +1834,77 @@ function populateTeamSeasons(picker, season) {
   picker.disabled = !seasonsReady;
 }
 
+// The team page's lower half: stats, a table of its events, who it met, and every match.
+const teamTabs = [['stats', 'Stats'], ['events', 'Events'], ['people', 'Partners & opponents'], ['matches', 'Matches']];
+let teamTab = teamTabs.some(([key]) => key === stored('solar-team-tab')) ? stored('solar-team-tab') : 'stats';
+let disconnectTeamIndicator;
+// Official numbers per event, kept while the same team stays open: "season:number" → Map of event id.
+let teamDetails = {key: '', found: new Map()};
+function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
+  const requestId = detailId;
+  const bar = $('teamTabs');
+  const place = (key) => ui.detail.querySelector('[data-team-section="' + key + '"]');
+  const key = season + ':' + team.number;
+  if (teamDetails.key !== key) teamDetails = {key, found: new Map(), asked: new Set()};
+  const details = teamDetails;
+  // An event from the last few days can still gain matches, standings and awards.
+  for (const event of events) if (Date.now() - Date.parse(event.end || event.start) < 3 * 864e5) details.asked.delete(event.id);
+  const query = {seasonId: season, number: team.number};
+  let board, teams, history, awp;
+  const current = () => requestId === detailId && bar.isConnected;
+  const draw = () => {
+    if (!current() || teamTab === 'matches') return;
+    const shared = {team, season, matches, board, teams};
+    place(teamTab).innerHTML = teamTab === 'stats' ? solarScouting.teamStats({...shared, history, awp}) :
+      teamTab === 'events' ? solarScouting.teamEvents({...shared, events, details: details.found, history}) : solarScouting.teamPeople(shared);
+  };
+  const loadEvents = async () => {
+    const waiting = events.filter((event) => event.sku && byEvent.get(event.id)?.length && !details.asked.has(event.id));
+    waiting.forEach((event) => details.asked.add(event.id));
+    // Newest first, three at a time, so a long season doesn't ask for everything at once.
+    waiting.reverse();
+    const next = async () => {
+      for (let event = waiting.shift(); event; event = waiting.shift()) {
+        if (!current()) { details.asked.delete(event.id); continue; }
+        const divisions = [...new Set(byEvent.get(event.id).map((match) => match.division.id))];
+        details.found.set(event.id, await solarScouting.teamEventDetail(team, event, divisions).catch(() => ({})));
+        if (teamTab === 'events') draw();
+      }
+    };
+    await Promise.all([next(), next(), next()]);
+  };
+  const open = () => {
+    draw();
+    if (teamTab === 'events' && !partial) loadEvents();
+  };
+  disconnectTeamIndicator?.();
+  const indicator = wireSlidingIndicator(bar, 'button', '[aria-pressed="true"]', false);
+  disconnectTeamIndicator = indicator.disconnect;
+  bar.addEventListener('click', (click) => {
+    const button = click.target.closest('[data-team-tab]');
+    if (!button || button.dataset.teamTab === teamTab) return;
+    teamTab = button.dataset.teamTab;
+    try { localStorage.setItem('solar-team-tab', teamTab); } catch {}
+    rememberSection(teamTab);
+    bar.querySelectorAll('button').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
+    for (const [name] of teamTabs) place(name).hidden = name !== teamTab;
+    indicator.sync();
+    open();
+  });
+  open();
+  solarScouting.seasonBoard(season).then((data) => { board = data; draw(); });
+  solarScouting.seasonTeams(season).then((data) => { teams = data; draw(); });
+  if (partial) return;
+  details.history ||= api('team', {...query, history: 1}, {quick: true}).catch(() => null);
+  details.awp ||= api('team', {...query, awp: 1}, {quick: true}).catch(() => null);
+  details.history.then((data) => { history = data; draw(); });
+  details.awp.then((data) => { awp = data; draw(); });
+}
+
 function renderTeam(data, season, {partial = false, failed = false} = {}) {
   teamReplayObserver?.disconnect();
   const {team, events = [], skill, matches = []} = data;
+  teamTab = sectionFromAddress(teamTabs.map(([key]) => key)) || teamTab;
   const stat = metric;
   document.title = [team.number, team.teamName, 'solarscout.'].filter(Boolean).join(' · ');
   // Two ranks arrive a moment later (loadTeamDetail fills these in by name).
@@ -1735,7 +1954,11 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     '</div></details></section>' +
     '<section class="panel upcoming-panel"><div class="detail-toolbar"><h2>Upcoming events</h2></div>' +
     '<div id="teamUpcomingList" aria-live="polite"></div></section>' +
-    (eventCards.length ? '<div class="split-layout">' + jumpList('Season events', eventCards) +
+    (eventCards.length ? '<div class="detail-toolbar"><div class="detail-tabs" id="teamTabs" role="group" aria-label="Team sections">' +
+      '<span class="nav-indicator" aria-hidden="true"></span>' + teamTabs.map(([key, label]) => '<button type="button" data-team-tab="' + key +
+        '" aria-pressed="' + (key === teamTab) + '">' + label + '</button>').join('') + '</div></div>' +
+      teamTabs.slice(0, 3).map(([key]) => '<div class="stats-page" data-team-section="' + key + '"' + (key === teamTab ? '' : ' hidden') + '></div>').join('') +
+      '<div class="split-layout" data-team-section="matches"' + (teamTab === 'matches' ? '' : ' hidden') + '>' + jumpList('Season events', eventCards) +
       '<div class="split-content">' + eventCards.map((event) =>
         '<section class="panel team-event-card" tabindex="-1" id="' + event.id + '">' +
         event.html + '</section>').join('') + '</div></div>' :
@@ -1744,6 +1967,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
         'Season results are temporarily unavailable. <button type="button" id="retryTeamResults">Retry</button>' :
         'No match history for this season yet.') + '</p></section>'));
   renderTeamUpcoming($('teamUpcomingList'), events, false, true);
+  if (eventCards.length) wireTeamTabs({team, season, matches, events: eventRows, byEvent, partial});
   populateTeamSeasons($('teamSeason'), season);
   $('retryTeamResults')?.addEventListener('click', () => loadDetail('team', team.number));
   ui.detail.querySelector('[data-retry-team]')?.addEventListener('click', () => loadDetail('team', team.number));
@@ -1804,7 +2028,8 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   loadAnalyses({team: team.number}).then(() => { if (requestId === detailId) markAnalyses(ui.detail); });
   $('teamSeason').addEventListener('change', (event) => {
     const selected = event.target.value;
-    history.replaceState(null, '', teamPath(team.number, selected));
+    history.replaceState(history.state, '', teamPath(team.number, selected) + location.hash);
+    routed = location.href;
     loadDetail('team', team.number);
   });
 }
@@ -2084,13 +2309,18 @@ $('eventSearchForm').addEventListener('submit', (event) => {
   if (!eventSearchResults.hidden) eventSearchResults.querySelector('a')?.click();
 });
 $('closeEventSearch').addEventListener('click', () => eventSearchDialog.close());
-eventSearchDialog.addEventListener('click', (event) => {
-  if (event.target === eventSearchDialog) eventSearchDialog.close();
-});
-window.addEventListener('hashchange', () => {
-  if (eventSearchDialog.open) eventSearchDialog.close();
-});
-
+// Clicking anywhere around an open window closes it. The press has to start outside too, so letting
+// go outside after selecting text or dragging a scrollbar keeps it open.
+for (const dialog of document.querySelectorAll('dialog')) {
+  const outside = (event) => {
+    if (event.target !== dialog) return false;
+    const box = dialog.getBoundingClientRect();
+    return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+  };
+  let pressed = false;
+  dialog.addEventListener('pointerdown', (event) => { pressed = outside(event); });
+  dialog.addEventListener('click', (event) => { if (pressed && outside(event)) dialog.close(); });
+}
 // Coming back online reloads whatever failed to load.
 window.addEventListener('online', () => {
   if (!seasonsReady) {

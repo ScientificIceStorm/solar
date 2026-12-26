@@ -108,6 +108,9 @@ Future<void> _publishSolarData(
       await write('skills/$season/${_slugify(entry.key)}.json', entry.value);
     }
   }
+  final trends = _seasonTrends(season, events, index, all['rows'] as List);
+  await write('trends/$season.json', {...trends['trends']!, '_cachedAt': generatedAt});
+  await write('team-stats/$season.json', trends['teams']!);
   await write('seasons.json', {
     'program': solarPrimaryProgramFilter,
     'gradeLevels': _gradeLevels,
@@ -124,5 +127,55 @@ Future<void> _publishSolarData(
         scored.length.toString() +
         ' scored matches through ' +
         latestMatch.toUtc().toIso8601String(),
+  );
+}
+
+Map<String, Map<String, Object?>> _seasonTrends(
+  int season,
+  List<EventSummary> events,
+  _MatchIndex index,
+  List board,
+) {
+  final now = DateTime.now();
+  final analysis = SolarMatchAnalysis(
+    index.values,
+    now: now,
+    conservativeOdds: true,
+    openSkill: true,
+    eventWeights: {
+      for (final event in events) event.id: _classifyEventTier(event).weight,
+    },
+  );
+  // Autonomous Points per qualification, across every division a team was ranked in.
+  final numbers = <int, String>{};
+  final played = <(int, int, int), int>{};
+  for (final match in index.values) {
+    if (match.round != MatchRound.qualification || !match.hasPostedResult) continue;
+    for (final team in match.alliances.expand((alliance) => alliance.teams)) {
+      numbers[team.id] = team.number.toUpperCase();
+      played.update((match.event.id, match.division.id, team.id), (n) => n + 1, ifAbsent: () => 1);
+    }
+  }
+  final auto = <int, (double, int)>{};
+  for (final entry in (_seasonDivisionSignals[season] ?? {}).entries) {
+    for (final row in (entry.value['rows'] as List).whereType<Map>()) {
+      final id = row['id'] as int;
+      final count = played[(entry.key.$1, entry.key.$2, id)] ?? 0;
+      final ap = row['ap'];
+      if (ap is! num || count == 0) continue;
+      final (sum, matches) = auto[id] ?? (0.0, 0);
+      auto[id] = (sum + ap * count, matches + count);
+    }
+  }
+  return solarTrends(
+    season: season,
+    events: events,
+    rows: analysis.rows,
+    board: board.whereType<Map>().toList(),
+    autoPoints: {
+      for (final entry in auto.entries)
+        if (numbers[entry.key] case final String number) number: entry.value.$1 / entry.value.$2,
+    },
+    now: now,
   );
 }

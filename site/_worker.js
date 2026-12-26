@@ -3,12 +3,16 @@ const routes = {
   '/api/skills': ['seasonId', 'gradeLevel'],
   '/api/events': ['seasonId'],
   '/api/webcasts': ['seasonId'],
+  '/api/trends': ['seasonId'],
+  '/api/team-stats': ['seasonId'],
   '/api/openskill': ['seasonId', 'gradeLevel'],
   '/api/team': ['seasonId', 'number', 'summary', 'upcoming', 'history', 'awp'],
   '/api/event': ['sku', 'division', 'information', 'roster', 'streams', 'history', 'scouting', 'seasonId'],
 };
 
 const SCORE_WAIT_MS = 4000;
+// Worked out from the whole season by the scheduled job; the data service has no copy.
+const seasonTotals = new Set(['/api/trends', '/api/team-stats']);
 
 const snapshotOrigin = 'https://raw.githubusercontent.com/ScientificIceStorm/solar/solar-score-data/';
 const snapshotGrades = new Map([['All', 'all'], ['High School', 'high-school'],
@@ -19,6 +23,7 @@ function snapshotPath(url) {
   const season = url.searchParams.get('seasonId');
   if (!season || !/^[1-9][0-9]{0,5}$/.test(season)) return null;
   if (url.pathname === '/api/events') return 'events/' + season + '.json';
+  if (seasonTotals.has(url.pathname)) return url.pathname.slice(5) + '/' + season + '.json';
   const grade = snapshotGrades.get(url.searchParams.get('gradeLevel') ?? 'High School');
   if (!grade || (url.pathname !== '/api/openskill' && url.pathname !== '/api/skills') ||
       (url.pathname === '/api/skills' && grade === 'all')) return null;
@@ -614,6 +619,13 @@ async function route(request, env, ctx) {
   if (dataPath) {
     const snapshot = await readPublicSnapshot(dataPath);
     if (snapshot) return snapshot;
+  }
+  if (seasonTotals.has(url.pathname)) {
+    // The copy published with the site stands in until the job has run.
+    const saved = dataPath && await env.ASSETS?.fetch(new URL('/data/' + dataPath, url)).catch(() => null);
+    return saved?.ok && saved.headers.get('Content-Type')?.includes('json') ? new Response(saved.body, {headers: {
+      'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=120',
+    }}) : error('Season stats are not available for this season.', 404);
   }
   let origin;
   try { origin = new URL(env.SOLAR_API_ORIGIN); } catch {}

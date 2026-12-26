@@ -1,0 +1,539 @@
+import 'dart:math' as math;
+
+import 'package:solar_v6/solar_v6.dart';
+
+/// What the season's results say as a whole, worked out from every scored match.
+///
+/// [rows] are a [SolarMatchAnalysis]'s rows: matches in time order, each with the forecast made
+/// before it was played. [board] is the 'All' leaderboard (rank, score and skill by team number).
+/// [autoPoints] is each team's average Autonomous Points per qualification match, by team number.
+///
+/// Returns 'trends' (totals, spreads, weeks, records and one short row per event) and 'teams'
+/// (one short row per team), kept apart because most pages need only one of them.
+Map<String, Map<String, Object?>> solarTrends({
+  required int season,
+  required List<EventSummary> events,
+  required Iterable<Map<String, Object?>> rows,
+  required List<Map> board,
+  Map<String, double> autoPoints = const {},
+  required DateTime now,
+}) {
+  final standing = {
+    for (final row in board)
+      if (row['teamNumber'] case final String number)
+        number.toUpperCase(): (
+          rank: (row['rank'] as num?)?.toInt() ?? 1 << 30,
+          score: (row['score'] as num?)?.toDouble(),
+          rating: ((row['skill'] as Map?)?['rating'] as num?)?.toDouble(),
+        ),
+  };
+  final byId = {for (final event in events) event.id: event};
+  final matches = <_Played>[
+    for (final row in rows)
+      if (row['completed'] == true) ?_Played.from(row, byId),
+  ];
+
+  final winning = <int>[], losing = <int>[], scores = <int>[];
+  final qualScores = <int>[], margins = <int>[], qualMargins = <int>[];
+  final weeks = <String, List<_Played>>{};
+  final rounds = <String, List<_Played>>{};
+  final perEvent = <int, List<_Played>>{};
+  final teams = <String, _TeamSeason>{};
+  final calibration = List.generate(5, (_) => [0, 0]);
+  final progression = <Map<String, Object?>>[];
+  final duos = <String, _Duo>{};
+  var red = 0, blue = 0, ties = 0, redPoints = 0, bluePoints = 0;
+  var close = 0, blowouts = 0, shutouts = 0, decided = 0, favorites = 0;
+  var record = -1;
+
+  for (final match in matches) {
+    redPoints += match.redScore;
+    bluePoints += match.blueScore;
+    if (match.redScore > match.blueScore) {
+      red++;
+    } else if (match.blueScore > match.redScore) {
+      blue++;
+    } else {
+      ties++;
+    }
+    scores.addAll([match.redScore, match.blueScore]);
+    margins.add(match.margin);
+    if (match.margin <= 10) close++;
+    if (match.margin >= 100) blowouts++;
+    if (match.low == 0) shutouts++;
+    if (match.margin > 0) {
+      winning.add(match.high);
+      losing.add(match.low);
+    }
+    if (match.round == 'qualification') {
+      qualScores.addAll([match.redScore, match.blueScore]);
+      qualMargins.add(match.margin);
+    }
+    if (match.favoriteWon case final bool won) {
+      decided++;
+      if (won) favorites++;
+      final bucket = ((match.favorite! - .5) * 10).floor().clamp(0, 4);
+      calibration[bucket][0]++;
+      if (won) calibration[bucket][1]++;
+    }
+    if (match.high > record) {
+      record = match.high;
+      progression.add(match.toJson());
+    }
+    weeks.putIfAbsent(_weekOf(match.at), () => []).add(match);
+    rounds.putIfAbsent(match.round, () => []).add(match);
+    perEvent.putIfAbsent(match.event.id, () => []).add(match);
+    for (final isRed in const [true, false]) {
+      final own = isRed ? match.red : match.blue;
+      final other = isRed ? match.blue : match.red;
+      final chance = match.redChance == null
+          ? null
+          : isRed
+          ? match.redChance!
+          : 1 - match.redChance!;
+      final opponents = [for (final team in other) ?standing[team]?.rating];
+      final facedTop = other.any((team) => (standing[team]?.rank ?? 101) <= 100);
+      if (own.length == 2) {
+        duos
+            .putIfAbsent(([...own]..sort()).join(' '), _Duo.new)
+            .add(isRed ? match.redScore : match.blueScore, isRed ? match.blueScore : match.redScore);
+      }
+      for (final team in own) {
+        teams
+            .putIfAbsent(team, _TeamSeason.new)
+            .add(
+              match,
+              scored: isRed ? match.redScore : match.blueScore,
+              conceded: isRed ? match.blueScore : match.redScore,
+              chance: chance,
+              opponents: opponents,
+              partners: [
+                for (final mate in own)
+                  if (mate != team) ?standing[mate]?.rating,
+              ],
+              facedTop: facedTop,
+            );
+      }
+    }
+  }
+
+  final eventRows = <String, List<Object?>>{};
+  for (final entry in perEvent.entries) {
+    final played = entry.value;
+    final event = played.first.event;
+    if (event.sku.isEmpty) continue;
+    final attending = {
+      for (final match in played) ...[...match.red, ...match.blue],
+    };
+    final strengths = [for (final team in attending) ?standing[team]?.score];
+    final eventScores = [
+      for (final match in played) ...[match.redScore, match.blueScore],
+    ]..sort();
+    final forecast = played.where((match) => match.favoriteWon != null);
+    final finished = event.end != null && _dayAfter(event.end!).isBefore(now);
+    final champions = finished ? _champions(played) : const <String>[];
+    for (final team in champions) {
+      teams[team]!.titles++;
+    }
+    eventRows[event.sku] = [
+      attending.length,
+      played.length,
+      _round(_mean(eventScores)),
+      _quantile(eventScores, .5),
+      eventScores.last,
+      _round(_mean([for (final match in played) match.margin])),
+      _round(100 * played.where((match) => match.margin <= 10).length / played.length),
+      strengths.isEmpty ? null : _round(_mean(strengths)),
+      forecast.length < 10
+          ? null
+          : _round(
+              100 * forecast.where((match) => match.favoriteWon!).length / forecast.length,
+            ),
+      champions.join(' '),
+      attending.where((team) => (standing[team]?.rank ?? 101) <= 100).length,
+    ];
+  }
+
+  for (final list in [winning, losing, scores, qualScores, margins, qualMargins]) {
+    list.sort();
+  }
+  Map<String, Object?> spread(List<int> values) => {
+    for (final share in const [10, 25, 50, 75, 90, 99])
+      '$share': _quantile(values, share / 100),
+  };
+  List<Map<String, Object?>> best(num Function(_Played) by, [bool Function(_Played)? only]) =>
+      (matches.where(only ?? (_) => true).toList()..sort((a, b) {
+            final order = by(b).compareTo(by(a));
+            return order != 0 ? order : a.at.compareTo(b.at);
+          }))
+          .take(25)
+          .map((match) => match.toJson())
+          .toList();
+  final streaks = [
+    for (final entry in teams.entries)
+      if (entry.value.bestStreak >= 8) (entry.key, entry.value),
+  ]..sort((a, b) {
+      final order = b.$2.bestStreak.compareTo(a.$2.bestStreak);
+      return order != 0 ? order : a.$1.compareTo(b.$1);
+    });
+
+  return {
+    'trends': {
+      'season': season,
+      'through': matches.isEmpty ? null : matches.last.at.toUtc().toIso8601String(),
+      'totals': {
+        'matches': matches.length,
+        'qualifications': qualMargins.length,
+        'eliminations': matches.length - qualMargins.length,
+        'events': perEvent.length,
+        'teams': teams.length,
+        'red': red,
+        'blue': blue,
+        'ties': ties,
+        if (matches.isNotEmpty) ...{
+          'average': _round(_mean(scores)),
+          'redAverage': _round(redPoints / matches.length),
+          'blueAverage': _round(bluePoints / matches.length),
+          'median': _quantile(scores, .5),
+          'winningMedian': _quantile(winning, .5),
+          'losingMedian': _quantile(losing, .5),
+          'marginMedian': _quantile(margins, .5),
+        },
+        'close': close,
+        'blowouts': blowouts,
+        'shutouts': shutouts,
+        'forecast': decided,
+        'favorites': favorites,
+      },
+      'spread': {'score': spread(qualScores), 'margin': spread(qualMargins)},
+      'histogram': {
+        'step': 10,
+        'winning': _histogram(winning, 10),
+        'losing': _histogram(losing, 10),
+        'margin': _histogram(margins, 10),
+      },
+      'weeks': [
+        for (final week in weeks.keys.toList()..sort())
+          () {
+            final played = weeks[week]!;
+            final points = [
+              for (final match in played) ...[match.redScore, match.blueScore],
+            ]..sort();
+            return {
+              'week': week,
+              'matches': played.length,
+              'events': played.map((match) => match.event.id).toSet().length,
+              'average': _round(_mean(points)),
+              'median': _quantile(points, .5),
+              'p90': _quantile(points, .9),
+              'high': points.last,
+            };
+          }(),
+      ],
+      'rounds': [
+        for (final round in const [
+          'qualification', 'round32', 'round16', 'quarterfinals', 'semifinals', 'finals',
+        ])
+          if (rounds[round] case final List<_Played> played)
+            () {
+              final forecast = played.where((match) => match.favoriteWon != null);
+              return {
+                'round': round,
+                'matches': played.length,
+                'average': _round(_mean([
+                  for (final match in played) ...[match.redScore, match.blueScore],
+                ])),
+                'winning': _round(_mean([for (final match in played) match.high])),
+                'margin': _round(_mean([for (final match in played) match.margin])),
+                'red': played.where((match) => match.redScore > match.blueScore).length,
+                'blue': played.where((match) => match.blueScore > match.redScore).length,
+                'forecast': forecast.length,
+                'favorites': forecast.where((match) => match.favoriteWon!).length,
+              };
+            }(),
+      ],
+      'calibration': [
+        for (var i = 0; i < 5; i++)
+          {'from': 50 + 10 * i, 'matches': calibration[i][0], 'won': calibration[i][1]},
+      ],
+      'records': {
+        'high': best((match) => match.high),
+        'combined': best((match) => match.redScore + match.blueScore),
+        'margin': best((match) => match.margin),
+        'losing': best((match) => match.low, (match) => match.margin > 0),
+        'upsets': best(
+          (match) => match.favorite ?? 0,
+          (match) => match.favoriteWon == false,
+        ),
+        'streaks': [
+          for (final (team, season) in streaks.take(25))
+            {
+              'team': team,
+              'wins': season.bestStreak,
+              'from': season.bestFrom!.toUtc().toIso8601String(),
+              'to': season.bestTo!.toUtc().toIso8601String(),
+              'active': season.streak == season.bestStreak,
+            },
+        ],
+        // Pairs that have played together most successfully: wins above an even record, then points.
+        'duos': [
+          for (final entry
+              in (duos.entries.where((duo) => duo.value.matches >= 5).toList()..sort((a, b) {
+                    final order = (b.value.wins - b.value.losses).compareTo(
+                      a.value.wins - a.value.losses,
+                    );
+                    if (order != 0) return order;
+                    final points = b.value.average.compareTo(a.value.average);
+                    return points != 0 ? points : a.key.compareTo(b.key);
+                  }))
+                  .take(25))
+            {
+              'teams': entry.key.split(' '),
+              'wins': entry.value.wins,
+              'losses': entry.value.losses,
+              'ties': entry.value.matches - entry.value.wins - entry.value.losses,
+              'average': _round(entry.value.average),
+              'high': entry.value.high,
+            },
+        ],
+        'progression': progression,
+      },
+      'eventColumns': const [
+        'teams', 'matches', 'average', 'median', 'high', 'margin', 'close', 'strength',
+        'favorites', 'champions', 'top100',
+      ],
+      'events': eventRows,
+    },
+    'teams': {
+      'season': season,
+      'through': matches.isEmpty ? null : matches.last.at.toUtc().toIso8601String(),
+      'columns': _TeamSeason.columns,
+      'teams': {
+        for (final team in teams.keys.toList()..sort())
+          team: teams[team]!.toList(autoPoints[team]),
+      },
+    },
+  };
+}
+
+class _Played {
+  _Played._(this.event, this.name, this.round, this.division, this.at, this.red, this.blue,
+      this.redScore, this.blueScore, this.redChance);
+
+  static _Played? from(Map<String, Object?> row, Map<int, EventSummary> events) {
+    final match = MatchSummary.fromJson(row);
+    final at = match.started ?? match.scheduled;
+    final event = events[match.event.id];
+    if (at == null || event == null || match.alliances.length != 2) return null;
+    MatchAlliance? side(String color) => match.alliances
+        .where((alliance) => alliance.color.toLowerCase() == color)
+        .firstOrNull;
+    final red = side('red'), blue = side('blue');
+    if (red == null || blue == null) return null;
+    List<String> numbers(MatchAlliance alliance) => [
+      for (final team in alliance.teams)
+        if (team.number.isNotEmpty) team.number.toUpperCase(),
+    ];
+    return _Played._(event, match.name, match.round.label, match.division.id, at, numbers(red),
+        numbers(blue), red.score, blue.score, ((row['forecast'] as Map?)?['red'] as num?)?.toDouble());
+  }
+
+  final EventSummary event;
+  final String name;
+  final String round;
+  final int division;
+  final DateTime at;
+  final List<String> red;
+  final List<String> blue;
+  final int redScore;
+  final int blueScore;
+
+  /// Red's chance of winning as forecast before the match, when either side had results by then.
+  final double? redChance;
+
+  int get high => math.max(redScore, blueScore);
+  int get low => math.min(redScore, blueScore);
+  int get margin => high - low;
+  double? get favorite => redChance == null ? null : math.max(redChance!, 1 - redChance!);
+
+  /// Whether the favored side won. Null for ties, even odds and matches nobody could forecast.
+  bool? get favoriteWon => redChance == null || redChance == .5 || margin == 0
+      ? null
+      : (redChance! > .5) == (redScore > blueScore);
+
+  Map<String, Object?> toJson() => {
+    'sku': event.sku,
+    'event': event.name,
+    'match': name,
+    'at': at.toUtc().toIso8601String(),
+    'red': red,
+    'blue': blue,
+    'score': [redScore, blueScore],
+    if (redChance != null) 'redChance': double.parse(redChance!.toStringAsFixed(3)),
+  };
+}
+
+class _Duo {
+  var matches = 0, wins = 0, losses = 0, high = 0, _points = 0;
+  double get average => _points / matches;
+
+  void add(int scored, int conceded) {
+    matches++;
+    _points += scored;
+    high = math.max(high, scored);
+    if (scored > conceded) wins++;
+    if (scored < conceded) losses++;
+  }
+}
+
+class _TeamSeason {
+  static const columns = [
+    'high', 'median', 'spread', 'qualWins', 'qualLosses', 'elimWins', 'elimLosses', 'bestStreak',
+    'streak', 'closeWins', 'closeLosses', 'topWins', 'topLosses', 'opponents', 'partners',
+    'expected', 'forecast', 'titles', 'autoPoints', 'last', 'recentWins', 'recentLosses',
+    'recentEdge',
+  ];
+
+  /// The last [_recent] matches: +1 won, -1 lost, 0 tied, with the chance forecast beforehand.
+  static const _recent = 10;
+  final _form = <(int, double?)>[];
+
+  final _scores = <int>[];
+  final _opponents = <double>[];
+  final _partners = <double>[];
+  var _qualWins = 0, _qualLosses = 0, _elimWins = 0, _elimLosses = 0;
+  var _closeWins = 0, _closeLosses = 0, _topWins = 0, _topLosses = 0;
+  var _forecastWins = 0, _expected = 0.0, _forecast = 0;
+  var titles = 0, streak = 0, bestStreak = 0;
+  DateTime? _from, bestFrom, bestTo, _last;
+
+  void add(
+    _Played match, {
+    required int scored,
+    required int conceded,
+    required double? chance,
+    required List<double> opponents,
+    required List<double> partners,
+    required bool facedTop,
+  }) {
+    _scores.add(scored);
+    _opponents.addAll(opponents);
+    _partners.addAll(partners);
+    _last = match.at;
+    final won = scored > conceded, lost = scored < conceded;
+    _form.add((won ? 1 : lost ? -1 : 0, chance));
+    if (_form.length > _recent) _form.removeAt(0);
+    if (match.round == 'qualification') {
+      if (won) _qualWins++;
+      if (lost) _qualLosses++;
+    } else {
+      if (won) _elimWins++;
+      if (lost) _elimLosses++;
+    }
+    if (match.margin <= 10) {
+      if (won) _closeWins++;
+      if (lost) _closeLosses++;
+    }
+    if (facedTop) {
+      if (won) _topWins++;
+      if (lost) _topLosses++;
+    }
+    if (chance != null && match.margin > 0) {
+      _forecast++;
+      _expected += chance;
+      if (won) _forecastWins++;
+    }
+    if (!won) {
+      streak = 0;
+      return;
+    }
+    if (streak++ == 0) _from = match.at;
+    if (streak > bestStreak) {
+      bestStreak = streak;
+      bestFrom = _from;
+      bestTo = match.at;
+    }
+  }
+
+  List<Object?> toList(double? autoPoints) {
+    final sorted = [..._scores]..sort();
+    final mean = _mean(_scores);
+    final variance = _scores.length < 2
+        ? null
+        : _scores.fold<double>(0, (sum, value) => sum + (value - mean) * (value - mean)) /
+              (_scores.length - 1);
+    // Recent wins minus the wins forecast for those same matches, once there are enough of them.
+    final judged = [for (final (result, chance) in _form) if (chance != null && result != 0) (result, chance)];
+    final edge = judged.fold<double>(0, (sum, game) => sum + (game.$1 > 0 ? 1 : 0) - game.$2);
+    return [
+      sorted.last,
+      _quantile(sorted, .5),
+      variance == null ? null : _round(math.sqrt(variance)),
+      _qualWins, _qualLosses, _elimWins, _elimLosses, bestStreak, streak, //
+      _closeWins, _closeLosses, _topWins, _topLosses,
+      _opponents.isEmpty ? null : _round(_mean(_opponents)),
+      _partners.isEmpty ? null : _round(_mean(_partners)),
+      // Wins the forecasts expected, then the wins the team got in those same matches.
+      _round(_expected), _forecast == 0 ? null : _forecastWins,
+      titles,
+      autoPoints == null ? null : _round(autoPoints),
+      _last!.toUtc().toIso8601String().substring(0, 10),
+      _form.where((game) => game.$1 > 0).length,
+      _form.where((game) => game.$1 < 0).length,
+      judged.length < 8 ? null : _round(edge),
+    ];
+  }
+}
+
+/// The alliance that won the finals: those of the event's FINAL division (100) when it has one.
+/// An event whose divisions each ran their own finals has no single champion.
+List<String> _champions(List<_Played> played) {
+  final finals = played.where((match) => match.round == 'finals').toList();
+  final divisions = finals.map((match) => match.division).toSet();
+  final division = divisions.contains(100) ? 100 : divisions.singleOrNull;
+  if (division == null) return const [];
+  final wins = <String, int>{};
+  String key(List<String> teams) => ([...teams]..sort()).join(' ');
+  for (final match in finals.where((match) => match.division == division)) {
+    if (match.margin == 0) continue;
+    final winner = key(match.redScore > match.blueScore ? match.red : match.blue);
+    wins[winner] = (wins[winner] ?? 0) + 1;
+  }
+  if (wins.isEmpty) return const [];
+  final most = wins.values.reduce(math.max);
+  final leaders = [for (final entry in wins.entries) if (entry.value == most) entry.key];
+  return leaders.length == 1 ? leaders.single.split(' ') : const [];
+}
+
+DateTime _dayAfter(DateTime day) => day.add(const Duration(days: 1));
+
+/// The Monday that starts the match's week, in UTC.
+String _weekOf(DateTime at) {
+  final day = at.toUtc();
+  return DateTime.utc(day.year, day.month, day.day - (day.weekday - 1))
+      .toIso8601String()
+      .substring(0, 10);
+}
+
+double _mean(List<num> values) =>
+    values.isEmpty ? 0 : values.fold<double>(0, (sum, value) => sum + value) / values.length;
+
+double _round(double value) => (value * 10).round() / 10;
+
+/// The value a [share] of the way through [sorted], between neighbours when it falls between them.
+num? _quantile(List<int> sorted, double share) {
+  if (sorted.isEmpty) return null;
+  final at = share * (sorted.length - 1);
+  final low = at.floor();
+  if (low == at) return sorted[low];
+  return _round(sorted[low] + (sorted[low + 1] - sorted[low]) * (at - low));
+}
+
+List<int> _histogram(List<int> sorted, int step) {
+  if (sorted.isEmpty) return const [];
+  final counts = List.filled(sorted.last ~/ step + 1, 0);
+  for (final value in sorted) {
+    counts[value ~/ step]++;
+  }
+  return counts;
+}

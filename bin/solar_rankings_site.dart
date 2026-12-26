@@ -12,6 +12,7 @@ import 'package:solar_v6/src/core/solar_season_forecast.dart';
 import 'solar_event_information.dart';
 import 'solar_division_metrics.dart';
 import 'solar_streams.dart';
+import 'solar_trends.dart';
 
 part 'solar_season_index.dart';
 part 'solar_publish_data.dart';

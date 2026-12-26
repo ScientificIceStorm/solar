@@ -1,0 +1,363 @@
+// Scouting tools: compare teams, predict any match, simulate where a ranking is heading, keep a pick
+// list for alliance selection, and one card per match. Chances use the same OpenSkill formula as the
+// predictions everywhere else on Solar (solarStats.winChance).
+(() => {
+const S = globalThis.solarStats, P = S.plots, C = globalThis.solarScouting;
+const {one, whole, share, signed, tile, block, record, autoText} = C;
+const none = (text) => '<p class="status">' + text + '</p>';
+const count = (value) => Number(value || 0).toLocaleString('en-US');
+const tidy = (value) => String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+// ---- Choosing a team ----
+// A text field that suggests teams as you type: number, name or school. [onPick] gets the number.
+const found = (board, text) => {
+  const query = text.trim().toLowerCase();
+  if (!query || !board) return [];
+  const score = (row) => { const number = row.teamNumber.toLowerCase(); return number === query ? 0 : number.startsWith(query) ? 1 : (row.teamName || '').toLowerCase().startsWith(query) ? 2 : 3; };
+  return [...board.values()].filter((row) => [row.teamNumber, row.teamName, row.organization].join(' ').toLowerCase().includes(query))
+    .sort((a, b) => score(a) - score(b) || (a.rank || 1e9) - (b.rank || 1e9)).slice(0, 7);
+};
+const field = (slot, value, board, label) => {
+  const row = board?.get(value);
+  return '<div class="team-field" data-team-slot="' + slot + '"><input type="text" value="' + escape(value || '') + '" placeholder="Team number or name" aria-label="' + escape(label) + '" autocomplete="off" spellcheck="false">' +
+    (value ? '<button type="button" class="clear-field" aria-label="Remove ' + escape(value) + '">×</button>' : '') +
+    '<small>' + (row ? escape(row.teamName || row.organization || '') : value ? board ? 'No results this season' : 'Loading…' : '') + '</small><div class="suggestions" hidden></div></div>';
+};
+function wireFields(root, board, onPick) {
+  root.querySelectorAll('.team-field').forEach((holder) => {
+    const input = holder.querySelector('input'), list = holder.querySelector('.suggestions'), slot = holder.dataset.teamSlot, before = input.value;
+    const show = () => {
+      const rows = input.value.trim().toUpperCase() === before ? [] : found(board, input.value);
+      list.hidden = !rows.length;
+      list.innerHTML = rows.map((row) => '<button type="button" data-pick="' + escape(row.teamNumber) + '"><strong>' + escape(row.teamNumber) + '</strong><span>' + escape(row.teamName || row.organization || '') + '</span><small>' + (row.rank ? '#' + count(row.rank) : '') + '</small></button>').join('');
+    };
+    input.addEventListener('input', show);
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') { event.preventDefault(); const pick = list.querySelector('button')?.dataset.pick || tidy(input.value); if (pick) onPick(slot, pick); }
+      else if (event.key === 'ArrowDown' && !list.hidden) { event.preventDefault(); list.querySelector('button').focus(); }
+      else if (event.key === 'Escape') { list.hidden = true; input.value = before; }
+    });
+    list.addEventListener('keydown', (event) => {
+      if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+      event.preventDefault();
+      const items = [...list.querySelectorAll('button')], next = items.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : -1);
+      if (next < 0) input.focus(); else items[Math.min(next, items.length - 1)].focus();
+    });
+    list.addEventListener('click', (event) => { const pick = event.target.closest('[data-pick]'); if (pick) onPick(slot, pick.dataset.pick); });
+    holder.querySelector('.clear-field')?.addEventListener('click', () => onPick(slot, ''));
+    holder.addEventListener('focusout', (event) => { if (!holder.contains(event.relatedTarget)) setTimeout(() => { list.hidden = true; }, 120); });
+  });
+}
+const address = (tab, teams) => { history.replaceState(history.state, '', '/#insights/' + tab + teams.map((team) => '/' + team).join('')); routed = location.href; };
+const skillOf = (board, number) => { const skill = board?.get(number)?.skill; return Number.isFinite(skill?.mean) && Number.isFinite(skill?.uncertainty) ? skill : null; };
+// Points an alliance is likely to score: what its teams usually add, moved by how much the other side usually allows.
+function expectedScore(own, other, typical) {
+  if (![...own, ...other].every((row) => Number.isFinite(row?.opr) && Number.isFinite(row?.dpr))) return null;
+  return Math.max(0, S.sum(own.map((row) => row.opr)) + S.sum(other.map((row) => row.dpr)) - typical);
+}
+
+// ---- Compare teams ----
+const MEASURES = [
+  ['Solar rank', (row) => row.rank || null, (value) => '#' + count(value), true], ['Solar score', (row) => row.score, one], ['OpenSkill', (row) => row.skill?.rating, one],
+  ['Win rate', (row) => row.skill?.matches ? row.skill.wins / row.skill.matches : null, (value) => Math.round(100 * value) + '%'], ['Average score', (row) => row.averagePoints, one], ['High score', (row, extra) => extra?.high, whole],
+  ['Average allowed', (row) => row.averageConceded, one, true], ['OPR', (row) => row.opr, one], ['DPR', (row) => row.dpr, one, true], ['CCWM', (row) => row.ccwm, signed],
+  ['Autonomous won', (row, extra) => extra?.autoPoints, null], ['Score spread', (row, extra) => extra?.spread, (value) => '±' + one(value), true],
+  ['Skills', (row) => row.combinedScore > 0 ? row.combinedScore : null, whole], ['Driver Skills', (row) => row.driverScore > 0 ? row.driverScore : null, whole], ['Autonomous Skills', (row) => row.programmingScore > 0 ? row.programmingScore : null, whole],
+  ['Schedule', (row, extra) => extra?.opponents, one], ['Wins against top 100', (row, extra) => extra?.topWins, whole], ['Playoff wins', (row, extra) => extra?.elimWins, whole], ['Longest streak', (row, extra) => extra?.bestStreak, whole], ['Tournaments won', (row, extra) => extra?.titles, whole],
+];
+const seasons = new Map();
+function teamData(season, number, done) {
+  const key = season + ':' + number;
+  if (!seasons.has(key)) {
+    seasons.set(key, {});
+    const own = seasons.get(key);
+    recentApi('team', {seasonId: season, number}).then((data) => { own.matches = data.matches || []; done(); }, () => { own.matches = []; done(); });
+    api('team', {seasonId: season, number, history: 1}, {quick: true}).then((data) => { own.history = data.events || []; done(); }, () => { own.history = []; done(); });
+  }
+  return seasons.get(key);
+}
+function compare(body, state, animate) {
+  const {board, teams, season} = state;
+  const chosen = [...new Set((state.args || []).map(tidy).filter(Boolean))].slice(0, 4);
+  const redraw = () => { if (state.tab === 'compare' && body.isConnected && !body.contains(document.activeElement?.closest?.('.team-field'))) compare(body, state); };
+  const rows = chosen.map((number) => ({number, row: board?.get(number), extra: teams?.get(number), ...teamData(season, number, redraw)}));
+  const known = rows.filter((team) => team.row);
+  const cells = (measure) => {
+    const [label, read, format, low] = measure;
+    const values = rows.map((team) => team.row ? read(team.row, team.extra) ?? null : null), numbers = values.filter(Number.isFinite);
+    if (!numbers.length) return '';
+    const best = low ? Math.min(...numbers) : Math.max(...numbers), clear = numbers.length > 1 && numbers.some((value) => value !== best);
+    return '<tr><th scope="row">' + label + '</th>' + values.map((value) => '<td class="numeric' + (clear && value === best ? ' best' : '') + '">' + (Number.isFinite(value) ? format ? format(value) : autoText(value, season) : '—') + '</td>').join('') + '</tr>';
+  };
+  body.innerHTML = '<div class="field-row">' + Array.from({length: Math.min(4, Math.max(2, chosen.length + 1))}, (_, index) => field(index, chosen[index], board, 'Team ' + (index + 1))).join('') + '</div>' +
+    (chosen.length < 2 ? none('Choose two to four teams to see them side by side.') + (board ? '<p class="stat-note">Try <a class="text-link" data-try href="/#insights/compare">the two best teams of the season</a>.</p>' : '') : (board ? '' : skeletonTable(['', '', ''], 8)) +
+      (known.length === 2 && known.every((team) => skillOf(board, team.number)) ? headline(known, board) : '') +
+      (known.length ? block('Side by side', 'The best of each row is marked. Season numbers, all events together.', '<div class="stat-table compare-table"><div class="table-wrap"><table><thead><tr><th scope="col"></th>' + rows.map((team) => '<th scope="col" class="numeric">' + teamLink(team.number, season) + '</th>').join('') + '</tr></thead><tbody>' + MEASURES.map(cells).join('') + '</tbody></table></div></div>') : '') +
+      overlay(rows) + meetings(rows, season));
+  if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
+  const choose = (teamsNow) => { state.args = teamsNow; address('compare', teamsNow); compare(body, state); };
+  wireFields(body, board, (slot, value) => { const next = [...chosen]; if (value) next[slot] = value; else next.splice(slot, 1); document.activeElement?.blur(); choose(next.filter(Boolean)); });
+  body.querySelector('[data-try]')?.addEventListener('click', (event) => { event.preventDefault(); choose([...board.values()].filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).slice(0, 2).map((row) => row.teamNumber)); });
+}
+// With the same unknown partner on both sides, only the two teams' own ratings decide the odds.
+function headline([a, b], board) {
+  const partner = {mean: 25, uncertainty: 25 / 3};
+  const chance = S.winChance([skillOf(board, a.number), partner], [skillOf(board, b.number), partner]);
+  const [better, worse, value] = chance >= .5 ? [a, b, chance] : [b, a, 1 - chance];
+  return '<div class="versus"><p class="stat-read"><b>' + escape(better.number) + '</b> would beat <b>' + escape(worse.number) + '</b> about <b>' + Math.round(100 * value) + '%</b> of the time if both had an equally good partner.</p>' + chanceBar(chance, a.number, b.number, 'neutral') + '</div>';
+}
+const chanceBar = (chance, left, right, className = '') => '<div class="chance ' + className + '" role="img" aria-label="' + escape(left + ' ' + Math.round(100 * chance) + '%, ' + right + ' ' + Math.round(100 - 100 * chance) + '%') + '"><b>' + Math.round(100 * chance) + '%</b><i><u style="width:' + (100 * chance).toFixed(1) + '%"></u></i><b>' + (100 - Math.round(100 * chance)) + '%</b></div>';
+const lineTones = ['sun', 'main', 'quiet', 'dotted'];
+function overlay(rows) {
+  const lines = rows.map((team, index) => ({number: team.number, tone: lineTones[index], points: (team.history || []).filter((entry) => Number.isFinite(entry.rating) && Number.isFinite(Date.parse(entry.date))).map((entry) => ({...entry, at: Date.parse(entry.date)}))})).filter((line) => line.points.length > 1);
+  if (!lines.length) return rows.some((team) => !team.history) ? '' : '';
+  const all = lines.flatMap((line) => line.points), first = Math.min(...all.map((point) => point.at)), last = Math.max(...all.map((point) => point.at)), pad = Math.max(864e5, (last - first) * .02);
+  const low = Math.min(0, ...all.map((point) => point.rating)), high = Math.max(...all.map((point) => point.rating)), {step} = P.ticks(low, high, 5);
+  const months = [];
+  for (const date = new Date(first - pad); date <= last + pad; date.setUTCDate(date.getUTCDate() + 1)) if (date.getUTCDate() === 1) months.push([date.getTime(), date.toLocaleDateString('en-US', {month: 'short', timeZone: 'UTC'})]);
+  return block('Rating after each event', '', P.figure({height: 320, label: 'OpenSkill rating of each team after each of its events', x: {min: first - pad, max: last + pad, ...(months.length > 1 ? {ticks: months} : {format: (at) => C.monthDay(at)})}, y: {min: Math.floor(low / step) * step, max: Math.ceil(high / step) * step, unit: 'OpenSkill'},
+    key: lines.map((line) => ['stroke ' + (line.tone === 'main' ? '' : line.tone === 'dotted' ? 'dotted-key' : line.tone), line.number]),
+    layers: lines.flatMap((line) => [{type: 'line', tone: line.tone, points: line.points.map((point) => [point.at, point.rating])}, {type: 'dots', size: 3.2, tone: line.tone === 'dotted' ? 'quiet' : line.tone, data: line.points.map((point) => ({x: point.at, y: point.rating, tip: line.number + ' after ' + shortEvent(point.name) + '\n' + one(point.rating) + (point.rank ? ', #' + count(point.rank) : '') + '\n' + point.wins + '–' + point.losses + ' so far'}))}])}));
+}
+// Matches these teams shared, on the same side or against each other.
+function meetings(rows, season) {
+  if (rows.some((team) => !team.matches)) return '';
+  const numbers = new Set(rows.map((team) => team.number)), seen = new Map();
+  for (const team of rows) for (const game of S.played(team.matches)) {
+    const sides = [game.red, game.blue].map((side) => side.teams.map((entry) => entry.number).filter((number) => numbers.has(number)));
+    if (sides[0].length + sides[1].length > 1) seen.set(game.match.id, {game, sides});
+  }
+  const list = [...seen.values()].sort((a, b) => Date.parse(b.game.match.started || b.game.match.scheduled) - Date.parse(a.game.match.started || a.game.match.scheduled));
+  if (!list.length) return block('Matches together', '', none('These teams have not been in the same match this season.'));
+  const against = list.filter(({sides}) => sides[0].length && sides[1].length), wins = new Map(rows.map((team) => [team.number, 0]));
+  for (const {game, sides} of against) for (const number of game.winner === game.red ? sides[0] : game.winner === game.blue ? sides[1] : []) wins.set(number, wins.get(number) + 1);
+  return block('Matches together', rows.length === 2 && against.length ? 'Against each other: ' + rows.map((team) => escape(team.number) + ' won ' + wins.get(team.number)).join(', ') + '.' : 'On the same side or against each other.',
+    '<ul class="match-lines wide">' + list.slice(0, 20).map(({game, sides}) => C.matchLine(game, season, sides[0].length && sides[1].length ? shortEvent(game.match.event?.name) : 'Together · ' + shortEvent(game.match.event?.name))).join('') + '</ul>');
+}
+
+// ---- Match predictor ----
+function predict(body, state, animate) {
+  const {board, season, trends} = state;
+  const slots = Array.from({length: 4}, (_, index) => tidy((state.args || [])[index] === '-' ? '' : (state.args || [])[index]));
+  const chosen = slots.filter(Boolean), ready = chosen.length === 4 && chosen.every((number) => skillOf(board, number)), typical = trends?.totals?.average ?? 60;
+  const [red, blue] = [slots.slice(0, 2), slots.slice(2)].map((side) => side.map((number) => board?.get(number)));
+  let result = '';
+  if (ready && new Set(chosen).size < 4) result = none('A team can only be in one spot.');
+  else if (ready) {
+    const chance = S.winChance(slots.slice(0, 2).map((number) => skillOf(board, number)), slots.slice(2).map((number) => skillOf(board, number)));
+    const scores = [expectedScore(red, blue, typical), expectedScore(blue, red, typical)];
+    // Trades worth knowing: how the chance moves if red had one of the others instead.
+    result = '<div class="versus">' + chanceBar(chance, 'Red', 'Blue') + (scores.every(Number.isFinite) ? '<p class="stat-read">Likely score around <b class="red">' + Math.round(scores[0]) + '</b> to <b class="blue">' + Math.round(scores[1]) + '</b>, going by each team’s OPR and DPR.</p>' : '') + '</div>' +
+      block('What each team brings', '', S.table(slots.map((number, index) => ({number, side: index < 2 ? 'Red' : 'Blue', index, row: board.get(number), extra: state.teams?.get(number)})), [
+        {key: 'index', label: 'Side', text: true, format: (team) => '<span class="' + team.side.toLowerCase() + '">' + team.side + '</span>'},
+        {key: 'number', label: 'Team', text: true, className: 'stat-team', format: (team) => teamLink(team.number, season) + '<small>' + escape(team.row.teamName || '') + '</small>'},
+        {key: 'rating', label: 'OpenSkill', sort: (team) => team.row.skill.rating, format: (team) => one(team.row.skill.rating)},
+        {key: 'record', label: 'Record', sort: (team) => team.row.skill.wins / team.row.skill.matches, format: (team) => record({wins: team.row.skill.wins, losses: team.row.skill.losses, ties: team.row.skill.draws})},
+        {key: 'opr', label: 'OPR', sort: (team) => team.row.opr, format: (team) => one(team.row.opr)}, {key: 'dpr', label: 'DPR', low: true, sort: (team) => team.row.dpr, format: (team) => one(team.row.dpr)},
+        {key: 'average', label: 'Avg', sort: (team) => team.row.averagePoints, format: (team) => one(team.row.averagePoints)}, {key: 'auto', label: 'Auto', sort: (team) => team.extra?.autoPoints ?? null, format: (team) => autoText(team.extra?.autoPoints, season)},
+        {key: 'skills', label: 'Skills', sort: (team) => team.row.combinedScore, format: (team) => team.row.combinedScore > 0 ? whole(team.row.combinedScore) : '—'},
+      ], {sort: 'index'}));
+  } else if (chosen.length === 4 && board) result = none('Every team needs at least one scored match this season.');
+  body.innerHTML = '<div class="predict-fields"><div><h3 class="red">Red alliance</h3>' + [0, 1].map((index) => field(index, slots[index], board, 'Red team ' + (index + 1))).join('') + '</div><div><h3 class="blue">Blue alliance</h3>' +
+    [2, 3].map((index) => field(index, slots[index], board, 'Blue team ' + (index - 1))).join('') + '</div></div>' + (result || none('Choose two teams on each side to see the odds.'));
+  if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
+  wireFields(body, board, (slot, value) => {
+    const next = [...slots];
+    next[slot] = value;
+    state.args = next.map((number) => number || '-');
+    address('predict', next.some(Boolean) ? state.args : []);
+    document.activeElement?.blur();
+    predict(body, state);
+    if (value) body.querySelector('.team-field input:placeholder-shown')?.focus();
+  });
+}
+
+// ---- Ranking simulator ----
+// Plays the remaining qualification matches [runs] times with Solar's odds and ranks every run the
+// way VEX does: Win Points, then Autonomous Points, then strength of schedule. The same schedule
+// always gives the same answer, because the random numbers start from a fixed seed.
+function simulate(matches, standings, {runs = 2000} = {}) {
+  const left = (matches || []).filter((match) => match.round === 'qualification' && !match.completed && S.side(match, 'red')?.teams.length && S.side(match, 'blue')?.teams.length);
+  const rows = (standings || []).filter((row) => row.team?.number);
+  if (!left.length || !rows.length) return [];
+  const index = new Map(rows.map((row, at) => [row.team.number, at])), size = rows.length;
+  const played = rows.map((row) => row.wins + row.losses + row.ties), awps = rows.map((row, at) => played[at] ? S.autoWinPoints(row) ?? 0 : 0);
+  const usual = S.sum(awps) / Math.max(1, S.sum(played)), perMatch = S.sum(rows.map((row) => Math.max(0, row.ap))) / Math.max(1, S.sum(played));
+  // A team's own rate, pulled toward the event's until it has played enough to tell.
+  const awpRate = awps.map((value, at) => (value + 4 * usual) / (played[at] + 4)), apRate = rows.map((row, at) => (Math.max(0, row.ap) + 3 * perMatch) / (played[at] + 3));
+  const games = left.map((match) => ({red: S.side(match, 'red').teams.map((team) => index.get(team.number)).filter((at) => at !== undefined), blue: S.side(match, 'blue').teams.map((team) => index.get(team.number)).filter((at) => at !== undefined),
+    chance: Number.isFinite(match.forecast?.red) ? match.forecast.red : .5}));
+  const remaining = Array(size).fill(0);
+  for (const game of games) for (const at of [...game.red, ...game.blue]) remaining[at]++;
+  const total = played.map((value, at) => Math.max(1, value + remaining[at]));
+  let seed = 204;
+  const random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const places = rows.map(() => new Uint32Array(size + 1)), points = new Float64Array(size), wp = new Float64Array(size), order = rows.map((_, at) => at);
+  for (let run = 0; run < runs; run++) {
+    for (let at = 0; at < size; at++) wp[at] = Math.max(0, rows[at].wp);
+    for (const game of games) {
+      const winners = random() < game.chance ? game.red : game.blue;
+      for (const at of winners) wp[at] += 2;
+      for (const at of game.red) if (random() < awpRate[at]) wp[at]++;
+      for (const at of game.blue) if (random() < awpRate[at]) wp[at]++;
+    }
+    // Teams can play a different number of matches, so places go by points per match.
+    for (let at = 0; at < size; at++) points[at] = wp[at] / total[at] * 1e6 + (Math.max(0, rows[at].ap) + apRate[at] * remaining[at] * (.8 + .4 * random())) / total[at] * 1e2 + Math.max(0, rows[at].sp) / Math.max(1, played[at]) * 1e-2;
+    order.sort((a, b) => points[b] - points[a]);
+    for (let place = 0; place < size; place++) places[order[place]][place + 1]++;
+  }
+  const at = (counts, share) => { let seen = 0; for (let place = 1; place <= size; place++) { seen += counts[place]; if (seen >= share * runs) return place; } return size; };
+  return rows.map((row, team) => {
+    const counts = places[team];
+    let sum = 0, eight = 0;
+    for (let place = 1; place <= size; place++) { sum += place * counts[place]; if (place <= 8) eight += counts[place]; }
+    return {number: row.team.number, rank: row.rank, wp: Math.max(0, row.wp), left: remaining[team], place: sum / runs, best: at(counts, .1), worst: at(counts, .9), eight: eight / runs, first: counts[1] / runs};
+  }).sort((a, b) => a.place - b.place).map((row, spot) => ({...row, projected: spot + 1}));
+}
+function forecastTable(event, matches, standings) {
+  const rows = simulate(matches, standings);
+  if (!rows.length) return '';
+  const chance = (value) => value > .995 ? '>99%' : value < .005 ? value ? '<1%' : '—' : Math.round(100 * value) + '%';
+  return block('Where the ranking is heading', 'The matches still to play, simulated 2,000 times with Solar’s odds.', S.table(rows, [
+    {key: 'projected', label: 'Predicted', low: true, format: (row) => String(row.projected)}, C.teamColumn(event.seasonId),
+    {key: 'rank', label: 'Now', low: true, format: (row) => shown(row.rank)}, {key: 'wp', label: 'WP now', format: (row) => shown(row.wp)}, {key: 'left', label: 'Matches left', format: (row) => String(row.left)},
+    {key: 'place', label: 'Likely finish', low: true, title: 'Eight times out of ten it finishes in this range', format: (row) => row.best === row.worst ? String(row.best) : row.best + ' to ' + row.worst},
+    {key: 'eight', label: 'Top 8', title: 'Chance of a top-8 seed', format: (row) => chance(row.eight)}, {key: 'first', label: 'First', title: 'Chance of the top seed', format: (row) => chance(row.first)},
+  ], {id: 'forecast-' + event.sku, sort: 'projected', limit: 12}));
+}
+
+// ---- Pick list ----
+// Every team at an event scored by what you care about. Marks, notes and settings stay in this browser.
+const WANTS = [['Overall', 'overall', 2], ['Scoring', 'scoring', 2], ['Defense', 'defense', 1], ['Autonomous', 'auto', 1], ['Consistency', 'steady', 1], ['Skills', 'skills', 1]];
+const LEVELS = ['Ignore', 'Some', 'More', 'Most'];
+const listKey = (event) => 'solar-picks:' + event.sku;
+function savedPicks(event) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(listKey(event)) || 'null'); } catch {}
+  return {mine: '', wants: Object.fromEntries(WANTS.map(([, key, level]) => [key, level])), marks: {}, notes: {}, hide: false, ...saved};
+}
+function pickRows({event, roster, lines, board, teams, skills, saved}) {
+  // Results at this event count once there are enough of them; before that, the season's.
+  const here = lines.filter((row) => row.matches >= 3).length >= lines.length / 2 && lines.length > 0;
+  const numbers = lines.length ? lines.map((row) => row.number) : (roster || []).map((team) => team.number);
+  const own = new Map(lines.map((row) => [row.number, row])), runs = new Map((skills || []).map((row) => [row.number, row.score]));
+  const rows = numbers.map((number) => {
+    const line = own.get(number), row = board?.get(number), extra = teams?.get(number), average = here ? line?.average : row?.averagePoints, spread = here ? line?.spread : extra?.spread;
+    return {number, name: row?.teamName || '', rank: line?.rank ?? null, line, row, overall: row?.skill?.rating ?? null, scoring: (here ? line?.opr : row?.opr) ?? null, defense: (here ? line?.dpr : row?.dpr) ?? null,
+      auto: here ? line?.autos ?? null : S.autoShare(extra?.autoPoints, 1, event.seasonId), steady: Number.isFinite(spread) && average > 0 ? spread / average : null, spread: spread ?? null, skills: runs.get(number) ?? (row?.combinedScore > 0 ? row.combinedScore : null)};
+  });
+  for (const [, key] of WANTS) {
+    const low = key === 'defense' || key === 'steady', values = rows.map((row) => row[key]).filter(Number.isFinite).map((value) => low ? -value : value);
+    for (const row of rows) row[key + 'Share'] = Number.isFinite(row[key]) ? S.percentile(low ? -row[key] : row[key], values) : null;
+  }
+  const strongest = rows.map((row) => skillOf(board, row.number)).filter(Boolean).sort((a, b) => b.rating - a.rating).slice(0, 16);
+  const rival = strongest.length >= 4 ? {mean: S.mean(strongest.map((skill) => skill.mean)), uncertainty: S.mean(strongest.map((skill) => skill.uncertainty))} : null, me = skillOf(board, saved.mine);
+  for (const row of rows) {
+    const parts = WANTS.map(([, key]) => [saved.wants[key], row[key + 'Share'] ?? .25]), weight = S.sum(parts.map(([level]) => level));
+    row.fit = weight ? 100 * S.sum(parts.map(([level, value]) => level * value)) / weight : null;
+    const skill = skillOf(board, row.number);
+    row.together = me && skill && rival && row.number !== saved.mine ? S.winChance([me, skill], [rival, rival]) : null;
+    row.mark = saved.marks[row.number] || '';
+  }
+  return {rows, here, deep: strongest.length};
+}
+function pickList(holder, data) {
+  const {event, board} = data, saved = savedPicks(event);
+  const store = () => { try { localStorage.setItem(listKey(event), JSON.stringify(saved)); } catch {} };
+  const season = event.seasonId;
+  const draw = () => {
+    const {rows, here, deep} = pickRows({...data, saved});
+    if (!rows.length) { holder.innerHTML = none('The pick list opens once the teams are posted.'); return; }
+    if (!rows.some((row) => row.number === saved.mine)) { const mine = globalThis.solarProfile?.session?.user.user_metadata?.team; saved.mine = rows.some((row) => row.number === mine) ? mine : ''; }
+    const visible = rows.filter((row) => row.number !== saved.mine && !(saved.hide && ['taken', 'no'].includes(row.mark)));
+    const taken = rows.filter((row) => row.mark === 'taken').length, wanted = rows.filter((row) => row.mark === 'want').sort((a, b) => (b.fit ?? 0) - (a.fit ?? 0));
+    const button = (row, mark, label, title) => '<button type="button" class="mark-button" data-mark="' + mark + '" data-number="' + escape(row.number) + '" aria-pressed="' + (row.mark === mark) + '" title="' + title + '">' + label + '</button>';
+    holder.innerHTML = '<div class="pick-setup"><label>Your team <select data-mine><option value="">Choose…</option>' + rows.map((row) => row.number).sort((a, b) => a.localeCompare(b, undefined, {numeric: true})).map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
+      WANTS.map(([label, key]) => '<div class="want"><span>' + label + '</span><div role="group" aria-label="How much ' + label.toLowerCase() + ' matters">' + LEVELS.map((name, level) => '<button type="button" data-want="' + key + '" data-level="' + level + '" aria-pressed="' + (saved.wants[key] === level) + '" title="' + name + '" aria-label="' + name + '"></button>').join('') + '</div></div>').join('') + '</div>' +
+      '<p class="stat-note">' + (here ? 'Uses results from this event, plus each team’s season rating and best Skills runs.' : 'Uses this season’s results. It switches to this event’s once most teams have played three matches.') + ' Your marks and notes are saved in this browser only.</p>' +
+      '<div class="pick-actions"><label><input type="checkbox" data-hide' + (saved.hide ? ' checked' : '') + '> Hide taken and no</label><button type="button" data-copy>Copy my list</button>' + (Object.keys(saved.marks).length || Object.keys(saved.notes).length ? '<button type="button" data-reset>Clear marks</button>' : '') +
+        '<span class="muted">' + wanted.length + ' wanted, ' + taken + ' taken</span></div>' +
+      S.table(visible, [
+        {key: 'fit', label: 'Fit', title: 'How well the team matches what you chose above, 0 to 100, compared with everyone here', format: (row) => '<b>' + whole(row.fit) + '</b>'},
+        {...C.teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + escape(row.name) + '</small>'},
+        {key: 'mark', label: 'Mark', text: true, sort: (row) => ({want: 0, '': 1, no: 2, taken: 3})[row.mark], format: (row) => '<span class="marks">' + button(row, 'want', '★', 'Want') + button(row, 'no', 'No', 'Don’t want') + button(row, 'taken', 'Taken', 'Already picked') + '</span>'},
+        ...(saved.mine ? [{key: 'together', label: 'With you', title: 'Chance that you and this team beat an alliance of two typical top-' + deep + ' teams from here', format: (row) => row.together === null ? '—' : Math.round(100 * row.together) + '%'}] : []),
+        {key: 'rank', label: 'Rank', low: true, format: (row) => shown(row.rank ?? -1)}, {key: 'overall', label: 'OpenSkill', format: (row) => one(row.overall)}, {key: 'scoring', label: 'OPR', format: (row) => one(row.scoring)}, {key: 'defense', label: 'DPR', low: true, format: (row) => one(row.defense)},
+        {key: 'auto', label: 'Auto', title: 'Share of autonomous periods won', format: (row) => row.auto === null ? '—' : Math.round(100 * row.auto) + '%'}, {key: 'spread', label: 'Spread', title: 'How much scores move from match to match. Lower is steadier', low: true, format: (row) => Number.isFinite(row.spread) ? '±' + one(row.spread) : '—'},
+        {key: 'skills', label: 'Skills', format: (row) => whole(row.skills)},
+        {key: 'note', label: 'Notes', text: true, sort: (row) => saved.notes[row.number] ? 0 : 1, format: (row) => '<input class="pick-note" data-note="' + escape(row.number) + '" value="' + escape(saved.notes[row.number] || '') + '" placeholder="Add a note" aria-label="Note about ' + escape(row.number) + '" maxlength="160">'},
+      ], {id: 'picks-' + event.sku, sort: 'fit', down: true, limit: 60, rowAttributes: (row) => row.mark ? 'class="picked-' + row.mark + '"' : ''});
+  };
+  draw();
+  holder.onclick = (click) => {
+    const want = click.target.closest('[data-want]'), mark = click.target.closest('[data-mark]');
+    if (want) saved.wants[want.dataset.want] = Number(want.dataset.level);
+    else if (mark) { const {number} = mark.dataset; if (saved.marks[number] === mark.dataset.mark) delete saved.marks[number]; else saved.marks[number] = mark.dataset.mark; }
+    else if (click.target.closest('[data-reset]')) {
+      if (!confirm('Clear every mark and note for this event?')) return;
+      saved.marks = {}; saved.notes = {};
+    } else if (click.target.closest('[data-copy]')) {
+      const {rows} = pickRows({...data, saved}), chosen = rows.filter((row) => row.mark === 'want').sort((a, b) => b.fit - a.fit), best = chosen.length ? chosen : rows.filter((row) => !row.mark && row.number !== saved.mine).sort((a, b) => b.fit - a.fit).slice(0, 15);
+      const text = shortEvent(event.name) + ' pick list\n' + best.map((row, index) => index + 1 + '. ' + row.number + (row.name ? ' ' + row.name : '') + ', fit ' + Math.round(row.fit) + (saved.notes[row.number] ? ': ' + saved.notes[row.number] : '')).join('\n');
+      navigator.clipboard.writeText(text).then(() => { click.target.textContent = 'Copied'; }, () => { click.target.textContent = 'Could not copy'; });
+      return;
+    } else return;
+    store();
+    draw();
+  };
+  holder.onchange = (change) => {
+    if (change.target.matches('[data-mine]')) saved.mine = change.target.value;
+    else if (change.target.matches('[data-hide]')) saved.hide = change.target.checked;
+    else return;
+    store();
+    draw();
+  };
+  holder.oninput = (input) => {
+    if (!input.target.matches('[data-note]')) return;
+    const text = input.target.value.trim();
+    if (text) saved.notes[input.target.dataset.note] = text; else delete saved.notes[input.target.dataset.note];
+    store();
+  };
+}
+
+// ---- One match ----
+// Who was in it, what was expected and what happened. [standings] are the event's, when known.
+async function matchCard(match, {season, event, standings = []}) {
+  const dialog = $('matchDialog'), output = $('matchReport');
+  const red = S.side(match, 'red'), blue = S.side(match, 'blue');
+  if (!red || !blue) return;
+  $('matchTitle').textContent = (match.name || 'Match') + (event ? ' · ' + shortEvent(event.name) : '');
+  const draw = (board, teams, trends) => {
+    const official = new Map(standings.map((row) => [row.team.number, row]));
+    const line = (team, color) => { const row = board?.get(team.number); return {number: team.number, color, dq: S.side(match, color).disqualifiedTeamIds?.includes(team.id), row, extra: teams?.get(team.number), here: official.get(team.number)}; };
+    const rows = [...red.teams.map((team) => line(team, 'red')), ...blue.teams.map((team) => line(team, 'blue'))];
+    const chance = match.forecast?.red, played = match.completed && red.score >= 0 && blue.score >= 0;
+    const rate = (row) => row.here && Number.isFinite(row.here.opr) ? row.here : row.row, typical = trends?.totals?.average ?? 60;
+    const expected = [expectedScore(rows.filter((row) => row.color === 'red').map(rate), rows.filter((row) => row.color === 'blue').map(rate), typical), expectedScore(rows.filter((row) => row.color === 'blue').map(rate), rows.filter((row) => row.color === 'red').map(rate), typical)];
+    const favorite = Number.isFinite(chance) && chance !== .5 ? chance > .5 ? 'Red' : 'Blue' : null, winner = played && red.score !== blue.score ? red.score > blue.score ? 'Red' : 'Blue' : null;
+    const when = match.started || match.scheduled;
+    const notes = [favorite && winner ? favorite === winner ? favorite + ' was favored and won.' : 'An upset: ' + winner.toLowerCase() + ' had a ' + percent(winner === 'Red' ? chance : 1 - chance) + ' chance.' : favorite ? favorite + ' is favored.' : '',
+      played ? red.score === blue.score ? 'A tie.' : 'Decided by ' + Math.abs(red.score - blue.score) + '.' : '', [match.field, Number.isFinite(Date.parse(when)) ? new Date(when).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : ''].filter(Boolean).join(', ')].filter(Boolean).join(' ');
+    output.innerHTML = '<div class="match-score-line"><span class="red' + (winner === 'Blue' ? ' lost' : '') + '">' + red.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span><b>' + (played ? '<span class="red">' + red.score + '</span><i>–</i><span class="blue">' + blue.score + '</span>' : '<i>vs</i>') + '</b><span class="blue' + (winner === 'Red' ? ' lost' : '') + '">' + blue.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span></div>' +
+      '<p class="stat-note">' + escape(notes) + '</p>' + (Number.isFinite(chance) ? '<h3>Chance before the match</h3>' + chanceBar(chance, 'Red', 'Blue') : '') +
+      (expected.every(Number.isFinite) ? '<p class="stat-note">OPR and DPR point to about ' + Math.round(expected[0]) + ' to ' + Math.round(expected[1]) + (played ? ', using results that include this match.' : '.') + '</p>' : '') +
+      S.table(rows.map((row, index) => ({...row, index})), [
+        {key: 'index', label: 'Team', text: true, className: 'stat-team', format: (row) => '<span class="' + row.color + '">' + teamLink(row.number, season) + '</span>' + (row.dq ? ' <span class="dq-tag" title="Disqualified">DQ</span>' : '') + '<small>' + escape(row.row?.teamName || '') + '</small>'},
+        ...(standings.length ? [{key: 'rank', label: 'Rank here', low: true, sort: (row) => row.here?.rank ?? null, format: (row) => shown(row.here?.rank ?? -1)}, {key: 'record', label: 'Record here', sort: (row) => row.here ? row.here.wins - row.here.losses : null, format: (row) => row.here ? record(row.here) : '—'}] : []),
+        {key: 'solar', label: 'Solar rank', low: true, sort: (row) => row.row?.rank ?? null, format: (row) => row.row?.rank ? '#' + count(row.row.rank) : '—'}, {key: 'rating', label: 'OpenSkill', sort: (row) => row.row?.skill?.rating ?? null, format: (row) => one(row.row?.skill?.rating)},
+        {key: 'opr', label: 'OPR', sort: (row) => rate(row)?.opr ?? null, format: (row) => one(rate(row)?.opr)}, {key: 'dpr', label: 'DPR', low: true, sort: (row) => rate(row)?.dpr ?? null, format: (row) => one(rate(row)?.dpr)},
+        {key: 'auto', label: 'Auto', title: 'Share of autonomous periods won this season', sort: (row) => row.extra?.autoPoints ?? null, format: (row) => autoText(row.extra?.autoPoints, season)},
+      ], {sort: 'index'}) + '<div class="match-links">' + (match.replay ? '<button type="button" class="wide-play" data-replay="' + escape(match.replay) + '" data-match-title="' + escape(match.name) + '">▶ Watch replay</button>' : match.webcast ? externalLink(match.webcast, 'Event webcast') : '') +
+        (analysisLinks.get(Number(match.id)) ? '<a href="/scoutvision/replay/?match=' + encodeURIComponent(analysisLinks.get(Number(match.id))) + '">Open 3D analysis</a>' : '') +
+        '<a href="/#insights/predict/' + [...red.teams, ...blue.teams].map((team) => encodeURIComponent(team.number)).join('/') + '">Try other line-ups</a></div>';
+  };
+  draw();
+  if (!dialog.open) dialog.showModal();
+  const token = matchCard.token = {};
+  const [board, teams, trends] = await Promise.all([C.seasonBoard(season), C.seasonTeams(season), C.seasonFile('trends', season)]);
+  if (matchCard.token === token && dialog.open) draw(board, teams, trends);
+}
+
+globalThis.solarTools = {compare, predict, simulate, forecastTable, pickList, pickRows, savedPicks, matchCard, expectedScore, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
+})();

@@ -62,7 +62,7 @@ jobs:
       - name: Publish the verified data
         working-directory: ${{ runner.temp }}/solar-public
         run: |
-          git add -- seasons.json events openskill skills
+          git add -- seasons.json events openskill skills trends team-stats
           if git diff --cached --quiet; then
             exit 0
           fi

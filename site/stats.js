@@ -1,0 +1,457 @@
+// The numbers and tables behind the Stats pages. Everything here is worked out from official
+// results; nothing touches the page except `wire`, so the tests can load this file by itself.
+(() => {
+const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+})[char]);
+
+// ---- Numbers ----
+const sum = (values) => values.reduce((total, value) => total + value, 0);
+const mean = (values) => values.length ? sum(values) / values.length : null;
+// The value a share of the way through the list, between neighbours when it falls between them.
+function quantile(values, share) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const at = share * (sorted.length - 1), low = Math.floor(at);
+  return low === at ? sorted[low] : sorted[low] + (sorted[low + 1] - sorted[low]) * (at - low);
+}
+const median = (values) => quantile(values, .5);
+// How far scores usually land from the average (sample standard deviation).
+function deviation(values) {
+  if (values.length < 2) return null;
+  const middle = mean(values);
+  return Math.sqrt(sum(values.map((value) => (value - middle) ** 2)) / (values.length - 1));
+}
+function histogram(values, step) {
+  const counts = [];
+  for (const value of values) {
+    const bin = Math.floor(value / step);
+    while (counts.length <= bin) counts.push(0);
+    counts[bin]++;
+  }
+  return counts;
+}
+
+// ---- Matches ----
+const side = (match, color) => match.alliances?.find((entry) => entry.color?.toLowerCase() === color);
+const ELIMINATIONS = ['round128', 'round64', 'round32', 'round16', 'quarterfinals', 'semifinals', 'finals'];
+const isElimination = (match) => ELIMINATIONS.includes(match.round);
+// One plain record per scored match, oldest first. A 0–0 result is an unplayed match in this data.
+function played(matches) {
+  return (matches || []).flatMap((match) => {
+    const red = side(match, 'red'), blue = side(match, 'blue');
+    if (!match.completed || !red || !blue || !(red.score >= 0) || !(blue.score >= 0) ||
+        (!red.score && !blue.score) || !(match.round === 'qualification' || isElimination(match))) return [];
+    const chance = match.forecast?.red;
+    const known = Number.isFinite(chance) && chance !== .5 && red.score !== blue.score;
+    return [{match, red, blue, high: Math.max(red.score, blue.score), low: Math.min(red.score, blue.score),
+      margin: Math.abs(red.score - blue.score), winner: red.score > blue.score ? red : blue.score > red.score ? blue : null,
+      redChance: Number.isFinite(chance) ? chance : null,
+      favorite: Number.isFinite(chance) ? Math.max(chance, 1 - chance) : null,
+      favoriteWon: known ? (chance > .5) === (red.score > blue.score) : null}];
+  }).sort((a, b) => timeOf(a.match) - timeOf(b.match) ||
+    ELIMINATIONS.indexOf(a.match.round) - ELIMINATIONS.indexOf(b.match.round) ||
+    (a.match.instance ?? 0) - (b.match.instance ?? 0) || (a.match.matchNumber ?? 0) - (b.match.matchNumber ?? 0));
+}
+const timeOf = (match) => Date.parse(match.started || match.scheduled) || 0;
+
+function summary(games) {
+  const scores = games.flatMap((game) => [game.red.score, game.blue.score]);
+  const forecast = games.filter((game) => game.favoriteWon !== null);
+  const top = games.reduce((best, game) => !best || game.high > best.high ? game : best, null);
+  return {
+    matches: games.length, average: mean(scores), median: median(scores), high: top?.high ?? null, highGame: top,
+    margin: mean(games.map((game) => game.margin)), close: games.filter((game) => game.margin <= 10).length,
+    blowouts: games.filter((game) => game.margin >= 100).length,
+    red: games.filter((game) => game.winner === game.red).length,
+    blue: games.filter((game) => game.winner === game.blue).length,
+    ties: games.filter((game) => !game.winner).length,
+    forecast: forecast.length, favorites: forecast.filter((game) => game.favoriteWon).length,
+    winning: games.filter((game) => game.winner).map((game) => game.high),
+    losing: games.filter((game) => game.winner).map((game) => game.low),
+  };
+}
+
+// The lowest score that won at least [share] of the time, counting every alliance that scored at
+// least that much. Null when there are too few results to say.
+function winningScore(winning, losing, share, step = 5) {
+  if (winning.length < 15) return null;
+  const top = Math.max(...winning);
+  for (let score = 0; score <= top; score += step) {
+    const won = winning.filter((value) => value >= score).length;
+    const lost = losing.filter((value) => value >= score).length;
+    if (won + lost < 10) return null;
+    if (won / (won + lost) >= share) return score;
+  }
+  return null;
+}
+
+// ---- Teams at one event ----
+// VEX's public results leave out who was disqualified, but the official standings show it: a
+// disqualified team gets 0 of its alliance's points for that qualification, no win, and if its
+// alliance outscored the other, the other side's teams get the win. So each team's missing points
+// say which of its matches they were, and everyone's official wins settle the choices that remain.
+// Returns match id → Set of team ids, or an empty Map unless the result explains the standings.
+function disqualifications(matches, standings) {
+  const games = (matches || []).filter((match) => match.round === 'qualification' && match.completed)
+    .map((match) => ({id: match.id, sides: [side(match, 'red'), side(match, 'blue')]})).filter(({sides}) => sides.every((own) => own?.score >= 0));
+  const own = new Map();
+  for (const game of games) game.sides.forEach((entry, index) => entry.teams.forEach((team) => {
+    if (!own.has(team.id)) own.set(team.id, []);
+    own.get(team.id).push({game, index, score: entry.score});
+  }));
+  const chosen = new Map(), options = new Map(), official = new Map();
+  for (const row of standings || []) {
+    const list = own.get(row.team.id) || [];
+    // A team that played an extra match that did not count cannot be worked out this way.
+    if (!Number.isFinite(row.totalPoints) || !list.length || list.length !== row.wins + row.losses + row.ties) continue;
+    official.set(row.team.id, row.wins);
+    const missing = sum(list.map((entry) => entry.score)) - row.totalPoints;
+    if (missing <= 0) continue;
+    const scoring = list.filter((entry) => entry.score > 0), found = [];
+    const pick = (from, left, taken) => {
+      if (!left) { found.push(taken); return; }
+      if (taken.length >= 5) return;
+      for (let index = from; index < scoring.length; index++) if (scoring[index].score <= left) pick(index + 1, left - scoring[index].score, [...taken, scoring[index].game.id]);
+    };
+    pick(0, missing, []);
+    // The official high score leaves disqualified matches out too, which rules most combinations out.
+    const fits = Number.isFinite(row.highScore) ? found.filter((ids) =>
+      Math.max(0, ...list.filter((entry) => !ids.includes(entry.game.id)).map((entry) => entry.score)) === row.highScore) : found;
+    if (!fits.length) continue;
+    options.set(row.team.id, fits.sort((a, b) => a.length - b.length));
+    chosen.set(row.team.id, new Set(fits[0]));
+  }
+  const out = (team, game) => chosen.get(team)?.has(game) || false;
+  const wins = (team) => own.get(team).filter(({game, index, score}) => {
+    if (out(team, game.id)) return false;
+    const other = game.sides[1 - index];
+    return score > other.score || (score < other.score && other.teams.some((rival) => out(rival.id, game.id)));
+  }).length;
+  if (!chosen.size) return new Map();
+  const rivals = (team) => new Set([team, ...own.get(team).flatMap(({game, index}) => game.sides[1 - index].teams.map((rival) => rival.id))]);
+  const errors = (team) => sum([...rivals(team)].filter((name) => official.has(name)).map((name) => Math.abs(wins(name) - official.get(name))));
+  const unsure = new Set();
+  for (let round = 0; round < 6; round++) {
+    let changed = false;
+    unsure.clear();
+    for (const [team, list] of options) {
+      if (list.length < 2) continue;
+      const before = [...chosen.get(team)].join();
+      const costs = list.map((choice) => { chosen.set(team, new Set(choice)); return errors(team); });
+      const least = Math.min(...costs), best = list.filter((_, index) => costs[index] === least);
+      if (best.length > 1) unsure.add(team);
+      chosen.set(team, new Set(best[0]));
+      if (best[0].join() !== before) changed = true;
+    }
+    if (!changed) break;
+  }
+  const explained = [...official].filter(([team, count]) => wins(team) === count).length;
+  if (explained < .95 * official.size) return new Map();
+  const result = new Map();
+  for (const [team, list] of chosen) {
+    if (unsure.has(team) || wins(team) !== official.get(team)) continue;
+    for (const id of list) result.set(id, (result.get(id) || new Set()).add(team));
+  }
+  return result;
+}
+
+// Win Points beyond 2 per win and 1 per tie can only be Autonomous Win Points.
+function autoWinPoints(row, league = false) {
+  if (Number.isInteger(row.awp) && row.awp >= 0) return row.awp;
+  const count = row.wins + row.losses + row.ties;
+  const extra = row.wp - 2 * row.wins - row.ties;
+  return !league && [row.wins, row.losses, row.ties, row.wp].every((value) => value >= 0) && count > 0 &&
+    extra >= 0 && extra <= count ? extra : null;
+}
+// Override pays 12 Autonomous Points for winning the autonomous period and 6 for a tie, so the
+// share of points on offer is the share of autonomous periods won.
+const AUTO_POINTS = {204: 12};
+function autoShare(points, matches, season) {
+  const most = AUTO_POINTS[season];
+  return most && matches > 0 && points >= 0 && points <= most * matches ? points / (most * matches) : null;
+}
+
+// One row per team that played, from its own matches plus its official standing. [ratings] is a
+// Map of team number to rating, used for how strong its opponents and partners were.
+function teamLines(games, standings = [], ratings = new Map(), {season, league = false} = {}) {
+  const lines = new Map();
+  const official = new Map(standings.map((row) => [row.team.number, row]));
+  const line = (team) => {
+    if (!lines.has(team.number)) {
+      lines.set(team.number, {id: team.id, number: team.number, scores: [], conceded: [], gap: [], opponents: [], partners: [], dqs: 0,
+        wins: 0, losses: 0, ties: 0, elimWins: 0, elimLosses: 0, expected: 0, forecast: 0, forecastWins: 0});
+    }
+    return lines.get(team.number);
+  };
+  for (const game of games) {
+    for (const [own, other, chance] of [[game.red, game.blue, game.redChance],
+      [game.blue, game.red, game.redChance === null ? null : 1 - game.redChance]]) {
+      for (const team of own.teams) {
+        const row = line(team);
+        const won = game.winner === own, lost = game.winner === other;
+        if (isElimination(game.match)) {
+          if (won) row.elimWins++;
+          if (lost) row.elimLosses++;
+          continue;
+        }
+        if (own.disqualifiedTeamIds?.includes(team.id)) row.dqs++; else row.scores.push(own.score);
+        row.gap.push(own.score - other.score);
+        row.conceded.push(other.score);
+        if (won) row.wins++; else if (lost) row.losses++; else row.ties++;
+        for (const rival of other.teams) if (ratings.has(rival.number)) row.opponents.push(ratings.get(rival.number));
+        for (const mate of own.teams) {
+          if (mate.number !== team.number && ratings.has(mate.number)) row.partners.push(ratings.get(mate.number));
+        }
+        if (chance !== null && game.winner) {
+          row.expected += chance;
+          row.forecast++;
+          if (won) row.forecastWins++;
+        }
+      }
+    }
+  }
+  return [...lines.values()].filter((row) => row.conceded.length).map((row) => {
+    const standing = official.get(row.number);
+    const matches = standing ? standing.wins + standing.losses + standing.ties : row.conceded.length;
+    return {
+      id: row.id, number: row.number, rank: standing?.rank > 0 ? standing.rank : null, matches: row.conceded.length, dqs: row.dqs,
+      wins: standing?.wins >= 0 ? standing.wins : row.wins, losses: standing?.losses >= 0 ? standing.losses : row.losses,
+      ties: standing?.ties >= 0 ? standing.ties : row.ties,
+      // The official average and high count a disqualified match as 0; the rest leave such matches out.
+      average: finite(standing?.averagePoints) ?? mean(row.scores), median: median(row.scores),
+      high: standing?.highScore >= 0 ? standing.highScore : row.scores.length ? Math.max(...row.scores) : null, low: row.scores.length ? Math.min(...row.scores) : null,
+      spread: deviation(row.scores), conceded: mean(row.conceded), margin: mean(row.gap),
+      opponents: mean(row.opponents), partners: mean(row.partners),
+      expected: row.forecast ? row.expected : null, luck: row.forecast ? row.forecastWins - row.expected : null,
+      elimWins: row.elimWins, elimLosses: row.elimLosses,
+      opr: finite(standing?.opr), dpr: finite(standing?.dpr), ccwm: finite(standing?.ccwm),
+      ap: standing?.ap >= 0 ? standing.ap : null,
+      autos: standing ? autoShare(standing.ap, matches, season) : null,
+      awp: standing ? autoWinPoints(standing, league) : null,
+    };
+  });
+}
+const finite = (value) => Number.isFinite(value) ? value : null;
+
+// Playoff alliances in seed order. The higher-ranked partner picked, so seeds follow its rank.
+function alliances(games, standings = []) {
+  const rank = new Map(standings.filter((row) => row.rank > 0).map((row) => [row.team.number, row.rank]));
+  const found = new Map();
+  for (const game of games.filter(({match}) => isElimination(match))) {
+    const stage = ELIMINATIONS.indexOf(game.match.round);
+    for (const own of [game.red, game.blue]) {
+      const teams = own.teams.map((team) => team.number).sort((a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity));
+      if (!teams.length) continue;
+      const key = [...teams].sort().join(' ');
+      const row = found.get(key) || {teams, wins: 0, losses: 0, scores: [], stage: -1, rounds: new Map()};
+      row.scores.push(own.score);
+      if (game.winner === own) row.wins++; else if (game.winner) row.losses++;
+      row.stage = Math.max(row.stage, stage);
+      const record = row.rounds.get(stage) || [0, 0];
+      if (game.winner) record[game.winner === own ? 0 : 1]++;
+      row.rounds.set(stage, record);
+      found.set(key, row);
+    }
+  }
+  const last = Math.max(-1, ...[...found.values()].map((row) => row.stage));
+  const finals = ELIMINATIONS.length - 1;
+  return [...found.values()].sort((a, b) => (rank.get(a.teams[0]) ?? Infinity) - (rank.get(b.teams[0]) ?? Infinity))
+    .map((row, index) => {
+      const [won, lost] = row.rounds.get(row.stage) || [0, 0];
+      return {seed: rank.has(row.teams[0]) ? index + 1 : null, teams: row.teams, ranks: row.teams.map((team) => rank.get(team) ?? null),
+        wins: row.wins, losses: row.losses, average: mean(row.scores), high: Math.max(...row.scores),
+        champion: last === finals && row.stage === finals && won > lost, stage: row.stage,
+        finish: row.stage === finals ? won > lost ? 'Champions' : won < lost ? 'Finalists' : 'Finals' :
+          {semifinals: 'Semifinals', quarterfinals: 'Quarterfinals', round16: 'Round of 16', round32: 'Round of 32',
+            round64: 'Round of 64', round128: 'Round of 128'}[ELIMINATIONS[row.stage]]};
+    });
+}
+
+// Where the qualification ranking is heading: points so far plus 2 per win the odds expect.
+function projection(matches, standings) {
+  const left = (matches || []).filter((match) => match.round === 'qualification' && !match.completed &&
+    side(match, 'red')?.teams.length && side(match, 'blue')?.teams.length);
+  if (!left.length || !standings?.length) return [];
+  const rows = new Map(standings.map((row) => [row.team.number, {number: row.team.number, rank: row.rank, wp: Math.max(0, row.wp),
+    ap: row.ap, sp: row.sp, left: 0, expected: Math.max(0, row.wp)}]));
+  for (const match of left) {
+    const red = Number.isFinite(match.forecast?.red) ? match.forecast.red : .5;
+    for (const [color, chance] of [['red', red], ['blue', 1 - red]]) {
+      for (const team of side(match, color).teams) {
+        const row = rows.get(team.number);
+        if (!row) continue;
+        row.left++;
+        row.expected += 2 * chance;
+      }
+    }
+  }
+  // Teams can have played a different number of matches, so points per match decide the order.
+  return [...rows.values()].sort((a, b) => b.expected - a.expected || b.ap - a.ap || b.sp - a.sp)
+    .map((row, index) => ({...row, projected: index + 1}));
+}
+
+// ---- One team's season ----
+function teamSeason(matches, number, {ratings = new Map(), top = new Set()} = {}) {
+  const games = played(matches).map((game) => {
+    const own = game.red.teams.some((team) => team.number === number) ? game.red :
+      game.blue.teams.some((team) => team.number === number) ? game.blue : null;
+    if (!own) return null;
+    const other = own === game.red ? game.blue : game.red;
+    const chance = game.redChance === null ? null : own === game.red ? game.redChance : 1 - game.redChance;
+    return {...game, own, other, chance, result: game.winner === own ? 'W' : game.winner ? 'L' : 'T',
+      partners: own.teams.map((team) => team.number).filter((name) => name !== number), rivals: other.teams.map((team) => team.number)};
+  }).filter(Boolean);
+  const record = (list) => ({wins: list.filter((game) => game.result === 'W').length,
+    losses: list.filter((game) => game.result === 'L').length, ties: list.filter((game) => game.result === 'T').length,
+    matches: list.length, average: mean(list.map((game) => game.own.score)), conceded: mean(list.map((game) => game.other.score))});
+  let streak = 0, best = 0, run = 0;
+  for (const game of games) {
+    run = game.result === 'W' ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  for (let index = games.length - 1; index >= 0 && games[index].result === games.at(-1).result; index--) streak++;
+  const scores = games.map((game) => game.own.score);
+  const forecast = games.filter((game) => game.chance !== null && game.result !== 'T');
+  const rated = (names) => names.filter((name) => ratings.has(name)).map((name) => ratings.get(name));
+  const people = (pick) => {
+    const found = new Map();
+    for (const game of games) for (const name of pick(game)) found.set(name, [...(found.get(name) || []), game]);
+    return [...found].map(([name, list]) => ({number: name, rating: ratings.get(name) ?? null, ...record(list)}));
+  };
+  return {
+    games, ...record(games), median: median(scores), high: scores.length ? Math.max(...scores) : null,
+    low: scores.length ? Math.min(...scores) : null, spread: deviation(scores),
+    quals: record(games.filter((game) => game.match.round === 'qualification')),
+    elims: record(games.filter((game) => isElimination(game.match))),
+    red: record(games.filter((game) => game.own === game.red)), blue: record(games.filter((game) => game.own === game.blue)),
+    close: record(games.filter((game) => game.margin <= 10)), big: record(games.filter((game) => game.margin >= 50)),
+    top: record(games.filter((game) => game.rivals.some((name) => top.has(name)))),
+    recent: record(games.slice(-10)), bestStreak: best, streak: games.length ? {result: games.at(-1).result, length: streak} : null,
+    favored: record(games.filter((game) => game.chance > .5)), underdog: record(games.filter((game) => game.chance !== null && game.chance < .5)),
+    expected: forecast.length ? sum(forecast.map((game) => game.chance)) : null,
+    actual: forecast.filter((game) => game.result === 'W').length, forecast: forecast.length,
+    opponents: mean(games.flatMap((game) => rated(game.rivals))), partners: mean(games.flatMap((game) => rated(game.partners))),
+    partnerList: people((game) => game.partners), rivalList: people((game) => game.rivals),
+  };
+}
+
+// Chance that the first alliance beats the second, from OpenSkill ratings ({mean, uncertainty}).
+// The same formula as SolarMatchAnalysis._openSkillForecast.
+const BETA = 25 / 6;
+function winChance(first, second) {
+  const all = [...first, ...second];
+  const scale = Math.sqrt(sum(all.map((team) => team.uncertainty ** 2)) + 2 * BETA * BETA);
+  return normal((sum(first.map((team) => team.mean)) - sum(second.map((team) => team.mean))) / scale);
+}
+function normal(x) {
+  const t = 1 / (1 + .2316419 * Math.abs(x));
+  const tail = Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI) * t *
+    (.319381530 + t * (-.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return x < 0 ? tail : 1 - tail;
+}
+
+// Share of the list this value beats, 0–1, with equal values counted half.
+function percentile(value, values) {
+  if (!Number.isFinite(value) || !values.length) return null;
+  let below = 0, equal = 0;
+  for (const other of values) if (other < value) below++; else if (other === value) equal++;
+  return (below + equal / 2) / values.length;
+}
+
+// What kind of event it is, read from its name as VEX writes it.
+function eventLevel(name) {
+  const text = String(name || '').toLowerCase();
+  if (/world championship/.test(text)) return 'Worlds';
+  if (/signature/.test(text)) return 'Signature';
+  if (/championships?\b|锦标赛|总决赛/.test(text)) return 'Championship';
+  if (/skills[- ]only/.test(text)) return 'Skills only';
+  if (/\bleague\b/.test(text)) return 'League';
+  if (/\bscrimmage\b/.test(text)) return 'Scrimmage';
+  return 'Tournament';
+}
+function eventGrade(name) {
+  const text = String(name || '');
+  const middle = /\bMS\b|middle|初中|小学/i.test(text), high = /\bHS\b|high school|高中/i.test(text);
+  return /blended/i.test(text) || middle === high ? 'Blended' : middle ? 'Middle School' : 'High School';
+}
+
+// ---- Sortable tables ----
+// columns: [{key, label, title, low (smaller is better), format(row), className, text}]; the page
+// calls `table(...)` for the markup and `wire` keeps the headings working.
+const sorted = (rows, column, down) => [...rows].sort((a, b) => {
+  const [x, y] = [a, b].map((row) => column.sort ? column.sort(row) : row[column.key]);
+  const missing = (value) => value === null || value === undefined || Number.isNaN(value);
+  if (missing(x) || missing(y)) return missing(x) - missing(y);
+  const order = typeof x === 'string' ? x.localeCompare(y, undefined, {numeric: true}) : x - y;
+  return down ? -order : order;
+});
+const tables = new Map();
+let tableCount = 0;
+function table(rows, cols, {sort, down, limit = 0, rowAttributes = () => '', id} = {}) {
+  const key = id || 'stat-table-' + (++tableCount % 200);
+  const saved = id && tables.get(id);
+  tables.set(key, {rows, cols, sort: saved?.sort ?? sort ?? cols[0].key, down: saved?.down ?? down ?? false,
+    limit: saved?.limit ?? limit, step: limit, rowAttributes});
+  return '<div class="stat-table" data-stat-table="' + escape(key) + '">' + tableBody(key) + '</div>';
+}
+function tableBody(key) {
+  const {rows, cols, sort, down, limit, rowAttributes} = tables.get(key);
+  const column = cols.find((entry) => entry.key === sort) || cols[0];
+  const ordered = sorted(rows, column, down);
+  const visible = limit ? ordered.slice(0, limit) : ordered;
+  return '<div class="table-wrap"><table><thead><tr>' + cols.map((entry) => '<th scope="col" class="' + (entry.text ? '' : 'numeric ') +
+    (entry.className || '') + '"' + (entry.key === column.key ? ' aria-sort="' + (down ? 'descending' : 'ascending') + '"' : '') +
+    '><button type="button" class="sort-button" data-sort="' + escape(entry.key) + '"' + (entry.title ? ' title="' + escape(entry.title) + '"' : '') + '>' +
+    entry.label + '</button></th>').join('') + '</tr></thead><tbody>' + visible.map((row, index) => '<tr ' + rowAttributes(row) + '>' +
+      cols.map((entry) => '<td data-label="' + escape(String(entry.label).replace(/<[^>]*>/g, '')) + '" class="' + (entry.text ? '' : 'numeric ') +
+        (entry.className || '') + (entry.key === column.key ? ' sorted' : '') + '">' + entry.format(row, index) + '</td>').join('') + '</tr>').join('') +
+    '</tbody></table></div>' + (visible.length < ordered.length ? '<button type="button" class="show-more" data-more>Show more <span>' +
+      visible.length + ' of ' + ordered.length.toLocaleString('en-US') + '</span></button>' : '');
+}
+
+// Headings that sort, "Show more", and the small dark label for whatever the pointer is on in a plot.
+function wire(document) {
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest?.('[data-stat-table] [data-sort], [data-stat-table] [data-more]');
+    if (!button) return;
+    const holder = button.closest('[data-stat-table]');
+    const state = tables.get(holder.dataset.statTable);
+    if (!state) return;
+    event.stopPropagation();
+    if (button.dataset.sort) {
+      const column = state.cols.find((entry) => entry.key === button.dataset.sort);
+      // A new column starts with its best value on top; clicking again flips it.
+      state.down = state.sort === column.key ? !state.down : !(column.low || column.text);
+      state.sort = column.key;
+    } else state.limit += Math.max(state.step, 50);
+    const scroller = holder.querySelector('.table-wrap'), left = scroller.scrollLeft;
+    holder.innerHTML = tableBody(holder.dataset.statTable);
+    holder.querySelector('.table-wrap').scrollLeft = left;
+    if (button.dataset.sort) holder.querySelector('[data-sort="' + button.dataset.sort + '"]')?.focus({preventScroll: true});
+  }, true);
+  const label = Object.assign(document.createElement('div'), {className: 'chart-tip', hidden: true});
+  label.setAttribute('role', 'status');
+  document.body.append(label);
+  const hide = () => { label.hidden = true; };
+  const show = (event) => {
+    const target = event.target.closest?.('[data-tip]');
+    if (!target) return hide();
+    label.textContent = target.dataset.tip;
+    label.hidden = false;
+    const box = target.getBoundingClientRect(), own = label.getBoundingClientRect(), width = document.documentElement.clientWidth;
+    label.style.left = Math.max(8, Math.min(width - own.width - 8, box.left + box.width / 2 - own.width / 2)) + 'px';
+    const above = Math.max(box.top, 0) - own.height - 8;
+    label.style.top = (above > 70 ? above : Math.min(box.bottom + 8, innerHeight - own.height - 8)) + 'px';
+  };
+  document.addEventListener('pointerover', show);
+  document.addEventListener('pointerdown', show);
+  document.addEventListener('focusin', show);
+  addEventListener('scroll', hide, {passive: true, capture: true});
+}
+
+globalThis.solarStats = {sum, mean, median, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
+  autoShare, teamLines, alliances, projection, teamSeason, winChance, percentile, eventLevel, eventGrade, isElimination, side,
+  table, wire};
+if (globalThis.document) wire(document);
+})();
