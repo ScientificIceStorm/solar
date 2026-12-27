@@ -11,7 +11,7 @@ const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 const groupsOf = (league) => [
   ['Calculators', [['score', 'Match calculator'], league === 'ftc' ? ['advance', 'Advancement points'] : ['skills', league === 'recf' ? 'Solo calculator' : 'Skills calculator'], ['gears', 'Gear ratios']]],
   ['Event day', [['timer', 'Timer'], ['board', 'Field notes'], ['checklist', 'Checklists'], ['batteries', 'Batteries']]],
-  ['Practice', [['path', 'Autonomous planner'], ['practice', 'Practice log'], ['scrimmage', 'Scrimmage'], ['interview', 'Interview']]],
+  ['Practice', [['path', 'Autonomous planner'], ['practice', 'Practice log'], ['scrimmage', 'Scrimmage'], ['interview', 'Interview'], ['count', 'Quick score']]],
   ['Research', globalThis.solarResearch?.tabs || []],
 ];
 const tabsOf = (league) => groupsOf(league).flatMap(([, tools]) => tools);
@@ -589,6 +589,7 @@ function open(root, {season, tab, args = []}) {
   if (known === 'timer') timer(body, league);
   else if (known === 'board') board(body, league);
   else if (known === 'checklist') globalThis.solarPit.open(body, league);
+  else if (known === 'count') globalThis.solarQuickScore.open(body, league);
   else if (known === 'batteries') globalThis.solarBatteries.open(body, league);
   else if (known === 'path') globalThis.solarPaths.open(body, league);
   else if (known === 'practice') globalThis.solarPractice.open(body, season);
@@ -611,5 +612,5 @@ document.addEventListener('click', (event) => {
   routed = location.href;
   open(page.root, {season: ui.season.value, tab});
 });
-return {open, tabsOf, clockText, PERIODS};
+return {open, tabsOf, clockText, PERIODS, pictures: {vex: fieldPicture, recf: peakPicture, ftc: hivePicture}};
 })();
