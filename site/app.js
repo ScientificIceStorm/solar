@@ -1859,7 +1859,7 @@ function renderEvent(data, loadExtras) {
   const loadComparison = () => {
     if (comparisonAsked || !event.seasonId) return;
     comparisonAsked = true;
-    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket', 'scout', 'roster', 'watch'].includes(section)) renderSoon(); };
+    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket', 'scout', 'roster', 'watch', 'skills'].includes(section)) renderSoon(); };
     solarAwards.season(event.seasonId).then((data) => { seasonAwards = data; if (data) redraw(); });
     solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
     solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
@@ -1980,28 +1980,7 @@ function renderEvent(data, loadExtras) {
       return awardsError ? '<p class="status" role="status">Could not load skills. ' +
         '<button type="button" id="retryAwards">Retry</button></p>' : skeletonTable(['', 'Team', 'Score', 'Driver', 'Autonomous'], 8);
     }
-    if (!skills.length) {
-      return '<p class="status" role="status">' +
-        (upcoming ? 'Skills runs are posted once the event starts.' : 'No skills runs have been posted.') + '</p>';
-    }
-    const teams = new Map();
-    for (const run of skills) {
-      if (!run.team?.number || !['driver', 'programming'].includes(run.type)) continue;
-      const key = run.team?.number || String(run.team?.id);
-      const rank = run.rank > 0 ? run.rank : Infinity;
-      const row = teams.get(key) || {team: run.team, rank, driver: null, programming: null};
-      row.rank = Math.min(row.rank, rank);
-      if (!row[run.type] || run.score > row[run.type].score) row[run.type] = run;
-      teams.set(key, row);
-    }
-    const total = (row) => (row.driver?.score || 0) + (row.programming?.score || 0);
-    const rows = [...teams.values()].sort((a, b) => a.rank - b.rank || total(b) - total(a));
-    const run = (entry) => entry ? '<span class="skills-run"><b>' + escape(entry.score) + '</b>' + (entry.attempts === null ? '' : '<small>' +
-      escape(entry.attempts) + (entry.attempts === 1 ? ' attempt' : ' attempts') + '</small>') + '</span>' : '—';
-    return table([['', 'rank'], ['Team'], ['Score', 'numeric'], ['Driver', 'numeric'], [autoWord(event.seasonId), 'numeric']],
-      rows.map((row) => '<tr data-row-link><td class="rank">' + (Number.isFinite(row.rank) ? row.rank : '—') + '</td><td>' +
-        teamLink(row.team.number, event.seasonId) + '</td><td class="numeric"><span class="score">' + total(row) +
-        '</span></td><td class="numeric">' + run(row.driver) + '</td><td class="numeric">' + run(row.programming) + '</td></tr>'));
+    return solarSkillsDay.html({event, skills, roster, board: board?.size ? board : null, mine: globalThis.solarProfile?.team, over: over()});
   };
   const renderStats = () => {
     const html = !upcoming || matches.some((match) => match.completed)
@@ -2140,7 +2119,7 @@ function renderEvent(data, loadExtras) {
         rosterError = error.status === 503 ? error.message : 'Could not load registered teams.';
       }).finally(() => {
         rosterLoading = false;
-        if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam', 'scout', 'bracket', 'watch'].includes(section)) renderSoon();
+        if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam', 'scout', 'bracket', 'watch', 'skills'].includes(section)) renderSoon();
       });
   };
   content.addEventListener('click', (event) => {
@@ -2179,6 +2158,7 @@ function renderEvent(data, loadExtras) {
     if (['watch', 'matches', 'scout'].includes(section)) loadStreams();
     if (!looking && ['watch', 'matches'].includes(section) && solarWatch.during(event)) { looking = true; lookLive(); }
     if (section === 'roster') loadRoster();
+    if (section === 'skills') { loadComparison(); if (upcoming) loadRoster(); }
     if (section === 'watch' && !over()) { loadComparison(); loadRoster(); }
     if (['stats', 'picklist', 'myteam', 'bracket', 'scout'].includes(section)) {
       loadComparison();
