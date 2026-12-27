@@ -5,7 +5,7 @@
 const S = globalThis.solarStats, P = S.plots, C = globalThis.solarScouting;
 const {one, whole, share, signed, tile, block, record} = C;
 const count = (value) => Number(value || 0).toLocaleString('en-US');
-const day = (value) => new Date(value).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+const day = S.shortDay;
 const roundNames = {qualification: 'Qualifications', round32: 'Round of 32', round16: 'Round of 16', quarterfinals: 'Quarterfinals', semifinals: 'Semifinals', finals: 'Finals'};
 const none = (text) => '<p class="status">' + text + '</p>';
 

@@ -485,7 +485,7 @@ function paceBlock(matches) {
       layers: [{type: 'line', tone: 'main', points: rows.map((row, index) => [index + 1, row.late])}, {type: 'dots', size: 2.2, data: rows.map((row, index) => ({x: index + 1, y: row.late, tip: shortMatch(row.match) + '\n' + say(row.late).replace(/^./, (letter) => letter.toUpperCase())}))}]}));
 }
 
-const monthDay = (date) => new Date(date).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+const monthDay = S.shortDay;
 
 // Every event the team has played, filled in as each event's official standings arrive.
 function teamEvents({team, season, events, matches, details, history}) {

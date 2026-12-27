@@ -264,9 +264,10 @@ function runUp(node, to, digits = 0, from = 0, ms = 850) {
 function showFacts(root, facts, ms) {
   if (!root) return;
   root.innerHTML = facts.map(([value, name, digits = 0]) => '<span>' + (typeof value === 'number' ? '<b data-to="' + value + '" data-digits="' + digits + '">' + value.toLocaleString('en-US', {minimumFractionDigits: digits, maximumFractionDigits: digits}) + '</b>' : '<b>' + escape(value) + '</b>') + ' ' + escape(name) + '</span>').join('');
-  for (const node of root.querySelectorAll('[data-to]')) {
-    // Each number keeps its full width while it runs, so nothing beside it moves.
-    node.style.minWidth = Math.ceil(node.getBoundingClientRect().width) + 'px';
+  // Each number keeps its full width while it runs, so nothing beside it moves.
+  const nodes = [...root.querySelectorAll('[data-to]')], widths = nodes.map((node) => Math.ceil(node.getBoundingClientRect().width));
+  for (const [at, node] of nodes.entries()) {
+    node.style.minWidth = widths[at] + 'px';
     runUp(node, Number(node.dataset.to), Number(node.dataset.digits), 0, ms);
   }
 }

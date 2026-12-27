@@ -33,7 +33,7 @@ function sums(games) {
     favorites: told.length >= 20 ? told.filter((game) => (game.chance > .5) === (game.scores[0] > game.scores[1])).length / told.length : null};
 }
 const upsets = (games) => games.map((game) => ({...game, redChance: game.chance, odds: game.chance === null || game.scores[0] === game.scores[1] ? 1 : game.scores[0] > game.scores[1] ? game.chance : 1 - game.chance})).filter((game) => game.odds < .5).sort((a, b) => a.odds - b.odds || Math.max(...b.scores) - Math.max(...a.scores));
-const short = (time, more) => new Date(time).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC', ...more});
+const short = (time, more) => !more ? S.shortDay(time) : new Date(time).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC', ...more});
 function named(key) {
   const from = Date.parse(key), to = from + 6 * DAY;
   return short(from) + ' – ' + (new Date(from).getUTCMonth() === new Date(to).getUTCMonth() ? new Date(to).getUTCDate() : short(to));

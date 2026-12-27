@@ -42,7 +42,7 @@ function spotRows(wins) {
 // The season's wins, read once.
 const seasons = new Map();
 const seasonOf = (season) => { if (!seasons.has(season)) seasons.set(season, globalThis.solarScouting.seasonFile('awards', season).then((file) => { const data = open(file, season); if (!data) { seasons.delete(season); return null; } data.teams = new Map(byTeam(data.wins).map((row) => [row.number, row])); data.spots = new Map(); for (const row of spotRows(data.wins)) data.spots.set(row.number, [...data.spots.get(row.number) || [], row]); return data; })); return seasons.get(season); };
-const dayText = (value) => new Date(value + 'T00:00:00Z').toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+const dayText = (value) => S.shortDay(value + 'T00:00:00Z');
 // A spot is a kind of championship, or one event by its code.
 const spotName = (spot, names, season) => names.has(spot) ? eventLink(spot, shortEvent(names.get(spot)), season) : escape(spot === 'Event Region Championship' ? 'Region championship' : spot);
 // On a team's page: the championships it has a spot at, then every award.

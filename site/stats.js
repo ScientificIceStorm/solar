@@ -680,7 +680,10 @@ function wire(document) {
   addEventListener('scroll', hide, {passive: true, capture: true});
 }
 
-globalThis.solarStats = {winnerOf, sum, mean, median, inOrder, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
+// "Dec 27". One writer for all of them: making a new one for each date is what takes the time.
+const shortDays = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+const shortDay = (value) => { const date = new Date(value); return Number.isNaN(date.valueOf()) ? '' : shortDays.format(date); };
+globalThis.solarStats = {shortDay, winnerOf, sum, mean, median, inOrder, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
   autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, powerOf, openForm, formOf, openOdds, setChances, pointsAdded, openProgress, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
   table, forget: (id) => tables.delete(id), wire, rowPlaces, glideRows, csv, sheet, download, saveFile};
 if (globalThis.document) wire(document);

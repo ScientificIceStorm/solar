@@ -47,6 +47,7 @@ const loadScoutRatings = () => scoutRatings ||= fetch('/scoutvision/ratings.json
 const scoutTitle = 'From matches ScoutVision has analyzed. 50 is an average team.';
 const isRatingView = () => view === 'teams';
 
+const fullDates = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
 function api(path, params, {quick = false} = {}) {
   const query = params ? '?' + new URLSearchParams(params) : '';
   const key = path + query;
@@ -73,7 +74,7 @@ async function ratings(query, quick) {
   return fetchApi('openskill', query, quick);
 }
 function openRatings({columns, skill, componentRanks, rows, ...rest}) {
-  const pick = (names, row, from) => Object.fromEntries(names.map((name, at) => [name, row[from + at] ?? undefined]));
+  const pick = (names, row, from) => { const out = {}; for (let at = 0; at < names.length; at++) out[names[at]] = row[from + at] ?? undefined; return out; };
   const skillAt = columns.length, ranksAt = skillAt + skill.length;
   return {...rest, rows: rows.map((row) => ({...pick(columns, row, 0),
     skill: row[skillAt] == null ? undefined : pick(skill, row, skillAt), componentRanks: pick(componentRanks, row, ranksAt)}))};
@@ -2276,7 +2277,8 @@ function eventWebcastLinks(event, information) {
 }
 
 function dateLabel(date) {
-  return date ? new Date(date).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'}) : '';
+  const day = new Date(date);
+  return !date ? '' : Number.isNaN(day.valueOf()) ? 'Date TBD' : fullDates.format(day);
 }
 
 function dateRange(event) {
@@ -2284,9 +2286,7 @@ function dateRange(event) {
   const end = new Date(event.end);
   if (!event.start || Number.isNaN(start.valueOf())) return 'Date TBD';
   if (!event.end || Number.isNaN(end.valueOf()) || end < start) return dateLabel(event.start);
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
-  }).formatRange(start, end);
+  return fullDates.formatRange(start, end);
 }
 
 

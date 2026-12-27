@@ -45,7 +45,7 @@ async function historyOf(season) {
   }
   return kept.get(season);
 }
-const day = (time) => new Date(time).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+const day = S.shortDay;
 const weekOf = (end) => globalThis.solarWeeks.named(new Date(end - 7 * DAY).toISOString().slice(0, 10));
 
 function draw(holder, weeks, ends, numbers, {own, season, shown, tip}) {
