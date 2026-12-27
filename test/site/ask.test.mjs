@@ -52,6 +52,14 @@ test('rankings and events with places and dates', () => {
   assert.equal(ask('who will win sunshine showdown').event.sku, 'RE-1');
   assert.deepEqual([ask('will bulldogs win sunshine showdown').kind, ask('will bulldogs win sunshine showdown').team], ['outlook', '77678A']);
 });
+test('an event in the years before', () => {
+  const kind = (query) => { const found = ask(query); return found && [found.kind, found.event?.sku]; };
+  for (const query of ['who won sunshine showdown last year', 'sunshine showdown history', 'past winners of sunshine showdown', 'who won sunshine showdown']) assert.deepEqual(kind(query), ['past', 'RE-1'], query);
+  assert.deepEqual(kind('who will win sunshine showdown'), ['winner', 'RE-1']);
+  assert.notEqual(ask('98601y last year')?.kind, 'past');
+  const two = [event('RE-8', 'Kalahari Classic Middle School', 'Ohio'), event('RE-9', 'Kalahari Classic High School', 'Ohio')], pick = (query) => read(query, {board, calendar: two, own: ''}).event.sku;
+  assert.deepEqual([pick('who will win kalahari classic high school'), pick('who won kalahari classic middle school last year')], ['RE-9', 'RE-8']);
+});
 test('videos can be asked for', () => {
   assert.deepEqual([ask('watch sunshine showdown').kind, ask('sunshine showdown livestream').event.sku], ['watch', 'RE-1']);
   assert.deepEqual([ask('livestreams').kind, ask('livestreams').event], ['watch', null]);

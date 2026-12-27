@@ -142,7 +142,13 @@ const inPlace = (row, place) => !place || [row.region, row.country, row.eventReg
 
 // ---- Reading the question ----
 // Returns {kind, …} or null when the words are just a name to look up.
+const EARLIER = /\b(?:last|past|previous|prior|earlier) (?:years?|seasons?|winners?|champions?)\b|\bhistory\b|\bin the past\b/;
 function read(query, {board, calendar, own, videos}) {
+  // "sunshine showdown last year": the same event, before this season.
+  if (EARLIER.test(plain(query))) {
+    const about = read(plain(query).replace(EARLIER, ' ') + ' winner', {board, calendar, own, videos});
+    if (['winner', 'past'].includes(about?.kind)) return {...about, kind: 'past', text: plain(query)};
+  }
   const book = directory(board), fixed = [];
   let words = plain(query).split(' ').filter(Boolean);
   // "98601 y" → "98601y".
@@ -193,7 +199,7 @@ function read(query, {board, calendar, own, videos}) {
     }
     teams.sort((a, b) => a.at - b.at);
   };
-  const meant = () => eventIn(words.filter((word, at) => !used.has(at) && !FILLER.has(word) && !WINNING.includes(word) && !VOCABULARY.includes(word)), calendar);
+  const meant = () => eventIn(words.filter((word, at) => !used.has(at) && !FILLER.has(word) && !WINNING.includes(word) && !VOCABULARY.includes(word)), calendar, text);
   let event = meant();
   // Something to watch has video, so "watch akron" is the last Akron event that was filmed, not the next one.
   if (hasAny(text, WATCHING) && videos) event = eventIn(words.filter((word, at) => !used.has(at) && !FILLER.has(word) && !VOCABULARY.includes(word)), calendar?.filter((entry) => videos.get(entry.sku)?.length && Date.parse(entry.start) < Date.now() + DAY)) || event;
@@ -232,7 +238,8 @@ function read(query, {board, calendar, own, videos}) {
   const playing = hasAny(text, PLAYING);
   const near = hasAny(text, ['near me', 'nearby', 'near', 'around me', 'close to me']);
   if (hasAny(text, WATCHING) && (event || words.every((word) => FILLER.has(word) || WATCHING.includes(word) || ['live', 'match', 'matches', 'event', 'events'].includes(word)))) return {...base, kind: 'watch', event: event || null};
-  if (event && hasAny(text, WINNING)) return {...base, kind: 'winner', event};
+  // "Who won" an event that is still to come asks about the last time.
+  if (event && hasAny(text, WINNING)) return {...base, kind: has(text, 'won') && Date.parse(event.end || event.start) > Date.now() ? 'past' : 'winner', event};
   if ((playing || near) && !(metric && leading) && (when || place || near || words.every((word) => FILLER.has(word) || VOCABULARY.includes(word)))) {
     const level = has(text, 'signature') || has(text, 'signatures') ? 'Signature' : hasAny(text, ['championship', 'championships']) ? 'Championship' : hasAny(text, ['league', 'leagues']) ? 'League' : has(text, 'scrimmage') ? 'Scrimmage' : has(text, 'worlds') ? 'Worlds' : '';
     return {...base, kind: 'events', level, place, when, near: Boolean(near)};
@@ -246,10 +253,12 @@ function read(query, {board, calendar, own, videos}) {
   return null;
 }
 // The event meant by the words left over: all of them have to be in its name, and the closest date wins.
-function eventIn(words, calendar) {
+// Of two with the same name, "high school" or "middle school" in [text] picks.
+function eventIn(words, calendar, text = '') {
   if (!words.length || !calendar || words.join('').length < 4) return null;
   const now = Date.now(), near = (event) => Math.abs(Date.parse(event.start) - now) + (Date.parse(event.end || event.start) + DAY < now ? 30 * DAY : 0);
-  const matching = (test) => calendar.filter((event) => { const own = plain(event.name) + ' ' + plain(event.location?.venue) + ' ' + plain(event.location?.city); return words.every((word) => test(own, word)); }).sort((a, b) => near(a) - near(b))[0];
+  const grade = has(text, 'middle school') ? /\b(middle|ms)\b/ : has(text, 'high school') ? /\b(high|hs)\b/ : null, off = (event) => grade && !grade.test(plain(event.name)) ? 1 : 0;
+  const matching = (test) => calendar.filter((event) => { const own = plain(event.name) + ' ' + plain(event.location?.venue) + ' ' + plain(event.location?.city); return words.every((word) => test(own, word)); }).sort((a, b) => off(a) - off(b) || near(a) - near(b))[0];
   return matching(has) || matching((own, word) => own.includes(word)) || matching((own, word) => allowed(word) && own.split(' ').some((other) => distance(word, other, allowed(word)) <= allowed(word))) || null;
 }
 
@@ -380,6 +389,16 @@ function reply(asked, data) {
       if (event) return show('<p>' + (mine.length ? count(mine.length) + (mine.length === 1 ? ' video' : ' videos') + (W.jumps(mine) ? ', and ' + count(W.jumps(mine)) + ' matches you can jump straight to.' : '.') : over(event) ? 'No video of this event was found.' : 'No livestream has been posted yet.') + '</p>');
       const list = calendar.filter((entry) => videos.get(entry.sku)?.length && Date.parse(entry.start) < Date.now()).sort((a, b) => Date.parse(b.start) - Date.parse(a.start)).slice(0, 6);
       show('<ol class="team-list">' + list.map((entry) => '<li><a href="' + escape(eventPage(entry, '#watch')) + '">' + escape(shortEvent(entry.name)) + '</a><small>' + escape(dateRange(entry)) + '</small><b>' + (W.jumps(videos.get(entry.sku)) ? count(W.jumps(videos.get(entry.sku))) + ' matches' : '') + '</b></li>').join('') + '</ol>');
+    }};
+  }
+  if (asked.kind === 'past') {
+    const {event} = asked, link = eventPage(event, '#stats');
+    return {link, html: card(eventLink(event.sku, event.name, season), '<div data-later><p class="answer-note">Loading…</p></div>', link, 'More about this event'), more: async (show) => {
+      const rows = [];
+      const draw = () => show('<ol class="team-list">' + rows.map(({id, name, event: then, found}) => '<li>' + eventLink(then.sku, P.gameOf(name), id) + '<small>' + (found.champions.length ? found.champions : found.winners.flatMap((row) => row.teams)).map((number) => teamLink(number, id)).join(' ') + '</small><b>' + escape(new Date(then.start).toLocaleDateString('en-US', {month: 'short', year: 'numeric', timeZone: 'UTC'})) + '</b></li>').join('') + '</ol><p class="answer-note">Champions</p>');
+      const P = globalThis.solarPastYears;
+      await P.history(event, (year) => { if (year.found && (year.found.champions.length || year.found.winners.length)) { rows.push(year); draw(); } });
+      if (!rows.length) show('<p>No earlier years were found.</p>');
     }};
   }
   if (asked.kind === 'winner' || asked.kind === 'outlook') {

@@ -76,6 +76,17 @@ async function whole(sku) {
   const first = await results(sku), rest = (first?.event?.divisions || []).filter(({id}) => id !== first.division?.id).slice(0, 7);
   return [first, ...await Promise.all(rest.map((division) => results(sku, division.id).then((part) => part || {division})))].filter(Boolean);
 }
+// The years before [event], newest first, each given to [found] as soon as it is read.
+async function history(event, found) {
+  // A renamed event is looked for under the name it had a year later.
+  let last = event;
+  for (const year of await older(event.seasonId)) {
+    const calendar = await recentApi('events', {seasonId: year.id}, 600).catch(() => null), then = calendar && (same(last, calendar) || same(event, calendar));
+    if (!then) continue;
+    last = then;
+    if (found({...year, event: then, found: summary(await whole(then.sku).catch(() => []))}) === false) return;
+  }
+}
 // Fills [holder] once it is looked at. [numbers] are the teams of this year.
 function open(holder, event, numbers) {
   holder.numbers = numbers;
@@ -105,19 +116,8 @@ function open(holder, event, numbers) {
       ], {id: 'back-' + event.sku, sort: 'stage', down: true, limit: 12, rowAttributes: (row) => row.number === globalThis.solarProfile?.team ? 'class="own"' : ''})) : '');
   }
   holder.redraw = draw;
-  const start = async () => {
-    // A renamed event is looked for under the name it had a year later.
-    let last = event;
-    for (const year of await older(season)) {
-      const calendar = await recentApi('events', {seasonId: year.id}, 600).catch(() => null), found = calendar && (same(last, calendar) || same(event, calendar));
-      if (!holder.isConnected && !holder.numbers) return;
-      if (!found) continue;
-      last = found;
-      years.push({...year, event: found, found: summary(await whole(found.sku).catch(() => []))});
-      draw();
-    }
-  };
+  const start = () => history(event, (year) => { years.push(year); draw(); });
   new IntersectionObserver((entries, watcher) => { if (entries.some((entry) => entry.isIntersecting)) { watcher.disconnect(); start(); } }, {rootMargin: '500px'}).observe(holder);
 }
-return {same, summary, open, gameOf};
+return {same, summary, history, open, gameOf};
 })();
