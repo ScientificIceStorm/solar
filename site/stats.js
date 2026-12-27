@@ -251,17 +251,21 @@ function teamLines(games, standings = [], ratings = new Map(), {season, league =
 }
 const finite = (value) => Number.isFinite(value) ? value : null;
 
-// Playoff alliances in seed order. The higher-ranked partner picked, so seeds follow its rank.
+// Playoff alliances in seed order. The higher-ranked partner picked, so seeds follow its rank. When a robot sits a
+// match out, or another stands in for it, the alliance stays the same one.
 function alliances(games, standings = []) {
   const rank = new Map(standings.filter((row) => row.rank > 0).map((row) => [row.team.number, row.rank]));
-  const found = new Map();
+  const found = [], order = (list) => [...list].sort((a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity));
   for (const game of games.filter(({match}) => isElimination(match))) {
     const stage = ELIMINATIONS.indexOf(game.match.round);
     for (const own of [game.red, game.blue]) {
-      const teams = own.teams.map((team) => team.number).sort((a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity));
+      const teams = own.teams.map((team) => team.number), shared = (row) => teams.filter((number) => row.played.has(number)).length;
       if (!teams.length) continue;
-      const key = [...teams].sort().join(' ');
-      const row = found.get(key) || {teams, wins: 0, losses: 0, scores: [], stage: -1, rounds: new Map()};
+      // A stand-in from an alliance that is out counts for the one it helps.
+      let row = found.reduce((best, one) => shared(one) && (!best || shared(one) - shared(best) || best.losses - one.losses) > 0 ? one : best, null);
+      if (!row) found.push(row = {played: new Map(), size: 0, wins: 0, losses: 0, scores: [], stage: -1, rounds: new Map()});
+      for (const number of teams) row.played.set(number, (row.played.get(number) || 0) + 1);
+      row.size = Math.max(row.size, teams.length);
       row.scores.push(own.score);
       if (game.winner === own) row.wins++; else if (game.winner) row.losses++;
       row.stage = Math.max(row.stage, stage);
@@ -270,14 +274,15 @@ function alliances(games, standings = []) {
       const record = row.rounds.get(stage) || [0, 0];
       if (game.winner) record[game.winner === own ? 0 : 1]++;
       row.rounds.set(stage, record);
-      found.set(key, row);
     }
   }
-  const last = Math.max(-1, ...[...found.values()].map((row) => row.stage));
+  // Its teams are the ones that played the most of its matches.
+  for (const row of found) row.teams = order([...row.played].sort((a, b) => b[1] - a[1]).slice(0, row.size).map(([number]) => number));
+  const last = Math.max(-1, ...found.map((row) => row.stage));
   const finals = ELIMINATIONS.length - 1;
   // In double elimination an alliance is out after its second loss, whoever won more of the finals.
-  const doubled = [...found.values()].some((row) => row.playoffs), left = [...found.values()].filter((row) => row.stage === finals && row.losses < 2).length;
-  return [...found.values()].sort((a, b) => (rank.get(a.teams[0]) ?? Infinity) - (rank.get(b.teams[0]) ?? Infinity))
+  const doubled = found.some((row) => row.playoffs), left = found.filter((row) => row.stage === finals && row.losses < 2).length;
+  return found.sort((a, b) => (rank.get(a.teams[0]) ?? Infinity) - (rank.get(b.teams[0]) ?? Infinity))
     .map((row, index) => {
       const [won, lost] = !doubled || row.stage !== finals ? row.rounds.get(row.stage) || [0, 0] : left !== 1 ? [0, 0] : row.losses < 2 ? [1, 0] : [0, 1];
       return {seed: rank.has(row.teams[0]) ? index + 1 : null, teams: row.teams, ranks: row.teams.map((team) => rank.get(team) ?? null),

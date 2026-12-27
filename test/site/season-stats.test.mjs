@@ -307,3 +307,11 @@ test('first matches of an event and matches right after a loss', () => {
   const own = S.teamSeason(rows, '1');
   assert.deepEqual([own.fresh.wins, own.fresh.losses, own.after.wins, own.after.losses], [3, 1, 1, 0]);
 });
+test('an alliance stays one when a robot sits out or another stands in', () => {
+  const S = page.solarStats, side = (color, score, ...teams) => ({color, score, teams: teams.map((number) => ({id: number, number}))});
+  const match = (round, name, red, blue) => ({id: name, name, round, completed: true, alliances: [red, blue]});
+  const matches = [match('semifinals', 'SF #1-1', side('red', 50, '1A', '4D'), side('blue', 20, '3C', '6F')), match('semifinals', 'SF #2-1', side('red', 30, '2B'), side('blue', 20, '7G', '8H')),
+    match('finals', 'Final #1-1', side('red', 60, '1A', '6F'), side('blue', 20, '2B', '5E')), match('finals', 'Final #1-2', side('red', 60, '1A', '4D'), side('blue', 20, '2B', '5E'))];
+  const rows = S.alliances(S.played(matches), ['1A', '2B', '3C', '4D', '5E', '6F', '7G', '8H'].map((number, at) => ({rank: at + 1, team: {number}})));
+  assert.deepEqual(Array.from(rows, (row) => [row.seed, row.teams.join(' '), row.wins + '-' + row.losses, row.finish].join(', ')), ['1, 1A 4D, 3-0, Champions', '2, 2B 5E, 1-2, Finalists', '3, 3C 6F, 0-1, Semifinals', '4, 7G 8H, 0-1, Semifinals']);
+});
