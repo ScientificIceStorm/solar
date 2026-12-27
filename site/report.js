@@ -72,8 +72,9 @@ const print = (data, own, team) => onPaper(eventHtml(data, own, team), ''), prin
 
 // ---- A match as a picture ----
 const INK = '#111827', MUTED = '#656c79', RED = '#c8364a', BLUE = '#2f5fd8', LINE = '#e6e8ed';
-async function picture(match, event, rows, board) {
-  const width = 1200, extra = (rows || []).slice(0, 7), most = Math.max(S.side(match, 'red').teams.length, S.side(match, 'blue').teams.length), height = 420 + most * 80 + (extra.length ? 20 + extra.length * 52 : 0) + 50, canvas = document.createElement('canvas'), paint = canvas.getContext('2d'), red = S.side(match, 'red'), blue = S.side(match, 'blue');
+// A white sheet of paper and the two ways to write on it.
+async function sheet(width, height) {
+  const canvas = document.createElement('canvas'), paint = canvas.getContext('2d');
   canvas.width = width; canvas.height = height;
   await Promise.all([500, 600, 700].map((weight) => document.fonts.load(weight + ' 40px Manrope'))).catch(() => {});
   const font = (size, weight = 500) => { paint.font = weight + ' ' + size + 'px Manrope, sans-serif'; };
@@ -84,6 +85,11 @@ async function picture(match, event, rows, board) {
     paint.fillText(shown, x, y);
   };
   paint.fillStyle = '#fff'; paint.fillRect(0, 0, width, height);
+  const sign = () => { font(26, 600); text('solar', 64, height - 34); const wide = paint.measureText('solar').width; text('.', 64 + wide, height - 34, {color: '#e8b021'}); font(20); text('skyloft.tech', width - 64, height - 34, {align: 'right', color: MUTED}); };
+  return {canvas, paint, font, text, sign};
+}
+async function picture(match, event, rows, board) {
+  const width = 1200, extra = (rows || []).slice(0, 7), most = Math.max(S.side(match, 'red').teams.length, S.side(match, 'blue').teams.length), height = 420 + most * 80 + (extra.length ? 20 + extra.length * 52 : 0) + 50, red = S.side(match, 'red'), blue = S.side(match, 'blue'), {canvas, paint, font, text, sign} = await sheet(width, height);
   font(44, 600); text(match.name || 'Match', 64, 100);
   const when = Date.parse(match.started || match.scheduled || event?.start || '');
   font(26); text([event && shortEvent(event.name), Number.isFinite(when) && new Date(when).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})].filter(Boolean).join(', '), 64, 142, {color: MUTED, most: width - 128});
@@ -105,17 +111,42 @@ async function picture(match, event, rows, board) {
       y += 52;
     }
   }
-  font(26, 600); text('solar', 64, height - 34); const wide = paint.measureText('solar').width; text('.', 64 + wide, height - 34, {color: '#e8b021'});
-  font(20); text('skyloft.tech', width - 64, height - 34, {align: 'right', color: MUTED});
+  sign();
   return canvas;
 }
-async function saveMatch(match, event, rows, board) {
-  const canvas = await picture(match, event, rows, board), blob = await new Promise((done) => canvas.toBlob(done, 'image/png')), name = (match.name || 'match').replace(/\W+/g, '-').toLowerCase() + '.png', file = new File([blob], name, {type: 'image/png'});
+// A team's season on a card: its rank, its record, where it stands and how its matches went.
+async function teamPicture({team, season, matches, board, teams}) {
+  const width = 1200, height = 1200, right = width - 64, own = S.teamSeason(matches, team.number, {}), row = board?.get(team.number), C = globalThis.solarScouting, parts = [...C.ratedParts(team.number, board, teams, season)].sort((a, b) => b.share - a.share).slice(0, 5), games = own.games.slice(-40), {canvas, paint, font, text, sign} = await sheet(width, height);
+  font(128, 600); text(team.number, 58, 166);
+  font(32); text(team.teamName || '', 64, 218, {most: 760});
+  font(24); text(locationText(team.location) || '', 64, 256, {color: MUTED, most: 760});
+  if (row?.rank) { font(84, 600); text('#' + row.rank.toLocaleString('en-US'), right, 150, {align: 'right'}); font(24); text('Solar rank', right, 190, {align: 'right', color: MUTED}); }
+  const facts = [[record(own), 'Record'], [one(own.average), 'Average score'], [String(own.high), 'Highest score'], [row?.combinedScore > 0 ? String(row.combinedScore) : own.elims.matches ? record(own.elims) : String(own.bestStreak), row?.combinedScore > 0 ? isRecf(season) ? 'Solo' : 'Skills' : own.elims.matches ? 'Playoffs' : 'Best streak']], step = (right - 64) / facts.length;
+  facts.forEach(([value, label], at) => { font(50, 600); text(value, 64 + at * step, 368, {most: step - 20}); font(22); text(label, 64 + at * step, 404, {color: MUTED}); });
+  parts.forEach((part, at) => {
+    const y = 492 + at * 56, from = 380, to = 940;
+    font(26); text(part.label, 64, y, {most: 300});
+    paint.fillStyle = LINE; paint.beginPath(); paint.roundRect(from, y - 14, to - from, 10, 5); paint.fill();
+    paint.fillStyle = INK; paint.beginPath(); paint.roundRect(from, y - 14, Math.max(10, (to - from) * part.share), 10, 5); paint.fill();
+    font(26, 600); text('#' + part.rank.toLocaleString('en-US'), right, y, {align: 'right'});
+  });
+  // One bar for each match: its score, dark when it was won.
+  const top = 492 + parts.length * 56 + 50, bottom = 1090, most = Math.max(1, ...games.map((game) => game.own.score)), each = (right - 64) / games.length, bar = Math.min(each * .72, 40);
+  font(22); text(own.matches > 40 ? 'Last 40 matches' : 'Every match', 64, top - 18, {color: MUTED});
+  paint.fillStyle = INK; paint.fillRect(right - 200, top - 33, 16, 16); text('Won', right - 176, top - 18, {color: MUTED});
+  paint.fillStyle = '#c3c8d1'; paint.fillRect(right - 110, top - 33, 16, 16); text('Not won', right - 84, top - 18, {color: MUTED});
+  games.forEach((game, at) => { const tall = Math.max(3, (bottom - top - 10) * game.own.score / most); paint.fillStyle = game.result === 'W' ? INK : '#c3c8d1'; paint.beginPath(); paint.roundRect(64 + at * each + (each - bar) / 2, bottom - tall, bar, tall, [Math.min(5, bar / 3), Math.min(5, bar / 3), 0, 0]); paint.fill(); });
+  sign();
+  return canvas;
+}
+const saveMatch = async (match, event, rows, board) => savePicture(await picture(match, event, rows, board), match.name || 'match'), saveTeam = async (data) => savePicture(await teamPicture(data), data.team.number + ' season');
+async function savePicture(canvas, title) {
+  const blob = await new Promise((done) => canvas.toBlob(done, 'image/png')), name = title.replace(/\W+/g, '-').toLowerCase() + '.png', file = new File([blob], name, {type: 'image/png'});
   // A phone offers its own share sheet, a computer gets the file.
   if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({files: [file]})) { await navigator.share({files: [file]}).catch(() => {}); return; }
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob); link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 4000);
 }
-return {eventHtml, teamHtml, playoffText, print, printTeam, picture, saveMatch};
+return {eventHtml, teamHtml, playoffText, print, printTeam, picture, teamPicture, saveMatch, saveTeam};
 })();
