@@ -82,6 +82,16 @@ function startWithOwn(state, animate) {
   if (!state.args?.length && own && state.board.has(own)) state.args = [own];
 }
 const bestTeams = (board, most) => [...board.values()].filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).slice(0, most).map((row) => row.teamNumber);
+// Who to hold a team against: the ones around it, the best of its region, and its club.
+function rivals(number, board, most = 6) {
+  const all = [...board.values()].filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank), own = board.get(number), homeOf = (row) => row.eventRegion || row.region || '';
+  if (!(own?.rank > 0)) return [['Best of the season', all.filter((row) => row.teamNumber !== number).slice(0, 2 * most)]];
+  const at = all.indexOf(own), from = Math.max(0, Math.min(at - most / 2, all.length - most - 1)), club = (row) => String(row.teamNumber).replace(/[A-Z]+$/i, '');
+  return [['Around it in the ranking', all.slice(from, from + most + 1).filter((row) => row !== own)],
+    ['Best in ' + homeOf(own), homeOf(own) ? all.filter((row) => row !== own && homeOf(row) === homeOf(own)).slice(0, most) : []],
+    ['Same club', club(own) === number ? [] : all.filter((row) => row !== own && club(row) === club(own)).slice(0, most)]].filter(([, rows]) => rows.length);
+}
+const rivalLists = (number, board) => '<div class="rival-lists">' + rivals(number, board).map(([title, rows]) => '<section><h2>' + escape(title) + '</h2><ul>' + rows.map((row) => '<li><button type="button" data-add="' + escape(row.teamNumber) + '"><strong>' + escape(row.teamNumber) + '</strong><span>' + escape(row.teamName || '') + '</span><small>#' + count(row.rank) + '</small></button></li>').join('') + '</ul></section>').join('') + '</div>';
 function compare(body, state, animate) {
   startWithOwn(state, animate);
   const {board, teams, season} = state;
@@ -97,7 +107,7 @@ function compare(body, state, animate) {
     return '<tr><th scope="row">' + label + '</th>' + values.map((value) => '<td class="numeric' + (clear && value === best ? ' best' : '') + '">' + (Number.isFinite(value) ? format ? format(value) : autoText(value, season) : '—') + '</td>').join('') + '</tr>';
   };
   body.innerHTML = '<div class="field-row">' + Array.from({length: Math.min(4, Math.max(2, chosen.length + 1))}, (_, index) => field(index, chosen[index], board, 'Team ' + (index + 1))).join('') + '</div>' +
-    (chosen.length < 2 ? none('Choose two to four teams.') + (board ? '<p class="stat-note">Try <a class="text-link" data-try href="/#insights/compare">the two best teams of the season</a>.</p>' : '') : (board ? '' : skeletonTable(['', '', ''], 8)) +
+    (chosen.length < 2 ? board ? rivalLists(chosen[0], board) : skeletonTable(['', '', ''], 6) : (board ? '' : skeletonTable(['', '', ''], 8)) +
       (known.length === 2 && known.every((team) => skillOf(board, team.number)) ? headline(known, board) : '') +
       (known.length ? block('Side by side', '', '<div class="stat-table compare-table"><div class="table-wrap"><table><thead><tr><th scope="col"></th>' + rows.map((team) => '<th scope="col" class="numeric">' + teamLink(team.number, season) + '</th>').join('') + '</tr></thead><tbody>' + MEASURES.map(cells).join('') + '</tbody></table></div></div>') : '') +
       growth(rows, state.progress) + overlay(rows) + meetings(rows, season) + '<div class="shared-rivals"></div>');
@@ -105,7 +115,7 @@ function compare(body, state, animate) {
   if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
   const choose = (teamsNow) => { state.args = teamsNow; address('compare', teamsNow); compare(body, state); };
   wireFields(body, board, (slot, value) => { const next = [...chosen]; if (value) next[slot] = value; else next.splice(slot, 1); document.activeElement?.blur(); choose(next.filter(Boolean)); });
-  body.querySelector('[data-try]')?.addEventListener('click', (event) => { event.preventDefault(); choose(bestTeams(board, 2)); });
+  body.querySelectorAll('[data-add]').forEach((button) => button.addEventListener('click', () => choose([...chosen, button.dataset.add])));
 }
 // With the same unknown partner on both sides, only the two teams' own ratings decide the odds.
 function headline([a, b], board) {
@@ -539,5 +549,5 @@ function matchCard(match, about) {
   return matchReport({summary: $('matchSummary'), more: $('matchMore'), open: () => dialog.open}, match, about);
 }
 
-globalThis.solarTools = {compare, predict, simulate, stakes, forecastTable, pickList, pickRows, standIns, savedPicks, packPicks, unpackPicks, matchCard, matchReport, matchTitle, breakdownRows, breakdownFile, field, wireFields, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
+globalThis.solarTools = {rivals, compare, predict, simulate, stakes, forecastTable, pickList, pickRows, standIns, savedPicks, packPicks, unpackPicks, matchCard, matchReport, matchTitle, breakdownRows, breakdownFile, field, wireFields, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
 })();

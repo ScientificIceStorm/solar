@@ -704,3 +704,15 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 .week-head{display:flex;align-items:center;gap:10px}
 .week-head select{min-width:190px;height:44px;font-size:17px;font-weight:600}
 .week-body .team-list b i{color:var(--s-muted);font-style:normal;font-weight:500}
+
+/* Compare teams, before there are two: who to add. */
+.rival-lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:34px clamp(36px,5vw,90px);margin-top:34px}
+.rival-lists h2{margin:0 0 8px;font-size:20px;font-weight:500;letter-spacing:-.01em}
+.rival-lists ul{margin:0;padding:0;list-style:none}
+.rival-lists li{border-bottom:1px solid var(--s-line)}
+.rival-lists li:last-child{border-bottom:0}
+.rival-lists button{display:grid;grid-template-columns:84px minmax(0,1fr) auto;align-items:baseline;gap:10px;width:100%;padding:12px 0;border:0;background:none;color:var(--s-ink);font:inherit;text-align:left;cursor:pointer;transition:padding .2s var(--s-ease)}
+.rival-lists button:is(:hover,:focus-visible){padding-left:8px}
+.rival-lists strong{font-weight:600}
+.rival-lists span{overflow:hidden;color:var(--s-muted);font-size:14px;text-overflow:ellipsis;white-space:nowrap}
+.rival-lists small{color:var(--s-muted);font-size:14px;font-variant-numeric:tabular-nums}
