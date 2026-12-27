@@ -4,203 +4,68 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="Event livestreams Solar has indexed, so every match opens where it starts.">
-  <title>Match jumps · Solar</title>
-  <link rel="stylesheet" href="/styles.css?v=db673991e9">
+  <meta name="description" content="Which events have video on Solar, and which are still being worked on.">
+  <title>Match videos · Solar</title>
+  <link rel="stylesheet" href="/styles.css?v=c3051dcbbe">
   <link rel="stylesheet" href="/chrome.css?v=e538ab261e">
   <link rel="stylesheet" href="/footer.css?v=aeb7109cc1">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
   <script src="/theme.js?v=e94b667c4c" defer></script>
+  <script src="/indexing.js?v=cde640ddf0" defer></script>
   <style>
-    .mj-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px 24px;margin:22px 0 8px;padding:22px 24px;border-radius:24px;background:var(--s-soft)}
-    .mj-stat{min-width:0}
-    .mj-stat b{display:block;font-size:28px;font-weight:500;line-height:1.2;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-    .mj-stat span{opacity:.7;font-size:14px}
-    .legal .mj-list{list-style:none;margin:10px 0 0;padding:0}
-    .legal .mj-list li{margin:0;display:flex;gap:14px;align-items:baseline;justify-content:space-between;padding:12px 0;border-bottom:1px solid color-mix(in srgb,currentColor 10%,transparent)}
-    .mj-list .name{min-width:0}
-    .mj-list .name a{font-weight:600}
-    .mj-list small{display:block;opacity:.65;font-size:13px;margin-top:2px}
-    .mj-list .count{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;opacity:.85;font-size:14px}
-    .mj-live{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.04em;background:#e5484d;color:#fff;vertical-align:2px}
-    .mj-note{opacity:.65;font-size:13px}
-    .mj-state{display:inline-block;min-width:74px;margin-right:10px;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.03em;text-align:center;background:color-mix(in srgb,currentColor 12%,transparent)}
-    .mj-state.indexing{background:#2f6fed;color:#fff}
-    .mj-state.live{background:#e5484d;color:#fff}
-    .mj-state.checking{background:#8e4ec6;color:#fff}
-    .mj-health{display:flex;align-items:center;gap:8px;margin:4px 0 0;font-size:14px;opacity:.85}
-    .mj-dot{flex:none;width:9px;height:9px;border-radius:50%;background:#8b8d98}
-    .mj-dot.on{background:#30a46c;box-shadow:0 0 0 4px #30a46c33}
-    .legal .mj-list li .mj-row{display:flex;align-items:baseline;min-width:0}
+    :root body.legal-page main{width:min(1180px,calc(100% - 2*var(--s-gutter)))}
+    .ix-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px}
+    .ix-head h1{margin:0}
+    .ix-health{display:flex;align-items:center;gap:10px;margin:14px 0 26px;color:var(--s-sub);font-size:15px}
+    .ix-health i{flex:none;width:9px;height:9px;border-radius:50%;background:#d9822b}
+    .ix-health i.on{background:#2f9e63}
+    .ix-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+    :root body .ix-tile{display:block;min-height:0;margin:0;padding:18px 20px;border:0;border-radius:20px;background:var(--s-chip);box-shadow:none;color:var(--s-ink);font:inherit;text-align:left;cursor:pointer;transition:background-color .15s,color .15s}
+    :root body .ix-tile:hover{background:var(--s-chip-hover)}
+    :root body .ix-tile[aria-pressed=true]{background:var(--s-ink);color:var(--s-bg)}
+    .ix-tile b{display:block;font-size:30px;font-weight:500;line-height:1.15;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+    .ix-tile span{display:block;margin-top:4px;font-size:14px;line-height:1.35;opacity:.75}
+    .ix-tile span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--ix)}
+    [data-state=ready]{--ix:#2f9e63}[data-state=reading]{--ix:#2f6fed}[data-state=found]{--ix:#d9a21b}[data-state=none]{--ix:color-mix(in srgb,var(--s-muted) 45%,transparent)}
+    .ix-bar{display:flex;gap:2px;height:8px;margin:18px 0 26px;border-radius:99px;overflow:hidden}
+    .ix-bar i{min-width:0;background:var(--ix);transition:flex .5s var(--s-ease)}
+    .ix-tools{display:flex;align-items:center;gap:18px}
+    .ix-tools .search-field{flex:1;min-width:0}
+    .ix-tools [data-ix=count]{flex:none;color:var(--s-muted);font-size:14px}
+    .legal .ix-list{margin:12px 0 0;padding:0;list-style:none;transition:opacity .2s}
+    [aria-busy=true] :is(.ix-list,.ix-tiles,.ix-bar){opacity:.4}
+    .legal .ix-list li{display:grid;grid-template-columns:minmax(0,1fr) 240px;align-items:center;gap:20px;margin:0;padding:13px 0;border-bottom:1px solid var(--s-line);line-height:1.4}
+    .legal .ix-list a{color:var(--s-ink);font-weight:500}
+    .ix-list small{display:block;margin-top:2px;color:var(--s-muted);font-size:13.5px}
+    .ix-say{font-size:14px;font-variant-numeric:tabular-nums}
+    .ix-say::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--ix)}
+    .ix-say i{display:block;height:4px;margin-top:7px;border-radius:99px;background:linear-gradient(var(--ix),var(--ix)) 0/var(--done) 100% no-repeat var(--s-chip)}
+    .legal .ix-list .ix-none{display:block;color:var(--s-muted)}
+    [data-ix=more]{margin-top:18px}
+    @media(max-width:760px){.ix-tiles{grid-template-columns:1fr 1fr}.ix-tile{padding:15px 16px}.legal .ix-list li{grid-template-columns:minmax(0,1fr);gap:7px}.ix-tools{flex-wrap:wrap;gap:10px}.ix-tools .search-field{flex-basis:100%}}
+    @media(prefers-reduced-motion:reduce){.ix-bar i,.ix-list{transition:none}}
   </style>
 </head>
 <body class="legal-page">
   <header class="masthead">
     <a class="brand" href="/" aria-label="Solar home">solar<span class="brand-dot">.</span></a>
-    <nav class="top-nav legal-nav" aria-label="Solar"><span class="nav-indicator" aria-hidden="true"></span><a href="/streams" aria-current="page">Match jumps</a><a href="/app/">App</a><a href="/">Back to Solar</a></nav>
+    <nav class="top-nav legal-nav" aria-label="Solar"><span class="nav-indicator" aria-hidden="true"></span><a href="/streams" aria-current="page">Match videos</a><a href="/#watch">Watch</a><a href="/app/">App</a><a href="/">Back to Solar</a></nav>
     <button type="button" class="theme-toggle" aria-pressed="false" aria-label="Dark mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg></button>
   </header>
   <main>
-    <article class="panel legal">
-      <h1>Match jumps</h1>
-      <p><a href="/#watch">Browse the videos</a></p>
-      <div class="mj-stats" aria-live="polite">
-        <div class="mj-stat"><b id="jumpVideos">–</b><span>videos with matches</span></div>
-        <div class="mj-stat"><b id="jumpMatches">–</b><span>matches you can jump to</span></div>
-        <div class="mj-stat"><b id="jumpEvents">–</b><span>events</span></div>
-        <div class="mj-stat"><b id="jumpLive">–</b><span>live now</span></div>
-      </div>
-      <h2>Reading streams now</h2>
-      <p class="mj-health"><span class="mj-dot" id="jumpDot"></span><span id="jumpHealth">Checking the indexer…</span></p>
-      <ul class="mj-list" id="jumpWork"></ul>
-      <h2>Events</h2>
-      <ul class="mj-list" id="jumpList"><li class="mj-note">Loading…</li></ul>
-      <p class="mj-note" id="jumpUpdated"></p>
+    <article class="legal" id="indexing" aria-busy="true">
+      <div class="ix-head"><h1>Match videos</h1><div class="league" role="group" aria-label="League"><button type="button" data-league="vex">VEX</button><button type="button" data-league="recf">RECF</button><button type="button" data-league="ftc">FTC</button></div></div>
+      <p class="ix-health" data-ix="health" role="status">Loading…</p>
+      <div class="ix-tiles" data-ix="tiles" role="group" aria-label="Show events by where their video stands"></div>
+      <div class="ix-bar" data-ix="bar" aria-hidden="true"></div>
+      <div class="ix-tools"><div class="search-field"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" placeholder="Event, city, or state…" aria-label="Find an event" autocomplete="off"></div><span data-ix="count"></span></div>
+      <ul class="ix-list" data-ix="list"></ul>
+      <button type="button" class="secondary" data-ix="more" hidden>Show more</button>
     </article>
   </main>
   <footer class="site-footer">
       <p><strong>SolarScout</strong><span class="divider">/</span>VEX V5 Robotics Competition<span class="divider">/</span><span class="made-by">Made by <a class="makers" href="/developers">SolarScout Dev Team</a></span></p>
       <div class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></div>
     </footer>
-  <script>
-    (() => {
-      const $ = (id) => document.getElementById(id);
-      const number = (n) => n.toLocaleString('en-US');
-      const when = (iso) => {
-        const date = new Date(iso);
-        return Number.isNaN(date.getTime()) ? '' :
-          date.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-      };
-      function row(sku, info) {
-        const li = document.createElement('li');
-        const name = document.createElement('div');
-        name.className = 'name';
-        const link = document.createElement('a');
-        link.href = '/event/' + encodeURIComponent(sku) + '#watch';
-        link.textContent = info.title || sku;
-        name.append(link);
-        if (info.live) {
-          const live = document.createElement('span');
-          live.className = 'mj-live';
-          live.textContent = 'LIVE';
-          name.append(live);
-        }
-        const meta = document.createElement('small');
-        meta.textContent = [sku, info.updated ? 'read ' + when(info.updated) : info.start ? when(info.start) : '', info.timed ? 'from official times' : ''].filter(Boolean).join(' · ');
-        name.append(meta);
-        const count = document.createElement('span');
-        count.className = 'count';
-        const videos = info.videos || 1;
-        count.textContent = number(info.matches || 0) + ' matches · ' + videos + (videos === 1 ? ' video' : ' videos');
-        li.append(name, count);
-        return li;
-      }
-      const STATE_LABEL = {indexing: 'Indexing', live: 'Live', checking: 'Checking', queued: 'Queued', waiting: 'Waiting'};
-      function ago(ms) {
-        const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-        if (s < 60) return s + 's ago';
-        if (s < 3600) return Math.round(s / 60) + ' min ago';
-        return Math.round(s / 3600) + ' h ago';
-      }
-      function workRow(item) {
-        const li = document.createElement('li');
-        const left = document.createElement('div');
-        left.className = 'mj-row';
-        const chip = document.createElement('span');
-        chip.className = 'mj-state ' + item.state;
-        chip.textContent = STATE_LABEL[item.state] || item.state;
-        const name = document.createElement('div');
-        name.className = 'name';
-        const title = document.createElement(item.video ? 'a' : 'span');
-        if (item.video) {
-          title.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(item.video);
-          title.target = '_blank';
-          title.rel = 'noopener';
-        }
-        title.textContent = item.title || item.video || 'Stream';
-        name.append(title);
-        if (item.sku) {
-          const meta = document.createElement('small');
-          meta.textContent = item.sku;
-          name.append(meta);
-        }
-        left.append(chip, name);
-        const detail = document.createElement('span');
-        detail.className = 'count';
-        detail.textContent = item.detail || '';
-        li.append(left, detail);
-        return li;
-      }
-      function showStatus(status) {
-        const work = $('jumpWork');
-        const online = status && Date.now() - status.at < 5 * 60 * 1000;
-        $('jumpDot').classList.toggle('on', !!online);
-        if (!status) {
-          $('jumpHealth').textContent = 'The indexer has not reported yet.';
-          work.replaceChildren();
-          return;
-        }
-        const parts = [online ? 'Indexer online' : 'Indexer offline since ' + ago(status.at),
-          'last report ' + ago(status.at)];
-        if (status.events) parts.push('watching ' + number(status.events) + ' events');
-        if (status.checked) parts.push(number(status.checked) + ' streams checked');
-        if (status.pastDone || status.pastLeft) {
-          parts.push(status.pastLeft ? 'past events searched ' + number(status.pastDone) + ' of ' +
-            number(status.pastDone + status.pastLeft) : 'every past event searched');
-        }
-        if (status.paused) parts.push('YouTube is limiting this reader, so it rests for ' + (status.paused > 5400 ? Math.round(status.paused / 3600) + ' hours' :
-          Math.max(1, Math.round(status.paused / 60)) + ' min') + '. New matches are placed from official times meanwhile');
-        const searched = Date.parse(status.lastSearch || '');
-        if (searched) parts.push('searched YouTube ' + ago(searched));
-        $('jumpHealth').textContent = parts.join(' · ');
-        const order = {indexing: 0, live: 1, checking: 2, queued: 3, waiting: 4};
-        const items = (status.working || []).slice().sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9));
-        work.replaceChildren(...(items.length ? items.map(workRow) :
-          [Object.assign(document.createElement('li'), {className: 'mj-note',
-            textContent: online ? (status.pastLeft ? 'Searching past events for streams.' :
-              'Nothing right now. Searching for new streams.') : 'Nothing running.'})]));
-      }
-      // Videos whose matches are placed from official start times, for events the reader has not read.
-      let timed;
-      async function timedEvents() {
-        const get = (path) => fetch(path).then((answer) => { if (!answer.ok) throw new Error(answer.status); return answer.json(); });
-        const {seasons} = await get('/api/seasons'), year = (item) => Number(/20\d{2}/.exec(item.name)?.[0]) || 0;
-        const season = seasons.filter((item) => year(item) <= new Date().getFullYear()).sort((a, b) => year(b) - year(a) || b.id - a.id)[0].id;
-        const [file, calendar] = await Promise.all([get('/api/streams?seasonId=' + season), get('/api/events?seasonId=' + season)]);
-        const known = new Map(calendar.map((event) => [event.sku, event]));
-        return Object.entries(file.events || {}).map(([sku, videos]) => {
-          const placed = videos.filter((video) => !video.gone && (video.placed || video.matches));
-          return [sku, {matches: placed.reduce((sum, video) => sum + Math.max(video.placed || 0, video.matches || 0), 0), videos: placed.length,
-            title: known.get(sku)?.name || placed[0]?.title, start: known.get(sku)?.start, timed: !placed.some((video) => video.read || video.matches)}];
-        }).filter(([, info]) => info.matches);
-      }
-      async function load() {
-        try {
-          const response = await fetch('/api/stream-marks', {cache: 'no-store'});
-          if (!response.ok) throw new Error(response.status);
-          const data = await response.json();
-          showStatus(data.status);
-          timed ||= await timedEvents().catch(() => undefined);
-          const all = new Map(Object.entries(data.events || {}));
-          for (const [sku, info] of timed || []) all.set(sku, all.has(sku) ? {...all.get(sku), title: info.title, start: info.start, videos: Math.max(info.videos, all.get(sku).videos || 1), matches: Math.max(info.matches, all.get(sku).matches)} : info);
-          const events = [...all];
-          events.sort((a, b) => (b[1].live - a[1].live) || String(b[1].start || b[1].updated).localeCompare(String(a[1].start || a[1].updated)));
-          const sum = (key) => events.reduce((total, [, info]) => total + (Number(info[key]) || 0), 0);
-          $('jumpVideos').textContent = number(events.reduce((t, [, i]) => t + (Number(i.videos) || 1), 0));
-          $('jumpMatches').textContent = number(sum('matches'));
-          $('jumpEvents').textContent = number(events.length);
-          $('jumpLive').textContent = number(events.filter(([, info]) => info.live).length);
-          const list = $('jumpList');
-          list.replaceChildren(...(events.length ? events.map(([sku, info]) => row(sku, info)) :
-            [Object.assign(document.createElement('li'), {className: 'mj-note', textContent: 'No streams indexed yet.'})]));
-          $('jumpUpdated').textContent = 'Checked ' + new Date().toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'}) + '. Refreshes every 20 seconds.';
-        } catch {
-          $('jumpUpdated').textContent = 'Could not load the count. Trying again in a minute.';
-        }
-      }
-      load();
-      setInterval(load, 20000);
-    })();
-  </script>
 </body>
 </html>

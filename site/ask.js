@@ -259,7 +259,7 @@ function ranked(key, {board, extras}, keep = () => true) {
     .filter((entry) => entry.value !== null).sort((a, b) => (low ? a.value - b.value : b.value - a.value) || byRank(board)(a.number, b.number));
 }
 const eventRows = (events, season) => '<ol class="team-list events">' + events.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([event.away === undefined ? '' : event.away, S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) +
-  '</small><b>' + escape(L.daysAway(event).startsWith('In') && startDay(event) - Date.now() / DAY > 13 ? dateRange(event).replace(/, \d{4}$/, '') : L.daysAway(event)) + '</b></li>').join('') + '</ol>';
+  '</small><b>' + (L.daysAway(event).startsWith('In') && startDay(event) - Date.now() / DAY > 13 ? escape(dateRange(event).replace(/, \d{4}$/, '')) : L.whenSaid(event)) + '</b></li>').join('') + '</ol>';
 const miles = (a, b) => {
   const turn = Math.PI / 180, half = (x) => Math.sin(x * turn / 2) ** 2;
   return 7918 * Math.asin(Math.sqrt(half(b.latitude - a.latitude) + Math.cos(a.latitude * turn) * Math.cos(b.latitude * turn) * half(b.longitude - a.longitude)));

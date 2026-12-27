@@ -105,7 +105,7 @@
     const {team, season, board} = mine, planned = await mine.upcoming;
     const list = [...new Map([...mine.events.filter(isOn), ...(planned || [])].map((event) => [event.sku, event])).values()].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     if (!list.length) return block('Next event', '', '<p class="status">' + (planned ? 'No event planned yet.' : 'Events could not load.') + '</p>');
-    const [first, ...later] = list, heading = (note) => '<section class="my-next"><div><h2>' + eventLink(first.sku, first.name, season) + '</h2><p>' + escape(eventLine(first)) + '</p></div><p class="my-days"><b>' + escape(L.daysAway(first)) + '</b>' + (note ? '<span>' + note + '</span>' : '') + '</p></section>';
+    const [first, ...later] = list, heading = (note) => '<section class="my-next"><div><h2>' + eventLink(first.sku, first.name, season) + '</h2><p>' + escape(eventLine(first)) + '</p></div><p class="my-days"><b>' + L.whenSaid(first) + '</b>' + (note ? '<span>' + note + '</span>' : '') + '</p></section>';
     let body = '';
     if (isOn(first)) {
       const data = await recentApi('event', {sku: first.sku}, 1).catch(() => null), found = data?.matches || [];
@@ -291,11 +291,11 @@
       const plans = [];
       for (const number of others.slice(0, 10)) { const found = await recentApi('team', {seasonId: season, number, upcoming: 1}, 30).catch(() => null), next = (found?.events || []).filter((event) => Date.parse(event.end || event.start) + DAY > Date.now()).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0]; if (next) plans.push({number, next}); if (!still()) return ''; }
       const going = new Set(((await mine.upcoming) || []).map((event) => event.sku));
-      return plans.length ? block('Next events', '', '<ol class="team-list">' + plans.sort((a, b) => Date.parse(a.next.start) - Date.parse(b.next.start)).map(({number, next}) => '<li>' + teamLink(number, season) + '<small>' + eventLink(next.sku, next.name, season) + (going.has(next.sku) ? ' · you are there too' : '') + '</small><b>' + escape(L.daysAway(next)) + '</b></li>').join('') + '</ol>') : '';
+      return plans.length ? block('Next events', '', '<ol class="team-list">' + plans.sort((a, b) => Date.parse(a.next.start) - Date.parse(b.next.start)).map(({number, next}) => '<li>' + teamLink(number, season) + '<small>' + eventLink(next.sku, next.name, season) + (going.has(next.sku) ? ' · you are there too' : '') + '</small><b>' + L.whenSaid(next) + '</b></li>').join('') + '</ol>') : '';
     });
     if (favorites.events.length) part(panel, still, async () => {
       const calendar = new Map((await mine.calendar).map((event) => [event.sku, event]));
-      return block('Events you follow', '', '<ol class="team-list events">' + favorites.events.map((entry) => ({...entry, ...calendar.get(entry.sku)})).sort((a, b) => Math.abs(Date.parse(a.start) - Date.now()) - Math.abs(Date.parse(b.start) - Date.now())).map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + (event.start ? escape(eventLine(event)) : '') + '</small><b>' + (event.start ? escape(L.daysAway(event)) : '') + '</b></li>').join('') + '</ol>');
+      return block('Events you follow', '', '<ol class="team-list events">' + favorites.events.map((entry) => ({...entry, ...calendar.get(entry.sku)})).sort((a, b) => Math.abs(Date.parse(a.start) - Date.now()) - Math.abs(Date.parse(b.start) - Date.now())).map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + (event.start ? escape(eventLine(event)) : '') + '</small><b>' + (event.start ? L.whenSaid({seasonId: season, ...event}) : '') + '</b></li>').join('') + '</ol>');
     });
   }
   function duel(board, number, other) {

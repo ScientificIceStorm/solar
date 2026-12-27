@@ -42,6 +42,8 @@ test('last season and other programs are left out', () => {
 
 test('one shared word is not a match', () => {
   assert.equal(titleFit('Sunshine Showdown', 'Sunshine Coast Classic'), 0);
+  assert.equal(titleFit('SoCal - H - Scrimmage 2 - Q1', 'VEX V5 Robotics Competition Scrimmage'), 0);
+  assert.equal(wrongVideo('BIOBUZZ Central Ohio League Meet 1', 'Central Ohio HIGH SCHOOL League', '2026-11-12'), true);
   assert.equal(titleFit('Lobstah Bowl', 'The Lobstah Bowl VEX V5 Robotics Competition'), 1);
 });
 

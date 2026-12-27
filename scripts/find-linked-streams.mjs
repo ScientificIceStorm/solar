@@ -3,12 +3,13 @@
 //   YOUTUBE_API_KEY=… node scripts/find-linked-streams.mjs <folder with Solar's data> <season id> <file to update>
 //
 // Events post links to their streams and the results say when each match began; YouTube says when each stream
-// began. Together that places every match. A video or channel counts when the event links to it, or when a
-// channel known to film in that region names the event in a title. Videos are only linked to, never downloaded.
+// began. Together that places every match. A video or channel counts when the event links to it, when a
+// channel known to film in that region names the event in a title, or when a search finds a stream that is
+// named after the event and ran while its matches were played. Videos are only linked to, never downloaded.
 import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {eventWords, hole, holds, readLink, startClock, strayStream, youtubeApi, youtubeKey} from './find-streams.mjs';
+import {eventWords, hole, holds, nearEvents, otherChannels, readLink, savedStreams, startClock, strayStream, youtubeApi, youtubeKey} from './find-streams.mjs';
 
 const DAY = 864e5;
 export const homeOf = (season) => Number(season) >= 9e5 ? ['recf', String(season)] : ['ftc', String(season)];
@@ -31,6 +32,22 @@ export function shownEvent(title, events, together = false) {
   return best.fit >= .5 || best.own && best.fit >= 0 && !together && !next ? best.page : null;
 }
 
+// What people call these streams, and titles that belong to another league or an older season.
+const WORDS = {ftc: ['ftc qualifier', 'ftc league meet', 'first tech challenge biobuzz'], recf: ['recf robotics', 'recf achieve robotics', 'recf pinnacle robotics']};
+const OLDER = /\b(decode|into the deep|centerstage|power ?play|freight frenzy|ultimate goal|skystone|push back|high stakes|over under)\b/i, FOREIGN = {ftc: /\b(override|vex|v5rc|vrc|viqrc|recf|frc|fll|lego)\b/i, recf: /\b(biobuzz|override|vex|v5rc|vrc|viqrc|ftc|first tech|frc|fll|lego)\b/i};
+export const foreign = (kind) => (title, name, start) => {
+  const date = new Date(start), year = date.getUTCMonth() < 7 ? date.getUTCFullYear() - 1 : date.getUTCFullYear(), said = title.match(/\b20[12]\d\b/g) || [];
+  return !about(title) && !/\b(ftc|recf|robot\w*)\b/i.test(title) || FOREIGN[kind].test(title) && !new RegExp('\\b' + kind + '\\b', 'i').test(title) || OLDER.test(title) || said.length > 0 && !said.some((one) => Number(one) >= year) ||
+    Boolean(numeral(title) && numeral(name) && numeral(title) !== numeral(name));
+};
+// The one event a stream found by searching shows: named after it, its town or its venue, and running while
+// its matches were played. Null when a second event fits nearly as well.
+export function searchedEvent(video, events, homes, kind) {
+  const pages = new Map(events.map((page) => [page.event, page])), list = events.list ||= [...pages.keys()];
+  const fits = nearEvents(video, list, homes, foreign(kind)).slice(0, 6).filter(({event}) => holds(video, pages.get(event).divisions.flatMap((division) => division.matches).filter((match) => match.completed)));
+  return !fits.length || fits[1] && fits[1].score > fits[0].score * .7 ? null : pages.get(fits[0].event);
+}
+
 // The videos of one event: [links] it posted itself, [known] id → what YouTube says, [filmed] videos of channels.
 export function eventVideos(page, posted, filmed, known) {
   const matches = page.divisions.flatMap((division) => division.matches).filter((match) => match.completed && match.started), out = [];
@@ -51,9 +68,12 @@ export function eventVideos(page, posted, filmed, known) {
 async function main() {
   const [folder, season, file] = process.argv.slice(2);
   if (!file) throw new Error('Usage: node scripts/find-linked-streams.mjs <data folder> <season id> <file>');
+  // What a run elsewhere found goes in even when this one cannot ask YouTube anything.
+  const base = await savedStreams(file, season);
+  if (base.events) { await mkdir(dirname(file), {recursive: true}); await writeFile(file, JSON.stringify(base) + '\n'); }
   const key = await youtubeKey();
   if (!key) { console.log('No YouTube key: nothing to do.'); return; }
-  const youtube = youtubeApi(key), saved = await load(file) || {}, home = join(folder, ...homeOf(season)), now = Date.now(), pages = {...saved.pages};
+  const youtube = youtubeApi(key), saved = base, kind = homeOf(season)[0], home = join(folder, ...homeOf(season)), now = Date.now(), pages = {...saved.pages};
   // A run costs about 150 of the 10,000 questions a day the key may ask, most of which the VEX search needs.
   if (now - Date.parse(saved.generated || 0) < 5 * 36e5 && !process.env.STREAM_ALL) { console.log('Looked less than five hours ago.'); return; }
   const events = [];
@@ -77,26 +97,58 @@ async function main() {
   // Who filmed an event films its other days, and often its neighbours.
   for (const page of events) for (const id of posted.get(page.event.sku)) if (known[id]?.channel && !strayStream(known[id], page.event)) follow(known[id].channel, page, true);
   for (const channel of saved.channels || []) if (!channels.has(channel)) channels.set(channel, new Set());
+  // Everybody's streams of this league, a week at a time: the last two weeks once a day, older ones once.
+  const swept = {...saved.swept}, today = Math.floor(now / DAY), loose = new Set();
+  let searches = Number(process.env.YOUTUBE_SEARCHES) || 3;
+  const first = Math.min(...events.map((page) => Date.parse(page.event.start)).filter(Number.isFinite)), jobs = [];
+  for (let week = Math.floor(today / 7), back = 0; week * 7 * DAY > first - 7 * DAY; week--, back++) {
+    if (!events.some((page) => Math.floor(Date.parse(page.event.start) / DAY / 7) === week)) continue;
+    WORDS[kind].forEach((words, at) => { const key = week + '.' + at; if (back < 2 ? swept[key] !== today : !swept[key]) jobs.push({words, key, after: week * 7 * DAY, before: Math.min(now, (week + 1) * 7 * DAY)}); });
+  }
+  for (const job of jobs) {
+    let next, page = 0;
+    do {
+      if (searches-- <= 0) break;
+      const answer = await youtube.search(job.words, {...job, next});
+      if (!answer) { searches = 0; break; }
+      for (const video of answer.videos) loose.add(video.id);
+      next = answer.next; page++;
+      if (!next || page === 2) swept[job.key] = today;
+    } while (next && page < 2);
+    if (searches <= 0) break;
+  }
+  Object.assign(known, await youtube.times([...loose].filter((id) => !known[id])));
   const uploads = new Map();
-  for (const channel of channels.keys()) uploads.set(channel, await youtube.videos(channel) || []);
+  const reading = [...new Set([...channels.keys(), ...await otherChannels(file, season)])];
+  await Promise.all(Array.from({length: 4}, async () => { for (let channel = reading.shift(); channel; channel = reading.shift()) uploads.set(channel, await youtube.videos(channel, first - 7 * DAY) || []); }));
   Object.assign(known, await youtube.times([...new Set([...uploads.values()].flat().map((video) => video.id))].filter((id) => !known[id])));
-  const out = {season: Number(season), generated: new Date().toISOString(), pages, channels: [...channels.keys()].sort(), filming: {}, events: {}};
+  const out = {season: Number(season), generated: new Date().toISOString(), swept, pages, channels: [], filming: {}, events: {}};
   // Each channel's streams go to the one event they show; a video some event posted itself stays with it.
   const linked = new Set([...posted.values()].flat()), shown = new Map(), span = (video) => [Date.parse(video.start), Date.parse(video.end || '') || now];
   for (const [channel, videos] of uploads) for (const {id} of videos) {
     const video = known[id];
     if (!video?.start || linked.has(id)) continue;
     const [from, to] = span(video), near = events.filter((page) => { const at = Date.parse(page.event.start); return from > at - DAY && from < Date.parse(page.event.end || page.event.start) + 2 * DAY; })
-      .map((page) => ({page, own: (follows.get(page.event.sku) || []).includes(channel), region: channels.get(channel).has(page.event.location?.region)})).filter(({own, region}) => own || region)
+      .map((page) => ({page, own: (follows.get(page.event.sku) || []).includes(channel), region: channels.get(channel)?.has(page.event.location?.region)})).filter(({own, region}) => own || region)
       .map((entry) => ({...entry, holds: holds(video, entry.page.divisions.flatMap((division) => division.matches))}));
     const together = videos.some((other) => { if (other.id === id || !known[other.id]?.start) return false; const [start, end] = span(known[other.id]); return Math.min(end, to) - Math.max(start, from) > 18e5; });
     const page = shownEvent(video.title || '', near, together);
     if (page) shown.set(page.event.sku, [...shown.get(page.event.sku) || [], id]);
   }
+  // What is left over: found by searching, or on a channel that did not name the event its usual way.
+  const taken = new Set([...linked, ...[...shown.values()].flat()]), homes = new Map(), names = new Map(Object.values(known).filter((video) => video.channel).map((video) => [video.channel, video.by])), searched = new Set();
+  for (const [channel, regions] of channels) if (regions.size && names.get(channel)) homes.set(names.get(channel), regions);
+  for (const id of new Set([...loose, ...[...uploads.values()].flat().map((video) => video.id)])) {
+    const page = !taken.has(id) && known[id]?.start ? searchedEvent(known[id], events, homes, kind) : null;
+    if (!page) continue;
+    searched.add(id); shown.set(page.event.sku, [...shown.get(page.event.sku) || [], id]); follow(known[id].channel, page, false);
+  }
+  out.channels = [...channels.keys()].sort();
   for (const page of events) {
     const {sku, start, end} = page.event, own = follows.get(sku) || [], filmed = shown.get(sku) || [];
     // What was found before stays when YouTube forgot to mention it this time.
-    const found = eventVideos(page, posted.get(sku), filmed, known), before = (saved.events?.[sku] || []).filter((video) => video.id && !known[video.id] && !found.some(({id}) => id === video.id));
+    const found = eventVideos(page, posted.get(sku), filmed, known), before = (saved.events?.[sku] || []).filter((video) => video.id && (!known[video.id] || video.searched && !taken.has(video.id)) && !found.some(({id}) => id === video.id));
+    for (const video of found) if (searched.has(video.id)) video.searched = true;
     if (found.length + before.length) out.events[sku] = [...found, ...before];
     if (own.length && Date.parse(end || start) + DAY > now) out.filming[sku] = [...new Set(own)].slice(0, 6);
   }

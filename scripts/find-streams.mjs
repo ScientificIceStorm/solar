@@ -13,7 +13,7 @@
 // stream runs a steady few seconds behind that clock, so one number per video (its [clock]: when second
 // 0 was, by the official match clock) places every match. It comes from matches already placed, or,
 // with a YouTube Data API key, from the start time YouTube itself gives for a finished or running stream.
-import {readFile, writeFile, mkdir} from 'node:fs/promises';
+import {readFile, readdir, writeFile, mkdir} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -30,12 +30,13 @@ export function eventWords(name) {
 // when the event has more.
 export function titleFit(title, name) {
   const wanted = eventWords(name).filter((word) => !/^\d$/.test(word)), said = new Set(eventWords(title));
-  if (!wanted.length) return 0;
+  // A name of nothing but common words ("Scrimmage") fits everything, so it fits nothing.
+  if (wanted.every((word) => WHEN.has(word))) return 0;
   const hits = wanted.filter((word) => said.has(word)).length;
   return hits < Math.min(2, wanted.length) ? 0 : hits / wanted.length;
 }
 const about = (title) => /\b(vex|v5|v5rc|vrc|robot\w*|override)\b/i.test(title);
-const other = (title) => /\b((?:vex\s?)?iq|viqrc|viqc|vex\s?go|vex\s?123|vex\s?aim|level up|mix (?:&|and) match|ftc|frc|first tech|first robotics|vex\s?u|vurc|recf|achieve|pinnacle|basketball|football|volleyball|wrestling|soccer|graduation|concert|church)\b/i.test(title);
+const other = (title) => /\b((?:vex\s?)?iq|viqrc|viqc|vex\s?go|vex\s?123|vex\s?aim|level up|mix (?:&|and) match|biobuzz|ftc|frc|first tech|first robotics|vex\s?u|vurc|recf|achieve|pinnacle|basketball|football|volleyball|wrestling|soccer|graduation|concert|church)\b/i.test(title);
 // Last season's video: an older game's name, or only an older year. Events often leave old links up.
 const stale = (title, year) => /\b(push back|high stakes|over under|spin up|tipping point|change up)\b/i.test(title) ||
   (/\b20[12]\d\b/.test(title) && !(title.match(/\b20[12]\d\b/g) || []).some((said) => Number(said) >= year));
@@ -63,7 +64,8 @@ const placeWords = (text) => eventWords(text).filter((word) => !WHEN.has(word) &
 // event's name, town and venue: the likeliest first. The match times have the last word (holds).
 const placed = new WeakMap();
 // [homes]: channel name → the regions of the events it is already known to film.
-export function nearEvents(video, events, homes = new Map()) {
+// [wrong]: whether a title rules an event out.
+export function nearEvents(video, events, homes = new Map(), wrong = wrongVideo) {
   if (!placed.has(events)) {
     const text = (event, full) => [full && event.name, event.location?.city, event.location?.venue].filter(Boolean).join(' '), uses = new Map(), own = new Map(events.map((event) => [event, {all: new Set(placeWords(text(event, true))), spot: new Set(placeWords(text(event)))}]));
     for (const {all} of own.values()) for (const word of all) uses.set(word, (uses.get(word) || 0) + 1);
@@ -71,8 +73,8 @@ export function nearEvents(video, events, homes = new Map()) {
   }
   const {uses, own} = placed.get(events), said = new Set(placeWords((video.title || '') + ' ' + (video.by || ''))), start = Date.parse(video.start || ''), home = homes.get(video.by);
   if (!Number.isFinite(start)) return [];
-  return events.filter((event) => start > Date.parse(event.start) - DAY && start < Date.parse(event.end || event.start) + 1.5 * DAY && !wrongVideo(video.title || '', event.name, event.start) && (!home?.size || home.has(event.location?.region)))
-    .map((event) => { const {all, spot} = own.get(event), shared = [...all].filter((word) => said.has(word) && uses.get(word) < 9); return {event, shared, sure: shared.length > 1 || shared.some((word) => spot.has(word)) || Boolean(home?.size && shared.length) || titleFit(video.title || '', event.name) >= .6, score: shared.reduce((sum, word) => sum + 1 / uses.get(word), titleFit(video.title || '', event.name))}; })
+  return events.filter((event) => start > Date.parse(event.start) - DAY && start < Date.parse(event.end || event.start) + 1.5 * DAY && !wrong(video.title || '', event.name, event.start) && (!home?.size || home.has(event.location?.region)))
+    .map((event) => { const {all, spot} = own.get(event), region = new Set(eventWords(event.location?.region || '')), shared = [...all].filter((word) => said.has(word) && uses.get(word) < 9 && !region.has(word)); return {event, shared, sure: shared.length > 1 || shared.some((word) => spot.has(word)) || Boolean(home?.size && shared.length) || titleFit(video.title || '', event.name) >= .6, score: shared.reduce((sum, word) => sum + 1 / uses.get(word), titleFit(video.title || '', event.name))}; })
     .filter(({sure}) => sure).sort((a, b) => b.score - a.score);
 }
 // Whether a stream shows an event: at least eight of its matches began while it ran, the first of them
@@ -174,7 +176,8 @@ export function youtubeApi(key, ask = fetch) {
     // A search costs a hundredth of the day's free allowance and brings up to 50 streams of anybody's,
     // so callers count them. null: refused. [next]: where the following 50 are.
     search: async (words, {after, before, live, next} = {}) => { const found = await get('search', {part: 'snippet', type: 'video', eventType: live ? 'live' : 'completed', maxResults: '50', q: words, ...(after && {publishedAfter: new Date(after).toISOString()}), ...(before && {publishedBefore: new Date(before).toISOString()}), ...(next && {pageToken: next})}); return found && {next: found.nextPageToken, videos: (found.items || []).map((item) => ({id: item.id?.videoId, title: plain(item.snippet?.title || ''), by: plain(item.snippet?.channelTitle || ''), published: item.snippet?.publishedAt, channel: item.snippet?.channelId})).filter((video) => VIDEO.test(video.id || ''))}; },
-    videos: async (channel) => { const found = await get('playlistItems', {part: 'snippet,contentDetails', playlistId: 'UU' + channel.slice(2), maxResults: '50'}); return found && (found.items || []).map((item) => ({id: item.snippet?.resourceId?.videoId, title: item.snippet?.title || '', published: item.contentDetails?.videoPublishedAt || item.snippet?.publishedAt})).filter((video) => VIDEO.test(video.id || '')); },
+    // A channel's newest videos: 50, or with [since] up to 200 going back that far.
+    videos: async (channel, since = Infinity) => { const all = []; let next; do { const found = await get('playlistItems', {part: 'snippet,contentDetails', playlistId: 'UU' + channel.slice(2), maxResults: '50', ...(next && {pageToken: next})}); if (!found) { if (all.length) break; return null; } all.push(...found.items || []); next = found.nextPageToken; } while (next && all.length < 200 && Date.parse(all.at(-1)?.snippet?.publishedAt) > since); return all.map((item) => ({id: item.snippet?.resourceId?.videoId, title: item.snippet?.title || '', published: item.contentDetails?.videoPublishedAt || item.snippet?.publishedAt})).filter((video) => VIDEO.test(video.id || '')); },
   };
 }
 
@@ -189,11 +192,39 @@ export async function youtubeKey() {
   return '';
 }
 
+// Two lists of the same season as one. The job online and a run at home find different videos, and what
+// either found stays found. Of a video both know, the one that places more matches counts.
+export function joined(one, two) {
+  if (!one?.events || !two?.events) return one?.events ? one : two || {};
+  const [old, fresh] = String(one.generated || '') < String(two.generated || '') ? [one, two] : [two, one], events = {...old.events};
+  const idOf = (video) => video.id || video.vimeo || video.twitch, worth = (video) => video.gone ? -1 : Math.max(video.placed || 0, video.matches || 0);
+  for (const [sku, list] of Object.entries(fresh.events)) {
+    const all = new Map((events[sku] || []).map((video) => [idOf(video), video]));
+    for (const video of list) if (!all.has(idOf(video)) || worth(video) >= worth(all.get(idOf(video)))) all.set(idOf(video), video);
+    events[sku] = [...all.values()].sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0));
+  }
+  return {...old, ...fresh, ...((old.swept || fresh.swept) && {swept: {...old.swept, ...fresh.swept}}), pages: {...old.pages, ...fresh.pages}, channels: [...new Set([...old.channels || [], ...fresh.channels || []])].sort(), events};
+}
+// Channels that film the other leagues' events: whoever has a camera at one often has it at all of them.
+export async function otherChannels(file, season) {
+  const all = new Set();
+  for (const folder of new Set([dirname(file), fileURLToPath(new URL('../site/data/streams', import.meta.url))])) for (const name of await readdir(folder).catch(() => [])) {
+    if (!/^\d+\.json$/.test(name) || name === season + '.json') continue;
+    for (const channel of (await readFile(join(folder, name), 'utf8').then(JSON.parse).catch(() => null))?.channels || []) if (CHANNEL.test(channel)) all.add(channel);
+  }
+  return [...all];
+}
+// The list to go on from: the one being updated, and the one kept with the code.
+export async function savedStreams(file, season) {
+  const read = (path) => readFile(path, 'utf8').then(JSON.parse).catch(() => null);
+  return joined(await read(file), await read(new URL('../site/data/streams/' + season + '.json', import.meta.url))) || {};
+}
+
 async function main() {
   const [season, file, ...rest] = process.argv.slice(2);
   if (!/^\d+$/.test(season || '') || !file) throw new Error('Usage: node scripts/find-streams.mjs <season id> <file> [--channels file.json]');
   const get = async (path) => { const answer = await fetch(SITE + path, {signal: AbortSignal.timeout(40000)}); if (!answer.ok) throw new Error(path + ': ' + answer.status); return answer.json(); };
-  const saved = await readFile(file, 'utf8').then(JSON.parse, () => ({}));
+  const saved = await savedStreams(file, season);
   const extra = rest[0] === '--channels' ? JSON.parse(await readFile(rest[1], 'utf8')) : {};
   // Channel pages like /@name have no feed address of their own, so their ids are kept once known.
   const pages = {...saved.pages, ...extra};
@@ -276,10 +307,11 @@ async function main() {
     }
   }
   let feeds = 0, refused = 0;
-  for (const [channel, skus] of channels) {
+  const opened = Math.min(...[...events.values()].map((event) => Date.parse(event.start)).filter(Number.isFinite)) - 7 * DAY, others = official ? (await otherChannels(file, season)).filter((channel) => !channels.has(channel)).map((channel) => [channel, new Set()]) : [];
+  for (const [channel, skus] of [...channels, ...others]) {
     // Refused twice in a row means YouTube wants a pause; what is already known stays.
     if (refused > 2) break;
-    let list = await official?.videos(channel);
+    let list = await official?.videos(channel, opened);
     if (!list) {
       const answer = await fetch('https://www.youtube.com/feeds/videos.xml?channel_id=' + channel, {signal: AbortSignal.timeout(20000)}).catch(() => null);
       await wait(700);
@@ -350,7 +382,9 @@ async function main() {
     if (Object.keys(vimeo).length) for (const [key, video] of list) if (video.vimeo && !video.placed) list.delete(key);
     const marks = videos.some((video) => video.matches) ? await get('stream-marks?sku=' + sku).catch(() => null) : null, clocks = videoClocks(matches, marks?.matches, links);
     for (const [id, clock] of Object.entries(clocks)) { const known = list.get(id); if (known?.official && !clock.read) continue; add(sku, {id, from: known?.from || 'event', ...clock}); }
-    for (const video of videos) { const time = times[video.id], mine = list.get(video.id); if (!mine || mine.read || !time) continue; const shown = clipMatch({...time, title: time.title || mine.title}, data.matches || []); if (shown) { Object.assign(mine, {match: shown.id, placed: 1}); continue; } if (time.title) Object.assign(mine, {title: time.title, by: time.by}); mine.plays = time.plays; const clock = startClock({...time, title: time.title || mine.title}, matches, divisions); if (clock?.placed) { delete mine.divs; delete mine.gap; Object.assign(mine, clock); } }
+    for (const video of videos) { const time = times[video.id], mine = list.get(video.id); if (!mine || mine.read || !time) continue; const shown = clipMatch({...time, title: time.title || mine.title}, data.matches || []); if (shown) { Object.assign(mine, {match: shown.id, placed: 1}); continue; } if (time.title) Object.assign(mine, {title: time.title, by: time.by}); mine.plays = time.plays; const clock = startClock({...time, title: time.title || mine.title}, matches, divisions); if (clock?.placed) { delete mine.divs; delete mine.gap; Object.assign(mine, clock); }
+      // A guess from a channel that ran while none of the event's matches were played is of something else.
+      else if (clock && mine.from === 'channel' && !mine.linked && !mine.matches && time.end && !time.live && matches.length > 7) list.delete(video.id); }
     await wait(200);
   }
   for (const list of found.values()) for (const video of list.values()) {

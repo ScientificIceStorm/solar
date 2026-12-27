@@ -137,11 +137,13 @@ function daysAway(event) {
   const left = Math.round((day(event.start) - midnight) / 864e5);
   return left > 1 ? 'In ' + left + ' days' : left === 1 ? 'Tomorrow' : day(event.end || event.start) >= midnight ? 'On now' : 'Finished';
 }
+// The same for the page: an event that is on says what its agenda has happening.
+const whenSaid = (event) => { const left = daysAway(event); return left === 'On now' ? solarAgenda.mark(event) : escape(left); };
 function bigEvents(events) {
   return '<ul class="big-events">' + events.map((event) => {
     const start = new Date(event.start), part = (options) => escape(start.toLocaleDateString(undefined, {...options, timeZone: 'UTC'}));
     return '<li data-row-link><span class="event-day"><small>' + part({month: 'short'}) + '</small><b>' + part({day: 'numeric'}) + '</b></span><span>' + eventLink(event.sku, event.name, event.seasonId) +
-      '<small>' + escape([levelOf(event), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small></span><span class="big-when"><b>' + daysAway(event) + '</b><small data-field-of="' + escape(event.sku) + '"></small></span></li>';
+      '<small>' + escape([levelOf(event), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small></span><span class="big-when"><b>' + whenSaid(event) + '</b><small data-field-of="' + escape(event.sku) + '"></small></span></li>';
   }).join('') + '</ul>';
 }
 // Who is registered for each of them, one event at a time.
@@ -168,7 +170,7 @@ async function following(root, season) {
   const [board, extras, calendar] = await Promise.all([C.seasonBoard(season), C.seasonTeams(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]);
   if (root.dataset.shown !== key) return;
   const byCode = new Map(calendar.map((event) => [event.sku, event])), now = Date.now(), I = globalThis.solarInsights;
-  const when = (event) => { const start = Date.parse(event.start), end = Date.parse(event.end || event.start) + 864e5; return now < start ? I.day(event.start) : now < end ? 'On now' : 'Finished'; };
+  const when = (event) => { const start = Date.parse(event.start), end = Date.parse(event.end || event.start) + 864e5; return now < start ? escape(I.day(event.start)) : now < end ? solarAgenda.mark({seasonId: season, ...event}) : 'Finished'; };
   const star = (attributes, name) => '<button type="button" class="favorite-button small" ' + attributes + ' aria-label="Stop following ' + escape(name) + '">★</button>';
   root.innerHTML = '<section class="following event-section-enter"><h2>Following</h2><ul>' + teams.map((number) => {
     const row = board?.get(number), x = extras?.get(number);
@@ -176,7 +178,7 @@ async function following(root, season) {
       (x && x.recentWins + x.recentLosses ? ' ' + x.recentWins + '–' + x.recentLosses + ' lately' : '') + '</span><small class="follow-next" data-next="' + escape(number) + '"></small></li>';
   }).join('') + events.map((saved) => {
     const event = byCode.get(saved.sku) || saved;
-    return '<li>' + star('data-favorite-event="' + escape(saved.sku) + '" data-name="' + escape(saved.name) + '"', saved.name) + '<span>' + eventLink(saved.sku, event.name, season) + '</span><span class="follow-facts">' + (event.start ? '<b>' + escape(when(event)) + '</b>' : '') + '</span><small class="follow-next">' + escape(locationText(event.location)) + '</small></li>';
+    return '<li>' + star('data-favorite-event="' + escape(saved.sku) + '" data-name="' + escape(saved.name) + '"', saved.name) + '<span>' + eventLink(saved.sku, event.name, season) + '</span><span class="follow-facts">' + (event.start ? '<b>' + when(event) + '</b>' : '') + '</span><small class="follow-next">' + escape(locationText(event.location)) + '</small></li>';
   }).join('') + '</ul></section>';
   // One team at a time, so a long list never floods the data service.
   for (const number of teams.slice(0, 12)) {
@@ -212,7 +214,7 @@ async function home(root, season) {
   const t = trends?.totals;
   const totals = t ? {say: '', facts: [[t.matches, 'matches'], [t.events, 'events'], [t.teams, 'teams'], [t.average, 'average score', 1], [Math.max(...(trends.records.high[0]?.score || [0])), 'highest score']]} : null;
   lists.innerHTML = (t ? '<p class="home-facts"></p>' : '') + '<div class="live-now"></div><div class="home-lists event-section-enter">' +
-    section('Coming up', coming.length ? '<ol class="team-list events">' + coming.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small><b>' + (Date.parse(event.start) < now && Date.parse(event.end || event.start) + 864e5 / 2 > now ? now - Date.parse(event.start) < 864e5 ? 'Today' : 'On now' : I.day(event.start)) + '</b></li>').join('') + '</ol>' : '', '/#events', 'All events') +
+    section('Coming up', coming.length ? '<ol class="team-list events">' + coming.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small><b>' + (Date.parse(event.start) < now && Date.parse(event.end || event.start) + 864e5 / 2 > now ? solarAgenda.mark(event) : I.day(event.start)) + '</b></li>').join('') + '</ol>' : '', '/#events', 'All events') +
     section('Top teams', best.length ? I.teamList(best.map((row) => ({number: row.teamNumber, row})), season, ({row}) => one(row.score), ({row}) => escape(row.teamName || '')) : '', '/#teams', 'All teams') +
     section('Beating the predictions', form.length ? I.teamList(form, season, (row) => row.recentWins + '–' + row.recentLosses, (row) => escape(row.name || '')) : '', '/#insights', 'Season trends') + '</div>';
   Object.assign(live, {board, teams, season: totals, calendar: new Map(calendar.map((event) => [event.sku, event]))});
@@ -254,7 +256,7 @@ const teamFacts = (number, row, extra) => ({say: [number, row?.teamName].filter(
   Number.isFinite(row?.averagePoints) && [row.averagePoints, 'average score', 1], Number.isFinite(extra?.high) && [extra.high, 'highest score']].filter(Boolean)});
 function eventFactsLive(event) {
   const place = locationText({city: event.location?.city, region: event.location?.region || event.location?.country}), days = Math.ceil((Date.parse(event.start) - Date.now()) / 864e5);
-  return {say: shortEvent(event.name), facts: [days > 1 ? [days, 'days away'] : [Date.parse(event.end || event.start) + 864e5 < Date.now() ? 'Finished' : days === 1 ? 'Tomorrow' : Date.now() - Date.parse(event.start) < 864e5 ? 'Today' : 'On now', ''],
+  return {say: shortEvent(event.name), facts: [days > 1 ? [days, 'days away'] : [Date.parse(event.end || event.start) + 864e5 < Date.now() ? 'Finished' : days === 1 ? 'Tomorrow' : solarAgenda.said(event), ''],
     [dateRange(event), ''], place && [place, '']].filter(Boolean)};
 }
 const PLACES = {'/#skills': 'See the World Skills rankings', '/#teams': 'Rank every team', '/#insights': 'See how the season is going', '/#events': 'Browse every event', '/#map': 'Find events near you', '/#watch': 'Watch any match', '/vision-ui/': 'Vision UI for your robot', '/scoutvision/': 'Scout from match video', '/app/': 'Solar on your phone'};
@@ -319,5 +321,5 @@ async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5
 }
 const resultList = (items) => items.map(({href, label, name, note, kind}) => '<a href="' + escape(href) + '"' + (label ? ' data-title="' + escape(label) + '"' : kind === 'event' ? ' data-title="' + escape(name) + '"' : '') + '><strong>' + escape(label) + '</strong><span>' + escape(name) + '</span><small>' + escape(note || kind) + '</small></a>').join('');
 
-globalThis.solarLists = {choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, levels, levelOf, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList, biggest, bigEvents, fillBigEvents, daysAway};
+globalThis.solarLists = {whenSaid, choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, levels, levelOf, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList, biggest, bigEvents, fillBigEvents, daysAway};
 })();
