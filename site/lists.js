@@ -188,7 +188,7 @@ async function following(root, season) {
   const byCode = new Map(calendar.map((event) => [event.sku, event])), now = Date.now(), I = globalThis.solarInsights;
   const when = (event) => { const start = Date.parse(event.start), end = Date.parse(event.end || event.start) + 864e5; return now < start ? escape(I.day(event.start)) : now < end ? solarAgenda.mark({seasonId: season, ...event}) : 'Finished'; };
   const star = (attributes, name) => '<button type="button" class="favorite-button small" ' + attributes + ' aria-label="Stop following ' + escape(name) + '">★</button>';
-  root.innerHTML = '<section class="following event-section-enter"><header><h2>Following</h2>' + (own ? '<a class="text-link" href="/#account">My team</a>' : '') + '</header><ul>' + teams.map((number) => {
+  root.innerHTML = '<section class="following event-section-enter' + (starred.length || events.length ? '' : ' plain') + '"><header><h2>Following</h2>' + (own ? '<a class="text-link" href="/#account">My team</a>' : '') + '</header><ul>' + teams.map((number) => {
     const row = board?.get(number), x = extras?.get(number);
     return '<li>' + (number === own && !starred.includes(own) ? '<i></i>' : star('data-favorite-team="' + escape(number) + '"', number)) + '<span>' + teamLink(number, season) + '<small>' + escape(row?.teamName || '') + '</small></span><span class="follow-facts">' + (row?.rank ? '<b>#' + count(row.rank) + '</b>' : 'No results yet') +
       (x && x.recentWins + x.recentLosses ? ' ' + x.recentWins + '–' + x.recentLosses + ' lately' : '') + '</span><small class="follow-next" data-next="' + escape(number) + '"></small></li>';
@@ -202,7 +202,7 @@ async function following(root, season) {
     const events = await nextEvents(season, number);
     if (root.dataset.shown !== key || !slot?.isConnected) return;
     const next = events?.[0];
-    slot.innerHTML = next ? (running(next) ? 'Until ' + escape(I.day(next.end)) + ': ' : daysAway(next) === 'On now' ? 'Playing now at ' : 'Next, ' + escape(I.day(next.start)) + ': ') + eventLink(next.sku, next.name, season) : events ? 'No event planned yet' : '';
+    slot.innerHTML = next ? (running(next) ? 'Until ' + escape(I.day(next.end)) + ': ' : daysAway(next) === 'On now' ? solarAgenda.mark(next) + ': ' : 'Next, ' + escape(I.day(next.start)) + ': ') + eventLink(next.sku, next.name, season) : events ? 'No event planned yet' : '';
   }
 }
 const homeLists = {season: '', html: ''};

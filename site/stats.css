@@ -478,6 +478,8 @@ tr.picked-taken .team-link{text-decoration:line-through}
 .following ul{margin:0;padding:0;list-style:none}
 .following li{display:grid;grid-template-columns:32px minmax(170px,1.2fr) minmax(150px,.8fr) minmax(0,2fr);gap:4px 16px;align-items:center;min-height:50px;border-top:1px solid var(--s-line)}
 .following li:first-child{border-top:0}
+.following.plain li{grid-template-columns:minmax(170px,1.2fr) minmax(150px,.8fr) minmax(0,2fr)}
+.following.plain li>i{display:none}
 .following li>span:first-of-type a{font-weight:600}
 .following li>span:first-of-type small{margin-left:10px;color:var(--s-muted)}
 .follow-facts,.follow-next{color:var(--s-muted);font-size:14px}
@@ -490,7 +492,9 @@ tr.picked-taken .team-link{text-decoration:line-through}
   .next-match,.next-sides{grid-template-columns:1fr}
   .next-chance{grid-column:1}
   .following li{grid-template-columns:32px 1fr auto;padding:9px 0}
+  .following.plain li{grid-template-columns:1fr auto}
   .follow-next{grid-column:2/-1}
+  .plain .follow-next{grid-column:1/-1}
   .follow-next:empty{display:none}
 }
 
