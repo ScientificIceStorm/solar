@@ -455,7 +455,9 @@ tr.picked-taken .team-link{text-decoration:line-through}
 .shared-list p{flex:1 1 320px;margin:0}
 
 /* ---- Alliance selection ---- */
-.planner-page{margin-top:44px}
+.planner-page,.past-years:not(:empty){margin-top:44px}
+.past-years:empty{min-height:1px}
+.past-years td>b+small{display:block;margin-bottom:4px}
 .planner td small{display:block;color:var(--s-muted);font-size:13px}
 .planner td:nth-child(2) a{font-weight:600}
 .planner .select-wrap{min-width:132px}

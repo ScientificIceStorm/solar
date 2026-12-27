@@ -1945,7 +1945,7 @@ function renderEvent(data, loadExtras) {
       ? 'Matches have been scored but no standings are posted yet. Solar checks again every minute.'
       : 'Standings have not been posted.') + '</p>';
   const content = $('eventContent');
-  let planHolder;
+  let planHolder, pastHolder;
   const tabs = ui.detail.querySelector('.detail-tabs');
   disconnectEventIndicator?.();
   const indicator = wireSlidingIndicator(tabs, 'button', '[aria-pressed="true"]', false);
@@ -2121,6 +2121,11 @@ function renderEvent(data, loadExtras) {
     content.dataset.drawn = section;
     if (section === 'information') wireListGlide(content);
     markAnalyses(content);
+    if (section === 'stats' && isVex(event.seasonId) && !/\bleague\b/i.test(event.name)) {
+      pastHolder ??= Object.assign(document.createElement('div'), {className: 'stats-page past-years'});
+      content.append(pastHolder);
+      solarPastYears.open(pastHolder, event, (roster?.length ? roster.map((team) => team.number) : standings.map((row) => row.team.number)));
+    }
     // Playoffs: plan the alliances before they are made, or try other ones afterwards.
     const seeds = section !== 'bracket' || !board ? [] : standings.length || !roster ? standings : solarMatchday.guessedRanking(event, roster, board), guessed = seeds !== standings;
     if (seeds.length) {
