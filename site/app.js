@@ -1868,7 +1868,9 @@ function renderEvent(data, loadExtras) {
   const over = () => Date.parse(event.end || event.start || '') + 864e5 < Date.now();
   const upcoming = Boolean(event.start) && (new Date(event.start) > new Date() || !over() && !data.partial && !matches.some((match) => match.completed));
   const recf = isRecf(event.seasonId), ftc = isFtc(event.seasonId);
-  const sections = [
+  // Over, and nobody ever posted a match: only what there is.
+  const bare = over() && !data.partial && !data.stalled && !data.matchesStale && !matches.length && !standings.length;
+  const sections = bare ? [['roster', 'Teams'], ...(ftc ? [] : [['skills', recf ? 'Solo' : 'Skills']]), ['awards', 'Awards'], ['information', 'Information']] : [
     ...(upcoming ? [['roster', 'Teams'], ['stats', 'Preview']] : []),
     ['standings', 'Standings'], ...(!upcoming && solarAdvance.counts(event) ? [['advance', 'Advancement']] : []), ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ['watch', 'Watch'], ['myteam', 'My team'], ['picklist', 'Pick list'], ['scout', 'Scout'], ...(ftc ? [] : [['skills', recf ? 'Solo' : 'Skills']]),
     ...(!upcoming ? [['roster', 'Teams']] : []),
@@ -2097,7 +2099,7 @@ function renderEvent(data, loadExtras) {
     const empty = section === 'standings' ? !standings.length : !matches.length;
     const noneYet = Date.parse(event.end || event.start) + 2 * 864e5 < Date.now() ? 'The results have not arrived yet.' : 'No matches yet.';
     const agenda = empty && !matches.length && ['standings', 'matches'].includes(section) && Date.parse(event.end || event.start) + 864e5 > Date.now() ? solarAgenda.schedule(event, information?.sections?.find(({title}) => title === 'Agenda')?.text) : '';
-    const page = '<div class="' + (section === 'information' ? '' : ['stats', 'advance'].includes(section) ? 'stats-page ' : 'panel ') +
+    const page = (bare && section === 'roster' ? '<p class="status">No match results were posted.</p>' : '') + '<div class="' + (section === 'information' ? '' : ['stats', 'advance'].includes(section) ? 'stats-page ' : 'panel ') +
       (animate ? 'event-section-enter' : '') + '">' +
       (data.matchesStale && ['matches', 'bracket'].includes(section) ?
         '<p class="status" role="status">' + (matches.length
@@ -2195,7 +2197,7 @@ function renderEvent(data, loadExtras) {
   $('addToCalendar')?.addEventListener('click', () => solarStats.saveFile(event.sku + '.ics', solarMatchday.calendarFile(event, location.origin + '/event/' + encodeURIComponent(event.sku)), 'text/calendar;charset=utf-8'));
   $('showMetrics').addEventListener('click', () => $('metricsDialog').showModal());
   renderSection();
-  if (upcoming) loadRoster();
+  if (upcoming || bare) loadRoster();
   tabs.querySelectorAll('[data-section]').forEach((button) => {
     button.addEventListener('click', () => {
       if (section === button.dataset.section) return;

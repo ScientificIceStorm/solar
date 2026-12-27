@@ -225,7 +225,7 @@ export function readEvent(html, {id, season, now = Date.now(), known} = {}) {
 
   const roster = new Map();
   const place2 = {venue: '', address1: '', city: '', region: '', postcode: '', country: '', latitude: 0, longitude: 0};
-  const join1 = (code, name, organization) => { if (code && !roster.get(code)?.organization) roster.set(code, {id: teamId(code), number: code, teamName: name || names.get(code) || '', organization: organization || '', robotName: '', location: place2, grade: '', registered: true}); };
+  const join1 = (code, name, organization) => { if (code && !roster.get(code)?.organization) roster.set(code, {id: teamId(code), number: code, teamName: name || names.get(code) || '', organization: /^[a-z]+_\d+$/i.test(organization || '') ? '' : organization || '', robotName: '', location: place2, grade: '', registered: true}); };
   for (const [, code, row] of part(html, 'teams', SECTION).matchAll(/<tr data-app-grid-row="([^"]*)">(.*?)<\/tr>/gis)) {
     const cell = (label) => plain(new RegExp('<td[^>]*data-label="' + label + '"[^>]*>(.*?)</td>', 'is').exec(row)?.[1] || '');
     join1(teamCode(decode(code)), cell('Name'), cell('Organization'));

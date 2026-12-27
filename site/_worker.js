@@ -97,7 +97,8 @@ async function leagueEvent(url, env) {
   if (!page) return error('Event not found.', 404);
   const source = league.source(page);
   if (ask('information')) return leagueAnswer({source, sections: page.sections, webcasts: page.webcasts || []});
-  if (ask('roster')) return leagueAnswer(page.roster);
+  // "Achieve_12" is only the RECF's own code for a club without a name.
+  if (ask('roster')) return leagueAnswer(page.roster.map((team) => /^[a-z]+_\d+$/i.test(team.organization || '') ? {...team, organization: ''} : team));
   if (ask('scouting')) return leagueAnswer({skills: page.skills, awards: page.awards});
   // Odds come with the season's own file; neither links a match to a video.
   if (ask('streams') || ask('history')) return leagueAnswer({});

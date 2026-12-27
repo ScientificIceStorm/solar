@@ -96,7 +96,8 @@ Future<bool> _publishLeagueSeason(
       final number = '${row['number']}';
       final team = teams.putIfAbsent(number, () => {'teamNumber': number, 'teamId': row['id'], 'program': program});
       if (name?.isNotEmpty == true) team['teamName'] = name;
-      if (organization?.isNotEmpty == true) team['organization'] = organization;
+      // "Achieve_12" is only the RECF's own code for a club without a name.
+      if (organization?.isNotEmpty == true && !RegExp(r'^[A-Za-z]+_\d+$').hasMatch(organization!)) team['organization'] = organization;
       final skus = entered.putIfAbsent(number, () => []);
       if (skus.isEmpty || skus.last != event.sku) {
         skus.add(event.sku);
