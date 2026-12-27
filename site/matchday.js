@@ -106,6 +106,12 @@ function printSheets(data, rows, team, saved) {
   addEventListener('afterprint', () => { document.documentElement.classList.remove('print-sheets'); sheets.remove(); }, {once: true});
   print();
 }
+// The matches [number] still plays before [match]: when to go and watch it.
+function seeBefore(matches, number, match, mine) {
+  const at = startOf(match);
+  return matches.filter((other) => other !== match && !(other.completed && other.alliances.every((side) => side.score >= 0)) && other.round !== 'practice' && (at && startOf(other) ? startOf(other) < at : inOrder(other, match) < 0) &&
+    other.alliances.some((side) => side.teams.some((team) => team.number === number)) && !other.alliances.some((side) => side.teams.some((team) => team.number === mine))).sort(inOrder);
+}
 let ticking, awake;
 function open(holder, data) {
   const {event, matches, standings, board, teams, roster} = data, season = event.seasonId;
@@ -153,11 +159,12 @@ function open(holder, data) {
     // Where you would likely finish after winning and after losing a match.
     const ifs = (entry) => { const found = stake.get(entry.match.id); return found ? [found.red, found.blue][entry.color === 'red' ? 0 : 1] : null; };
     const ifText = (entry) => { const found = stake.get(entry.match.id); if (!found) return '—'; const [win, lose] = entry.color === 'red' ? [found.red, found.blue] : [found.blue, found.red]; return '<b>#' + Math.round(win) + '</b> / #' + Math.round(lose); };
+    const days = new Set(own.filter((entry) => entry.time).map((entry) => new Date(entry.time).toDateString())).size;
     const others = swings.filter((entry) => !entry.own).sort((a, b) => b.swing - a.swing).slice(0, 8);
     holder.innerHTML = picker + upNext + (facts ? '<div class="stats stat-tiles">' + facts + '</div>' : '') +
       (own.length ? block('Matches', next && !over ? left.length + ' still to play.' : '', S.table(own.map((entry, index) => ({...entry, index})), [
         {key: 'index', label: 'Match', text: true, low: true, format: (entry) => '<button type="button" class="match-label match-name" data-open-match="' + rememberMatch(entry.match, season) + '">' + escape(entry.match.name) + '</button>'},
-        {key: 'time', label: 'Time', text: true, low: true, sort: (entry) => entry.time || null, format: (entry) => escape(clock(entry.time)) || '—'},
+        {key: 'time', label: 'Time', text: true, low: true, sort: (entry) => entry.time || null, format: (entry) => escape((days > 1 && entry.time ? new Date(entry.time).toLocaleDateString('en-US', {weekday: 'short'}) + ' ' : '') + clock(entry.time)) || '—'},
         ...(own.some((entry, index) => restBefore(own, index) !== null) ? [{key: 'rest', label: 'Break', title: 'Time since your match before', low: true, sort: (entry) => restBefore(own, entry.index), format: (entry) => restText(restBefore(own, entry.index))}] : []),
         {key: 'partners', label: 'With', text: true, format: (entry) => '<span class="' + entry.color + '">' + (entry.partners.map((team) => teamLink(team, season)).join(' ') || '—') + '</span>'},
         {key: 'rivals', label: 'Against', text: true, format: (entry) => '<span class="' + (entry.color === 'red' ? 'blue' : 'red') + '">' + entry.rivals.map((team) => teamLink(team, season)).join(' ') + '</span>'},
@@ -198,9 +205,11 @@ function open(holder, data) {
       }
       if (!people.size) return '';
       const seen = globalThis.solarScout?.teamsAt(event.sku, season) || new Map(), written = (number) => [saved.notes[number], seen.get(number)?.notes.at(-1)].filter(Boolean).join('. ');
+      const before = new Map(), toSee = (entry) => { const key = entry.number + entry.side; if (!before.has(key)) before.set(key, seeBefore(matches, entry.number, entry.when.match, mine)); return before.get(key); };
       return block('Upcoming partners and opponents', '', S.table([...people.values()], [
         {...C.teamColumn(season), format: (entry) => teamLink(entry.number, season) + '<small>' + escape(name(entry.number)) + '</small>'},
         {key: 'at', label: 'Match', text: true, low: true, format: (entry) => escape(entry.when.match.name)}, {key: 'side', label: 'Role', text: true, format: (entry) => entry.side === 'With' ? 'Partner' : 'Opponent'},
+        {key: 'see', label: 'See them in', title: 'Their matches before this one that you are not in', text: true, sort: (entry) => -toSee(entry).length, file: (entry) => toSee(entry).map((match) => match.name).join(', '), format: (entry) => toSee(entry).slice(0, 3).map((match) => '<button type="button" class="match-label match-name" data-open-match="' + rememberMatch(match, season) + '" title="' + escape(clock(startOf(match))) + '">' + escape(shortMatch(match)) + '</button>').join('<span class="muted">, </span>') || '—'},
         {key: 'rank', label: 'Rank', low: true, sort: (entry) => rows.get(entry.number)?.rank ?? null, format: (entry) => shown(rows.get(entry.number)?.rank ?? -1)},
         {key: 'rating', label: 'OpenSkill', sort: (entry) => board?.get(entry.number)?.skill?.rating ?? null, format: (entry) => one(board?.get(entry.number)?.skill?.rating)},
         {key: 'opr', label: 'OPR', sort: (entry) => rate(entry.number)?.opr ?? null, format: (entry) => one(rate(entry.number)?.opr)}, {key: 'dpr', label: 'DPR', low: true, sort: (entry) => rate(entry.number)?.dpr ?? null, format: (entry) => one(rate(entry.number)?.dpr)},
@@ -578,5 +587,5 @@ function planner(holder, {event, standings, board, trends, guessed = false, actu
     draw();
   };
 }
-globalThis.solarMatchday = {guessedRanking, calendarFile, matchesFile, sheetsHtml, restBefore, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, doubleOdds, playOut, RULES, selection, titleChances, favorites, outlook, outlookBlock, ownOutlook, expectedAverage, met, span, favoritesBlock, likely, planner};
+globalThis.solarMatchday = {seeBefore, guessedRanking, calendarFile, matchesFile, sheetsHtml, restBefore, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, doubleOdds, playOut, RULES, selection, titleChances, favorites, outlook, outlookBlock, ownOutlook, expectedAverage, met, span, favoritesBlock, likely, planner};
 })();

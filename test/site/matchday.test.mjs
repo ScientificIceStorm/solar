@@ -98,3 +98,9 @@ test('the odds do not depend on the order of the team list', () => {
   const event = {seasonId: 204, name: 'A Tournament', start: '2027-01-09'}, [one, two] = [list, [...list].reverse()].map((numbers) => page.solarMatchday.outlook(event, numbers, board));
   for (const number of list) assert.equal(one.get(number).title, two.get(number).title);
 });
+test('when to watch a team before facing it', () => {
+  const see = (number, match) => Array.from(page.solarMatchday.seeBefore([...played, ...left], number, match, '1A'));
+  assert.deepEqual(see('4D', left[2]), [left[1]]);
+  assert.deepEqual(see('2B', left[2]), []);
+  assert.deepEqual(see('6F', left[0]), []);
+});

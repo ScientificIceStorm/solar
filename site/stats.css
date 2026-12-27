@@ -485,7 +485,8 @@ tr.picked-taken .team-link{text-decoration:line-through}
 @media (max-width:760px){
   .stats-page>.matchday-setup{display:flex;flex-wrap:wrap;gap:6px 4px}
   .matchday-setup label{flex:1 0 100%}
-  .matchday-setup .quiet-button:first-of-type{margin-left:-14px}
+  .matchday-setup .quiet-button{padding:10px 20px 10px 0}
+  .matchday-setup .quiet-button:hover{background:none}
   .next-match,.next-sides{grid-template-columns:1fr}
   .next-chance{grid-column:1}
   .following li{grid-template-columns:32px 1fr auto;padding:9px 0}
