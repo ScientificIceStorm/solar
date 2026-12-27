@@ -37,22 +37,31 @@ function snapshotPath(url) {
   return url.pathname.slice(5) + '/' + season + '/' + grade + '.json';
 }
 
-async function readPublicSnapshot(path) {
-  try {
-    const response = await fetch(new URL(path, snapshotOrigin), {
-      signal: AbortSignal.timeout(4500),
-      cf: {cacheEverything: true, cacheTtlByStatus: {'200-299': 180, '404': 30, '500-599': 0}},
-    });
-    if (!response.ok) return null;
-    // GitHub serves repository text as text/plain. These paths only point to generated JSON.
-    return new Response(response.body, {headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'public, max-age=120',
-      'X-Solar-Data-Source': 'scheduled-snapshot',
-    }});
-  } catch {
-    return null;
+// GitHub answers "busy, try again right away" to about one request in ten; the next try nearly always
+// works. Only a 404 means the file is not there. [busy] tells the two apart.
+const SNAPSHOT_TRIES = 4;
+async function askSnapshot(path) {
+  for (let attempt = 0; attempt < SNAPSHOT_TRIES; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 60 * attempt));
+    try {
+      const response = await fetch(new URL(path, snapshotOrigin), {
+        signal: AbortSignal.timeout(4500),
+        cf: {cacheEverything: true, cacheTtlByStatus: {'200-299': 180, '404': 30, '500-599': 0}},
+      });
+      if (response.status === 404) return {busy: false, answer: null};
+      // GitHub serves repository text as text/plain. These paths only point to generated JSON.
+      if (response.ok) return {busy: false, answer: new Response(response.body, {headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=120',
+        'X-Solar-Data-Source': 'scheduled-snapshot',
+      }})};
+      if (response.status < 500) break;
+    } catch (failure) {
+      // One that takes this long would only keep the visitor waiting again.
+      if (failure?.name === 'TimeoutError') break;
+    }
   }
+  return {busy: true, answer: null};
 }
 
 // ---------------------------------------------------------------------------------------
@@ -67,9 +76,14 @@ const LEAGUES = [
 const leagueOf = (season) => LEAGUES.find((league) => league.season.test(season || ''));
 const codeLeague = (sku) => LEAGUES.find((league) => league.code.test((sku || '').toUpperCase()));
 async function leagueFile(path, url, env) {
-  const found = await readPublicSnapshot(path) || await env.ASSETS?.fetch(new URL('/data/' + path, url)).catch(() => null);
-  return found?.ok && found.headers.get('Content-Type')?.includes('json') ? found.json().catch(() => null) : null;
+  const {answer, busy} = await askSnapshot(path), found = answer || await env.ASSETS?.fetch(new URL('/data/' + path, url)).catch(() => null);
+  if (found?.ok && found.headers.get('Content-Type')?.includes('json')) return found.json().catch(() => null);
+  // Not the same as a file that is not there: the page asks again by itself.
+  if (busy) throw new BusyError();
+  return null;
 }
+class BusyError extends Error {}
+const orBusy = (answer) => answer.catch((failure) => { if (failure instanceof BusyError) return error('Solar’s data service is temporarily unavailable.', 503); throw failure; });
 const leagueAnswer = (body, seconds = 120) => Response.json(body, {headers: {'Cache-Control': 'public, max-age=' + seconds}});
 
 async function leagueEvent(url, env) {
@@ -716,15 +730,16 @@ async function route(request, env, ctx) {
   if (!keys) return error('Unknown API route.', 404);
   if (url.search.length > 300) return error('Invalid filters.', 400);
   const league = leagueOf(url.searchParams.get('seasonId'));
-  if (url.pathname === '/api/event' && codeLeague(url.searchParams.get('sku'))) return leagueEvent(url, env);
-  if (url.pathname === '/api/team' && league) return leagueTeam(url, env);
-  if (league && url.pathname === '/api/webcasts') return leagueAnswer(await leagueFile(league.name + '/' + url.searchParams.get('seasonId') + '/webcasts.json', url, env) || {});
+  if (url.pathname === '/api/event' && codeLeague(url.searchParams.get('sku'))) return orBusy(leagueEvent(url, env));
+  if (url.pathname === '/api/team' && league) return orBusy(leagueTeam(url, env));
+  if (league && url.pathname === '/api/webcasts') return orBusy(leagueFile(league.name + '/' + url.searchParams.get('seasonId') + '/webcasts.json', url, env).then((found) => leagueAnswer(found || {})));
   if (league?.name === 'ftc' && url.pathname === '/api/skills') return leagueAnswer([]);
   if (league && url.pathname === '/api/skills' && url.searchParams.get('gradeLevel') !== 'High School') return leagueAnswer([]);
   const dataPath = snapshotPath(url);
   if (dataPath) {
-    const snapshot = await readPublicSnapshot(dataPath);
-    if (snapshot) return snapshot;
+    const {answer, busy} = await askSnapshot(dataPath);
+    if (answer) return answer;
+    if (busy && league) return error('Solar’s data service is temporarily unavailable.', 503);
   }
   // The small form of the ratings only exists as a snapshot; the page asks for the full one instead.
   if (url.pathname === '/api/ratings') return error('Not available for this season.', 404);

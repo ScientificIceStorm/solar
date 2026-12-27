@@ -95,3 +95,14 @@ test('the site answers for FTC events and teams', async () => {
   assert.deepEqual(Object.keys(await (await asked('/api/webcasts?seasonId=702026', files)).json()), ['FTC2026USTXQ1']);
   assert.equal((await asked('/api/event?sku=FTC2026NOPE', files)).status, 404);
 });
+
+test('a busy data store is asked again and never reads as a missing event', async () => {
+  const page = readEvent(listed, detail, Date.UTC(2026, 11, 5, 18)), before = globalThis.fetch, statuses = async (answers) => {
+    let asks = 0;
+    globalThis.fetch = async () => { const status = answers[Math.min(asks++, answers.length - 1)]; return status === 200 ? Response.json(page) : new Response('', {status}); };
+    try { return [(await worker.fetch(new Request('https://solar.test/api/event?sku=FTC2026USTXQ1'), {}, {waitUntil() {}})).status, asks]; } finally { globalThis.fetch = before; }
+  };
+  assert.deepEqual(await statuses([503, 503, 200]), [200, 3]);
+  assert.deepEqual(await statuses([503]), [503, 4]);
+  assert.deepEqual(await statuses([404]), [404, 1]);
+});
