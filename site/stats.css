@@ -679,3 +679,17 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 .seed-table tr:last-child>*{border-bottom:0}
 
 .region-links{margin:18px 0 0}
+
+/* The schedule an event shows until its first match (agenda.js). */
+.agenda{margin-top:26px}
+.agenda.agenda>h2{margin:0;padding:0 0 18px}
+.agenda>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:30px clamp(28px,4vw,72px);align-items:start}
+.agenda h3{margin:0 0 8px;color:var(--s-muted);font-size:15px;font-weight:500;letter-spacing:0}
+.agenda ol{margin:0;padding:0;list-style:none}
+.agenda li{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--s-line);line-height:1.4}
+.agenda li:last-child{border-bottom:0}
+.agenda time{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.agenda li.past{color:var(--s-muted)}
+.agenda li.on{font-weight:600}
+.agenda li.on time{color:var(--s-sun)}
+.agenda .stat-note{margin:14px 0 0}

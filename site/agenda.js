@@ -224,6 +224,27 @@ function words(state, now = Date.now()) {
   const days = Math.round((dayStart(state.at) - dayStart(now)) / DAY);
   return state.next + ' ' + (days <= 0 ? '' : days === 1 ? 'tomorrow ' : new Date(state.at).toLocaleDateString([], {weekday: 'short'}) + ' ') + time(state.at);
 }
+// The days of an agenda with what has a start: [{at, items: [{at, text, past, on}]}]. [] when it cannot be read.
+function plan(event, text, now = Date.now()) {
+  const days = daysOf(event), zone = zoneOf(event.location), list = days.length && zone ? read(text, days) : [];
+  if (!list.length) return [];
+  const items = list.filter((item) => item.starts.length || item.other).map((item) => ({day: item.day, at: moment(days[item.day], item.from, zone), text: item.text.replace(/\s*[-–:]\s*$/, '')}));
+  // What began last on a day that is under way is what is on.
+  const last = items.filter((item) => item.at <= now).at(-1), on = last && items.some((item) => item.day === last.day && item.at > now) ? last : null;
+  return days.map((_, day) => items.filter((item) => item.day === day)).filter((own) => own.length).map((own) => ({at: own[0].at, items: own.map((item) => ({at: item.at, text: item.text, past: item.at <= now && item !== on, on: item === on}))}));
+}
+// The same as a page: what an event shows while it has no matches.
+function schedule(event, text, now = Date.now()) {
+  let days = [];
+  try { days = plan(event, text, now); } catch (error) { console.warn(error); }
+  return days.length ? '<section class="agenda"><h2>Schedule</h2><div>' + days.map((day) => '<section><h3>' + new Date(day.at).toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'}) + '</h3><ol>' + day.items.map((item) => '<li class="' + (item.on ? 'on' : item.past ? 'past' : '') + '"><time>' + time(item.at) + '</time><span>' + escape(item.text) + '</span></li>').join('') + '</ol></section>').join('') + '</div>' +
+    (new Date(now).getTimezoneOffset() === offsetAt(event, now) ? '' : '<p class="stat-note">In your time zone</p>') + '</section>' : '';
+}
+// Minutes behind UTC at the event, to compare with this device's.
+function offsetAt(event, now) {
+  const date = new Date(now), there = moment(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()), 0, zoneOf(event.location));
+  return Math.round((there - Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())) / MIN);
+}
 // Which day of the event it is, for when there is no agenda to go by.
 function dayOf(event, now = new Date()) {
   const first = midnight(event.start), total = Math.round((midnight(event.end || event.start) - first) / DAY) + 1, day = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - first) / DAY) + 1;
@@ -259,5 +280,5 @@ async function fill() {
     }
   }
 }
-return {read, during, words, dayOf, daysOf, zoneOf, moment, mark, said};
+return {read, during, plan, schedule, words, dayOf, daysOf, zoneOf, moment, mark, said};
 })();

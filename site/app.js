@@ -2041,6 +2041,7 @@ function renderEvent(data, loadExtras) {
     // Until the full results arrive, an empty list means "not loaded", not "nothing posted".
     const empty = section === 'standings' ? !standings.length : !matches.length;
     const noneYet = Date.parse(event.end || event.start) + 2 * 864e5 < Date.now() ? 'The results have not arrived yet.' : 'No matches yet.';
+    const agenda = empty && !matches.length && ['standings', 'matches'].includes(section) && Date.parse(event.end || event.start) + 864e5 > Date.now() ? solarAgenda.schedule(event, information?.sections?.find(({title}) => title === 'Agenda')?.text) : '';
     const page = '<div class="' + (section === 'information' ? '' : ['stats', 'advance'].includes(section) ? 'stats-page ' : 'panel ') +
       (animate ? 'event-section-enter' : '') + '">' +
       (data.matchesStale && ['matches', 'bracket'].includes(section) ?
@@ -2048,7 +2049,7 @@ function renderEvent(data, loadExtras) {
           ? 'Showing the last match results received. Checking for updates…</p>' + html : noneYet + '</p>') :
       (waiting ? '<p class="status" role="status">' + (data.stalled && empty ? noneYet : empty ?
         'Loading event results…' : 'Showing saved results while full event data loads.') + '</p>' : '') +
-      (waiting && empty ? (data.stalled ? '' : skeletonTable(['', '', '', '', ''], 6)) : html)) + '</div>';
+      (waiting && empty ? (data.stalled ? '' : skeletonTable(['', '', '', '', ''], 6)) : html)) + agenda + '</div>';
     // Nothing new: whatever is open or scrolled on the page stays as it is.
     if (!animate && section !== 'bracket' && content.dataset.drawn === section && drawn === page) return;
     content.innerHTML = drawn = page;
@@ -2123,13 +2124,13 @@ function renderEvent(data, loadExtras) {
     }
     if (['awards', 'skills', 'stats', 'picklist', 'advance', 'myteam'].includes(section)) loadAwards();
     if (['matches', 'watch', 'bracket', 'stats', 'myteam', 'scout'].includes(section)) loadExtras?.();
-    if (['information', 'matches', 'watch'].includes(section) && !information && !informationPending) {
+    if (['information', 'matches', 'watch', ...(matches.length ? [] : ['standings'])].includes(section) && !information && !informationPending) {
       informationPending = true;
       api('event', {sku: event.sku, information: 1}).then((result) => {
         information = result;
       }).catch(() => {}).finally(() => {
         informationPending = false;
-        if (['information', 'matches', 'watch'].includes(section) && content.isConnected) renderSoon();
+        if (['information', 'matches', 'watch', 'standings'].includes(section) && content.isConnected) renderSoon();
       });
     }
   }

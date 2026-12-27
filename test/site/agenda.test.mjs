@@ -21,6 +21,15 @@ test('a three-day agenda without am or pm says what is on, and what comes next o
   assert.deepEqual(['08:45', '11:00', '12:30', '15:00'].map((clock) => at(28, clock)), ['Opening ceremony', 'Qualifiers', 'Lunch', 'Qualifiers']);
   assert.deepEqual(['10:45', '11:10', '12:10', '14:00', '15:40', '17:00'].map((clock) => at(29, clock)), ['> Alliance selection 12-29T16:00', 'Alliance selection', 'Lunch', 'Eliminations', 'Awards', 'over']);
 });
+test('the whole agenda as days, with what is over and what is on', () => {
+  const three = event('2026-12-27', '2026-12-28'), text = 'Sunday\n5:00 PM Check-in\n9:00 PM Doors Close\nMonday\n8:30 AM Opening Ceremony\n9:15 AM Qualification Matches\n12:15 PM Lunch';
+  const days = (clock) => JSON.parse(JSON.stringify(A.plan(three, text, Date.parse(clock))));
+  assert.deepEqual(days('2026-12-27T10:00:00-05:00').map((day) => day.items.map((item) => item.text)), [['Check-in'], ['Opening Ceremony', 'Qualification Matches', 'Lunch']]);
+  assert.deepEqual(days('2026-12-28T10:00:00-05:00').map((day) => day.items.map((item) => item.on ? 'on' : item.past ? 'past' : '')), [['past'], ['past', 'on', '']]);
+  assert.equal(new Date(days('2026-12-28T10:00:00-05:00')[1].at).toISOString(), '2026-12-28T13:30:00.000Z');
+  assert.deepEqual(days('2026-12-28T20:00:00-05:00')[1].items.map((item) => item.on), [false, false, false]);
+  assert.equal(A.schedule(three, 'To be announced'), '');
+});
 test('times beside, above and below what they are for, in any clock', () => {
   const one = event('2027-01-16'), at = (text, clock, where = one) => what(A.during(where, text, A.moment(Date.UTC(2027, 0, 16), clock * 60, A.zoneOf(where.location))));
   assert.equal(at('8:00 AM - 9:00 AM Check-in\n9:15 - 11:30 - Qualifying Matches\n11:30 - 12:30 - Lunch\n1:00 - 3:00 - Elimination Matches', 14), 'Eliminations');
