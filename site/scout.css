@@ -195,7 +195,7 @@
 .big-screen li>.red{text-align:right}
 .big-screen li .red{color:var(--s-red)}
 .big-screen li .blue{color:var(--s-blue)}
-.big-screen li .lost{opacity:.68}
+.big-screen li .lost{opacity:.82}
 .big-screen li em{color:var(--s-muted);font-style:normal;text-align:center;white-space:nowrap}
 .big-screen li small{color:var(--s-muted);font-size:.8em;text-align:right;white-space:nowrap}
 .big-screen li b.own,.big-standings .own th{text-decoration:underline;text-decoration-color:var(--s-sun);text-decoration-thickness:.14em;text-underline-offset:.2em}

@@ -70,7 +70,7 @@ small.inline{display:inline;margin:0}
 .match-lines li:last-child{border:0}
 .match-lines .match-label{font-size:16px}
 .match-lines .team-link{color:inherit;font-weight:500}
-.match-lines .lost{opacity:.68}
+.match-lines .lost{opacity:.82}
 .match-lines li>span.red{text-align:right}
 .match-lines b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .match-lines small{grid-column:5;margin:0;color:var(--s-muted);font-size:13px;white-space:nowrap}
@@ -185,7 +185,7 @@ small.inline{display:inline;margin:0}
 .record-sides{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:14.5px}
 .record-sides b{font-weight:600;font-variant-numeric:tabular-nums}
 .record-sides .team-link{margin-right:5px;color:inherit;font-weight:500}
-.record-sides .lost{opacity:.68}
+.record-sides .lost{opacity:.82}
 .record-list small{display:block;margin-top:2px;color:var(--s-muted);font-size:13px}
 .record-list small .event-link{color:inherit}
 .record-more>summary{padding:12px 0;color:var(--s-sub);font-size:14px;font-weight:600;list-style:none;cursor:pointer}
@@ -344,7 +344,7 @@ tr.picked-taken .team-link{text-decoration:line-through}
 .match-score-line .team-link{color:inherit;font-weight:500}
 .match-score-line>b{font-size:42px;font-weight:500;letter-spacing:-.04em;line-height:1.1;white-space:nowrap}
 .match-score-line i{margin:0 8px;color:var(--s-muted);font-style:normal}
-.match-score-line>.lost{opacity:.68}
+.match-score-line>.lost{opacity:.82}
 .match-score-line+.stat-note{max-width:none;text-align:center}
 .match-links{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin-top:22px;font-size:14px}
 .match-links :is(a,button){padding:0;border:0;background:none;color:var(--s-blue);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
