@@ -685,6 +685,56 @@ async function streamMarks(request, env, url) {
 }
 
 // An unexpected failure (a storage binding, say) still answers with JSON the pages understand.
+// ---------------------------------------------------------------------------------------
+// Link previews. Chat apps and search engines read a page's first answer only, so a link to a team or an
+// event tells them there what it is about. Visitors get the plain page.
+// ---------------------------------------------------------------------------------------
+const PREVIEWERS = /bot\b|bot\/|facebookexternalhit|whatsapp|slack|telegram|embedly|preview|pinterest|skypeuri/i;
+const inPage = (value) => String(value).replace(/[&<>"]/g, (letter) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[letter]);
+// One record out of a file of megabytes, without reading the rest: from [start] to its closing bracket.
+function piece(file, start) {
+  let depth = 0, quoted = false;
+  for (let at = start; at >= 0 && at < file.length && at < start + 6000; at++) {
+    const letter = file[at];
+    if (quoted) { if (letter === '\\') at++; else if (letter === '"') quoted = false; }
+    else if (letter === '"') quoted = true;
+    else if (letter === '[' || letter === '{') depth++;
+    else if ((letter === ']' || letter === '}') && !--depth) { try { return JSON.parse(file.slice(start, at + 1)); } catch { return null; } }
+  }
+  return null;
+}
+async function linkCard(url, env) {
+  const [, kind, code] = /^\/(team|event)\/([a-z0-9-]+)/i.exec(url.pathname), named = code.toUpperCase(), asked = url.searchParams.get('season') || '';
+  const read = async (path) => { const {answer} = await askSnapshot(path), found = answer || await env.ASSETS?.fetch(new URL('/data/' + path, url)).catch(() => null); return found?.ok ? found.text() : ''; };
+  let season = /^[1-9]\d{0,5}$/.test(asked) ? asked : '';
+  const league = kind === 'event' && codeLeague(named);
+  if (league) season = String(league.first + Number(league.code.exec(named)[1]) % 100);
+  else if (!season) {
+    const list = JSON.parse(await read('seasons.json') || '{}').seasons || [], year = /^(?:RE|VE)-[A-Z0-9]+-(\d\d)-/.exec(named)?.[1];
+    season = String((year ? list.find((entry) => entry.name.includes('20' + year + '-')) : list[0])?.id || '');
+    if (kind === 'team' && /^\d+$/.test(named)) season = String(702000 + Number(/20(\d\d)-/.exec(list[0]?.name || '')?.[1] || 26));
+  }
+  if (!season) return null;
+  if (kind === 'team') {
+    const file = await read('ratings/' + season + '/all.json'), row = piece(file, file.indexOf('["' + named + '",')), columns = piece(file, file.indexOf('[', file.indexOf('"columns":')));
+    if (!row || !columns) return {title: named, about: ''};
+    const team = Object.fromEntries(columns.map((name, at) => [name, row[at]])), [wins, losses, draws] = row.slice(columns.length + 3, columns.length + 6);
+    return {title: [named, team.teamName].filter(Boolean).join(' · '), about: [team.rank ? '#' + team.rank.toLocaleString('en-US') : '', wins + losses + draws ? wins + '–' + losses + (draws ? '–' + draws : '') : '', team.averagePoints ? Math.round(team.averagePoints) + ' points a match' : '', team.combinedScore ? (leagueOf(season)?.name === 'recf' ? 'Solo ' : 'Skills ') + team.combinedScore : '',
+      [team.city, team.region || team.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ')};
+  }
+  const file = await read('events/' + season + '.json'), at = file.indexOf('"sku":"' + named + '"'), event = at < 0 ? null : piece(file, file.lastIndexOf('{', at));
+  if (!event) return null;
+  const day = (value, more) => new Date(value).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC', ...more}), same = event.start?.slice(0, 10) === event.end?.slice(0, 10), place = event.location || {};
+  return {title: event.name.replace(/[™®]/g, '').replace(/\s*:?\s*VEX V5 Robotics Competition\s*(?:Override)?/i, ' ').replace(/\s{2,}/g, ' ').trim() || event.name, about: [event.start ? (same || !event.end ? '' : day(event.start) + ' – ') + day(event.end || event.start, {year: 'numeric'}) : '', [place.city, place.region, place.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ')};
+}
+async function previewPage(url, env) {
+  const page = await env.ASSETS.fetch(new URL('/', url)), card = await linkCard(url, env).catch(() => null);
+  if (!card || !page.ok) return page;
+  const html = (await page.text()).replace(/<title>[^<]*<\/title>/, () => '<title>' + inPage(card.title) + ' · solarscout.</title>').replace(/(<meta property="og:title" content=")[^"]*/, (_, start) => start + inPage(card.title))
+    .replace(/(<meta property="og:url" content=")[^"]*/, (_, start) => start + inPage(url.origin + url.pathname + url.search)).replace(/(<meta (?:name|property)="(?:og:)?description" content=")[^"]*/g, (whole, start) => card.about ? start + inPage(card.about) : whole);
+  return new Response(html, {headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'strict-origin-when-cross-origin'}});
+}
+
 export default {
   async fetch(request, env, ctx) {
     try {
@@ -700,7 +750,7 @@ async function route(request, env, ctx) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/')) {
     if (/^\/(team\/[a-z0-9]+|event\/(?:(?:RE|VE)-[a-z0-9-]+|ACH\d+|FTC\d{4}[a-z0-9-]+))\/?$/i.test(url.pathname)) {
-      return env.ASSETS.fetch(new URL('/', url));
+      return PREVIEWERS.test(request.headers.get('User-Agent') || '') ? previewPage(url, env) : env.ASSETS.fetch(new URL('/', url));
     }
     return env.ASSETS.fetch(request);
   }

@@ -27,12 +27,20 @@ function playoffText(matches, standings, team) {
   const stage = Object.keys(STAGES)[side.stage] || '';
   return (side.champion ? 'Champion' : STAGES[games.filter((game) => [game.red, game.blue].some((own) => own.teams.some((member) => member.number === team))).at(-1)?.match.round] || STAGES[stage] || 'Playoffs') + (side.seed ? ', alliance ' + side.seed : '');
 }
-function eventHtml({event, matches, standings, board, skills, awards}, own, team) {
-  const done = own.filter((game) => game.done), row = standings.find((entry) => entry.team.number === team), ranked = standings.filter((entry) => entry.rank > 0).length, scores = done.map((game) => game.own), name = (number) => board?.get(number)?.teamName || '';
+function eventFacts({event, matches, standings, skills, awards}, own, team) {
+  const done = own.filter((game) => game.done), row = standings.find((entry) => entry.team.number === team), ranked = standings.filter((entry) => entry.rank > 0).length, scores = done.map((game) => game.own);
   const everyone = S.played(matches).flatMap((game) => [game.red.score, game.blue.score]), runs = (skills || []).filter((run) => run.team?.number === team), best = (type) => Math.max(0, ...runs.filter((run) => run.type === type).map((run) => run.score));
   const won = (awards || []).filter((award) => (award.recipients || []).includes(team)).map((award) => award.title.replace(/\s*\((?:[A-Z0-9]+\/)*[A-Z0-9]+\)\s*$/, '')), oprs = standings.map((entry) => entry.opr).filter(Number.isFinite), playoffs = playoffText(matches, standings, team);
-  const facts = [row?.rank > 0 && ['Qualification rank', nth(row.rank) + ' of ' + ranked], row && ['Record', record(row)], playoffs && ['Playoffs', playoffs], scores.length && ['Average score', one(S.mean(scores)) + ' (event ' + one(S.mean(everyone)) + ')'], scores.length && ['Best score', String(Math.max(...scores))],
+  return [row?.rank > 0 && ['Qualification rank', nth(row.rank) + ' of ' + ranked], row && ['Record', record(row)], playoffs && ['Playoffs', playoffs], scores.length && ['Average score', one(S.mean(scores)) + ' (event ' + one(S.mean(everyone)) + ')'], scores.length && ['Best score', String(Math.max(...scores))],
     Number.isFinite(row?.opr) && ['OPR', one(row.opr) + ' (' + nth(1 + oprs.filter((value) => value > row.opr).length) + ')'], runs.length && [isRecf(event.seasonId) ? 'Solo' : 'Skills', best('driver') + best('programming') + ' (driver ' + best('driver') + ', autonomous ' + best('programming') + ')'], won.length && ['Awards', won.join(', ')]].filter(Boolean);
+}
+// The same as a short text for a chat: one line for each fact.
+function eventText(data, own, team, link) {
+  const name = data.board?.get(team)?.teamName, done = own.filter((game) => game.done), mates = [...new Set(done.filter((game) => S.isElimination(game.match)).flatMap((game) => game.partners))];
+  return [team + (name ? ' ' + name : '') + ' at ' + shortEvent(data.event.name) + ', ' + dateRange(data.event), ...eventFacts(data, own, team).filter(([label]) => label !== 'OPR').map(([label, value]) => label === 'Playoffs' && mates.length ? 'Playoffs: ' + value + ', with ' + mates.join(' and ') : label + ': ' + value), link].filter(Boolean).join('\n');
+}
+function eventHtml(data, own, team) {
+  const {event, board} = data, done = own.filter((game) => game.done), scores = done.map((game) => game.own), name = (number) => board?.get(number)?.teamName || '', facts = eventFacts(data, own, team);
   const teams = (list) => list.map((number) => '<b>' + escape(number) + '</b>' + (name(number) ? ' ' + escape(name(number)) : '')).join('<br>') || '—', lines = (title, count) => '<section class="report-lines"><h2>' + title + '</h2>' + '<i></i>'.repeat(count) + '</section>';
   return '<header class="report-head"><div><h1>' + escape(team) + (name(team) ? ' <small>' + escape(name(team)) + '</small>' : '') + '</h1><p>' + escape(event.name) + '</p><p>' + escape([dateRange(event), locationText(event.location)].filter(Boolean).join(', ')) + '</p></div><p class="report-sign">Written by<i></i>Date<i></i></p></header>' +
     '<dl class="report-facts">' + facts.map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + escape(value) + '</dd></div>').join('') + '</dl>' + (done.length > 1 ? scoreGraph(done) : '') +
@@ -148,5 +156,5 @@ async function savePicture(canvas, title) {
   link.href = URL.createObjectURL(blob); link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 4000);
 }
-return {eventHtml, teamHtml, playoffText, print, printTeam, picture, teamPicture, saveMatch, saveTeam};
+return {eventHtml, eventText, teamHtml, playoffText, print, printTeam, picture, teamPicture, saveMatch, saveTeam};
 })();

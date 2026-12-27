@@ -32,3 +32,7 @@ test('a team sheet counts each event and escapes what teams wrote', () => {
   for (const part of ['#12', 'A &amp; B', 'Drops &lt;pins&gt;', '<td>Fall Open</td><td>2–1</td><td>73.3</td><td>90</td>', 'left:90.0%']) assert.ok(html.includes(part), part);
   assert.ok(!html.includes('Last 10<'));
 });
+test('the summary for a chat', () => {
+  const text = R.eventText({event: {name: 'Fall Open', seasonId: 204}, matches, standings, board: new Map([['1A', {teamName: 'Gulls'}]]), skills: [{team: team('1A'), type: 'driver', score: 60}], awards: [{title: 'Design Award', recipients: ['1A']}]}, own, '1A', 'https://skyloft.tech/x');
+  assert.deepEqual(text.split('\n'), ['1A Gulls at Fall Open, Nov 1', 'Qualification rank: 1st of 4', 'Record: 1–1', 'Playoffs: Champion, alliance 1, with 2B', 'Average score: 73.3 (event 65.0)', 'Best score: 90', 'Skills: 60 (driver 60, autonomous 0)', 'Awards: Design Award', 'https://skyloft.tech/x']);
+});
