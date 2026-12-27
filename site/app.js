@@ -1549,6 +1549,16 @@ const eventVersion = (data) => JSON.stringify([data.partial === true, data.stall
   data.matchesStale === true, data.event, data.standings, data.standingsSource, data.matches]);
 const teamVersion = (data) => JSON.stringify([data.partial === true, data.team, data.events, data.matches, data.skill]);
 
+// An event still to come has nothing but what the calendar knows, so its page need not wait for more. For any
+// other event the calendar gives the title.
+async function calendarEvent(sku, season, id) {
+  const event = /^\d+$/.test(season) && ((await recentApi('events', {seasonId: season}, 10).catch(() => null)) || []).find((entry) => entry.sku === sku);
+  if (!event || id !== detailId) return null;
+  if (Date.parse(event.start) > Date.now() + 2 * 864e5) return {event, division: event.divisions?.[0], standings: [], matches: [], early: true};
+  const title = ui.detail.querySelector('.skeleton-intro .sk-title');
+  if (title) title.outerHTML = '<h1>' + escape(shortEvent(event.name)) + '</h1>';
+  return null;
+}
 // What the open event page asked the data service for.
 let eventQuery;
 async function loadDetail(kind, code) {
@@ -1564,7 +1574,8 @@ async function loadDetail(kind, code) {
       if (/^\d+$/.test(season)) query.seasonId = season;
       if (params.has('division')) query.division = params.get('division');
       eventQuery = query;
-      const data = await recentApi('event', query);
+      const asked = recentApi('event', query);
+      const data = await Promise.race([asked, new Promise((done) => setTimeout(done, 300)).then(() => id === detailId && !query.division ? calendarEvent(code, season, id) : null).then((early) => early || asked)]);
       if (id === detailId) {
         let extrasWanted = false;
         const extrasRequested = new Set();
@@ -1621,6 +1632,14 @@ async function loadDetail(kind, code) {
         };
         const wait = eventDelay(data);
         if (wait) eventRefreshTimer = setTimeout(refresh, wait);
+        if (data.early) asked.then((latest) => {
+          if (id !== detailId) return;
+          const same = JSON.stringify([latest.event, latest.division]) === JSON.stringify([data.event, data.division]) && !latest.matches?.length && !latest.standings?.length;
+          current = latest;
+          if (!same) update('event', latest);
+          const next = eventDelay(latest);
+          if (next) eventRefreshTimer = setTimeout(refresh, next);
+        }, () => {});
       }
     } else {
       await loadTeamDetail(code, season, id);
@@ -1861,7 +1880,7 @@ function renderEvent(data, loadExtras) {
       (item.id === division?.id ? ' selected' : '') + '>' + escape(item.name) + '</option>').join('') +
     '</select></label>' : '';
   ui.detail.innerHTML = '<div class="detail-intro"><a class="back-link" href="/#events">← Events</a><h1 title="' + escape(event.name) + '">' + escape(shortEvent(event.name)) + '</h1><p>' +
-    escape([dateRange(event), locationText(event.location)].filter(Boolean).join(' · ')) + '</p>' +
+    escape([dateRange(event), locationText(event.location), solarLists.gradeNote(event)].filter(Boolean).join(' · ')) + '</p>' +
     '<div class="detail-actions"><button type="button" class="quiet-button hide-small" id="bigScreen" title="The next matches, scores and standings for a television or projector">Big screen</button>' + (upcoming ? '<button type="button" class="quiet-button" id="addToCalendar"><span class="hide-small">Add to calendar</span><span class="show-small">Calendar</span></button>' : '') +
       (navigator.serviceWorker && Date.parse(event.end || event.start || '') + 2 * 864e5 > Date.now() ? '<button type="button" class="quiet-button" id="saveOffline" title="Keeps this event on this device, for halls without Wi-Fi">Save offline</button>' : '') + '<button type="button" class="quiet-button" data-share>Share</button>' +
     '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-event="' + escape(event.sku) + '" data-name="' + escape(event.name) + '">☆ Favorite</button></div></div>' +
