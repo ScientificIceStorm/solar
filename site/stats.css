@@ -663,3 +663,17 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 @media(max-width:1000px){.live-event{grid-template-columns:repeat(2,minmax(0,1fr))}.live-event>div{grid-column:1/-1}}
 @media(max-width:700px){.live-event{grid-template-columns:minmax(0,1fr);gap:10px}}
 @media(prefers-reduced-motion:reduce){.live-matches .fresh{animation:none}}
+
+/* Insights, Playoffs: how far each alliance number gets. */
+.seed-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:0 clamp(36px,5vw,96px);align-items:start}
+.seed-table{width:100%}
+.seed-table th[scope=row]{color:var(--s-ink);font-size:16px;font-weight:600;white-space:nowrap}
+.seed-table th[scope=row] small{display:inline;margin:0 4px;color:var(--s-muted);font-weight:500}
+.seed-table td:last-child{width:52%;padding-left:clamp(20px,3vw,48px);white-space:nowrap}
+.seed-table th:last-child{padding-left:clamp(20px,3vw,48px)}
+.seed-won{display:flex;align-items:center;gap:12px}
+.seed-won b{flex:none;width:44px;font-weight:600;text-align:right}
+.seed-bar{flex:1;height:9px;background:none}
+.seed-bar i{display:block;height:100%;background:var(--s-mark);transform-origin:left;animation:grow-in .5s var(--s-ease)}
+@media(prefers-reduced-motion:reduce){.seed-bar i{animation:none}}
+.seed-table tr:last-child>*{border-bottom:0}
