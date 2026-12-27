@@ -529,8 +529,8 @@ function tableBody(key) {
   const visible = limit ? ordered.slice(0, limit) : ordered;
   return '<div class="table-wrap"><table><thead><tr>' + cols.map((entry) => '<th scope="col" class="' + (entry.text ? '' : 'numeric ') +
     (entry.className || '') + '"' + (entry.key === column.key ? ' aria-sort="' + (down ? 'descending' : 'ascending') + '"' : '') +
-    '><button type="button" class="sort-button" data-sort="' + escape(entry.key) + '"' + (entry.title ? ' title="' + escape(entry.title) + '"' : '') + '>' +
-    entry.label + '</button></th>').join('') + '</tr></thead><tbody>' + visible.map((row, index) => '<tr ' + rowAttributes(row) + '>' +
+    '>' + (!entry.label ? '' : '<button type="button" class="sort-button" data-sort="' + escape(entry.key) + '"' + (entry.title ? ' title="' + escape(entry.title) + '"' : '') + '>' +
+    entry.label + '</button>') + '</th>').join('') + '</tr></thead><tbody>' + visible.map((row, index) => '<tr ' + rowAttributes(row) + '>' +
       cols.map((entry) => '<td data-label="' + escape(String(entry.label).replace(/<[^>]*>/g, '')) + '" class="' + (entry.text ? '' : 'numeric ') +
         (entry.className || '') + (entry.key === column.key ? ' sorted' : '') + '">' + entry.format(row, index) + '</td>').join('') + '</tr>').join('') +
     '</tbody></table></div>' + (visible.length < ordered.length || ordered.length > 7 ? '<div class="table-foot">' + (visible.length < ordered.length ? '<button type="button" class="show-more" data-more>Show more <span>' +
