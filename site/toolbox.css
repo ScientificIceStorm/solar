@@ -647,3 +647,19 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 .draft .stats{margin-top:30px}
 .draft-pick{min-height:34px;padding:0 16px;border:0;border-radius:99px;background:var(--s-chip);color:var(--s-ink);font:inherit;font-weight:500;cursor:pointer;transition:background .2s var(--s-ease),color .2s var(--s-ease)}
 .draft-pick:is(:hover,:focus-visible){background:var(--s-ink);color:var(--s-on-ink)}
+
+/* Win chain (chain.js). */
+.chain-teams{display:flex;flex-wrap:wrap;gap:12px 14px;margin-bottom:30px}
+.chain-teams>button{margin-top:28px}
+.chain-teams .named-field{width:min(300px,100%)}
+.win-chain{margin:0;padding:0;list-style:none}
+.win-chain>li{position:relative;padding:0 0 18px 26px}
+.win-chain>li::before{position:absolute;top:9px;left:0;width:10px;height:10px;border-radius:50%;background:var(--s-ink);content:""}
+.win-chain>li:not(:last-child)::after{position:absolute;top:23px;bottom:-5px;left:4px;width:2px;background:var(--s-line);content:""}
+.win-chain>li:last-child{padding-bottom:0}
+.win-chain>li>p{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0;font-size:21px;letter-spacing:-.02em}
+.win-chain>li>p .team-link{font-weight:600}
+.win-chain>li>p small{color:var(--s-muted);font-size:14px;letter-spacing:0}
+.win-chain>li>span{display:block;margin-top:6px;color:var(--s-muted);font-size:14.5px}
+.win-chain>li>span a{color:var(--s-sub)}
+@media(max-width:760px){.chain-teams{gap:6px 10px}.chain-teams .named-field{order:-1;width:100%}.chain-teams>button{margin:0}}
