@@ -783,7 +783,7 @@ function skillsRow(row) {
   const event = skillsEvents.get(row.eventSku);
   const date = row.eventStartDate || event?.start?.slice(0, 10) || '';
   return '<tr data-row-link><td class="rank">' + (row.rank > 0 ? escape(row.rank) : '—') + '</td>' + teamCell(row) +
-    '<td class="muted hide-small">' + escape(row.eventRegion || row.region || row.country || '—') + '</td>' +
+    '<td class="muted hide-small"><span class="region-text">' + escape(row.eventRegion || row.region || row.country || '—') + '</span></td>' +
     '<td class="hide-small skills-event">' + (row.eventSku ? eventLink(row.eventSku, event?.name || row.eventSku, ui.season.value) : '—') +
       '<small>' + escape(date && dateLabelSafe(date)) + '</small></td>' +
     '<td class="numeric hide-small">' + skillsRun(row.driverScore, row.maxDriverScore, row.driverStopTime, row.driverScoredAt) + '</td>' +

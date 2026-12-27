@@ -10,7 +10,7 @@ const rounded = (value) => Number.isFinite(value) ? Math.round(value) + '%' : '�
 // ---- Teams ----
 // [heading, what it means, value to sort by, how it reads, lower is better]. x is the team's season row.
 const COLUMNS = {
-  region: ['Region', '', (row) => row.eventRegion || row.region || '', (value) => '<span class="muted">' + escape(value || '—') + '</span>', true],
+  region: ['Region', '', (row) => row.eventRegion || row.region || '', (value) => '<span class="muted region-text"' + (value.length > 26 ? ' title="' + escape(value) + '"' : '') + '>' + escape(value || '—') + '</span>', true],
   record: ['Record', 'Wins, losses and ties in every rated match', (row) => row.skill?.matches ? row.skill.wins - row.skill.losses : null, (value, row) => record({wins: row.skill.wins, losses: row.skill.losses, ties: row.skill.draws})],
   score: ['Solar score', 'How often it would beat the season’s middle team with equal partners', (row) => row.score, one],
   rating: ['OpenSkill', 'Solar’s cautious strength estimate from match results', (row) => row.skill?.rating, one],

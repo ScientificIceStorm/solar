@@ -41,17 +41,31 @@ function teamMatches(matches, number, board) {
 const nextMatch = (own) => own.slice(own.findLastIndex((entry) => entry.done) + 1).find((entry) => !entry.done) || own.find((entry) => !entry.done);
 const results = (row) => row.out ? 'DQ' : row.own > row.other ? 'W' : row.own < row.other ? 'L' : 'T';
 
+// Lines of a calendar file longer than 75 bytes go on in the next one, after a space.
+const folded = (line) => { const out = ['']; let size = 0; for (const letter of line) { const own = new TextEncoder().encode(letter).length; if (size + own > 73) { out.push(' '); size = 1; } out[out.length - 1] += letter; size += own; } return out.join('\r\n'); };
+
 // An event as a calendar file: whole days, because start times are not published.
 function calendarFile(event, link) {
   const text = (value) => String(value || '').replace(/[\\;,]/g, (mark) => '\\' + mark).replace(/\r?\n/g, '\\n'), day = (value) => String(value).slice(0, 10).replaceAll('-', '');
   const last = new Date(String(event.end || event.start).slice(0, 10) + 'T00:00:00Z');
   last.setUTCDate(last.getUTCDate() + 1);
   const place = [event.location?.venue, event.location?.address1, event.location?.city, event.location?.region, event.location?.country].filter(Boolean).join(', ');
-  // Lines longer than 75 bytes go on in the next one, after a space.
-  const fold = (line) => { const out = ['']; let size = 0; for (const letter of line) { const own = new TextEncoder().encode(letter).length; if (size + own > 73) { out.push(' '); size = 1; } out[out.length - 1] += letter; size += own; } return out.join('\r\n'); };
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SolarScout//Events//EN', 'BEGIN:VEVENT', 'UID:' + text(event.sku) + '@skyloft.tech', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''),
-    'DTSTART;VALUE=DATE:' + day(event.start), 'DTEND;VALUE=DATE:' + day(last.toISOString()), 'SUMMARY:' + text(event.name), ...(place ? ['LOCATION:' + text(place)] : []), 'URL:' + link, 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+    'DTSTART;VALUE=DATE:' + day(event.start), 'DTEND;VALUE=DATE:' + day(last.toISOString()), 'SUMMARY:' + text(event.name), ...(place ? ['LOCATION:' + text(place)] : []), 'URL:' + link, 'END:VEVENT', 'END:VCALENDAR'].map(folded).join('\r\n') + '\r\n';
 }
+
+// One team's own matches as a calendar file, each with a reminder ten minutes before.
+function matchesFile(event, rows, team, link) {
+  const text = (value) => String(value || '').replace(/[\\;,]/g, (mark) => '\\' + mark).replace(/\r?\n/g, '\\n'), stamp = (time) => new Date(time).toISOString().replace(/[-:]|\.\d+/g, '');
+  const place = [event.location?.venue, event.location?.city, event.location?.region].filter(Boolean).join(', ');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SolarScout//Matches//EN', ...rows.filter((row) => Number.isFinite(row.time)).flatMap((row) => ['BEGIN:VEVENT', 'UID:' + text(event.sku + '-' + team + '-' + row.match.id) + '@skyloft.tech', 'DTSTAMP:' + stamp(Date.now()),
+    'DTSTART:' + stamp(row.time), 'DTEND:' + stamp(row.time + 5 * 60000), 'SUMMARY:' + text(row.match.name + ' ' + (row.color === 'red' ? 'Red' : 'Blue') + (row.partners.length ? ' with ' + row.partners.join(', ') : '')),
+    'DESCRIPTION:' + text('Against ' + (row.rivals.join(', ') || 'not known yet')), ...([row.match.field, place].some(Boolean) ? ['LOCATION:' + text([row.match.field, place].filter(Boolean).join(', '))] : []), 'URL:' + link,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + text(row.match.name), 'TRIGGER:-PT10M', 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR'].map(folded).join('\r\n') + '\r\n';
+}
+// Minutes between two of a team's matches on the same day.
+const restBefore = (rows, at) => { const [before, now] = [rows[at - 1]?.time, rows[at].time]; return Number.isFinite(before) && Number.isFinite(now) && now > before && now - before < 5 * 36e5 ? Math.round((now - before) / 60000) : null; };
+const restText = (minutes) => minutes === null ? '—' : minutes < 60 ? minutes + ' min' : Math.floor(minutes / 60) + ' h' + (minutes % 60 ? ' ' + minutes % 60 + ' min' : '');
 
 // Alerts come from this open page, so they need it to stay open (it may be in the background).
 const alerted = new Set();
@@ -69,6 +83,29 @@ function remind(holder, row, event) {
   try { note = new Notification(...words); } catch { return; }
   note.onclick = () => { focus(); note.close(); };
 }
+// One page half for each match left: who is in it, what is known about them, and room to write the plan.
+function sheetsHtml({event, standings, board, teams, roster}, rows, team, saved) {
+  const here = new Map(standings.map((row) => [row.team.number, row])), seen = globalThis.solarScout?.teamsAt(event.sku, event.seasonId) || new Map();
+  const name = (number) => board?.get(number)?.teamName || (roster || []).find((entry) => entry.number === number)?.teamName || '';
+  const line = (number, color) => {
+    const now = here.get(number), away = board?.get(number), season = teams?.get(number), rate = now && Number.isFinite(now.opr) && now.wins + now.losses + now.ties >= 3 ? now : away;
+    return '<tr' + (number === team ? ' class="own"' : '') + '><td class="' + color + '"><b>' + escape(number) + '</b> ' + escape(name(number)) + '</td><td>' + (now?.rank > 0 ? '#' + now.rank : '—') + '</td><td>' + (now ? record(now) : '—') + '</td><td>' + one(rate?.opr) + '</td><td>' + one(now?.averagePoints ?? away?.averagePoints) + '</td><td>' + whole(season?.high) + '</td><td>' + autoText(season?.autoPoints, event.seasonId) +
+      '</td><td class="sheet-note">' + escape([saved.notes[number], seen.get(number)?.notes.at(-1)].filter(Boolean).join('. ')) + '</td></tr>';
+  };
+  return rows.map((row) => '<section class="match-sheet"><h2>' + escape(row.match.name) + '<span>' + escape([clock(row.time), row.match.field].filter(Boolean).join(', ')) + '</span><i class="' + row.color + '">' + (row.color === 'red' ? 'Red' : 'Blue') + '</i>' + (row.chance === null ? '' : '<small>' + percent(row.chance) + ' to win</small>') + '</h2>' +
+    '<table><thead><tr><th>Team</th><th>Rank</th><th>Record</th><th>OPR</th><th>Avg</th><th>High</th><th>Auto</th><th>Notes</th></tr></thead><tbody>' + [team, ...row.partners].map((number) => line(number, row.color)).join('') + row.rivals.map((number) => line(number, row.color === 'red' ? 'blue' : 'red')).join('') + '</tbody></table>' +
+    ['Autonomous', 'Driver', 'Endgame'].map((part) => '<div class="sheet-plan"><b>' + part + '</b><i></i><i></i></div>').join('') + '</section>').join('');
+}
+function printSheets(data, rows, team, saved) {
+  document.querySelector('.match-sheets')?.remove();
+  const sheets = document.createElement('div');
+  sheets.className = 'match-sheets';
+  sheets.innerHTML = '<header><b>' + escape(team) + '</b> ' + escape(shortEvent(data.event.name)) + '</header>' + sheetsHtml(data, rows, team, saved);
+  document.body.append(sheets);
+  document.documentElement.classList.add('print-sheets');
+  addEventListener('afterprint', () => { document.documentElement.classList.remove('print-sheets'); sheets.remove(); }, {once: true});
+  print();
+}
 let ticking, awake;
 function open(holder, data) {
   const {event, matches, standings, board, teams, roster} = data, season = event.seasonId;
@@ -83,6 +120,7 @@ function open(holder, data) {
   const name = (number) => board?.get(number)?.teamName || (roster || []).find((team) => team.number === number)?.teamName || '';
   const picker = '<div class="pick-setup matchday-setup">' + (saved.mine ? '<strong class="pit-team">' + escape(saved.mine) + '</strong>' : '') + '<label>Your team <select data-mine><option value="">Choose…</option>' + numbers.map((number) => '<option data-note="' + escape(name(number)) + '"' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
     (saved.mine && matches.length && globalThis.Notification && (navigator.serviceWorker || !/Android/i.test(navigator.userAgent)) && Date.parse(event.end || event.start || '') + 864e5 > Date.now() ? '<button type="button" class="quiet-button" data-alerts aria-pressed="' + (alertsFor === saved.mine + event.sku) + '" title="A notification 10 minutes before each of your matches, as long as this page stays open">' + (alertsFor === saved.mine + event.sku ? 'Alerts on' : 'Alert me before matches') + '</button>' : '') +
+    (saved.mine ? '<span class="matchday-files"></span>' : '') +
     (saved.mine && holder.requestFullscreen ? '<button type="button" class="quiet-button" data-full>' + (document.fullscreenElement === holder ? 'Leave full screen' : 'Full screen') + '</button>' : '') + '</div>';
   const mine = saved.mine, row = rows.get(mine);
   let toPlay = [];
@@ -92,6 +130,7 @@ function open(holder, data) {
   } else {
     const own = teamMatches(matches, mine, board), done = own.filter((entry) => entry.done), left = own.filter((entry) => !entry.done), next = nextMatch(own), over = Date.parse(event.end || '') + 864e5 < Date.now();
     toPlay = over ? [] : left;
+    const swings = !over && row && left.length ? T.stakes(matches, standings, mine, season) : [], stake = new Map(swings.filter((entry) => entry.own).map((entry) => [entry.match.id, entry]));
     const projection = left.some((entry) => entry.match.round === 'qualification') ? T.simulate(matches, standings, {season}).find((entry) => entry.number === mine) : null;
     const rate = (number) => { const here = rows.get(number); return here && Number.isFinite(here.opr) && here.wins + here.losses + here.ties >= 3 ? here : board?.get(number); };
     const about = (number) => { const here = rows.get(number), away = board?.get(number); return [here?.rank > 0 ? '#' + here.rank + ' here' : away?.rank ? '#' + away.rank.toLocaleString('en-US') + ' in the season' : '', Number.isFinite(rate(number)?.opr) ? 'OPR ' + one(rate(number).opr) : ''].filter(Boolean).join(', '); };
@@ -111,15 +150,35 @@ function open(holder, data) {
         (projection ? tile('Likely finish', finish, Math.round(100 * projection.eight) + '% chance of top 8') : '') +
         (qualDone.length ? tile('Average score', one(S.mean(qualDone.map((entry) => entry.own))), 'Best ' + Math.max(...qualDone.map((entry) => entry.own))) : '') +
         (form.length ? tile('Last ' + form.length, form.map(results).join(' '), '') : '');
+    // Where you would likely finish after winning and after losing a match.
+    const ifs = (entry) => { const found = stake.get(entry.match.id); return found ? [found.red, found.blue][entry.color === 'red' ? 0 : 1] : null; };
+    const ifText = (entry) => { const found = stake.get(entry.match.id); if (!found) return '—'; const [win, lose] = entry.color === 'red' ? [found.red, found.blue] : [found.blue, found.red]; return '<b>#' + Math.round(win) + '</b> / #' + Math.round(lose); };
+    const others = swings.filter((entry) => !entry.own).sort((a, b) => b.swing - a.swing).slice(0, 8);
     holder.innerHTML = picker + upNext + (facts ? '<div class="stats stat-tiles">' + facts + '</div>' : '') +
       (own.length ? block('Matches', next && !over ? left.length + ' still to play.' : '', S.table(own.map((entry, index) => ({...entry, index})), [
         {key: 'index', label: 'Match', text: true, low: true, format: (entry) => '<button type="button" class="match-label match-name" data-open-match="' + rememberMatch(entry.match, season) + '">' + escape(entry.match.name) + '</button>'},
         {key: 'time', label: 'Time', text: true, low: true, sort: (entry) => entry.time || null, format: (entry) => escape(clock(entry.time)) || '—'},
+        ...(own.some((entry, index) => restBefore(own, index) !== null) ? [{key: 'rest', label: 'Break', title: 'Time since your match before', low: true, sort: (entry) => restBefore(own, entry.index), format: (entry) => restText(restBefore(own, entry.index))}] : []),
         {key: 'partners', label: 'With', text: true, format: (entry) => '<span class="' + entry.color + '">' + (entry.partners.map((team) => teamLink(team, season)).join(' ') || '—') + '</span>'},
         {key: 'rivals', label: 'Against', text: true, format: (entry) => '<span class="' + (entry.color === 'red' ? 'blue' : 'red') + '">' + entry.rivals.map((team) => teamLink(team, season)).join(' ') + '</span>'},
         {key: 'chance', label: 'Chance', title: 'Chance to win before the match', format: (entry) => entry.chance === null ? '—' : percent(entry.chance)},
+        ...(stake.size ? [{key: 'ifs', label: 'Win / lose', title: 'Your likely finish if you win this match, and if you lose it', low: true, sort: ifs, format: ifText}] : []),
         {key: 'score', label: 'Score', sort: (entry) => entry.done ? entry.own - entry.other : null, format: (entry) => entry.done ? '<b>' + entry.own + '</b>–' + entry.other + ' <i class="result ' + results(entry) + '">' + results(entry) + '</i>' : '—'},
-      ], {id: 'matchday-' + event.sku + mine, sort: 'index'})) : '<p class="status">The match schedule has not been posted yet.</p>') + upcoming();
+      ], {id: 'matchday-' + event.sku + mine, sort: 'index'})) : '<p class="status">The match schedule has not been posted yet.</p>') + rooting(others) + upcoming();
+    const files = holder.querySelector('.matchday-files'), timed = toPlay.filter((entry) => entry.time > Date.now() - 6e5);
+    if (files) files.innerHTML = (timed.length ? '<button type="button" class="quiet-button" data-own-calendar>Add to calendar</button>' : '') + (toPlay.length ? '<button type="button" class="quiet-button" data-sheets>Print match sheets</button>' : '');
+    // Matches between other teams that move your own rank.
+    function rooting(list) {
+      if (!list.length) return '';
+      const side = (entry, color) => { const teams = S.side(entry.match, color).teams.map((team) => teamLink(team.number, season)).join(' '); return '<span class="' + color + '">' + teams + '</span>'; };
+      return block('Other matches that move your rank', '', S.table(list, [
+        {key: 'match', label: 'Match', text: true, low: true, sort: (entry) => matches.indexOf(entry.match), format: (entry) => '<button type="button" class="match-label match-name" data-open-match="' + rememberMatch(entry.match, season) + '">' + escape(entry.match.name) + '</button>'},
+        {key: 'time', label: 'Time', text: true, low: true, sort: (entry) => startOf(entry.match) || null, format: (entry) => escape(clock(startOf(entry.match))) || '—'},
+        {key: 'better', label: 'Root for', text: true, format: (entry) => side(entry, entry.better)}, {key: 'worse', label: 'Over', text: true, format: (entry) => side(entry, entry.better === 'red' ? 'blue' : 'red')},
+        {key: 'odds', label: 'Chance', sort: (entry) => entry.better === 'red' ? entry.chance : 1 - entry.chance, format: (entry) => percent(entry.better === 'red' ? entry.chance : 1 - entry.chance)},
+        {key: 'swing', label: 'Places', title: 'How much better you finish on average if they win', format: (entry) => '+' + one(entry.swing)},
+      ], {id: 'root-' + event.sku + mine, sort: 'swing', down: true}));
+    }
     function upcoming() {
       const people = new Map();
       for (const entry of over ? [] : left) for (const [list, side] of [[entry.partners, 'With'], [entry.rivals, 'Against']]) for (const number of list) {
@@ -151,6 +210,8 @@ function open(holder, data) {
       remindAll(holder, toPlay, event);
       return;
     }
+    if (click.target.closest('[data-own-calendar]')) { S.saveFile(mine + '-' + event.sku + '.ics', matchesFile(event, toPlay, mine, location.origin + '/event/' + encodeURIComponent(event.sku) + '#myteam'), 'text/calendar;charset=utf-8'); return; }
+    if (click.target.closest('[data-sheets]')) { printSheets(data, toPlay, mine, saved); return; }
     if (!click.target.closest('[data-full]')) return;
     if (document.fullscreenElement) document.exitFullscreen(); else holder.requestFullscreen().catch(() => {});
   };
@@ -421,5 +482,5 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
     draw();
   };
 }
-globalThis.solarMatchday = {calendarFile, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, selection, titleChances, favorites, outlook, outlookBlock, ownOutlook, expectedAverage, met, span, favoritesBlock, likely, planner};
+globalThis.solarMatchday = {calendarFile, matchesFile, sheetsHtml, restBefore, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, selection, titleChances, favorites, outlook, outlookBlock, ownOutlook, expectedAverage, met, span, favoritesBlock, likely, planner};
 })();

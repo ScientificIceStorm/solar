@@ -182,7 +182,7 @@ function predict(body, state, animate) {
 // always gives the same answer, because the random numbers start from a fixed seed.
 // FTC gives 3 Ranking Points for a win, 1 for a tie and up to 3 more for what an alliance scores; then
 // come average scores.
-function simulate(matches, standings, {runs = 2000, season} = {}) {
+function simulate(matches, standings, {runs = 2000, season, follow, collect} = {}) {
   const ftc = isFtc(season), win = ftc ? 3 : 2;
   const left = (matches || []).filter((match) => match.round === 'qualification' && !match.completed && S.side(match, 'red')?.teams.length && S.side(match, 'blue')?.teams.length);
   const rows = (standings || []).filter((row) => row.team?.number);
@@ -193,25 +193,46 @@ function simulate(matches, standings, {runs = 2000, season} = {}) {
   // A team's own rate, pulled toward the event's until it has played enough to tell.
   const awpRate = awps.map((value, at) => (value + 4 * usual) / (played[at] + 4)), apRate = rows.map((row, at) => (Math.max(0, row.ap) + 3 * perMatch) / (played[at] + 3));
   const games = left.map((match) => ({red: S.side(match, 'red').teams.map((team) => index.get(team.number)).filter((at) => at !== undefined), blue: S.side(match, 'blue').teams.map((team) => index.get(team.number)).filter((at) => at !== undefined),
-    chance: S.redChance(match) ?? .5}));
+    chance: S.redChance(match) ?? .5, match, sums: [0, 0], squares: [0, 0], times: [0, 0], won: 0}));
+  for (const game of games) { game.all = [...game.red, ...game.blue]; game.reds = game.red.length; }
+  const followed = index.get(follow), extras = ftc ? 3 : 1, extraRate = awpRate.map((rate) => rate / extras);
   const remaining = Array(size).fill(0);
   for (const game of games) for (const at of [...game.red, ...game.blue]) remaining[at]++;
   const total = played.map((value, at) => Math.max(1, value + remaining[at]));
   let seed = 204;
-  const random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const {imul} = Math;
+  const random = () => { seed = seed + 0x6D2B79F5 | 0; let t = imul(seed ^ seed >>> 15, 1 | seed); t = t + imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const places = rows.map(() => new Uint32Array(size + 1)), points = new Float64Array(size), wp = new Float64Array(size), order = rows.map((_, at) => at);
   for (let run = 0; run < runs; run++) {
     for (let at = 0; at < size; at++) wp[at] = Math.max(0, rows[at].wp);
     for (const game of games) {
-      const winners = random() < game.chance ? game.red : game.blue;
-      for (const at of winners) wp[at] += win;
-      for (const at of [...game.red, ...game.blue]) for (let extra = ftc ? 3 : 1; extra > 0; extra--) if (random() < awpRate[at] / (ftc ? 3 : 1)) wp[at]++;
+      game.won = random() < game.chance ? 0 : 1;
+      for (let seat = 0; seat < game.all.length; seat++) {
+        const at = game.all[seat];
+        if (seat < game.reds === !game.won) wp[at] += win;
+        for (let extra = 0; extra < extras; extra++) if (random() < extraRate[at]) wp[at]++;
+      }
     }
     // Teams can play a different number of matches, so places go by points per match.
     for (let at = 0; at < size; at++) points[at] = ftc ? wp[at] / total[at] * 1e6 + Math.max(0, rows[at].averagePoints) : wp[at] / total[at] * 1e6 + (Math.max(0, rows[at].ap) + apRate[at] * remaining[at] * (.8 + .4 * random())) / total[at] * 1e2 + Math.max(0, rows[at].sp) / Math.max(1, played[at]) * 1e-2;
+    // One team's place is only a count, so nobody has to be put in order for it.
+    if (collect) {
+      if (followed === undefined) return [];
+      let place = 1;
+      for (let at = 0; at < size; at++) if (points[at] > points[followed]) place++;
+      for (const game of games) { game.sums[game.won] += place; game.squares[game.won] += place * place; game.times[game.won]++; }
+      continue;
+    }
     order.sort((a, b) => points[b] - points[a]);
     for (let place = 0; place < size; place++) places[order[place]][place + 1]++;
   }
+  if (collect) for (const game of games) {
+    if (Math.min(...game.times) < 40) continue;
+    const [red, blue] = game.sums.map((sum, side) => sum / game.times[side]), spread = game.squares.map((sum, side) => sum / game.times[side] - (game.sums[side] / game.times[side]) ** 2);
+    const doubt = Math.sqrt(spread[0] / game.times[0] + spread[1] / game.times[1]), own = game.red.includes(followed) ? 'red' : game.blue.includes(followed) ? 'blue' : null;
+    if (own || Math.abs(red - blue) > Math.max(.3, 3.5 * doubt)) collect.push({match: game.match, red, blue, chance: game.chance, own, better: red < blue ? 'red' : 'blue', swing: Math.abs(red - blue)});
+  }
+  if (collect) return [];
   const at = (counts, share) => { let seen = 0; for (let place = 1; place <= size; place++) { seen += counts[place]; if (seen >= share * runs) return place; } return size; };
   return rows.map((row, team) => {
     const counts = places[team];
@@ -219,6 +240,13 @@ function simulate(matches, standings, {runs = 2000, season} = {}) {
     for (let place = 1; place <= size; place++) { sum += place * counts[place]; if (place <= 8) eight += counts[place]; }
     return {number: row.team.number, rank: row.rank, wp: Math.max(0, row.wp), left: remaining[team], place: sum / runs, best: at(counts, .1), worst: at(counts, .9), eight: eight / runs, first: counts[1] / runs};
   }).sort((a, b) => a.place - b.place).map((row, spot) => ({...row, projected: spot + 1}));
+}
+// What each match left does to one team's likely finish: its average place when red wins and when blue wins,
+// for matches where the difference is clearly more than the luck of the simulation.
+function stakes(matches, standings, team, season) {
+  const collect = [];
+  simulate(matches, standings, {runs: 6000, season, follow: team, collect});
+  return collect;
 }
 function forecastTable(event, matches, standings) {
   // An event that is over can still list a match that was never played.
@@ -474,5 +502,5 @@ function matchCard(match, about) {
   return matchReport({summary: $('matchSummary'), more: $('matchMore'), open: () => dialog.open}, match, about);
 }
 
-globalThis.solarTools = {compare, predict, simulate, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, matchReport, matchTitle, breakdownRows, breakdownFile, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
+globalThis.solarTools = {compare, predict, simulate, stakes, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, matchReport, matchTitle, breakdownRows, breakdownFile, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
 })();

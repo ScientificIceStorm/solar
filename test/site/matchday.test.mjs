@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import vm from 'node:vm';
+
+const page = {console, TextEncoder, URL, setTimeout, localStorage: {getItem: () => null, setItem() {}}, isVex: (season) => season === 204, isFtc: (season) => season === 702026, isRecf: (season) => season === 902026,
+  escape: (text) => String(text ?? '').replace(/[&<>"]/g, (mark) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[mark]), percent: (value) => Math.round(100 * value) + '%'};
+page.globalThis = page;
+vm.createContext(page);
+const load = (name) => vm.runInContext(readFileSync(new URL('../../site/' + name, import.meta.url), 'utf8'), page);
+load('stats.js');
+page.solarScouting = {one: (value) => Number.isFinite(value) ? value.toFixed(1) : '—', whole: (value) => Number.isFinite(value) ? String(value) : '—', record: (row) => row.wins + '–' + row.losses, autoText: (value) => value ?? '—', block: () => '', tile: () => ''};
+load('tools.js'); load('matchday.js');
+const {matchesFile, sheetsHtml, restBefore, teamMatches} = page.solarMatchday, {stakes} = page.solarTools;
+
+const numbers = ['1A', '2B', '3C', '4D', '5E', '6F', '7G', '8H'], team = (number) => ({id: numbers.indexOf(number) + 1, number});
+let id = 0;
+const game = (red, blue, score, hour = 9) => ({id: ++id, name: 'Qualifier #' + id, round: 'qualification', instance: 1, matchNumber: id, field: 'Field 1', scheduled: new Date(Date.UTC(2027, 0, 9, hour, id * 6)).toISOString(), completed: Boolean(score),
+  alliances: [{color: 'red', score: score?.[0] ?? -1, teams: red.map(team)}, {color: 'blue', score: score?.[1] ?? -1, teams: blue.map(team)}]});
+const played = [game(['1A', '2B'], ['3C', '4D'], [80, 40]), game(['5E', '6F'], ['7G', '8H'], [70, 60]), game(['1A', '3C'], ['5E', '7G'], [50, 90])];
+const left = [game(['1A', '6F'], ['2B', '8H']), game(['5E', '4D'], ['7G', '3C']), game(['1A', '8H'], ['4D', '2B'])];
+const row = (number, wins, losses, rank) => ({team: team(number), rank, wins, losses, ties: 0, wp: 2 * wins, ap: 0, sp: 60, averagePoints: 60, totalPoints: 120});
+const standings = [row('5E', 2, 0, 1), row('1A', 1, 1, 2), row('7G', 1, 1, 3), row('2B', 1, 0, 4), row('6F', 1, 0, 5), row('3C', 0, 2, 6), row('4D', 0, 1, 7), row('8H', 0, 1, 8)];
+
+test('winning your own match always helps, and rooting picks the side that helps', () => {
+  const found = stakes([...played, ...left], standings, '1A', 204), own = found.filter((entry) => entry.own);
+  assert.equal(own.length, 2);
+  for (const entry of own) { assert.equal(entry.better, entry.own); assert.ok(entry.swing > .5); }
+  for (const entry of found) assert.equal(entry.better, entry.red < entry.blue ? 'red' : 'blue');
+  assert.equal(stakes(played, standings, '1A', 204).length, 0);
+  assert.equal(stakes([...played, ...left], standings, 'ZZ', 204).length, 0);
+});
+test('own matches go in the calendar with their time, field and a reminder', () => {
+  const rows = teamMatches(left, '1A', null), file = matchesFile({sku: 'RE-1', location: {venue: 'North, Gym', city: 'Troy'}}, rows, '1A', 'https://skyloft.tech/event/RE-1#myteam'), whole = file.replaceAll('\r\n ', '');
+  assert.equal(whole.match(/BEGIN:VEVENT/g).length, 2);
+  assert.equal(whole.match(/TRIGGER:-PT10M/g).length, 2);
+  assert.match(whole, /DTSTART:20270109T092400Z/);
+  assert.match(whole, /SUMMARY:Qualifier #4 Red with 6F/);
+  assert.match(whole, /LOCATION:Field 1\\, North\\, Gym\\, Troy/);
+  assert.ok(file.split('\r\n').every((line) => new TextEncoder().encode(line).length <= 75));
+});
+test('a break is only counted between matches of one day', () => {
+  const at = (...times) => times.map((time) => ({time}));
+  assert.equal(restBefore(at(0, 45 * 60000), 1), 45);
+  assert.equal(restBefore(at(0, 45 * 60000), 0), null);
+  assert.equal(restBefore(at(0, 20 * 36e5), 1), null);
+});
+test('a match sheet lists all four robots with your notes', () => {
+  const rows = teamMatches(left, '1A', null).slice(0, 1), html = sheetsHtml({event: {sku: 'RE-1', seasonId: 204}, standings, board: null, teams: null, roster: []}, rows, '1A', {notes: {'8H': 'tips <over>'}});
+  assert.deepEqual([...html.matchAll(/<b>(\d[A-Z])<\/b>/g)].map(([, number]) => number), ['1A', '6F', '2B', '8H']);
+  assert.match(html, /tips &lt;over&gt;/);
+});
