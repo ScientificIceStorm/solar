@@ -102,7 +102,7 @@ async function leagueEvent(url, env) {
   if (ask('streams') || ask('history')) return leagueAnswer({});
   const division = page.divisions.find((item) => String(item.id) === url.searchParams.get('division')) || page.divisions[0];
   const now = Date.now(), start = Date.parse(page.event.start) - 17 * 36e5, end = Date.parse(page.event.end) + 31 * 36e5;
-  return leagueAnswer({event: page.event, division: division ? {id: division.id, name: division.name} : page.event.divisions[0], active: now > start && now < end,
+  return leagueAnswer({event: {...page.event, kind: page.kind}, division: division ? {id: division.id, name: division.name} : page.event.divisions[0], active: now > start && now < end,
     standings: division?.standings || [], matches: division?.matches || [], matchesUpdatedAt: page.readAt, source, sourceStatus: page.status});
 }
 

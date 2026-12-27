@@ -13,7 +13,7 @@ function readers() {
   const page = {console, isFtc: (season) => season === 702026, isRecf: (season) => season === 902026, isVex: (season) => season < 7e5};
   page.globalThis = page;
   vm.createContext(page);
-  for (const name of ['stats.js', 'parts.js']) vm.runInContext(readFileSync(new URL(name, site), 'utf8'), page);
+  for (const name of ['stats.js', 'parts.js', 'advance.js']) vm.runInContext(readFileSync(new URL(name, site), 'utf8'), page);
   return page;
 }
 const page = readers();
@@ -40,8 +40,16 @@ export function gamesOf(matches, season, file) {
   return matches.flatMap((match) => { const sides = page.solarParts.of(match, season, file); return sides && match.round !== 'practice' ? [{...sides, scores: ['red', 'blue'].map((color) => side(match, color).score)}] : []; });
 }
 
+// The best advancement totals of one finished FTC event after its number of teams: [28, 97, 88, …].
+export function advanceTotals(file) {
+  const event = {...file.event, kind: file.kind}, [division] = file.divisions || [];
+  if (!page.solarAdvance.counts(event) || !/qualifier|league tournament/i.test(file.kind) || !(file.awards?.length > 2) || !division?.standings?.length) return null;
+  const rows = page.solarAdvance.rows({...division, awards: file.awards});
+  return rows.some((row) => row.playoffs === 40) ? [rows.length, ...rows.slice(0, 16).map((row) => row.total)] : null;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [season, source, out] = [Number(process.argv[2]), process.argv[3], process.argv[4]], games = [];
+  const [season, source, out] = [Number(process.argv[2]), process.argv[3], process.argv[4]], games = [], advance = [];
   let events = 0;
   const add = (matches, file) => { const found = gamesOf(matches, season, file); games.push(...found); if (found.length) events++; };
   if (/^https?:/.test(source)) {
@@ -57,10 +65,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     };
     await Promise.all([next(), next(), next()]);
   } else for (const name of readdirSync(source).filter((name) => /^[A-Z]+\d{4}.*\.json$/.test(name))) {
-    add(JSON.parse(readFileSync(join(source, name), 'utf8')).divisions.flatMap((division) => division.matches || []));
+    const file = JSON.parse(readFileSync(join(source, name), 'utf8')), totals = advanceTotals(file);
+    add(file.divisions.flatMap((division) => division.matches || []));
+    if (totals) advance.push(totals);
   }
   if (games.length < 200) { console.log('Only ' + games.length + ' matches with known parts; left as it was.'); process.exit(0); }
   mkdirSync(dirname(out), {recursive: true});
-  writeFileSync(out, JSON.stringify({season, events, ...summarize(games, season === 702026 ? 'ftc' : 'vex')}));
+  writeFileSync(out, JSON.stringify({season, events, ...summarize(games, season === 702026 ? 'ftc' : 'vex'), ...(advance.length && {advance})}));
   console.log(JSON.stringify({season, events, matches: games.length}));
 }

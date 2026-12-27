@@ -1805,7 +1805,7 @@ function renderEvent(data, loadExtras) {
   const recf = isRecf(event.seasonId), ftc = isFtc(event.seasonId);
   const sections = [
     ...(upcoming ? [['roster', 'Teams'], ['stats', 'Preview']] : []),
-    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ['watch', 'Watch'], ['myteam', 'My team'], ['picklist', 'Pick list'], ['scout', 'Scout'], ...(ftc ? [] : [['skills', recf ? 'Solo' : 'Skills']]),
+    ['standings', 'Standings'], ...(!upcoming && solarAdvance.counts(event) ? [['advance', 'Advancement']] : []), ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ['watch', 'Watch'], ['myteam', 'My team'], ['picklist', 'Pick list'], ['scout', 'Scout'], ...(ftc ? [] : [['skills', recf ? 'Solo' : 'Skills']]),
     ...(!upcoming ? [['roster', 'Teams']] : []),
     ['bracket', '<span class="hide-narrow">Alliance bracket</span><span class="show-small">Bracket</span>'], ['awards', 'Awards'], ['information', 'Information'],
   ];
@@ -1902,7 +1902,7 @@ function renderEvent(data, loadExtras) {
       awardsError = !awards || !skills;
     }).catch(() => { awardsError = true; }).finally(() => {
         awardsLoading = false;
-        if (content.isConnected && ['awards', 'skills', 'stats', 'picklist'].includes(section)) renderSoon();
+        if (content.isConnected && ['awards', 'skills', 'stats', 'picklist', 'advance'].includes(section)) renderSoon();
       });
   };
   // One row per team: driver and autonomous runs side by side, ranked as RobotEvents ranks them.
@@ -2015,6 +2015,7 @@ function renderEvent(data, loadExtras) {
     const html = section === 'information' ? eventInformation(event, information, informationPending, infoSelection) :
       section === 'awards' ? renderAwards() :
       section === 'stats' ? renderStats() :
+      section === 'advance' ? solarAdvance.table(event, {standings, matches, awards: awards || []}, board) :
       section === 'skills' ? renderSkills() :
       section === 'roster' ? renderRoster() :
       section === 'standings' ? standingsTable() :
@@ -2025,7 +2026,7 @@ function renderEvent(data, loadExtras) {
     // Until the full results arrive, an empty list means "not loaded", not "nothing posted".
     const empty = section === 'standings' ? !standings.length : !matches.length;
     const noneYet = Date.parse(event.end || event.start) + 2 * 864e5 < Date.now() ? 'The results have not arrived yet.' : 'No matches yet.';
-    const page = '<div class="' + (section === 'information' ? '' : section === 'stats' ? 'stats-page ' : 'panel ') +
+    const page = '<div class="' + (section === 'information' ? '' : ['stats', 'advance'].includes(section) ? 'stats-page ' : 'panel ') +
       (animate ? 'event-section-enter' : '') + '">' +
       (data.matchesStale && ['matches', 'bracket'].includes(section) ?
         '<p class="status" role="status">' + (matches.length
@@ -2106,7 +2107,7 @@ function renderEvent(data, loadExtras) {
       loadComparison();
       if (upcoming || !matches.length) loadRoster();
     }
-    if (['awards', 'skills', 'stats', 'picklist'].includes(section)) loadAwards();
+    if (['awards', 'skills', 'stats', 'picklist', 'advance'].includes(section)) loadAwards();
     if (['matches', 'watch', 'bracket', 'stats', 'myteam', 'scout'].includes(section)) loadExtras?.();
     if (['information', 'matches', 'watch'].includes(section) && !information && !informationPending) {
       informationPending = true;
