@@ -51,7 +51,7 @@ function start(found) {
   open.page = 0;
   open.setAttribute('role', 'dialog');
   open.setAttribute('aria-label', 'Big screen');
-  open.innerHTML = '<header><strong>' + escape(shortEvent(data.event.name)) + '</strong><button type="button" class="quiet-button" data-overlay title="A link to add to OBS as a browser source, 1920 by 1080. It shows the match, the odds and the last score over your video">Copy stream overlay</button><time></time><button type="button" class="round-button" aria-label="Close big screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></header><div class="big-main"></div><div class="big-standings"></div>';
+  open.innerHTML = '<header><strong>' + escape(shortEvent(data.event.name)) + '</strong><button type="button" class="quiet-button" data-overlay title="A link to add to OBS as a browser source, 1920 by 1080. It shows the match, the odds and the last score over your video">Copy stream overlay</button><time></time><button type="button" class="round-button" aria-label="Close big screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></header><div class="big-main"></div><div class="big-side"><div class="big-standings"></div><div class="big-code">' + (globalThis.solarCode?.svg(location.origin + location.pathname) || '') + '<p>Every match and score<b>' + escape(location.host) + '</b></p></div></div>';
   document.body.append(open);
   document.documentElement.classList.add('big-screen-open');
   const screen = open, tick = () => { screen.querySelector('time').textContent = new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); };

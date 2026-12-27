@@ -331,7 +331,7 @@ function pickList(holder, data) {
       '<div class="pick-setup"><label>Your team <select data-mine><option value="">Choose…</option>' + rows.map((row) => row.number).sort((a, b) => a.localeCompare(b, undefined, {numeric: true})).map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
       WANTS.filter(([, key]) => !isFtc(event.seasonId) || !['skills', 'auto'].includes(key)).map(([label, key]) => '<div class="want"><span>' + label + '</span><div role="group" aria-label="How much ' + label.toLowerCase() + ' matters">' + LEVELS.map((name, level) => '<button type="button" data-want="' + key + '" data-level="' + level + '" aria-pressed="' + (saved.wants[key] === level) + '" title="' + name + '" aria-label="' + name + '"></button>').join('') + '</div></div>').join('') + '</div>' +
       '<p class="stat-note">' + (here ? 'Results from this event' : 'Results from this season') + '</p>' +
-      '<div class="pick-actions"><button type="button" class="switch" role="switch" data-hide aria-checked="' + Boolean(saved.hide) + '"><i aria-hidden="true"></i><span>Hide No and Taken teams<small>' + hiding + '</small></span></button><button type="button" data-copy>Copy my list</button><button type="button" data-share-list title="A link that opens your marks and notes on a teammate’s device">Share with team</button>' + (Object.keys(saved.marks).length || Object.keys(saved.notes).length ? '<button type="button" data-reset>Clear marks</button>' : '') +
+      '<div class="pick-actions"><button type="button" class="switch" role="switch" data-hide aria-checked="' + Boolean(saved.hide) + '"><i aria-hidden="true"></i><span>Hide No and Taken teams<small>' + hiding + '</small></span></button><button type="button" data-copy>Copy my list</button><button type="button" data-share-list title="A link that opens your marks and notes on a teammate’s device">Share with team</button><button type="button" data-code title="Your list as a code for a teammate’s camera">Show code</button>' + (Object.keys(saved.marks).length || Object.keys(saved.notes).length ? '<button type="button" data-reset>Clear marks</button>' : '') +
         '<span class="muted">' + wanted.length + ' wanted, ' + taken + ' taken</span></div>' +
       S.table(visible, [
         {key: 'fit', label: 'Fit', title: 'How well the team matches what you chose above, 0 to 100, compared with everyone here', format: (row) => '<b>' + whole(row.fit) + '</b>'},
@@ -370,6 +370,9 @@ function pickList(holder, data) {
     if (click.target.closest('[data-use-shared], [data-skip-shared]')) {
       if (click.target.closest('[data-use-shared]')) Object.assign(saved, shared);
       rememberSection('picklist');
+    } else if (click.target.closest('[data-code]')) {
+      solarCode.show([location.origin + location.pathname + location.search + '#picklist/' + packPicks(saved)], 'Your pick list');
+      return;
     } else if (click.target.closest('[data-share-list]')) {
       shareLink(click.target, location.origin + location.pathname + location.search + '#picklist/' + packPicks(saved), shortEvent(event.name) + ' pick list');
       return;

@@ -182,7 +182,12 @@
 .big-screen li em{color:var(--s-muted);font-style:normal;text-align:center;white-space:nowrap}
 .big-screen li small{color:var(--s-muted);font-size:.8em;text-align:right;white-space:nowrap}
 .big-screen li b.own,.big-standings .own th{text-decoration:underline;text-decoration-color:var(--s-sun);text-decoration-thickness:.14em;text-underline-offset:.2em}
-.big-standings{min-height:0;overflow:hidden}
+.big-side{display:flex;flex-direction:column;min-height:0;gap:1.4em}
+.big-standings{flex:1;min-height:0;overflow:hidden}
+.big-code{display:flex;align-items:center;gap:1.2em}
+.big-code svg{width:7.4em;height:7.4em;border-radius:.5em}
+.big-code p{margin:0;color:var(--s-muted);font-size:1.1em}
+.big-code b{display:block;color:var(--s-ink);font-size:1.25em;font-weight:600}
 .big-standings table{width:100%;border-collapse:collapse;font-size:1.35em;animation:page-in .4s var(--s-ease)}
 .big-standings :is(td,th){height:1.59em;padding:0;border:0;border-top:1px solid var(--s-line);font-weight:500;text-align:right}
 .big-standings td:first-child{width:2.2em;color:var(--s-muted);text-align:left}
@@ -211,3 +216,15 @@
 .stream-middle i{width:7em;height:.42em;background:linear-gradient(90deg,#f0697b var(--red),#7da2ff var(--red))}
 .stream-bar small{color:#b9bfca;font-size:.85em}
 .stream-bar small b{color:#fff}
+
+/* A code for a phone's camera (qr.js). */
+.code-dialog{box-sizing:border-box;width:min(440px,calc(100% - 32px));padding:22px 26px 24px;border:0;border-radius:30px;background:var(--s-bg);color:var(--s-ink);text-align:center}
+.code-dialog::backdrop{background:#0f1217a6}
+.code-dialog[open]{animation:page-in .3s var(--s-ease)}
+.code-dialog header{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px}
+.code-dialog h2{margin:0;font-size:21px;font-weight:600;letter-spacing:-.03em}
+.code-dialog header svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.code-dialog .round-button{padding:0}
+.code-dialog .qr{display:block;width:100%;border-radius:18px}
+.code-dialog p{margin:14px 0 0;color:var(--s-muted);font-size:15px}
+.code-steps{display:flex;align-items:center;justify-content:space-between;margin-top:10px}

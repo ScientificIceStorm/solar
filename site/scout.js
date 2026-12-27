@@ -57,6 +57,20 @@ function join(book, data, league) {
   return added;
 }
 const pack = (book) => btoa(Array.from(new TextEncoder().encode(JSON.stringify({entries: book.entries, robots: book.robots})), (byte) => String.fromCharCode(byte)).join('')).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+// The same notes in pieces small enough for a code each. Every piece is a whole book, so they can be taken
+// over one by one, in any order.
+function pieces(book, most = 380) {
+  const all = [...Object.entries(book.entries).map(([key, entry]) => ['entries', key, entry]), ...Object.entries(book.robots).map(([key, robot]) => ['robots', key, robot])], found = [];
+  let now;
+  for (const [kind, key, value] of all) {
+    const next = now && {entries: {...now.entries}, robots: {...now.robots}};
+    if (next) next[kind][key] = value;
+    if (next && pack(next).length <= most) { now = next; continue; }
+    if (now) found.push(now);
+    now = {entries: {}, robots: {}, [kind]: {[key]: value}};
+  }
+  return (now ? [...found, now] : found).map(pack);
+}
 function unpack(text) {
   try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (letter) => letter.charCodeAt(0)))); } catch { return null; }
 }
@@ -122,7 +136,7 @@ function build(holder, first) {
   const {event} = first, league = leagueOf(event.seasonId), sheet = SHEETS[league], book = load(event.sku), ATKEY = 'solar-scout-at';
   let state = first, mode = 'match', at = null, robot = null, pit = '', video = false, shownVideo = '', told = '';
   try { const last = JSON.parse(sessionStorage.getItem(ATKEY) || 'null'); if (last?.sku === event.sku) ({mode = 'match', at = null, robot = null, pit = '', video = false} = last); } catch {}
-  holder.innerHTML = '<div class="scout-given"></div><div class="tool-bar"><span class="picks" role="group" aria-label="What to note"><button type="button" data-mode="match">Matches</button><button type="button" data-mode="pit">Robots</button><button type="button" data-mode="plan">Shifts</button></span><span class="tool-actions"><button type="button" class="quiet-button" data-pit-forms title="Every team on paper, to fill in by hand">Paper form</button><button type="button" class="quiet-button" data-send title="A link that adds your notes to a teammate’s">Share with team</button><button type="button" class="quiet-button" data-clear>Clear</button></span></div>' +
+  holder.innerHTML = '<div class="scout-given"></div><div class="tool-bar"><span class="picks" role="group" aria-label="What to note"><button type="button" data-mode="match">Matches</button><button type="button" data-mode="pit">Robots</button><button type="button" data-mode="plan">Shifts</button></span><span class="tool-actions"><button type="button" class="quiet-button" data-pit-forms title="Every team on paper, to fill in by hand">Paper form</button><button type="button" class="quiet-button" data-send title="A link that adds your notes to a teammate’s">Share with team</button><button type="button" class="quiet-button" data-codes title="Your notes as a code for a teammate’s camera">Show code</button><button type="button" class="quiet-button" data-clear>Clear</button></span></div>' +
     '<div class="scout-shifts" hidden></div><div class="scout-sheet"><div class="scout-side"><div class="scout-at"></div><div class="scout-video"></div><div class="scout-facts"></div></div><div class="scout-form"></div></div><div class="scout-sum"></div>';
   const [given, where, screen, known, form, sum] = ['.scout-given', '.scout-at', '.scout-video', '.scout-facts', '.scout-form', '.scout-sum'].map((name) => holder.querySelector(name));
   const sent = /^#scout\/([\w-]{8,60000})$/.exec(location.hash), offered = sent && unpack(sent[1]);
@@ -218,7 +232,7 @@ function build(holder, first) {
       {key: 'can', label: 'Can do', text: true, sort: (row) => -(row.robot?.can.length || 0), file: (row) => ableText(row, league), format: (row) => ableText(row, league) || '—'},
       {key: 'note', label: 'Notes', text: true, sort: (row) => -row.notes.length, file: (row) => row.notes.join(' / '), format: notesOf},
     ], {id: 'scout-' + event.sku, sort: league === 'recf' ? 'matches' : 'points', down: true, limit: 40})) : '';
-    holder.querySelector('[data-send]').disabled = holder.querySelector('[data-clear]').disabled = !rows.length;
+    holder.querySelector('[data-send]').disabled = holder.querySelector('[data-codes]').disabled = holder.querySelector('[data-clear]').disabled = !rows.length;
   }
   // One change to the note on the chosen robot; a note with nothing in it goes away again.
   const change = (edit) => {
@@ -252,6 +266,7 @@ function build(holder, first) {
     } else if (data.pit) { const all = teams(); pit = all[all.indexOf(pit) + Number(data.pit)] || pit; }
     else if ('video' in data) video = !video;
     else if ('pitForms' in data) { globalThis.solarShifts.paper(globalThis.solarShifts.pitForms(event, teams().map((number) => [number, nameOf(number)]))); return; }
+    else if ('codes' in data) { const parts = pieces(book); solarCode.show(parts.map((part) => location.origin + location.pathname + location.search + '#scout/' + part), 'Your scouting notes', parts.length > 1 ? 'Scan each one with a phone’s camera.' : ''); return; }
     else if ('send' in data) { shareLink(button, location.origin + location.pathname + location.search + '#scout/' + pack(book), shortEvent(event.name) + ' scouting'); return; }
     else if ('clear' in data) { if (!confirm('Delete every scouting note for this event?')) return; Object.assign(book, empty()); store(event, book); }
     else if ('join' in data || 'skip' in data) {
@@ -279,5 +294,5 @@ function build(holder, first) {
   };
 }
 const sheetOf = (season) => ({sheet: SHEETS[leagueOf(season)], able: ABLE[leagueOf(season)]});
-return {open, sheetOf, ABLE, troubleText, store, load, join, pack, unpack, summary, teamsAt, teamBlock, eventsWith, columnsOf, notesOf, SHEETS};
+return {open, sheetOf, ABLE, troubleText, store, load, join, pack, pieces, unpack, summary, teamsAt, teamBlock, eventsWith, columnsOf, notesOf, SHEETS};
 })();

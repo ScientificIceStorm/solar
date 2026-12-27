@@ -30,3 +30,13 @@ test('a link with anything else in it adds nothing', () => {
   for (const data of [bad, null, 7, [], {entries: [1], robots: 'x'}]) { const book = empty(); assert.equal(T.join(book, data, 'vex'), 0); assert.deepEqual(plain(book), empty()); }
   assert.equal(T.unpack('%%%'), null);
 });
+test('notes cut in pieces add up to the same notes', () => {
+  const book = {entries: {}, robots: {}}, back = {entries: {}, robots: {}}, Scout = page.solarScout;
+  for (let at = 0; at < 30; at++) book.entries['q' + at + ':' + (100 + at) + 'A'] = {at: 1000 + at, m: 'Q' + at, v: {}, x: [], n: 'Note number ' + at};
+  book.robots['5A'] = {at: 5, can: [0], n: 'Fast'};
+  const parts = Scout.pieces(book);
+  assert.ok(parts.length > 3 && parts.every((part) => part.length <= 380));
+  parts.reverse().forEach((part) => Scout.join(back, Scout.unpack(part), 'vex'));
+  assert.deepEqual([Object.keys(back.entries).length, back.entries['q7:107A'].n, back.robots['5A'].n], [30, 'Note number 7', 'Fast']);
+  assert.equal(Scout.pieces({entries: {}, robots: {}}).length, 0);
+});
