@@ -142,3 +142,55 @@
   .paper-form tr{break-inside:avoid}
   .tick-box{display:block;width:3.4mm;height:3.4mm;margin:auto;border:.6pt solid #000}
 }
+
+/* An event on a television (bigscreen.js). Everything is sized by the screen. */
+.big-screen-open{overflow:hidden}
+.big-screen{position:fixed;z-index:1000;inset:0;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1.75fr) minmax(0,1fr);gap:2.2vh 4vw;box-sizing:border-box;padding:3.2vh 3vw;overflow:hidden;background:var(--s-bg);color:var(--s-ink);font-size:clamp(14px,min(1.25vw,2.2vh),40px);font-variant-numeric:tabular-nums}
+.big-screen.alone{grid-template-columns:minmax(0,1fr)}
+.big-screen.still{cursor:none}
+.big-screen header{grid-column:1/-1;display:flex;align-items:center;gap:1.4em}
+.big-screen header strong{overflow:hidden;flex:1;font-size:1.5em;font-weight:500;letter-spacing:-.03em;text-overflow:ellipsis;white-space:nowrap}
+.big-screen time{font-size:1.5em;font-weight:500}
+.big-screen header button{padding:0;transition:opacity .3s,background-color .15s}
+.big-screen header svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.big-screen.still header button{opacity:0}
+.big-main{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.big-next h2{display:flex;align-items:baseline;gap:.5em;margin:0 0 .25em;font-size:4.4em;font-weight:500;letter-spacing:-.05em;line-height:1}
+.big-next h2 span{color:var(--s-muted);font-size:.4em;letter-spacing:-.02em}
+.big-sides{display:grid;grid-template-columns:1fr 1fr;gap:1em;margin:1em 0}
+.big-sides>div{padding:1em 1.3em;border-radius:1.4em;color:#fff}
+.big-sides .red{background:#c8354a}
+.big-sides .blue{background:#2b5fd0}
+.big-sides p{overflow:hidden;margin:.15em 0;white-space:nowrap}
+.big-sides p b{font-size:2.5em;font-weight:600;letter-spacing:-.04em;line-height:1.15}
+.big-sides p small{margin-left:.8em;opacity:.8;font-size:1.05em}
+.big-sides b.own{padding:0 .18em;border-radius:.18em;background:var(--s-sun-fill,#ffd042);color:#111}
+.big-next .chance>b{font-size:1.9em}
+.big-next .chance i{height:.75em}
+.big-screen h3{display:flex;align-items:baseline;justify-content:space-between;margin:1.3em 0 .35em;color:var(--s-muted);font-size:1.1em;font-weight:500}
+.big-main>h3:first-child,.big-standings h3{margin-top:0}
+.big-screen ol{margin:0;padding:0;list-style:none}
+.big-screen li{display:grid;grid-template-columns:3.6em minmax(0,1fr) 5.8em minmax(0,1fr) 4.6em;gap:.7em;align-items:center;padding:.36em 0;border-top:1px solid var(--s-line);font-size:1.25em}
+.big-screen li strong{font-weight:500}
+.big-screen li>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.big-screen li b{margin-right:.45em;font-weight:600}
+.big-screen li>.red{text-align:right}
+.big-screen li .red{color:var(--s-red)}
+.big-screen li .blue{color:var(--s-blue)}
+.big-screen li .lost{opacity:.5}
+.big-screen li em{color:var(--s-muted);font-style:normal;text-align:center;white-space:nowrap}
+.big-screen li small{color:var(--s-muted);font-size:.8em;text-align:right;white-space:nowrap}
+.big-screen li b.own,.big-standings .own th{text-decoration:underline;text-decoration-color:var(--s-sun);text-decoration-thickness:.14em;text-underline-offset:.2em}
+.big-standings{min-height:0;overflow:hidden}
+.big-standings table{width:100%;border-collapse:collapse;font-size:1.35em;animation:page-in .4s var(--s-ease)}
+.big-standings :is(td,th){height:1.59em;padding:0;border:0;border-top:1px solid var(--s-line);font-weight:500;text-align:right}
+.big-standings td:first-child{width:2.2em;color:var(--s-muted);text-align:left}
+.big-standings th{color:var(--s-ink);font-size:1em;font-weight:600;text-align:left}
+.big-standings small{display:inline;margin:0;color:var(--s-muted);font-size:.7em}
+.big-empty{margin:auto;color:var(--s-muted);font-size:1.8em}
+@media(max-aspect-ratio:1/1){
+  .big-screen{grid-template:auto auto minmax(0,1fr)/minmax(0,1fr);font-size:clamp(12px,2.1vw,30px)}
+  .big-screen li{grid-template-columns:3.4em minmax(0,1fr) 5.6em minmax(0,1fr) 4.4em;gap:.5em;font-size:1.12em}
+}
+@media(max-width:700px){.big-screen li{grid-template-columns:3em minmax(0,1fr) 5.4em minmax(0,1fr)}.big-screen li small{display:none}.big-sides p small{display:block;margin:0}}
+@media(prefers-reduced-motion:reduce){.big-standings table{animation:none}}

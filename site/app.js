@@ -1822,7 +1822,7 @@ function renderEvent(data, loadExtras) {
     '</select></label>' : '';
   ui.detail.innerHTML = '<div class="detail-intro"><a class="back-link" href="/#events">← Events</a><h1 title="' + escape(event.name) + '">' + escape(shortEvent(event.name)) + '</h1><p>' +
     escape([dateRange(event), locationText(event.location)].filter(Boolean).join(' · ')) + '</p>' +
-    '<div class="detail-actions">' + (upcoming ? '<button type="button" class="quiet-button" id="addToCalendar"><span class="hide-small">Add to calendar</span><span class="show-small">Calendar</span></button>' : '') +
+    '<div class="detail-actions"><button type="button" class="quiet-button hide-small" id="bigScreen" title="The next matches, scores and standings for a television or projector">Big screen</button>' + (upcoming ? '<button type="button" class="quiet-button" id="addToCalendar"><span class="hide-small">Add to calendar</span><span class="show-small">Calendar</span></button>' : '') +
       (navigator.serviceWorker && Date.parse(event.end || event.start || '') + 2 * 864e5 > Date.now() ? '<button type="button" class="quiet-button" id="saveOffline" title="Keeps this event on this device, for halls without Wi-Fi">Save offline</button>' : '') + '<button type="button" class="quiet-button" data-share>Share</button>' +
     '<button type="button" class="favorite-button" aria-pressed="false" data-favorite-event="' + escape(event.sku) + '" data-name="' + escape(event.name) + '">☆ Favorite</button></div></div>' +
     '<div class="detail-toolbar event-toolbar"><div class="detail-tabs" role="group" aria-label="Event sections">' +
@@ -1956,8 +1956,10 @@ function renderEvent(data, loadExtras) {
     renderTimer = setTimeout(() => { if (content.isConnected) renderSection(); }, Math.max(20, enteredAt + 320 - performance.now()));
   };
   solarScouting.markChances(matches, event.seasonId, renderSoon);
+  const onScreen = () => ({event, matches, standings, board: board?.size ? board : null});
   const renderSection = (animate = false) => {
     clearTimeout(renderTimer);
+    solarBigScreen.update(onScreen());
     // New results wait until an open dropdown is closed, so a choice is never lost.
     if (!animate && content.querySelector('.select-wrap.open')) { renderTimer = setTimeout(renderSection, 400); return; }
     if (animate) enteredAt = performance.now();
@@ -2123,6 +2125,7 @@ function renderEvent(data, loadExtras) {
       });
     }
   }
+  $('bigScreen').addEventListener('click', () => solarBigScreen.start(onScreen()));
   $('saveOffline')?.addEventListener('click', (click) => saveOffline(click.currentTarget, event, eventQuery));
   $('addToCalendar')?.addEventListener('click', () => solarStats.saveFile(event.sku + '.ics', solarMatchday.calendarFile(event, location.origin + '/event/' + encodeURIComponent(event.sku)), 'text/calendar;charset=utf-8'));
   $('showMetrics').addEventListener('click', () => $('metricsDialog').showModal());
