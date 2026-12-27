@@ -68,6 +68,16 @@ function asked(book, args, league) {
 }
 const link = (teams, name) => '/#tools/board/' + [...teams, name].map((part) => encodeURIComponent(part || '-')).join('/');
 
+// The address of a match's plan, and the plan itself once something is in it: {notes: [[phase, words]…], drawn}.
+const teamsOf = (match) => ['red', 'blue'].flatMap((color) => { const side = globalThis.solarStats.side(match, color); return [0, 1].map((at) => side?.teams[at]?.number || ''); });
+const linkFor = (match) => link(teamsOf(match), shortMatch(match));
+function made(match, plans) {
+  const name = shortMatch(match), teams = teamsOf(match).join(), plan = plans.find((one) => one.name === name && one.teams.join() === teams);
+  if (!plan) return null;
+  const notes = SHEETS.map(([key, label]) => [label, plan.sheets[key].notes.trim()]).filter(([, words]) => words), drawn = SHEETS.some(([key]) => plan.sheets[key].lines.length);
+  return notes.length || drawn ? {notes, drawn} : null;
+}
+
 let watcher;
 function open(body, season, args = []) {
   const T = globalThis.solarTools, league = leagueOf(season), key = 'solar-plans:' + league, book = load(league);
@@ -216,5 +226,5 @@ function open(body, season, args = []) {
     if (!sides.contains(document.activeElement)) showTeams();
   });
 }
-return {open, load, clean, simple, pack, unpack, asked, link, titleOf, blank};
+return {open, load, clean, simple, pack, unpack, asked, link, linkFor, made, titleOf, blank};
 })();

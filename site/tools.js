@@ -526,7 +526,7 @@ async function matchReport({summary, more, open, jump}, match, {season, event, s
         {key: 'auto', label: 'Auto', title: 'Share of autonomous periods won this season', sort: (row) => row.extra?.autoPoints ?? null, format: (row) => autoText(row.extra?.autoPoints, season)},
       ], {sort: 'index'}) + ownNotes(rows, event, season) + '<div class="match-links">' + (!match.replay && match.webcast ? externalLink(match.webcast, 'Event webcast') : '') +
         (analysisLinks.get(Number(match.id)) ? '<a href="/scoutvision/replay/?match=' + encodeURIComponent(analysisLinks.get(Number(match.id))) + '">Open 3D analysis</a>' : '') +
-        '<a href="/#insights/predict/' + [...red.teams, ...blue.teams].map((team) => encodeURIComponent(team.number)).join('/') + '">Try other line-ups</a>' + (played ? '' : '<a href="' + escape(globalThis.solarPlans.link([0, 1].flatMap((side) => [0, 1].map((at) => (side ? blue : red).teams[at]?.number)), shortMatch(match))) + '">Plan this match</a>') + (played ? '<button type="button" data-picture>Save as a picture</button>' : '') + '</div>';
+        '<a href="/#insights/predict/' + [...red.teams, ...blue.teams].map((team) => encodeURIComponent(team.number)).join('/') + '">Try other line-ups</a>' + (played ? '' : '<a href="' + escape(globalThis.solarPlans.linkFor(match)) + '">Plan this match</a>') + (played ? '<button type="button" data-picture>Save as a picture</button>' : '') + '</div>';
     const pictured = more.querySelector('[data-picture]');
     if (pictured) pictured.onclick = () => globalThis.solarReport.saveMatch(match, event, parts, board);
   };

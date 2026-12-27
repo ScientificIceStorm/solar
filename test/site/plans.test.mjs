@@ -48,3 +48,14 @@ test('a match asks for its own plan once', () => {
   P.asked(book, ['share', P.pack(book.plans[0])], 'recf');
   assert.equal(book.plans.length, 1);
 });
+test('a match finds its own plan, once there is something in it', () => {
+  Object.assign(page.solarStats, {side: (match, color) => match.alliances.find((side) => side.color === color)});
+  page.shortMatch = (match) => match.name;
+  const match = {name: 'Q12', alliances: [{color: 'blue', teams: [{number: '6210M'}]}, {color: 'red', teams: [{number: '1698Z'}, {number: '10B'}]}]};
+  assert.equal(P.linkFor(match), '/#tools/board/1698Z/10B/6210M/-/Q12');
+  const planOf = (sheets) => P.clean({name: 'Q12', teams: ['1698Z', '10B', '6210M', ''], sheets}, 'vex');
+  assert.equal(P.made(match, [planOf({})]), null);
+  assert.deepEqual(plain(P.made(match, [planOf({auto: {notes: ' Go left '}})])), {notes: [['Autonomous', 'Go left']], drawn: false});
+  assert.equal(P.made(match, [planOf({end: {lines: [['red', .1, .2, .3, .4]]}})]).drawn, true);
+  assert.equal(P.made({...match, name: 'Q13'}, [planOf({auto: {notes: 'x'}})]), null);
+});

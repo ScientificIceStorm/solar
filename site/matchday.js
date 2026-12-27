@@ -136,6 +136,8 @@ function open(holder, data) {
   } else {
     const own = teamMatches(matches, mine, board), done = own.filter((entry) => entry.done), left = own.filter((entry) => !entry.done), next = nextMatch(own), over = Date.parse(event.end || '') + 864e5 < Date.now();
     toPlay = over ? [] : left;
+    const plans = toPlay.length && globalThis.solarPlans ? globalThis.solarPlans.load(isRecf(season) ? 'recf' : isFtc(season) ? 'ftc' : 'vex').plans : [], plan = (match) => globalThis.solarPlans?.made(match, plans);
+    const planLink = (match, words) => globalThis.solarPlans ? '<a class="plan-link" href="' + escape(globalThis.solarPlans.linkFor(match)) + '">' + words + '</a>' : '', nextPlan = next && !over ? plan(next.match) : null;
     const swings = !over && row && left.length ? T.stakes(matches, standings, mine, season) : [], stake = new Map(swings.filter((entry) => entry.own).map((entry) => [entry.match.id, entry]));
     const projection = left.some((entry) => entry.match.round === 'qualification') ? T.simulate(matches, standings, {season}).find((entry) => entry.number === mine) : null;
     const rate = (number) => { const here = rows.get(number); return here && Number.isFinite(here.opr) && here.wins + here.losses + here.ties >= 3 ? here : board?.get(number); };
@@ -144,7 +146,8 @@ function open(holder, data) {
     const upNext = next && !over ? '<section class="next-match"><div class="next-when"><h2>' + escape(next.match.name || 'Next match') + '</h2><p><b data-until="' + (next.time || '') + '">' + escape(until(next.time)) + '</b><span>' + escape([clock(next.time), next.match.field].filter(Boolean).join(', ')) + '</span></p></div>' +
       '<div class="next-sides"><div><h3><span class="' + next.color + '">' + (next.color === 'red' ? 'Red' : 'Blue') + '</span>, with</h3><ul>' + (next.partners.map(person).join('') || '<li class="muted">No partner yet</li>') + '</ul></div>' +
       '<div><h3><span class="' + (next.color === 'red' ? 'blue">Blue' : 'red">Red') + '</span>, against</h3><ul>' + (next.rivals.map(person).join('') || '<li class="muted">Not known yet</li>') + '</ul></div></div>' +
-      (next.chance === null ? '' : '<p class="next-chance"><b>' + percent(next.chance) + '</b> chance to win</p>') + '</section>' : '';
+      (next.chance === null ? '' : '<p class="next-chance"><b>' + percent(next.chance) + '</b> chance to win</p>') +
+      '<div class="next-plan">' + (nextPlan ? nextPlan.notes.map(([phase, words]) => '<p><b>' + phase + '</b> ' + escape(words) + '</p>').join('') : '') + planLink(next.match, nextPlan ? 'Open the plan' : 'Plan this match') + '</div></section>' : '';
     const played = row ? row.wins + row.losses + row.ties : 0, qualDone = done.filter((entry) => entry.match.round === 'qualification' && !entry.out), form = done.slice(-6);
     const finish = projection ? projection.best === projection.worst ? '#' + projection.best : '#' + projection.best + ' to ' + projection.worst : '';
     // Where the season's ratings put this team among everyone here, shown until it has played.
@@ -171,6 +174,7 @@ function open(holder, data) {
         {key: 'chance', label: 'Chance', title: 'Chance to win before the match', format: (entry) => entry.chance === null ? '—' : percent(entry.chance)},
         ...(stake.size ? [{key: 'ifs', label: 'Win / lose', title: 'Your likely finish if you win this match, and if you lose it', low: true, sort: ifs, format: ifText}] : []),
         {key: 'score', label: 'Score', sort: (entry) => entry.done ? entry.own - entry.other : null, format: (entry) => entry.done ? '<b>' + entry.own + '</b>–' + entry.other + ' <i class="result ' + results(entry) + '">' + results(entry) + '</i>' : '—'},
+        ...(toPlay.length ? [{key: 'plan', label: 'Plan', text: true, sort: (entry) => !entry.done && plan(entry.match) ? 1 : 0, file: (entry) => !entry.done && plan(entry.match) ? 'Yes' : '', format: (entry) => entry.done ? '' : planLink(entry.match, plan(entry.match) ? 'Open' : 'Make')}] : []),
       ], {id: 'matchday-' + event.sku + mine, sort: 'index'})) : !matches.length && !over ? homework() : '<p class="status">The match schedule has not been posted yet.</p>') + '<div class="what-if-slot"></div>' + rooting(others) + upcoming();
     if (projection && row) globalThis.solarWhatIf.open(holder.querySelector('.what-if-slot'), {event, matches, standings, team: mine, own: left, others: others.slice(0, 5), clock});
     const files = holder.querySelector('.matchday-files'), timed = toPlay.filter((entry) => entry.time > Date.now() - 6e5);

@@ -767,3 +767,12 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 .skills-own p b{font-weight:600}
 .skills-own ul{display:flex;flex-wrap:wrap;gap:6px 32px;margin:0;padding:0;list-style:none;color:var(--s-muted)}
 .skills-own li b{color:var(--s-ink);font-weight:600;font-variant-numeric:tabular-nums}
+.next-plan{grid-column:1/-1;display:grid;gap:4px;justify-items:start}
+.next-plan p{max-width:80ch;margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.next-match .next-plan p b{margin-right:6px;font-size:inherit;font-weight:600;letter-spacing:0}
+.next-plan a{margin-top:4px;color:var(--s-blue);text-decoration:none}
+.next-plan a:hover{text-decoration:underline;text-underline-offset:4px}
+.matchday:fullscreen .next-plan{font-size:clamp(18px,1.5vw,28px)}
+.matchday:fullscreen .next-plan a{display:none}
+.plan-link{color:var(--s-blue);text-decoration:none}
+.plan-link:hover{text-decoration:underline;text-underline-offset:4px}
