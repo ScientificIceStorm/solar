@@ -67,6 +67,12 @@ export function playoffRound(level, series, matchNum, alliances) {
 }
 
 const total = (side) => ({auto: side.autoPoints, driver: side.dcPoints, penalty: side.penaltyPointsByOpp});
+// How a side made its points, short because every match carries one: hive tips and hive points in autonomous, then
+// tips, pieces left in the cells and hive points while driving, flowers, garden, the opponents' minor and major
+// fouls; and for each robot, in the order of the teams, whether it left the start and parked in autonomous and at the end.
+export const DETAIL = ['autoHiveTips', 'autoHivePoints', 'dcHiveTips', 'dcHivePollenNectar', 'dcHivePoints', 'dcFlowerPoints', 'dcGardenPoints', 'minorsByOpp', 'majorsByOpp'];
+const ROBOT = ['autoLeave', 'autoParkPoints', 'dcParkPoints'];
+const howScored = (side, teams) => Number.isFinite(side.dcHiveTips) ? {detail: [DETAIL.map((key) => side[key] ?? 0), teams.map((team) => ROBOT.map((key) => side[key + (team.station === 'Two' ? 2 : 1)] ? 1 : 0))]} : {};
 const BONUSES = [['swarmRp', 'Swarm'], ['pollinator1Rp', 'Pollinator 1'], ['pollinator2Rp', 'Pollinator 2']];
 export function readEvent(listed, detail, now = Date.now(), places = {}) {
   const id = eventId(listed.code), code = sku(listed.code), brief = {id, sku: '', name: listed.name.trim()}, over = Date.parse(listed.end) + 3 * DAY < now;
@@ -79,7 +85,7 @@ export function readEvent(listed, detail, now = Date.now(), places = {}) {
       const teams = match.teams.filter((team) => team.alliance === color && (team.onField || match.tournamentLevel === 'Quals')).sort((a, b) => (a.station === 'Two') - (b.station === 'Two')), side = played && match.scores[color.toLowerCase()];
       const out = teams.filter((team) => team.dq).map((team) => teamRef(team.teamNumber).id);
       return {color: color.toLowerCase(), score: side ? side.totalPoints : -1, teams: teams.map((team) => teamRef(team.teamNumber)), ...(out.length ? {disqualifiedTeamIds: out} : {}),
-        ...(side ? {parts: total(side), bonuses: BONUSES.filter(([key]) => side[key]).map(([, name]) => name)} : {})};
+        ...(side ? {parts: total(side), ...howScored(side, teams), bonuses: BONUSES.filter(([key]) => side[key]).map(([, name]) => name)} : {})};
     });
     if (!alliances.every((side) => side.teams.length)) return [];
     const round = match.tournamentLevel === 'Quals' ? {roundCode: 2, round: 'qualification', instance: 1, matchNumber: match.matchNum, name: 'Qualifier #' + match.matchNum} : playoffRound(match.tournamentLevel, match.series, match.matchNum, pairs.size);
@@ -117,6 +123,8 @@ export function urgency(saved, listed, now) {
   const age = now - Date.parse(saved.readAt);
   if (now > start && now < end) return age > HOUR ? 0 : null;
   if (listed.hasMatches && !saved.divisions[0].matches.length) return 0;
+  // Read before Solar kept how the points were made.
+  if (now >= end && saved.divisions[0].matches.some((match) => match.completed) && !saved.divisions[0].matches.some((match) => match.alliances[0].detail)) return 2;
   if (now >= end) return age > (now - end < 7 * DAY ? DAY : now - end < 30 * DAY ? 7 * DAY : 60 * DAY) ? 2 : null;
   return age > (start - now < 7 * DAY ? DAY : 14 * DAY) ? 4 : null;
 }
@@ -125,7 +133,7 @@ export const wanted = (event, now) => Boolean(KINDS[event.type]) && !event.remot
 
 const LIST = `{eventsSearch(season:${SEASON.year},type:All){code name type remote hasMatches start end updatedAt timezone address liveStreamURL webcasts location{venue city state country}}}`;
 const ROSTER = 'teams{teamNumber team{name schoolName location{city state country}} stats{... on TeamEventStats2026{rank rp wins losses ties qualMatchesPlayed avg{totalPoints autoPoints} max{totalPoints}}}}';
-const SIDE = '{totalPoints autoPoints dcPoints penaltyPointsByOpp swarmRp pollinator1Rp pollinator2Rp}';
+const SIDE = '{totalPoints autoPoints dcPoints penaltyPointsByOpp swarmRp pollinator1Rp pollinator2Rp ' + DETAIL.join(' ') + ' ' + ROBOT.flatMap((key) => [key + '1', key + '2']).join(' ') + '}';
 const FULL = ROSTER + ` awards{teamNumber type placement} matches{id hasBeenPlayed scheduledStartTime actualStartTime tournamentLevel series matchNum teams{alliance station teamNumber dq onField} scores{... on MatchScores2026{red${SIDE} blue${SIDE}}}}`;
 
 async function load(file) { try { return JSON.parse(await readFile(file, 'utf8')); } catch { return null; } }

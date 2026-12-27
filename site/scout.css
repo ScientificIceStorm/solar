@@ -44,3 +44,21 @@
   .scout-robots{grid-template-columns:1fr 1fr}
   .scout-form .picks button{padding-inline:12px;font-size:13.5px}
 }
+
+/* Where points came from (parts.js): two bars a row. */
+.part-key{display:flex;gap:20px;margin:0 0 6px;color:var(--s-muted);font-size:13.5px}
+.part-key span{display:flex;align-items:center;gap:8px}
+.part-key i{width:18px;height:8px;border-radius:2px;background:var(--s-ink)}
+.part-key .second,.part-bars .second{background:color-mix(in srgb,var(--s-muted) 45%,var(--s-bg))}
+.part-rows{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.part-rows th,.part-rows td{padding:9px 0;border-bottom:1px solid var(--s-line);font-weight:400;text-align:right}
+.part-rows th{width:1%;padding-right:24px;text-align:left;white-space:nowrap}
+.part-rows td:not(.part-bars){min-width:52px;padding-left:16px}
+.part-rows .part-bars{width:100%}
+.part-rows tbody tr:last-child>*{border-color:var(--s-ink)}
+.part-rows td:last-child{color:var(--s-muted)}
+.part-bars i{display:block;height:8px;border-radius:0 3px 3px 0;background:var(--s-ink)}
+.part-bars i+i{margin-top:2px}
+.part-rows tfoot th,.part-rows tfoot td{border:0;font-weight:600}
+.part-tiles{margin-top:16px}
+@media(max-width:560px){.part-rows th{width:34%;padding-right:12px;white-space:normal;font-size:14px}.part-rows td:not(.part-bars){min-width:38px;padding-left:8px}}

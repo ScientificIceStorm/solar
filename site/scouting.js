@@ -174,7 +174,7 @@ function eventLines({event, standings, matches, board}) {
   return S.teamLines(S.played(matches), standings, ratings, {season: event.seasonId, league: isLeague(event)});
 }
 
-function event({event, standings, matches, skills, board, trends}) {
+function event({event, standings, matches, skills, board, trends, breakdowns}) {
   const games = S.played(matches);
   if (!games.length) return '';
   const season = event.seasonId;
@@ -219,7 +219,7 @@ function event({event, standings, matches, skills, board, trends}) {
     block('Leaders', '', leaders(lines, season, skillsTotals(skills))) +
     block('Notable matches', '', '<div class="standout-grid">' + standout.map(([title, rows, note]) => '<div><h3>' + title + '</h3><ul class="match-lines">' +
       rows.slice(0, 5).map((game) => matchLine(game, season, note(game))).join('') + '</ul></div>').join('') + '</div>') +
-    neededBlock(lines, ranks) + luckBlock(games, standings, season) + growthBlock(games, season) + paceBlock(matches) +
+    (globalThis.solarParts?.eventBlock(event, games, breakdowns) || '') + neededBlock(lines, ranks) + luckBlock(games, standings, season) + growthBlock(games, season) + paceBlock(matches) +
     (picks.length ? block('Playoff alliances', '', S.table(picks, [
       {key: 'seed', label: 'Seed', low: true, format: (row) => shown(row.seed ?? -1)},
       {key: 'teams', label: 'Alliance', text: true, className: 'stat-team', sort: (row) => row.teams[0], format: (row) => row.teams.map((team, index) => teamLink(team, season) +
@@ -320,7 +320,7 @@ function splits(season) {
       '</td><td class="numeric">' + one(row.conceded) + '</td><td class="numeric">' + signed(row.average - row.conceded) + '</td></tr>').join('') + '</tbody></table></div></div>';
 }
 
-function teamStats({team, season, matches, board, teams, history, awp, progress}) {
+function teamStats({team, season, matches, board, teams, history, awp, progress, files}) {
   const ratings = ratingsOf(board);
   const top = new Set([...(board || [])].filter(([, row]) => row.rank <= 100).map(([number]) => number));
   const own = S.teamSeason(matches, team.number, {ratings, top});
@@ -350,6 +350,7 @@ function teamStats({team, season, matches, board, teams, history, awp, progress}
     (parts.length ? block('Compared with every team', 'Yellow is ' + escape(team.number) + '.',
       '<div class="strip-list">' + parts.map((part) => '<div data-tip="' + escape(part.note) + '"><span>' + part.label + '</span>' + S.plots.strip(part.raw, part.field) + '<b>' + part.text + '</b><small>' +
         '#' + part.rank.toLocaleString('en-US') + ' of ' + part.field.length.toLocaleString('en-US') + '</small><small>' + place(part.share) + '</small></div>').join('') + '</div>') : '') +
+    (globalThis.solarParts?.teamBlock(team.number, season, matches, files) || '') +
     (steps.length > 1 ? block('Points added by event', '', S.plots.addedTimeline([{number: team.number, steps, tone: 'sun'}], monthDay, (id) => shortEvent(names.get(id)))) : '') +
     (rated.length > 1 ? block('Skill over the season', '', S.plots.ratingTimeline(rated, monthDay, (entry) => shortEvent(entry.name))) : '') +
     alikeBlock(team.number, season, board, teams) +

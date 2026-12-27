@@ -389,8 +389,9 @@ async function breakdownOf(match, event, season) {
 function postedRows(match) {
   const sides = [S.side(match, 'red'), S.side(match, 'blue')];
   if (!sides.every((side) => side?.parts)) return null;
+  const known = globalThis.solarParts?.ftcRows(match);
   const row = (name, each, key) => ({name, each, sides: sides.map((side) => ({count: null, points: side.parts[key]}))});
-  return [row('Autonomous', '', 'auto'), row('Driver-controlled', '', 'driver'), row('Penalties', '', 'penalty'),
+  return [...(known || [row('Autonomous', '', 'auto'), row('Driver-controlled', '', 'driver'), row('Penalties', '', 'penalty')]),
     ...(match.round === 'qualification' ? [{name: 'Bonus Ranking Points', each: '', sides: sides.map((side) => ({count: (side.bonuses || []).length, points: 0}))}] : [])];
 }
 const breakdownFiles = new Map();
@@ -473,5 +474,5 @@ function matchCard(match, about) {
   return matchReport({summary: $('matchSummary'), more: $('matchMore'), open: () => dialog.open}, match, about);
 }
 
-globalThis.solarTools = {compare, predict, simulate, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, matchReport, matchTitle, breakdownRows, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
+globalThis.solarTools = {compare, predict, simulate, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, matchReport, matchTitle, breakdownRows, breakdownFile, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
 })();

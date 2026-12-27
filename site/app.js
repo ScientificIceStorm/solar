@@ -1771,6 +1771,7 @@ function renderEvent(data, loadExtras) {
   let board;
   let trends;
   let seasonTeams;
+  let breakdowns;
   let comparisonAsked = false;
   // Everything the pick list weighs up, drawn again only when nobody is typing a note in it.
   const loadComparison = () => {
@@ -1780,6 +1781,7 @@ function renderEvent(data, loadExtras) {
     solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
     solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
     solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
+    if (isVex(event.seasonId)) solarTools.breakdownFile(event.seasonId).then((data) => { breakdowns = data?.events?.[event.sku]; if (breakdowns) redraw(); });
   };
   const upcoming = Boolean(event.start && new Date(event.start) > new Date());
   const recf = isRecf(event.seasonId), ftc = isFtc(event.seasonId);
@@ -1927,7 +1929,7 @@ function renderEvent(data, loadExtras) {
   };
   const renderStats = () => {
     const html = !upcoming || matches.some((match) => match.completed)
-      ? solarScouting.event({event, standings, matches, skills, board: board?.size ? board : null, trends}) : '';
+      ? solarScouting.event({event, standings, matches, skills, board: board?.size ? board : null, trends, breakdowns}) : '';
     if (html) return html;
     if (upcoming) return solarScouting.preview({event, roster, board, teams: seasonTeams, trends});
     return data.partial ? skeletonTable(['', '', '', '', ''], 8) : '<p class="status">' + (Date.parse(event.end || '') + 864e5 < Date.now() ? 'No scored matches were posted for this event.' : 'Stats appear once the first match is scored.') + '</p>';
@@ -2335,13 +2337,14 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
   // An event from the last few days can still gain matches, standings and awards.
   for (const event of events) if (Date.now() - Date.parse(event.end || event.start) < 3 * 864e5) details.asked.delete(event.id);
   const query = {seasonId: season, number: team.number};
-  let board, teams, history, awp, progress;
+  let board, teams, history, awp, progress, breakdowns;
+  const codes = new Map(events.map((event) => [event.id, event.sku]));
   const current = () => requestId === detailId && bar.isConnected;
   const draw = () => {
     if (!current() || teamTab === 'matches') return;
     if (teamTab === 'watch') return drawWatch();
     const shared = {team, season, matches, board, teams};
-    place(teamTab).innerHTML = teamTab === 'stats' ? solarScouting.teamStats({...shared, history, awp, progress}) :
+    place(teamTab).innerHTML = teamTab === 'stats' ? solarScouting.teamStats({...shared, history, awp, progress, files: (match) => breakdowns?.[codes.get(match.event?.id)]}) :
       teamTab === 'events' ? solarScouting.teamEvents({...shared, events, details: details.found, history}) : solarScouting.teamPeople(shared);
   };
   // Every match of the season that has a video, asked for once the tab is open: newest event first,
@@ -2417,6 +2420,7 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
   solarScouting.seasonBoard(season).then((data) => { board = data; drawSoon(); });
   solarScouting.seasonTeams(season).then((data) => { teams = data; drawSoon(); });
   solarScouting.seasonProgress(season).then((data) => { progress = data; drawSoon(); });
+  if (isVex(season)) solarTools.breakdownFile(season).then((data) => { breakdowns = data?.events; if (breakdowns) drawSoon(); });
   if (partial) return;
   details.history ||= api('team', {...query, history: 1}, {quick: true}).catch(() => null);
   details.awp ||= api('team', {...query, awp: 1}, {quick: true}).catch(() => null);
