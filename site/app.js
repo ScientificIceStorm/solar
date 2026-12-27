@@ -2040,9 +2040,8 @@ function renderEvent(data, loadExtras) {
     content.dataset.drawn = section;
     if (section === 'information') wireListGlide(content);
     markAnalyses(content);
-    // Playoffs: plan the alliances before they are made, or try other ones afterwards. FTC's are double
-    // elimination, which the planner does not play.
-    if (section === 'bracket' && standings.length && board && !ftc) {
+    // Playoffs: plan the alliances before they are made, or try other ones afterwards.
+    if (section === 'bracket' && standings.length && board) {
       const played = solarStats.played(matches), posted = matches.some(solarStats.isElimination);
       if (planHolder) content.append(planHolder);
       const now = String(posted) + Boolean(trends) + standings.map((row) => row.team.number).join() + played.length;

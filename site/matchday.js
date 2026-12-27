@@ -235,7 +235,8 @@ function open(holder, data) {
 
 // ---- Alliance selection ----
 // How many alliances events of each size really make: 16 from 32 teams, 12 from 24, otherwise up to 8.
-const allianceCount = (teams) => teams >= 32 ? 16 : teams >= 24 ? 12 : Math.min(8, Math.floor(teams / 2));
+// FTC's manual sets them: 2 up to 10 teams, 4 up to 20, 6 up to 40, then 8.
+const allianceCount = (teams, ftc = false) => ftc ? teams <= 10 ? 2 : teams <= 20 ? 4 : teams <= 40 ? 6 : 8 : teams >= 32 ? 16 : teams >= 24 ? 12 : Math.min(8, Math.floor(teams / 2));
 // Seeds in bracket order: 1 meets 8, 4 meets 5, and 1 and 2 can only meet in the final.
 function bracketOrder(size) {
   let order = [1];
@@ -266,6 +267,39 @@ function titleOdds(count, win) {
   }
   return reach;
 }
+// FTC's double elimination: each match as its two sides, a seed or the winner (W) or loser (L) of an earlier
+// match, up to the two that meet in the final. The same at all 197 events played by Dec 27, 2026.
+const DOUBLE = Object.fromEntries(Object.entries({
+  2: '1 2',
+  4: '1 4, 2 3, L1 L2, W1 W2, L4 W3, W4 W5',
+  6: '4 5, 3 6, 1 W1, 2 W2, L3 L2, L4 L1, W3 W4, W6 W5, L7 W8, W7 W9',
+  8: '1 8, 4 5, 2 7, 3 6, L1 L2, L3 L4, W1 W2, W3 W4, L7 W6, L8 W5, W7 W8, W10 W9, L11 W12, W11 W13',
+}).map(([count, games]) => [count, games.split(', ').map((game) => game.split(' ').map((side) => /\d+$/.test(side) && !/^[WL]/.test(side) ? {seed: Number(side) - 1} : {won: side[0] === 'W', game: Number(side.slice(1)) - 1}))]));
+// The same chances for it. Here "semis" is a place among the first four.
+function doubleOdds(count, win) {
+  const games = DOUBLE[count], reach = Array.from({length: count}, () => ({semis: 0, final: 0, title: 0})), last = games.length - 1, results = [];
+  const chance = Array.from({length: count}, (_, a) => Array.from({length: count}, (_, b) => a === b ? 0 : win(a, b)));
+  const play = (at, share, lost, out) => {
+    const [a, b] = games[at].map((side) => side.seed ?? results[side.game][side.won ? 0 : 1]);
+    if (at === last) {
+      const p = chance[a][b];
+      // Two alliances play best of three. Otherwise [a] is unbeaten, so [b] has to win twice.
+      const title = count === 2 ? p * p * (3 - 2 * p) : 1 - (1 - p) ** 2;
+      for (const [who, wins] of [[a, title], [b, 1 - title]]) { reach[who].title += share * wins; reach[who].final += share; reach[who].semis += share; }
+      return;
+    }
+    for (const [winner, loser] of [[a, b], [b, a]]) {
+      const now = share * chance[winner][loser];
+      if (now < 1e-7) continue;
+      results[at] = [winner, loser];
+      const gone = lost & 1 << loser ? out + 1 : out;
+      if (gone > out && count - gone < 4) reach[loser].semis += now;
+      play(at + 1, now, lost | 1 << loser, gone);
+    }
+  };
+  play(0, 1, 0, 0);
+  return reach;
+}
 // Goes down the ranking: the best team left leads, and takes the partner that was chosen for it, or
 // the strongest one left. [picks] holds the choices by captain.
 function selection(ranked, count, picks, strength) {
@@ -282,15 +316,16 @@ function selection(ranked, count, picks, strength) {
 // Plays the whole event [runs] times: a random schedule, the ranking, alliance selection and the
 // playoffs. Every run draws each team's true strength from what it adds to a score and how sure
 // that is. The three constants were chosen on 65 events before Nov 14, 2026 and checked once on the
-// 143 after it: teams given 14% won 14% of the time, those given 26% won 29%.
-const FORM = .1, LUCK = .55, UPSET = .03, ROUNDS = 7;
+// 143 after it: teams given 14% won 14% of the time, those given 26% won 29%. FTC's events, with their own
+// bracket, came out right with the same constants: on 27 from Dec 12, 2026 on, 26% won 24% and 43% won 45%.
+const RULES = {vex: {form: .1, luck: .55, upset: .03, rounds: 7}, ftc: {form: .1, luck: .55, upset: .03, rounds: 5, double: true}};
 const chances = new Map();
 // Returns team number → {title, final, semis, picked, top, low, mid, high}: chances to get that far, and the
 // seeds it lands between in 8 of 10 runs; and who it ends up playing with.
-function playOut(teams, runs = 2000) {
-  const key = teams.map((team) => team.number + ':' + team.value).join();
+function playOut(teams, runs = 2000, rules = RULES.vex) {
+  const {form: FORM, luck: LUCK, upset: UPSET, rounds: ROUNDS, double} = rules, key = [FORM, LUCK, UPSET, ROUNDS, double, ...teams.map((team) => team.number + ':' + team.value)].join();
   if (chances.has(key)) return chances.get(key);
-  const size = teams.length, count = allianceCount(size), places = bracketOrder(2 ** Math.ceil(Math.log2(Math.max(1, count))));
+  const size = teams.length, count = allianceCount(size, double), places = bracketOrder(2 ** Math.ceil(Math.log2(Math.max(1, count))));
   const means = teams.map((team) => team.value), spreads = teams.map((team) => Math.hypot(Math.sqrt(team.doubt), FORM));
   let seed = 204, spare = null;
   const random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -330,6 +365,26 @@ function playOut(teams, runs = 2000) {
       picked[captain]++; picked[partner]++;
       pairs[captain * size + partner]++; pairs[partner * size + captain]++;
     }
+    const edge = (first, second) => skill[first[0]] + skill[first[1]] - skill[second[0]] - skill[second[1]];
+    if (double) {
+      const games = DOUBLE[alliances.length], results = [], losses = new Uint8Array(alliances.length);
+      if (!games) continue;
+      let out = 0;
+      games.forEach((game, at) => {
+        const [a, b] = game.map((side) => side.seed ?? results[side.game][side.won ? 0 : 1]), lead = edge(alliances[a], alliances[b]);
+        let won = beats(lead);
+        if (at === games.length - 1) {
+          if (alliances.length === 2) { const again = beats(lead); if (again !== won) won = beats(lead); } else if (!won) won = beats(lead);
+          for (const side of [a, b]) for (const team of alliances[side]) { finals[team]++; semis[team]++; }
+          for (const team of alliances[won ? a : b]) titles[team]++;
+          return;
+        }
+        const loser = won ? b : a;
+        results[at] = won ? [a, b] : [b, a];
+        if (++losses[loser] === 2 && alliances.length - ++out < 4) for (const team of alliances[loser]) semis[team]++;
+      });
+      continue;
+    }
     let left = places.map((seedAt) => alliances[seedAt - 1] || null);
     while (left.length > 1) {
       const next = [], stage = left.length === 4 ? semis : left.length === 2 ? finals : null;
@@ -337,10 +392,10 @@ function playOut(teams, runs = 2000) {
       for (let at = 0; at < left.length; at += 2) {
         const [first, second] = [left[at], left[at + 1]];
         if (!first || !second) { next.push(first || second); continue; }
-        const edge = skill[first[0]] + skill[first[1]] - skill[second[0]] - skill[second[1]];
+        const lead = edge(first, second);
         // The final is the best of three.
-        let won = beats(edge);
-        if (left.length === 2) { const again = beats(edge); if (again !== won) won = beats(edge); }
+        let won = beats(lead);
+        if (left.length === 2) { const again = beats(lead); if (again !== won) won = beats(lead); }
         next.push(won ? first : second);
       }
       left = next;
@@ -367,10 +422,11 @@ const titleChances = (teams, runs) => new Map([...playOut(teams, runs)].map(([nu
 // of them with results this season. Returns what playOut does, or null.
 function outlook(event, numbers, board) {
   const known = numbers.filter((number) => board?.get(number)?.skill?.matches > 0).length;
-  // FTC's playoffs are double elimination, which this does not play.
-  if (isFtc(event.seasonId) || !board?.size || !board.form || numbers.length < 12 || known < numbers.length / 2 || event.divisions?.length > 1 || ['League', 'Skills only', 'Worlds'].includes(S.eventLevel(event.name))) return null;
+  const ftc = isFtc(event.seasonId);
+  if (ftc && !/^(qualifier|league tournament|championship|super qualifier|premier)/i.test(event.kind || '')) return null;
+  if (!board?.size || !board.form || numbers.length < 12 || known < numbers.length / 2 || event.divisions?.length > 1 || ['League', 'Skills only', 'Worlds'].includes(S.eventLevel(event.name))) return null;
   const strengths = [...board.form.teams.values()].some((team) => Number.isFinite(team.strength));
-  return playOut(numbers.map((number) => { const team = S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now()); return {number, doubt: team.doubt, value: strengths ? S.powerOf(team) : team.value}; }));
+  return playOut(numbers.map((number) => { const team = S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now()); return {number, doubt: team.doubt, value: strengths ? S.powerOf(team) : team.value}; }), 2000, ftc ? RULES.ftc : RULES.vex);
 }
 const favorites = (event, numbers, board) => { const rows = outlook(event, numbers, board); return rows && new Map([...rows].map(([number, row]) => [number, row.title])); };
 // The average alliance score to expect. On 143 past events it was 5 points off on average.
@@ -399,7 +455,7 @@ function outlookBlock(event, rows, board, mine) {
     {key: 'mid', label: 'Seed', title: 'Where it is likely to rank after qualifications', low: true, format: span},
     {key: 'top', label: 'Top 8', title: 'Chance to be a top 8 seed', format: cell('top')},
     {key: 'picked', label: 'Playoffs', title: 'Chance to play in the playoffs, as a captain or a partner', format: cell('picked')},
-    {key: 'semis', label: 'Semifinals', format: cell('semis')}, {key: 'final', label: 'Final', format: cell('final')},
+    {key: 'semis', label: isFtc(season) ? 'Top 4' : 'Semifinals', title: isFtc(season) ? 'Chance to finish the playoffs among the first four alliances' : '', format: cell('semis')}, {key: 'final', label: 'Final', format: cell('final')},
     {key: 'title', label: 'Wins it', format: (row) => '<b>' + likely(row.title) + '</b>'},
   ], {id: 'outlook-' + event.sku, sort: 'title', down: true, limit: 16, rowAttributes: (row) => row.number === mine ? 'class="own"' : ''}));
 }
@@ -408,7 +464,7 @@ function ownOutlook(event, rows, board, mine, matches, title) {
   const own = rows?.get(mine);
   if (!own) return '';
   const season = event.seasonId || '', known = met(matches, mine, [...rows.keys()]);
-  const steps = [['Playoffs', own.picked], ['Semifinals', own.semis], ['Final', own.final], ['Wins it', own.title]];
+  const steps = [['Playoffs', own.picked], [isFtc(season) ? 'Top 4' : 'Semifinals', own.semis], ['Final', own.final], ['Wins it', own.title]];
   const rivals = [...rows].filter(([number]) => number !== mine).sort((a, b) => b[1].title - a[1].title).slice(0, 5);
   const past = (number) => { const row = known.get(number); return row ? [row.with[0] + row.with[1] ? row.with.join('–') + ' with you' : '', row.against[0] + row.against[1] ? row.against.join('–') + ' against' : ''].filter(Boolean).join(', ') : ''; };
   const list = (title, items) => '<div><h3>' + title + '</h3><ol class="team-list">' + items.join('') + '</ol></div>';
@@ -427,7 +483,7 @@ function favoritesBlock(event, chance, board, mine) {
     '</ol>');
 }
 function planner(holder, {event, standings, board, trends, actual = []}) {
-  const saved = T.savedPicks(event), season = event.seasonId;
+  const saved = T.savedPicks(event), season = event.seasonId, ftc = isFtc(season);
   let ranked = standings.filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).map((row) => row.team.number);
   const rank = new Map(ranked.map((number, index) => [number, index + 1]));
   if (ranked.length < 4) { holder.innerHTML = '<p class="status">Playoff pairings have not been posted.</p>'; return; }
@@ -439,7 +495,7 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
     // Teams that left before the selection can still be tried as partners, but were never captains.
     ranked = [...ranked.filter((number) => took.has(number)), ...ranked.filter((number) => !took.has(number))];
   }
-  const fresh = () => real ? {count: real.count, picks: {...real.picks}} : {count: allianceCount(ranked.length), picks: {}};
+  const fresh = () => real ? {count: real.count, picks: {...real.picks}} : {count: allianceCount(ranked.length, ftc), picks: {}};
   let state = fresh();
   try { state = {...state, ...JSON.parse(localStorage.getItem(key) || 'null')}; } catch {}
   const keep = () => { try { localStorage.setItem(key, JSON.stringify(state)); } catch {} };
@@ -448,7 +504,7 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
   // A team without season ratings still gets a starting value, so every pair is compared the same way.
   const sided = (number) => { const known = skill(number); return board?.form && !Number.isFinite(known.value) ? {...known, ...S.formOf(board.form.teams, number, Date.now())} : known; };
   const strength = (number) => { const known = sided(number); return Number.isFinite(known.value) ? S.powerOf(known) : known.rating ?? 0; }, pair = (row) => [sided(row.captain), sided(row.partner)];
-  const oddsOf = (alliances) => titleOdds(alliances.length, (a, b) => S.winChance(pair(alliances[a]), pair(alliances[b])));
+  const oddsOf = (alliances) => (ftc && DOUBLE[alliances.length] ? doubleOdds : titleOdds)(alliances.length, (a, b) => S.winChance(pair(alliances[a]), pair(alliances[b])));
   const chance = (value) => value >= .995 ? '>99%' : value < .005 ? '<1%' : Math.round(100 * value) + '%';
   const draw = () => {
     const {alliances, left} = selection(ranked, state.count, state.picks, strength), odds = oddsOf(alliances);
@@ -457,8 +513,8 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
     const ideas = leads ? alliances[mine].open.map((number) => { const plan = selection(ranked, state.count, {...state.picks, [saved.mine]: number}, strength).alliances; return {number, title: oddsOf(plan)[mine]?.title ?? 0}; }).sort((a, b) => b.title - a.title).slice(0, 8) : [];
     const best = Math.max(...odds.map((row) => row.title), .01), touched = Object.keys(state.picks).length && JSON.stringify(state) !== JSON.stringify(fresh());
     holder.innerHTML = '<section class="stat-block"><h2>' + (real ? 'Try other alliances' : 'Alliance selection') + '</h2>' + (real ? '' : '<p class="stat-note">Partners are guesses until you choose them.</p>') +
-      '<div class="pick-actions"><label>Alliances <select data-count>' + Array.from({length: Math.min(16, Math.floor(ranked.length / 2)) - 1}, (_, index) => index + 2).map((value) => '<option' + (value === state.count ? ' selected' : '') + '>' + value + '</option>').join('') + '</select></label><label>Your team <select data-mine><option value="">Choose…</option>' + [...ranked].sort(byNumber).map((number) => '<option data-note="' + escape(board?.get(number)?.teamName || '') + '"' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' + (touched ? '<button type="button" data-start-over>Start over</button>' : '') + '</div>' +
-      '<div class="table-wrap"><table class="planner"><thead><tr><th scope="col">Seed</th><th scope="col">Captain</th><th scope="col">Partner</th><th scope="col" class="numeric">Semifinals</th><th scope="col" class="numeric">Final</th><th scope="col">Wins it all</th></tr></thead><tbody>' + alliances.map((row, index) =>
+      '<div class="pick-actions"><label>Alliances <select data-count>' + (ftc ? [2, 4, 6, 8].filter((value) => 2 * value <= ranked.length) : Array.from({length: Math.min(16, Math.floor(ranked.length / 2)) - 1}, (_, index) => index + 2)).map((value) => '<option' + (value === state.count ? ' selected' : '') + '>' + value + '</option>').join('') + '</select></label><label>Your team <select data-mine><option value="">Choose…</option>' + [...ranked].sort(byNumber).map((number) => '<option data-note="' + escape(board?.get(number)?.teamName || '') + '"' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' + (touched ? '<button type="button" data-start-over>Start over</button>' : '') + '</div>' +
+      '<div class="table-wrap"><table class="planner"><thead><tr><th scope="col">Seed</th><th scope="col">Captain</th><th scope="col">Partner</th><th scope="col" class="numeric">' + (ftc ? 'Top 4' : 'Semifinals') + '</th><th scope="col" class="numeric">Final</th><th scope="col">Wins it all</th></tr></thead><tbody>' + alliances.map((row, index) =>
         '<tr' + (index === mine ? ' class="own"' : '') + '><td>' + (index + 1) + '</td><td>' + teamLink(row.captain, season) + '<small>#' + rank.get(row.captain) + '</small></td><td><select data-partner="' + escape(row.captain) + '" class="' + (row.chosen ? 'chosen' : '') + '" aria-label="Partner of ' + escape(row.captain) + '">' + row.open.map((number) => '<option value="' + escape(number) + '"' + (number === row.partner ? ' selected' : '') + '>' + escape(number) + ' (#' + rank.get(number) + ')</option>').join('') + '</select></td>' +
         '<td class="numeric">' + chance(odds[index].semis) + '</td><td class="numeric">' + chance(odds[index].final) + '</td><td class="title-odds"><i style="width:' + (62 * odds[index].title / best).toFixed(1) + '%"></i><b>' + chance(odds[index].title) + '</b></td></tr>').join('') + '</tbody></table></div>' +
       (left.length ? '<p class="stat-note">Not picked: ' + left.length + (left.length === 1 ? ' team' : ' teams') + '</p>' : '') + '</section>' +
@@ -483,5 +539,5 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
     draw();
   };
 }
-globalThis.solarMatchday = {calendarFile, matchesFile, sheetsHtml, restBefore, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, selection, titleChances, favorites, outlook, outlookBlock, ownOutlook, expectedAverage, met, span, favoritesBlock, likely, planner};
+globalThis.solarMatchday = {calendarFile, matchesFile, sheetsHtml, restBefore, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, doubleOdds, playOut, RULES, selection, titleChances, favorites, outlook, outlookBlock, ownOutlook, expectedAverage, met, span, favoritesBlock, likely, planner};
 })();

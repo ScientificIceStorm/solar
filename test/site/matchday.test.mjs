@@ -50,3 +50,24 @@ test('a match sheet lists all four robots with your notes', () => {
   assert.deepEqual([...html.matchAll(/<b>(\d[A-Z])<\/b>/g)].map(([, number]) => number), ['1A', '6F', '2B', '8H']);
   assert.match(html, /tips &lt;over&gt;/);
 });
+
+test('FTC double elimination: chances add up and match playing it out', () => {
+  const M = page.solarMatchday;
+  for (const count of [2, 4, 6, 8]) {
+    const even = M.doubleOdds(count, () => .5), total = (key) => even.reduce((sum, row) => sum + row[key], 0);
+    assert.ok(Math.abs(total('title') - 1) < 1e-6, count + ' title');
+    assert.ok(Math.abs(total('final') - 2) < 1e-6, count + ' final');
+    assert.ok(Math.abs(total('semis') - Math.min(4, count)) < 1e-6, count + ' top four');
+  }
+  // The favorite always wins: seeds finish in order, and one lost match does not end it.
+  const sure = M.doubleOdds(4, (a, b) => a < b ? 1 : 0);
+  assert.deepEqual([...sure].map((row) => [row.semis, row.final, row.title].map(Math.round).join('')), ['111', '110', '100', '100']);
+  // The unbeaten finalist needs one win, the other two.
+  assert.ok(Math.abs(M.doubleOdds(2, () => .7)[0].title - .784) < 1e-9);
+  assert.deepEqual([9, 14, 30, 45].map((teams) => M.allianceCount(teams, true)), [2, 4, 6, 8]);
+});
+test('playing out an FTC event keeps its totals', () => {
+  const teams = Array.from({length: 24}, (_, at) => ({number: String(at + 1), value: 1 - at / 12, doubt: .05})), rows = [...page.solarMatchday.playOut(teams, 400, page.solarMatchday.RULES.ftc).values()], total = (key) => rows.reduce((sum, row) => sum + row[key], 0);
+  assert.deepEqual(['title', 'final', 'semis', 'picked'].map((key) => Math.round(total(key))), [2, 4, 8, 12]);
+  assert.ok(rows[0].title > rows[12].title);
+});

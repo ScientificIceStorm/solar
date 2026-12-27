@@ -218,7 +218,7 @@ test('a countdown reads like a person would say it', () => {
 test('playoff odds add up, and the bracket keeps the top seeds apart', () => {
   const {titleOdds, bracketOrder, allianceCount, selection} = page.solarMatchday, total = (list, key) => list.reduce((sum, row) => sum + row[key], 0);
   assert.deepEqual([...bracketOrder(8)], [1, 8, 4, 5, 2, 7, 3, 6]);
-  assert.deepEqual([90, 32, 28, 20, 13].map(allianceCount), [16, 16, 12, 8, 6]);
+  assert.deepEqual([90, 32, 28, 20, 13].map((teams) => allianceCount(teams)), [16, 16, 12, 8, 6]);
   for (const count of [2, 5, 8, 12, 16]) {
     const even = titleOdds(count, () => .5);
     assert.ok(Math.abs(total(even, 'title') - 1) < 1e-9 && Math.abs(total(even, 'final') - 2) < 1e-9);
