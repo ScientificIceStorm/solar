@@ -261,7 +261,7 @@ function preview({event, roster, board, teams, trends}) {
   const strength = fieldStrength(rows.map((team) => team.number), board, trends);
   const best = rated.filter((team) => team.row.combinedScore > 0).sort((a, b) => b.row.combinedScore - a.row.combinedScore)[0];
   const M = globalThis.solarMatchday, numbers = rows.map((team) => team.number), outlook = M?.outlook(event, numbers, board), chance = outlook && new Map([...outlook].map(([number, row]) => [number, row.title]));
-  const own = globalThis.solarProfile?.session?.user.user_metadata?.team, mine = numbers.includes(own) ? own : globalThis.solarTools?.savedPicks(event).mine;
+  const own = globalThis.solarProfile?.team, mine = numbers.includes(own) ? own : globalThis.solarTools?.savedPicks(event).mine;
   const average = outlook ? M.expectedAverage(event, numbers, board) : null;
   const value = (key, from = 'row') => (team) => team[from]?.[key] ?? null;
   return '<div class="stats stat-tiles">' + tile('Teams registered', rows.length) + tile('Played this season', rated.length) +

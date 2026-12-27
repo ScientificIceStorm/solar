@@ -138,6 +138,17 @@ function daysAway(event) {
   return left > 1 ? 'In ' + left + ' days' : left === 1 ? 'Tomorrow' : day(event.end || event.start) >= midnight ? 'On now' : 'Finished';
 }
 // The same for the page: an event that is on says what its agenda has happening.
+// A league meets now and then over weeks or months, so being under way does not mean it is being played today.
+const isLeague = (event) => Date.parse(event.end) - Date.parse(event.start) > 7 * 864e5;
+// A team's events that are on now or still to come, soonest first, with leagues under way last; null when they could not load. The list
+// of coming events leaves out the ones already under way, which are with the team's results.
+const running = (event) => isLeague(event) && daysAway(event) === 'On now';
+async function nextEvents(season, number) {
+  const [coming, all] = await Promise.all([recentApi('team', {seasonId: season, number, upcoming: 1}, 30), recentApi('team', {seasonId: season, number}, 10)].map((asked) => asked.then((data) => data.events || [], () => null)));
+  if (!coming && !all) return null;
+  const now = (all || []).filter((event) => event.start && daysAway(event) === 'On now');
+  return [...new Map([...now, ...(coming || [])].map((event) => [event.sku, event])).values()].filter((event) => Date.parse(event.end || event.start) + 864e5 > Date.now()).sort((a, b) => running(a) - running(b) || Date.parse(a.start) - Date.parse(b.start));
+}
 const whenSaid = (event) => { const left = daysAway(event); return left === 'On now' ? solarAgenda.mark(event) : escape(left); };
 function bigEvents(events) {
   return '<ul class="big-events">' + events.map((event) => {
@@ -162,19 +173,22 @@ async function fillBigEvents(root, season) {
 // ---- Front page ----
 // The teams and events marked with a star: how each team is doing, and when it plays next.
 async function following(root, season) {
-  const {teams, events} = globalThis.solarProfile?.favorites || {teams: [], events: []};
-  const key = [season, ...teams, ...events.map((event) => event.sku)].join();
+  const {teams: starred, events} = globalThis.solarProfile?.favorites || {teams: [], events: []}, own = globalThis.solarProfile?.team || '';
+  const key = [season, own, ...starred, ...events.map((event) => event.sku)].join();
   if (root.dataset.shown === key) return;
   root.dataset.shown = key;
-  if (!teams.length && !events.length) { root.replaceChildren(); return; }
+  if (!own && !starred.length && !events.length) { root.replaceChildren(); return; }
   const [board, extras, calendar] = await Promise.all([C.seasonBoard(season), C.seasonTeams(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]);
   if (root.dataset.shown !== key) return;
+  // Your own team comes first, when it plays in the league on show.
+  const teams = board?.has(own) ? [own, ...starred.filter((number) => number !== own)] : starred;
+  if (!teams.length && !events.length) { root.replaceChildren(); return; }
   const byCode = new Map(calendar.map((event) => [event.sku, event])), now = Date.now(), I = globalThis.solarInsights;
   const when = (event) => { const start = Date.parse(event.start), end = Date.parse(event.end || event.start) + 864e5; return now < start ? escape(I.day(event.start)) : now < end ? solarAgenda.mark({seasonId: season, ...event}) : 'Finished'; };
   const star = (attributes, name) => '<button type="button" class="favorite-button small" ' + attributes + ' aria-label="Stop following ' + escape(name) + '">★</button>';
-  root.innerHTML = '<section class="following event-section-enter"><h2>Following</h2><ul>' + teams.map((number) => {
+  root.innerHTML = '<section class="following event-section-enter"><header><h2>Following</h2>' + (own ? '<a class="text-link" href="/#account">My team</a>' : '') + '</header><ul>' + teams.map((number) => {
     const row = board?.get(number), x = extras?.get(number);
-    return '<li>' + star('data-favorite-team="' + escape(number) + '"', number) + '<span>' + teamLink(number, season) + '<small>' + escape(row?.teamName || '') + '</small></span><span class="follow-facts">' + (row?.rank ? '<b>#' + count(row.rank) + '</b>' : 'No results yet') +
+    return '<li>' + (number === own && !starred.includes(own) ? '<i></i>' : star('data-favorite-team="' + escape(number) + '"', number)) + '<span>' + teamLink(number, season) + '<small>' + escape(row?.teamName || '') + '</small></span><span class="follow-facts">' + (row?.rank ? '<b>#' + count(row.rank) + '</b>' : 'No results yet') +
       (x && x.recentWins + x.recentLosses ? ' ' + x.recentWins + '–' + x.recentLosses + ' lately' : '') + '</span><small class="follow-next" data-next="' + escape(number) + '"></small></li>';
   }).join('') + events.map((saved) => {
     const event = byCode.get(saved.sku) || saved;
@@ -183,10 +197,10 @@ async function following(root, season) {
   // One team at a time, so a long list never floods the data service.
   for (const number of teams.slice(0, 12)) {
     const slot = root.querySelector('[data-next="' + CSS.escape(number) + '"]');
-    const data = await recentApi('team', {seasonId: season, number, upcoming: 1}, 30).catch(() => null);
+    const events = await nextEvents(season, number);
     if (root.dataset.shown !== key || !slot?.isConnected) return;
-    const next = (data?.events || []).filter((event) => Date.parse(event.end || event.start) + 864e5 > Date.now()).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0];
-    slot.innerHTML = next ? (Date.parse(next.start) <= Date.now() ? 'Playing now at ' : 'Next, ' + escape(I.day(next.start)) + ': ') + eventLink(next.sku, next.name, season) : data ? 'No event planned yet' : '';
+    const next = events?.[0];
+    slot.innerHTML = next ? (running(next) ? 'Until ' + escape(I.day(next.end)) + ': ' : daysAway(next) === 'On now' ? 'Playing now at ' : 'Next, ' + escape(I.day(next.start)) + ': ') + eventLink(next.sku, next.name, season) : events ? 'No event planned yet' : '';
   }
 }
 const homeLists = {season: '', html: ''};
@@ -327,5 +341,5 @@ async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5
 }
 const resultList = (items) => items.map(({href, label, name, note, kind}) => '<a href="' + escape(href) + '"' + (label ? ' data-title="' + escape(label) + '"' : kind === 'event' ? ' data-title="' + escape(name) + '"' : '') + '><strong>' + escape(label) + '</strong><span>' + escape(name) + '</span><small>' + escape(note || kind) + '</small></a>').join('');
 
-globalThis.solarLists = {whenSaid, choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, levels, levelOf, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList, biggest, bigEvents, fillBigEvents, daysAway};
+globalThis.solarLists = {nextEvents, whenSaid, choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, levels, levelOf, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList, biggest, bigEvents, fillBigEvents, daysAway};
 })();

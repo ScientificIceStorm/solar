@@ -10,7 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/styles.css?v=55ad901f7e">
-  <link rel="stylesheet" href="/stats.css?v=eba1aab800">
+  <link rel="stylesheet" href="/stats.css?v=38b2a1e158">
   <link rel="stylesheet" href="/toolbox.css?v=e393a7e15d">
   <link rel="stylesheet" href="/scout.css?v=c7dee5cc1d">
   <link rel="stylesheet" href="/chrome.css?v=e538ab261e">
@@ -20,8 +20,8 @@
   <script src="/map.js?v=9b5d09a92f" defer></script>
   <script src="/stats.js?v=6352775a89" defer></script>
   <script src="/plots.js?v=9ff95a6b7e" defer></script>
-  <script src="/scouting.js?v=1a7d840b41" defer></script>
-  <script src="/tools.js?v=42a409b753" defer></script>
+  <script src="/scouting.js?v=d3bb69c08d" defer></script>
+  <script src="/tools.js?v=b36ade1aee" defer></script>
   <script src="/scoring.js?v=ee3f6f17f7" defer></script>
   <script src="/advance.js?v=e1aedd1a8b" defer></script>
   <script src="/scrimmage.js?v=12cef2909d" defer></script>
@@ -45,20 +45,20 @@
   <script src="/scout.js?v=b1bbb8f35e" defer></script>
   <script src="/parts.js?v=3e16d0e55d" defer></script>
   <script src="/report.js?v=880f211974" defer></script>
-  <script src="/matchday.js?v=e3290b1eb3" defer></script>
+  <script src="/matchday.js?v=ed5d5a139f" defer></script>
   <script src="/explore.js?v=bf455fbcef" defer></script>
   <script src="/clubs.js?v=774943dd69" defer></script>
   <script src="/awards.js?v=c6bcc0c3dc" defer></script>
   <script src="/insights.js?v=829e43dd8b" defer></script>
   <script src="/agenda.js?v=98574971f5" defer></script>
   <script src="/live.js?v=b54c4721eb" defer></script>
-  <script src="/lists.js?v=ffeb81526e" defer></script>
-  <script src="/ask.js?v=b03240df62" defer></script>
+  <script src="/lists.js?v=74498d235f" defer></script>
+  <script src="/ask.js?v=0149fbf63c" defer></script>
   <script src="/watch.js?v=4e2b9b3ebe" defer></script>
   <script src="/months.js?v=3d13f4490b" defer></script>
   <script src="/app.js?v=61888a9150" defer></script>
-  <script src="/profile.js?v=0714a4a403" defer></script>
-  <script src="/account.js?v=2451e34148" defer></script>
+  <script src="/profile.js?v=f45669ac3a" defer></script>
+  <script src="/account.js?v=e099ece8ef" defer></script>
 </head>
 <body>
   <header class="masthead">
@@ -95,10 +95,10 @@
         <button type="submit" value="signup">Sign up</button>
         <p class="profile-consent">By signing up you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy policy</a>.</p>
       </form>
-      <form id="profileTeamForm" hidden>
+      <form id="profileTeamForm">
         <label>Your team<input name="team" id="profileTeam" autocomplete="off" placeholder="e.g. 98601B" pattern="[0-9]{1,6}[A-Za-z]{0,2}" maxlength="8" required></label>
         <button type="submit">Save</button>
-        <a href="/#account" id="profileDashboard">Open your team dashboard →</a>
+        <a href="/#account" id="profileDashboard">My team →</a>
       </form>
       <button type="button" id="profileLogout" hidden>Sign out</button>
       <p id="profileStatus" role="status"></p>

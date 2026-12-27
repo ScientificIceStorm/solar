@@ -320,7 +320,7 @@ function pickList(holder, data) {
   const draw = () => {
     const {rows, here, deep} = pickRows({...data, saved}), seen = globalThis.solarScout?.teamsAt(event.sku, season) || new Map();
     if (!rows.length) { holder.innerHTML = none('The pick list opens once the teams are posted.'); return; }
-    if (!rows.some((row) => row.number === saved.mine)) { const mine = globalThis.solarProfile?.session?.user.user_metadata?.team; saved.mine = rows.some((row) => row.number === mine) ? mine : ''; }
+    if (!rows.some((row) => row.number === saved.mine)) { const mine = globalThis.solarProfile?.team; saved.mine = rows.some((row) => row.number === mine) ? mine : ''; }
     const visible = rows.filter((row) => row.number !== saved.mine && !(saved.hide && ['taken', 'no'].includes(row.mark)));
     const taken = rows.filter((row) => row.mark === 'taken').length, wanted = rows.filter((row) => row.mark === 'want').sort((a, b) => (b.fit ?? 0) - (a.fit ?? 0));
     const marked = rows.filter((row) => row.number !== saved.mine && ['taken', 'no'].includes(row.mark)).length;

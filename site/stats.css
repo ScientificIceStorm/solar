@@ -469,7 +469,8 @@ tr.picked-taken .team-link{text-decoration:line-through}
 
 /* ---- Teams and events you follow, on the front page ---- */
 #following:not(:empty){margin-bottom:clamp(40px,7vh,72px)}
-.following h2{margin:0 0 6px;font-size:20px}
+.following header{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 6px}
+.following h2{margin:0;font-size:20px}
 .following ul{margin:0;padding:0;list-style:none}
 .following li{display:grid;grid-template-columns:32px minmax(170px,1.2fr) minmax(150px,.8fr) minmax(0,2fr);gap:4px 16px;align-items:center;min-height:50px;border-top:1px solid var(--s-line)}
 .following li:first-child{border-top:0}

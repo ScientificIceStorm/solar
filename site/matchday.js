@@ -114,7 +114,7 @@ function open(holder, data) {
   const numbers = [...new Set([...rows.keys(), ...matches.flatMap((match) => match.alliances.flatMap((side) => side.teams.map((team) => team.number))), ...(roster || []).map((team) => team.number)])].filter(Boolean).sort(byNumber);
   if (!numbers.length) { holder.innerHTML = '<p class="status">The teams have not been posted yet.</p>'; return; }
   if (!numbers.includes(saved.mine)) {
-    const profile = globalThis.solarProfile, mine = profile?.session?.user.user_metadata?.team;
+    const profile = globalThis.solarProfile, mine = profile?.team;
     saved.mine = [mine, ...(profile?.favorites.teams || [])].find((number) => numbers.includes(number)) || '';
   }
   const name = (number) => board?.get(number)?.teamName || (roster || []).find((team) => team.number === number)?.teamName || '';

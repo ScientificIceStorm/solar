@@ -9,6 +9,9 @@
   const teamInput = document.getElementById('profileTeam');
   const SIGNED_IN = 'solar-signed-in';
   const OWN = 'solar-own-team';
+  // A team picked without an account. It moves to the account at the first sign-in that has none.
+  const PICKED = 'solar-picked-team';
+  const picked = () => { try { return localStorage.getItem(PICKED) || ''; } catch { return ''; } };
   let connection, current = null;
   const listeners = new Set();
   // Storage can be blocked outright; sign-in simply isn't remembered then.
@@ -39,6 +42,11 @@
     const data = await saveData({favorites: {teams: [...new Set([...saved.teams, ...local.teams])].slice(-LIMIT),
       events: [...saved.events, ...local.events.filter((event) => !known.has(event.sku))].slice(-LIMIT)}});
     try { if (data) localStorage.removeItem(LOCAL); } catch {}
+  });
+  const moveTeam = () => picked() && inTurn(async () => {
+    if (!current || !picked()) return;
+    if (!current.user.user_metadata?.team && !await saveData({team: picked()})) return;
+    try { localStorage.removeItem(PICKED); } catch {}
   });
   // Every page's favourite buttons show whether that team or event is saved.
   function syncFavorites() {
@@ -71,15 +79,14 @@
     status.textContent = session?.user.email || '';
     // Only the main site's panel has the team form; ScoutVision pages share the sign-in alone.
     if (teamForm) {
-      teamForm.hidden = !session;
-      teamInput.value = session?.user.user_metadata?.team || '';
+      teamInput.value = session?.user.user_metadata?.team || (session ? '' : picked());
     }
     // Remembered so the front page can open on the dashboard without waiting for sign-in.
     remember(Boolean(session));
     try { if (session?.user.user_metadata?.team) localStorage.setItem(OWN, session.user.user_metadata.team); else localStorage.removeItem(OWN); } catch {}
     syncFavorites();
     listeners.forEach((listener) => listener(session));
-    if (session) moveFavorites();
+    if (session) { moveFavorites(); moveTeam(); }
     if (was !== Boolean(session) && location.pathname === '/' && !location.hash) dispatchEvent(new HashChangeEvent('hashchange'));
   }
   function connect() {
@@ -154,6 +161,13 @@
   async function saveTeam(value) {
     const team = String(value || '').trim().toUpperCase();
     if (!/^\d{1,6}[A-Z]{0,2}$/.test(team)) { status.textContent = 'Enter a team number like 98601B.'; return null; }
+    if (!current && remembered()) await connect().catch(() => {});
+    if (!current) {
+      try { localStorage.setItem(PICKED, team); } catch { status.textContent = 'This browser cannot keep your team. Sign in to save it.'; return null; }
+      if (teamInput) teamInput.value = team;
+      status.textContent = 'Saved.';
+      return team;
+    }
     const data = await saveData({team});
     if (data) status.textContent = 'Saved. Your dashboard follows ' + team + '.';
     return data ? team : null;
@@ -194,8 +208,10 @@
     connect,
     get session() { return current; },
     // The team this account follows, remembered so pages can mark it before the sign-in has loaded.
-    get team() { try { return String(current?.user.user_metadata?.team || (current ? '' : localStorage.getItem(OWN)) || '').toUpperCase(); } catch { return ''; } },
+    get team() { try { return String(current?.user.user_metadata?.team || (current ? '' : localStorage.getItem(OWN) || picked()) || '').toUpperCase(); } catch { return ''; } },
     get favorites() { return favorites(); },
+    // Whether a sign-in is expected here, so pages know if they have to wait for one.
+    get expected() { return Boolean(current) || remembered(); },
     onChange(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     open, saveTeam, saveData, toggleFavorite,
     // Called by pages after they draw favourite buttons.
@@ -204,6 +220,7 @@
       else connect().then(syncFavorites).catch(() => {});
     },
   };
+  if (teamInput) teamInput.value = window.solarProfile.team;
   if (new URLSearchParams(location.search).get('profile') === '1') open(true);
   if (location.hash === '#account' || remembered()) connect().catch(() => {});
 })();

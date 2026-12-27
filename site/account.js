@@ -1,6 +1,6 @@
 // Your dashboard (/#account, and the front page once you are signed in): the next event played out in
 // advance, what changed since the last one, where your team stands, what is worth working on, your goals
-// and the teams you follow. The team is saved on the account (profile.js).
+// and the teams you follow. The team is saved on the account, or in this browser without one (profile.js).
 (() => {
   const root = document.getElementById('accountView');
   if (!root) return;
@@ -11,7 +11,7 @@
   let request = 0, tab = 'overview', unwire;
   // The sign-in the dashboard was last drawn for, so repeated notices don't redraw it.
   let drawnFor, drawnAt = 0, showing;
-  const signature = (session) => session ? JSON.stringify([session.user.id, session.user.user_metadata?.team]) : '';
+  const signature = (session) => JSON.stringify([session?.user.id || '', session ? session.user.user_metadata?.team : globalThis.solarProfile?.team || '']);
   const waiting = (rows = 3) => '<div class="account-skeleton" role="status" aria-label="Loading">' + '<span class="sk"></span>'.repeat(rows) + '</div>';
   const saved = () => globalThis.solarProfile?.session?.user.user_metadata || {};
 
@@ -33,7 +33,7 @@
     const matches = profile.matches || [], top = new Set([...(board || [])].filter(([, row]) => row.rank <= 100).map(([number]) => number));
     const mine = {team, season, board, extras, progress, trends, matches, info: profile.team || {number: team}, events: profile.events || [], row: board?.get(team), extra: extras?.get(team),
       own: S.teamSeason(matches, team, {ratings: C.ratingsOf(board || new Map()), top}), details: new Map()};
-    mine.upcoming = recentApi('team', {seasonId: season, number: team, upcoming: 1}, 10).then((found) => (found.events || []).filter((event) => Date.parse(event.end || event.start) + DAY > Date.now()), () => null);
+    mine.upcoming = L.nextEvents(season, team);
     mine.calendar = recentApi('events', {seasonId: season}, 10).catch(() => []);
     mine.history = api('team', {seasonId: season, number: team, history: 1}, {quick: true}).catch(() => null);
     // A season still loading on the server is asked for again.
@@ -81,6 +81,7 @@
   // ---- Overview ----
   function overview(panel, mine, still) {
     part(panel, still, () => nextEvent(mine), 5);
+    if (mine.events.some((event) => Date.parse(event.start) > Date.now())) part(panel, still, () => laterEvents(mine), 4);
     const now = document.createElement('div');
     now.innerHTML = tiles(mine);
     panel.append(now);
@@ -103,9 +104,9 @@
   // The next event: the match about to start when it is on, or the whole event played out in advance.
   async function nextEvent(mine) {
     const {team, season, board} = mine, planned = await mine.upcoming;
-    const list = [...new Map([...mine.events.filter(isOn), ...(planned || [])].map((event) => [event.sku, event])).values()].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    const list = planned || [];
     if (!list.length) return block('Next event', '', '<p class="status">' + (planned ? 'No event planned yet.' : 'Events could not load.') + '</p>');
-    const [first, ...later] = list, heading = (note) => '<section class="my-next"><div><h2>' + eventLink(first.sku, first.name, season) + '</h2><p>' + escape(eventLine(first)) + '</p></div><p class="my-days"><b>' + L.whenSaid(first) + '</b>' + (note ? '<span>' + note + '</span>' : '') + '</p></section>';
+    const [first] = list, heading = (note) => '<section class="my-next"><div><h2>' + eventLink(first.sku, first.name, season) + '</h2><p>' + escape(eventLine(first)) + '</p></div><p class="my-days"><b>' + L.whenSaid(first) + '</b>' + (note ? '<span>' + note + '</span>' : '') + '</p></section>';
     let body = '';
     if (isOn(first)) {
       const data = await recentApi('event', {sku: first.sku}, 1).catch(() => null), found = data?.matches || [];
@@ -127,12 +128,17 @@
           (Number.isFinite(average) ? tile('Expected score', Math.round(average), 'Average alliance score') : '') + (mine.extra ? tile('You add', one(mine.extra.adds), 'Points you are likely to add to your alliance’s next score') : '') + '</div>' : '') +
         '<p class="my-links"><a class="more-link" href="/event/' + encodeURIComponent(first.sku) + '?season=' + season + '#stats">Full preview</a></p>';
     }
-    if (!later.length) return body;
+    return body;
+  }
+  // The events after that one. Their lists of teams can take a while, so they never hold up the next event.
+  async function laterEvents(mine) {
+    const {team, season, board} = mine, later = ((await mine.upcoming) || []).slice(1);
+    if (!later.length) return '';
     const rows = await Promise.all(later.slice(0, 6).map(async (event) => {
       const numbers = (await rosterOf(event.sku)).map((entry) => entry.number), own = M.outlook(event, numbers, board)?.get(team);
       return {event, teams: numbers.length, own, top: numbers.filter((number) => board?.get(number)?.rank <= 100).length};
     }));
-    return body + block('After that', '', S.table(rows, [
+    return block('After that', '', S.table(rows, [
       {key: 'date', label: 'Event', text: true, low: true, className: 'stat-event', sort: (row) => Date.parse(row.event.start), format: (row) => eventLink(row.event.sku, row.event.name, season) + '<small>' + escape(eventLine(row.event)) + '</small>'},
       {key: 'teams', label: 'Teams', format: (row) => row.teams ? count(row.teams) : '—'}, {key: 'top', label: 'Top 100', title: 'Teams in the season’s top 100', format: (row) => row.teams ? String(row.top) : '—'},
       {key: 'seed', label: 'Likely seed', low: true, sort: (row) => row.own?.mid ?? null, format: (row) => row.own ? M.span(row.own) : '—'},
@@ -289,7 +295,7 @@
     globalThis.solarProfile?.syncFavorites();
     if (others.length) part(panel, still, async () => {
       const plans = [];
-      for (const number of others.slice(0, 10)) { const found = await recentApi('team', {seasonId: season, number, upcoming: 1}, 30).catch(() => null), next = (found?.events || []).filter((event) => Date.parse(event.end || event.start) + DAY > Date.now()).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0]; if (next) plans.push({number, next}); if (!still()) return ''; }
+      for (const number of others.slice(0, 10)) { const next = (await L.nextEvents(season, number))?.[0]; if (next) plans.push({number, next}); if (!still()) return ''; }
       const going = new Set(((await mine.upcoming) || []).map((event) => event.sku));
       return plans.length ? block('Next events', '', '<ol class="team-list">' + plans.sort((a, b) => Date.parse(a.next.start) - Date.parse(b.next.start)).map(({number, next}) => '<li>' + teamLink(number, season) + '<small>' + eventLink(next.sku, next.name, season) + (going.has(next.sku) ? ' · you are there too' : '') + '</small><b>' + L.whenSaid(next) + '</b></li>').join('') + '</ol>') : '';
     });
@@ -309,7 +315,7 @@
     const id = ++request;
     drawnFor = undefined;
     root.innerHTML = '<div class="account-welcome my-pick"><h1 id="accountTitle">Pick your team</h1>' +
-      '<form class="team-picker"><input type="search" placeholder="Team number or name" aria-label="Your team" autocomplete="off" spellcheck="false"></form><div class="search-results team-picks"></div><p class="account-muted" role="status"></p>' + (cancel ? '<button type="button" class="quiet-button" data-cancel>Cancel</button>' : '') + '</div>';
+      '<form class="team-picker"><input type="search" placeholder="Team number or name" aria-label="Your team" autocomplete="off" spellcheck="false"></form><div class="search-results team-picks"></div><p class="account-muted" role="status"></p>' + (cancel ? '<button type="button" class="quiet-button" data-cancel>Cancel</button>' : '') + (globalThis.solarProfile?.session ? '' : '<button type="button" class="quiet-button" data-sign-in>Sign in</button>') + '</div>';
     const input = root.querySelector('input'), list = root.querySelector('.team-picks'), note = root.querySelector('[role=status]');
     const choose = async (number) => {
       note.textContent = 'Saving…';
@@ -318,6 +324,7 @@
     root.querySelector('form').onsubmit = (event) => { event.preventDefault(); const first = list.querySelector('[data-team]'); choose(first ? first.dataset.team : input.value); };
     list.onclick = (event) => { const row = event.target.closest('[data-team]'); if (row) choose(row.dataset.team); };
     root.querySelector('[data-cancel]')?.addEventListener('click', cancel);
+    root.querySelector('[data-sign-in]')?.addEventListener('click', (event) => { event.stopPropagation(); globalThis.solarProfile?.open(true); });
     input.focus();
     const search = () => {
       const text = input.value.trim().toLowerCase();
@@ -350,21 +357,20 @@
     return showing ||= draw().finally(() => { showing = undefined; });
   }
   async function draw() {
-    try { await globalThis.solarProfile?.connect(); } catch (error) { drawnFor = undefined; signedOut(error.message); return; }
-    const session = globalThis.solarProfile?.session;
+    const profile = globalThis.solarProfile;
+    if (!profile) return failed('Your dashboard could not load.');
+    if (profile.expected) { try { await profile.connect(); } catch (error) { drawnFor = undefined; signedOut(error.message); return; } }
+    const session = profile.session;
     // Opening the page asks several times at once; draw it once.
-    if (session && signature(session) === drawnFor && Date.now() - drawnAt < 60000 && root.childElementCount) return;
+    if (profile.team && signature(session) === drawnFor && Date.now() - drawnAt < 60000 && root.childElementCount) return;
     drawnFor = signature(session);
     drawnAt = Date.now();
-    if (!session) {
-      if (!location.hash) {        // the remembered sign-in has expired: back to the front page
-        try { localStorage.removeItem('solar-signed-in'); } catch {}
-        dispatchEvent(new HashChangeEvent('hashchange'));
-        return;
-      }
-      return signedOut('Sign in and pick your team.');
+    if (!session && !location.hash) {        // the remembered sign-in has expired: back to the front page
+      try { localStorage.removeItem('solar-signed-in'); } catch {}
+      dispatchEvent(new HashChangeEvent('hashchange'));
+      return;
     }
-    const team = String(session.user.user_metadata?.team || '').toUpperCase();
+    const {team} = profile;
     if (!team) return pickTeam();
     render(team).catch(() => failed('Your dashboard could not load.'));
   }
@@ -373,7 +379,7 @@
   // picker of someone choosing their first team.
   globalThis.solarProfile?.onChange((session) => {
     if (root.hidden || showing || signature(session) === drawnFor) return;
-    if (session && !session.user.user_metadata?.team && root.querySelector('.team-picker')) return;
+    if (!globalThis.solarProfile.team && root.querySelector('.team-picker')) return;
     show();
   });
   if (location.hash === '#account') show();

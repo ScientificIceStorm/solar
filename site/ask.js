@@ -329,8 +329,7 @@ function reply(asked, data) {
     }
     const waiting = '<div data-later><p class="answer-note">Looking it up…</p></div>';
     if (asked.topic === 'next' || asked.topic === 'events') return {link, html: card(title, waiting, link, 'Team page'), more: async (show) => {
-      const found = await recentApi('team', {seasonId: season, number, upcoming: 1}, 30).catch(() => null);
-      const events = (found?.events || []).filter((event) => !over(event)).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+      const found = await globalThis.solarLists.nextEvents(season, number), events = (found || []).filter((event) => !over(event));
       show(!found ? '<p>The list of its events could not load. Try again in a moment.</p>' : events.length ? eventRows(events.slice(0, 5), season) : '<p>No event planned yet.</p>');
       if (!events.length || Date.parse(events[0].start) < Date.now()) return;
       const outlook = M.outlook(events[0], await rosterOf(events[0].sku), board)?.get(number);
