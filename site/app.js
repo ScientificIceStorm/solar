@@ -2329,6 +2329,19 @@ function populateTeamSeasons(picker, season) {
 }
 
 // The team page's lower half: stats, a table of its events, who it met, and every match.
+// The team's own robot videos, and its page at the source of the results.
+function teamElsewhere(team, season) {
+  const league = isFtc(season) ? 'FTC' : isRecf(season) ? 'RECF' : 'VEX', outside = (url, label) => '<a target="_blank" rel="noopener" href="' + escape(url) + '">' + label + ' ↗</a>';
+  return outside('https://www.youtube.com/results?' + new URLSearchParams({search_query: '"' + team.number + '" ' + league + ' robot'}), 'Robot videos') +
+    (isFtc(season) ? outside('https://ftcscout.org/teams/' + encodeURIComponent(team.number), 'FTCScout') : isRecf(season) ? '' : outside('https://events.vex.com/teams/V5RC/' + encodeURIComponent(team.number), 'VEX Events'));
+}
+// The game's name joins the search once the season menu has it.
+document.addEventListener('click', (event) => {
+  const link = event.target.closest?.('.team-tools a[href*="youtube.com/results"]'), game = link && ($('teamSeason')?.selectedOptions[0]?.textContent.split(':')[1] || '').trim(), url = game && new URL(link.href);
+  if (!url || url.searchParams.get('search_query').endsWith(game)) return;
+  url.searchParams.set('search_query', url.searchParams.get('search_query') + ' ' + game);
+  link.href = url;
+}, true);
 const allTeamTabs = [['stats', 'Stats'], ['events', 'Events'], ['people', 'Partners & opponents'], ['watch', 'Watch'], ['matches', 'Matches']];
 let teamTabs = allTeamTabs;
 let teamTab = teamTabs.some(([key]) => key === stored('solar-team-tab')) ? stored('solar-team-tab') : 'stats';
@@ -2486,7 +2499,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     (team.teamName ? '<p class="team-name">' + escape(team.teamName) + '</p>' : '') + '<p>' +
     escape([team.organization, locationText(team.location)].filter(Boolean).join(' · ')) + '</p>' +
     '<div class="detail-actions">' + (eventCards.length && matches.some((match) => match.completed) ? '<button type="button" class="quiet-button hide-small" id="printTeam" title="The team’s season on one page, with room for notes">Print sheet</button><button type="button" class="quiet-button" id="teamPicture" title="The team’s season as a picture">Picture</button>' : '') + '<button type="button" class="quiet-button" data-share>Share</button><button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button></div></div>' +
-    '<p class="team-tools"><a href="/#insights/compare/' + encodeURIComponent(team.number) + '">Compare with another team</a><a href="/#insights/predict/' + encodeURIComponent(team.number) + '">Predict a match</a><a href="/#tools/matches/' + encodeURIComponent(team.number) + '">Search its matches</a></p>' +
+    '<p class="team-tools"><a href="/#insights/compare/' + encodeURIComponent(team.number) + '">Compare with another team</a><a href="/#insights/predict/' + encodeURIComponent(team.number) + '">Predict a match</a><a href="/#tools/matches/' + encodeURIComponent(team.number) + '">Search its matches</a>' + teamElsewhere(team, season) + '</p>' +
     '<section class="panel" id="officialStats"><div class="detail-toolbar"><h2>Season</h2><select id="teamSeason" aria-label="Season"></select></div>' +
     '<div class="stats season-stats">' + slot('solar', 'Solar rank') + (isFtc(season) ? '' : slot('skills', isRecf(season) ? 'Solo rank' : 'Skills rank')) + headline + '</div>' +
     '<details class="more-stats"><summary>More stats</summary><div class="stats">' + ratings +
