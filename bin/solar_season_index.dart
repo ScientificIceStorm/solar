@@ -678,7 +678,7 @@ Future<Map<String, Object>> _openSkillLeaderboard(
   );
   final eventCoverage = <int, Set<int>>{};
   final points = <int, (int, int, int)>{};
-  // Every result, also of matches with a robot missing, which do not count toward the rating.
+  // Every result, also where a robot was missing or a team disqualified.
   final results = <int, (int, int, int)>{};
   for (final row in analysis.rows.where((row) => row['completed'] == true)) {
     final match = MatchSummary.fromJson(row);
@@ -687,11 +687,11 @@ Future<Map<String, Object>> _openSkillLeaderboard(
     for (var i = 0; i < 2; i++) {
       final side = alliances[i];
       for (final team in side.teams) {
-        if (side.disqualifiedTeamIds.contains(team.id)) continue;
-        eventCoverage.putIfAbsent(team.id, () => {}).add(match.event.id);
         final (wins, losses, draws) = results[team.id] ?? (0, 0, 0);
         final lead = side.score - alliances[1 - i].score;
         results[team.id] = (wins + (lead > 0 ? 1 : 0), losses + (lead < 0 ? 1 : 0), draws + (lead == 0 ? 1 : 0));
+        if (side.disqualifiedTeamIds.contains(team.id)) continue;
+        eventCoverage.putIfAbsent(team.id, () => {}).add(match.event.id);
         final (scored, conceded, count) = points[team.id] ?? (0, 0, 0);
         points[team.id] = (
           scored + side.score,
