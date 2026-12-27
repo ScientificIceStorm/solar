@@ -352,3 +352,27 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 /* Four blocks under a calculator: side by side, or two and two. */
 @media(min-width:760px){.tool-more:has(>section:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr));row-gap:30px}}
 @media(min-width:1280px){.tool-more:has(>section:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr));column-gap:clamp(28px,3vw,64px)}}
+
+/* Gear ratios (gears.js). */
+.gears{display:grid;grid-template-columns:minmax(0,1fr);gap:26px}
+.gears-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:26px clamp(28px,5vw,96px);align-items:center}
+.gears-form label{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--s-line);font-size:16px}
+.gears-form label:last-child{border-bottom:0}
+.gears-form label>span:last-child:not(:first-child){display:flex;align-items:center;gap:10px}
+.gears-form small{width:36px;color:var(--s-muted);font-size:14px}
+.gears-form label:nth-child(2)>span:last-child{padding-right:46px}
+.gears-form input{box-sizing:border-box;width:104px;height:42px;padding:0 16px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font:600 17px Manrope,sans-serif;text-align:right}
+.gears-form input:focus{outline:2px solid var(--s-blue)}
+.gear-picture{display:block;width:100%;max-height:360px}
+.gear path{fill:var(--s-ink)}
+.gear-to path{fill:#f5b52e}
+.gear-hole{fill:var(--s-bg)}
+.gear{animation:gear-turn var(--turn) linear infinite}
+.gear-to{animation-direction:reverse}
+@keyframes gear-turn{to{transform:rotate(1turn)}}
+.gears-out [data-gears]{cursor:pointer}
+.gears-out [data-gears]:hover td{background:var(--s-chip)}
+.gears-out .gears-now td{color:var(--s-ink);font-weight:700}
+.gear-chosen::before{content:'';display:inline-block;width:8px;height:8px;margin-right:9px;border-radius:50%;background:var(--s-sun);vertical-align:1px}
+@media(prefers-reduced-motion:reduce){.gear{animation:none}}
+@media(max-width:760px){.gears-top{grid-template-columns:minmax(0,1fr)}.gears-picture{order:-1}.gear-picture{max-height:210px}}
