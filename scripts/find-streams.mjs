@@ -148,6 +148,12 @@ export function hole(video) {
   const gap = video.end && video.length ? Math.round((Date.parse(video.end) - Date.parse(video.start)) / 1000 - video.length) : 0;
   return Math.abs(gap) > 15 ? {gap, length: video.length} : {};
 }
+// A guess from a channel named after another state ("Oregon Robotics" for Hillsboro, Ohio), with no match to show for it.
+const STATES = ['Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut', 'Florida', 'Georgia', 'Hawaii', 'Idaho', 'Illinois', 'Indiana', 'Iowa', 'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland', 'Massachusetts', 'Michigan', 'Minnesota', 'Mississippi', 'Missouri', 'Montana', 'Nebraska', 'Nevada', 'New Hampshire', 'New Jersey', 'New Mexico', 'New York', 'North Carolina', 'North Dakota', 'Ohio', 'Oklahoma', 'Oregon', 'Pennsylvania', 'South Carolina', 'South Dakota', 'Tennessee', 'Texas', 'Utah', 'Vermont', 'Wisconsin', 'Wyoming'];
+export function otherState(video, event) {
+  const by = String(video.by || '').toLowerCase(), region = event?.location?.region;
+  return video.from === 'channel' && !video.linked && !video.placed && !video.matches && STATES.includes(region) && !by.includes(region.toLowerCase()) && STATES.some((state) => new RegExp('\\b' + state.toLowerCase() + '\\b').test(by));
+}
 // A stream that ran on other days than the event (often last year's, still linked), or stopped within ten
 // minutes without showing a match: sound checks and false starts.
 export function strayStream(video, event, placed = 0) {
@@ -415,7 +421,7 @@ async function main() {
   for (const list of found.values()) for (const video of list.values()) if (video.id) uses.set(video.id, (uses.get(video.id) || 0) + 1);
   const out = {season: Number(season), generated: new Date().toISOString(), swept, ...(official && {looked: today}), pages, channels: [...channels.keys()].sort(), filming, events: {}};
   for (const [sku, list] of [...found].sort(([a], [b]) => a.localeCompare(b))) {
-    const event = events.get(sku), keep = [...list.values()].filter((video) => !(event && strayStream(times[video.id], event, video.placed || video.matches || video.timed))).filter((video) => video.matches || video.placed > 9 || video.from === 'fans' || !(event && wrongVideo(video.title || '', event.name, event.start)) && !(uses.get(video.id) > 2)).map(({gone, ...video}) => gone ? {...video, gone} : video).sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0) || String(a.title || '').localeCompare(String(b.title || ''), 'en', {numeric: true}));
+    const event = events.get(sku), keep = [...list.values()].filter((video) => !otherState(video, event) && !(event && strayStream(times[video.id], event, video.placed || video.matches || video.timed))).filter((video) => video.matches || video.placed > 9 || video.from === 'fans' || !(event && wrongVideo(video.title || '', event.name, event.start)) && !(uses.get(video.id) > 2)).map(({gone, ...video}) => gone ? {...video, gone} : video).sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0) || String(a.title || '').localeCompare(String(b.title || ''), 'en', {numeric: true}));
     if (event && keep.length) out.events[sku] = keep;
   }
   await mkdir(dirname(file), {recursive: true});

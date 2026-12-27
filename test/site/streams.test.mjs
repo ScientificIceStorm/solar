@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {BEHIND, startClock, videoClocks, belongs, readFeed, readLink, titleFit, wrongVideo, youtubeApi, nearEvents, holds, clipMatch, strayStream} from '../../scripts/find-streams.mjs';
+import {BEHIND, startClock, videoClocks, belongs, readFeed, readLink, titleFit, wrongVideo, youtubeApi, nearEvents, holds, clipMatch, strayStream, otherState} from '../../scripts/find-streams.mjs';
 
 const event = (name, start, end = start) => ({name, start: start + 'T14:00:00Z', end: end + 'T23:00:00Z'});
 const video = (title, published) => ({title, published: published + 'T18:00:00Z'});
@@ -113,4 +113,12 @@ test('streams of other days and false starts are left out', () => {
   assert.equal(ran('2026-11-08T15:02:59Z', undefined), false, 'still running');
   assert.equal(strayStream({}, event), false, 'a plain upload has no start');
   assert.equal(strayStream({start: '2026-11-08T14:38:00Z', end: '2026-11-08T14:40:15Z'}, event, 1), false, 'it shows a match');
+});
+test('a channel named after another state needs matches to show for it', () => {
+  const ohio = {location: {region: 'Ohio'}}, video = {from: 'channel', by: 'Oregon Robotics'};
+  assert.equal(otherState(video, ohio), true);
+  assert.equal(otherState({...video, placed: 12}, ohio), false);
+  assert.equal(otherState({...video, linked: true}, ohio), false);
+  assert.equal(otherState(video, {location: {region: 'Oregon'}}), false);
+  assert.equal(otherState({...video, by: 'The Bionic Tigers'}, ohio), false);
 });
