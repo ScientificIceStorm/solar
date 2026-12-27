@@ -473,7 +473,7 @@ function ownOutlook(event, rows, board, mine, matches, title) {
     '<div class="outlook-lists">' + list('Likely partners', own.partners().slice(0, 5).map((row) => '<li>' + teamLink(row.number, season) + '<small>' + escape(past(row.number) || board.get(row.number)?.teamName || '') + '</small><b>' + likely(row.share) + '</b></li>')) +
     list('Teams to beat', rivals.map(([number, row]) => '<li>' + teamLink(number, season) + '<small>' + escape(past(number) || board.get(number)?.teamName || '') + '</small><b>' + likely(row.title) + '</b></li>')) + '</div></section>';
 }
-const likely = (value) => value < .01 ? '<1%' : Math.round(100 * value) + '%';
+const likely = (value) => value < .01 ? '<1%' : value > .99 ? '>99%' : Math.round(100 * value) + '%';
 function favoritesBlock(event, chance, board, mine) {
   if (!chance) return '';
   const rows = [...chance].sort((a, b) => b[1] - a[1]), shownRows = rows.slice(0, 10);

@@ -87,3 +87,6 @@
 .club-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin:0 0 22px;color:var(--s-muted)}
 .club-line small{margin:0;color:var(--s-muted);font-size:13.5px}
 .stats-page .toolbar .search-field{flex:0 1 420px}
+.coming-odds b{color:var(--s-ink);font-weight:600}
+.region-name .team-link{display:inline-block;max-width:clamp(290px,25vw,560px);overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+@media(max-width:600px){.region-name .team-link{max-width:150px}}

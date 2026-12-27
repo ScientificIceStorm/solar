@@ -1648,6 +1648,7 @@ async function loadTeamDetail(code, season, id) {
       const combined = new Map((data.events || []).map(event => [event.id, event]));
       for (const event of events || []) combined.set(event.id, event);
       renderTeamUpcoming(schedule, [...combined.values()], events === null);
+      upcomingChances(schedule, [...combined.values()], data.team.number, season);
     });
     const stats = $('officialStats');
     const awp = stats.querySelector('[data-season-awp]');
@@ -2559,7 +2560,7 @@ function renderTeamUpcoming(container, events, failed, loading = false) {
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   if (upcoming.length) {
     const rows = upcoming.map(event =>
-      '<li><a href="/event/' + encodeURIComponent(event.sku) + '"><span><strong>' + escape(shortEvent(event.name) || event.sku) +
+      '<li><a href="/event/' + encodeURIComponent(event.sku) + '" data-coming="' + escape(event.sku) + '"><span><strong>' + escape(shortEvent(event.name) || event.sku) +
       '</strong><small>' + escape([dateRange(event), locationText(event.location)].filter(Boolean).join(' · ')) +
       '</small></span><span aria-hidden="true">→</span></a></li>');
     const list = (items) => '<ul class="upcoming-list">' + items.join('') + '</ul>';
@@ -2569,6 +2570,21 @@ function renderTeamUpcoming(container, events, failed, loading = false) {
     container.innerHTML = '<p class="status">' + (loading ? 'Checking registrations…' :
       failed ? 'Upcoming registrations are temporarily unavailable.' : 'No upcoming competitions listed for this season.') + '</p>';
   }
+}
+
+// Who has signed up for a team's next events, and how far it is likely to get there.
+async function upcomingChances(container, events, number, season) {
+  const now = Date.now(), next = events.filter((event) => event.sku && Date.parse(event.start) > now).sort((a, b) => Date.parse(a.start) - Date.parse(b.start)).slice(0, 4);
+  if (!next.length || !isNewestSeason(season)) return;
+  const board = await solarScouting.seasonBoard(season);
+  await Promise.all(next.map(async (event) => {
+    const roster = await recentApi('event', {sku: event.sku, roster: 1}, 30).catch(() => []), numbers = Array.isArray(roster) ? roster.map((team) => team.number) : [];
+    const row = container.isConnected && container.querySelector('[data-coming="' + CSS.escape(event.sku) + '"] > span');
+    if (!row || numbers.length < 2 || row.querySelector('.coming-odds')) return;
+    const own = solarMatchday.outlook({...event, seasonId: Number(season)}, numbers, board)?.get(number), strong = numbers.filter((entry) => board?.get(entry)?.rank <= 100).length;
+    row.insertAdjacentHTML('beforeend', '<small class="coming-odds">' + [numbers.length + ' teams', strong && strong + ' of the top 100'].filter(Boolean).join(', ') +
+      (own ? ' · likely seed <b>' + solarMatchday.span(own) + '</b> · playoffs <b>' + solarMatchday.likely(own.picked) + '</b> · wins it <b>' + solarMatchday.likely(own.title) + '</b>' : '') + '</small>');
+  }));
 }
 
 const topNav = document.querySelector('.top-nav');
