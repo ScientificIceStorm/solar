@@ -228,3 +228,37 @@
 .code-dialog .qr{display:block;width:100%;border-radius:18px}
 .code-dialog p{margin:14px 0 0;color:var(--s-muted);font-size:15px}
 .code-steps{display:flex;align-items:center;justify-content:space-between;margin-top:10px}
+
+/* The video window: the matches before and after, and notes on a moment (film.js). */
+.film-steps{display:flex;gap:6px;margin-left:auto}
+.film-steps[hidden]{display:none}
+.replay-dialog header .film-steps button{width:auto;height:40px;padding:0 16px!important;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font-size:14px!important;font-weight:600;transition:background .2s}
+.replay-dialog header .film-steps button:hover:not(:disabled){background:var(--s-chip-hover)}
+.film-steps button:disabled{opacity:.4}
+.replay-dialog header .film-steps button[aria-pressed=true]{background:var(--s-on);color:var(--s-on-ink)}
+.film-notes{padding:0 24px 20px}
+.film-notes[hidden],.elsewhere .film-notes{display:none}
+.film-notes form{display:flex;align-items:center;gap:10px}
+.film-notes output{flex:none;min-width:40px;font-weight:600;font-variant-numeric:tabular-nums}
+.film-notes form>:is(input,select){height:42px;padding:0 16px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font:500 15px Manrope,sans-serif}
+.film-notes form>input{flex:1;min-width:0}
+.film-notes form>button{height:42px;padding:0 20px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font-size:15px;font-weight:600}
+.film-notes form>button:hover{background:var(--s-chip-hover)}
+.film-notes ul{margin:0;padding:0;list-style:none}
+.film-notes ul:not(:empty){margin-top:10px}
+.film-notes li{display:flex;align-items:baseline;gap:12px;padding:7px 0;font-size:15px}
+.film-notes li>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.film-notes li button{padding:0;border:0;background:none;color:var(--s-ink);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.film-notes li button:first-child{min-width:40px;text-align:left;text-decoration:underline;text-decoration-color:var(--s-line);text-underline-offset:4px}
+.film-notes .film-away{color:var(--s-muted);font-size:18px}
+@media(max-width:760px){
+  .film-notes{padding:0 16px 16px}
+  .film-notes form{flex-wrap:wrap}
+  .film-notes form>select{flex:1 1 70%}
+  .film-notes form>input{order:3;flex:1 1 60%}
+  .film-notes form>button{order:4}
+  .replay-dialog header:has(.film-steps:not([hidden])){flex-wrap:wrap}
+  .replay-dialog header:has(.film-steps:not([hidden])) strong{flex:1 1 60%}
+  .film-steps{order:3;flex-basis:100%;margin:0}
+  .replay-dialog header .film-steps button{flex:1}
+}

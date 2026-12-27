@@ -1261,7 +1261,7 @@ document.addEventListener('click', (event) => {
   if (!match) return;
   const own = eventOnPage && (!match.event || match.event.id === eventOnPage.event.id) && eventOnPage.standings.length ? eventOnPage : null;
   const about = {season, event: eventOf(match), standings: own?.standings};
-  if (match.replay) openReplay(match.replay, {match, about, autoplay: false}); else solarTools.matchCard(match, about);
+  if (match.replay) { listFilms(row); openReplay(match.replay, {match, about, autoplay: false}); } else solarTools.matchCard(match, about);
 });
 
 // On a phone the tabs run off the side: the open one is brought to the middle.
@@ -2766,7 +2766,7 @@ async function tickReplay() {
   const session = replaySession;
   if (!replayController || replayDragging) return;
   const now = await replayNow();
-  if (session === replaySession && !replayDragging) showClock(now - replayStart);
+  if (session === replaySession && !replayDragging) { showClock(now - replayStart); solarFilm.tick(now - replayStart); }
 }
 async function applyReplaySpeed(rate) {
   if (!replayController) return;
@@ -2802,7 +2802,7 @@ $('replaySpeed').addEventListener('click', (event) => { const button = event.tar
 replaySeek.addEventListener('input', () => { replayDragging = true; showClock(Number(replaySeek.value)); });
 replaySeek.addEventListener('change', () => { replayDragging = false; if (replayUrl) seekReplay(replayStart + Number(replaySeek.value)); });
 replayDialog.addEventListener('keydown', (event) => {
-  if (event.target === replaySeek || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+  if (event.target.matches('input, select') || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
   event.preventDefault();
   shiftReplay(event.key === 'ArrowLeft' ? -5 : 5);
 });
@@ -2813,14 +2813,26 @@ document.addEventListener('click', (event) => {
     if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) link.click();
   }
   const button = event.target.closest('[data-replay]');
-  if (!button) return;
+  if (button) playShown(button);
+});
+// Plays the video of a button on the page, or of an entry in the list of its neighbors.
+function playShown(button) {
   const {match, season} = matchesShown.get(button.dataset.replayMatch) || {};
   // Known to play only on YouTube: straight there, at the second the match starts.
   const place = solarWatch.placeOf(button.dataset.replay);
   if (place && !place.vimeo && solarWatch.outside.has(place.id)) { solarWatch.openOutside(place.id, place.at); return; }
   const page = match && eventOnPage && (!match.event || match.event.id === eventOnPage.event.id) ? eventOnPage : null;
+  if (button.isConnected) listFilms(button);
   openReplay(button.dataset.replay, {title: button.dataset.matchTitle, match, about: {season, event: match && eventOf(match), standings: page?.standings.length ? page.standings : undefined}});
-});
+}
+// Every video beside [element] that can play here, for Previous and Next.
+function listFilms(element) {
+  solarFilm.place([...(element.closest('[data-team-section], [data-event-section], main') || document).querySelectorAll('[data-replay]')].map((button) => {
+    const {match} = matchesShown.get(button.dataset.replayMatch) || {}, place = solarWatch.placeOf(button.dataset.replay);
+    return match && !(place && !place.vimeo && solarWatch.outside.has(place.id)) ? {id: String(match.id), time: Date.parse(match.started || match.scheduled || '') || 0, dataset: {...button.dataset}} : null;
+  }).filter(Boolean));
+}
+solarFilm.wire();
 // The window with a match's video. With [match], its score, prediction and teams stand beside it.
 function openReplay(address, {title, match, about, autoplay = true} = {}) {
   if (!startReplay(address, autoplay)) return;
@@ -2829,6 +2841,8 @@ function openReplay(address, {title, match, about, autoplay = true} = {}) {
   replayDialog.classList.toggle('with-match', Boolean(match));
   summary.hidden = more.hidden = !match;
   replayDialog.scrollTop = 0;
+  const film = match && eventOf(match);
+  solarFilm.open(match ? {id: String(match.id), sku: film?.sku || '', name: shortMatch(match), event: film?.name || '', season: Number(about.season), sides: new Map((match.alliances || []).flatMap((side) => side.teams.map((team) => [team.number, side.color]))), play: playShown, seek: (seconds) => { seekReplay(replayStart + seconds); replayController?.play(); }} : null);
   if (!match) { summary.token = null; return; }
   solarTools.matchReport({summary, more, open: () => replayDialog.open, jump: (video, second) => {
     if (solarWatch.outside.has(video) || replayDialog.classList.contains('elsewhere')) { solarWatch.openOutside(video, second); return; }

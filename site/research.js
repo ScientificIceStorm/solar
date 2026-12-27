@@ -520,6 +520,11 @@ function written(season) {
     const list = read(key, {marks: {}, notes: {}});
     for (const [number, text] of Object.entries(list.notes || {})) if (String(text).trim()) { const team = of(number); if (!team.events.has(sku)) team.events.set(sku, ''); team.notes.push({text: String(text), sku, at: 0}); }
   }
+  for (const key of keysWith('solar-film:')) {
+    const sku = key.slice(11), book = globalThis.solarFilm.load(sku);
+    if (leagueOf(book.season) !== league) continue;
+    for (const note of book.notes) if (note.t) { const team = of(note.t); team.events.set(sku, team.events.get(sku) || book.name || sku); team.notes.push({text: note.m + ' at ' + globalThis.solarFilm.clock(note.at) + ': ' + note.n, sku, at: note.w}); team.last = Math.max(team.last, note.w); }
+  }
   for (const team of teams.values()) { const seen = S.sum(team.points.map(([, times]) => times)); team.average = seen ? S.sum(team.points.map(([value, times]) => value * times)) / seen : null; }
   return teams;
 }
@@ -538,7 +543,7 @@ function notebook(body, season) {
   function show() {
     const words = state.find.trim().toLowerCase(), rows = [...written(season).values()].filter((team) => (state.can === '' || team.can.has(Number(state.can))) && (!words || (team.number + ' ' + (board?.get(team.number)?.teamName || '') + ' ' + team.notes.map((note) => note.text).join(' ')).toLowerCase().includes(words)));
     const nameOf = (sku, name) => shortEvent(name || names?.get(sku) || sku);
-    out.innerHTML = !total() ? '<div class="empty-note"><p>Notes you take on an event’s <b>Scout</b> tab and in its pick list are collected here, for every event at once.</p><a class="solid-button" href="/#events">Choose an event</a></div>' : !rows.length ? status('No notes fit.') : S.table(rows, [
+    out.innerHTML = !total() ? '<div class="empty-note"><p>Notes you take on an event’s <b>Scout</b> tab, in its pick list and on match videos are collected here, for every event at once.</p><a class="solid-button" href="/#events">Choose an event</a></div>' : !rows.length ? status('No notes fit.') : S.table(rows, [
       {...C.teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + escape(board?.get(row.number)?.teamName || '') + '</small>'},
       {key: 'solar', label: 'Solar rank', low: true, sort: (row) => board?.get(row.number)?.rank || null, format: (row) => board?.get(row.number)?.rank ? '#' + count(board.get(row.number).rank) : '—'},
       {key: 'matches', label: 'Matches', title: 'Matches you noted', format: (row) => row.matches || '—'},
@@ -567,7 +572,7 @@ function notebook(body, season) {
   show();
   Promise.all([C.seasonBoard(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]).then(([ranks, events]) => { if (!body.isConnected) return; board = ranks; names = new Map((events || []).map((entry) => [entry.sku, entry.name])); show(); });
 }
-const copy = () => ({solarNotebook: 1, books: Object.fromEntries(keysWith('solar-scout:').map((key) => { const book = globalThis.solarScout.load(key.slice(12)); return [key.slice(12), {name: book.name, season: book.season, notes: globalThis.solarScout.pack(book)}]; })), picks: Object.fromEntries(keysWith('solar-picks:').map((key) => [key.slice(12), globalThis.solarTools.packPicks(globalThis.solarTools.savedPicks({sku: key.slice(12)}))]))});
+const copy = () => ({solarNotebook: 1, films: Object.fromEntries(keysWith('solar-film:').map((key) => [key.slice(11), globalThis.solarFilm.load(key.slice(11))])), books: Object.fromEntries(keysWith('solar-scout:').map((key) => { const book = globalThis.solarScout.load(key.slice(12)); return [key.slice(12), {name: book.name, season: book.season, notes: globalThis.solarScout.pack(book)}]; })), picks: Object.fromEntries(keysWith('solar-picks:').map((key) => [key.slice(12), globalThis.solarTools.packPicks(globalThis.solarTools.savedPicks({sku: key.slice(12)}))]))});
 // Adds a saved copy to what is here. Every piece goes through the same checks as a shared link.
 function take(data) {
   const Scout = globalThis.solarScout, T = globalThis.solarTools, code = (sku) => /^[A-Za-z0-9-]{4,40}$/.test(sku), changed = new Set();
@@ -584,6 +589,12 @@ function take(data) {
     const own = T.savedPicks({sku}), marks = {...other.marks, ...own.marks}, notes = {...other.notes, ...own.notes};
     if (Object.keys(marks).length === Object.keys(own.marks).length && Object.keys(notes).length === Object.keys(own.notes).length) continue;
     write('solar-picks:' + sku, {...own, mine: own.mine || other.mine, marks, notes});
+    changed.add(sku);
+  }
+  for (const [sku, other] of Object.entries(data.films || {}).slice(0, 500)) {
+    const Film = globalThis.solarFilm, own = code(sku) && Film.load(sku);
+    if (!own || !Film.join(own, other)) continue;
+    Film.store(sku, {...own, season: own.season || Number(other.season) || null, name: own.name || String(other.name || '').slice(0, 200)});
     changed.add(sku);
   }
   return changed.size;

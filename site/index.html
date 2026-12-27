@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/styles.css?v=3e6d23e8d2">
   <link rel="stylesheet" href="/stats.css?v=4008e539b4">
   <link rel="stylesheet" href="/toolbox.css?v=1fe7a90d5c">
-  <link rel="stylesheet" href="/scout.css?v=55d15944a5">
+  <link rel="stylesheet" href="/scout.css?v=f00342639d">
   <link rel="stylesheet" href="/chrome.css?v=e538ab261e">
   <link rel="stylesheet" href="/footer.css?v=aeb7109cc1">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
@@ -29,8 +29,9 @@
   <script src="/planner.js?v=337154eacc" defer></script>
   <script src="/practice.js?v=996f69a040" defer></script>
   <script src="/pit.js?v=f8fb4222ef" defer></script>
-  <script src="/research.js?v=d90c56927d" defer></script>
+  <script src="/research.js?v=9720ce3642" defer></script>
   <script src="/toolbox.js?v=b0a2b4ba25" defer></script>
+  <script src="/film.js?v=daeb4de9b6" defer></script>
   <script src="/qr.js?v=3777e5684e" defer></script>
   <script src="/bigscreen.js?v=a31847e8f7" defer></script>
   <script src="/shifts.js?v=61d4b0235c" defer></script>
@@ -48,7 +49,7 @@
   <script src="/ask.js?v=b03240df62" defer></script>
   <script src="/watch.js?v=4e2b9b3ebe" defer></script>
   <script src="/months.js?v=3d13f4490b" defer></script>
-  <script src="/app.js?v=4581539c11" defer></script>
+  <script src="/app.js?v=a1364c594b" defer></script>
   <script src="/profile.js?v=0714a4a403" defer></script>
   <script src="/account.js?v=2451e34148" defer></script>
 </head>
@@ -224,7 +225,7 @@
     <div id="matchMore" class="match-more"></div>
   </dialog>
   <dialog id="replayDialog" class="replay-dialog" aria-labelledby="replayTitle">
-    <header><strong id="replayTitle">Match replay</strong><button type="button" id="closeReplay" aria-label="Close replay">×</button></header>
+    <header><strong id="replayTitle">Match replay</strong><span id="filmSteps" class="film-steps" hidden><button type="button" id="filmOn" aria-pressed="false" title="Go on to the next match by itself">Play all</button><button type="button" id="filmBack">Previous</button><button type="button" id="filmNext">Next</button></span><button type="button" id="closeReplay" aria-label="Close replay">×</button></header>
     <div class="replay-body">
     <div class="replay-main">
     <iframe id="replayPlayer" title="Match replay" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
@@ -245,6 +246,10 @@
         <a id="replayExternal" target="_blank" rel="noopener">YouTube ↗</a>
       </div>
     </div>
+    <section id="filmNotes" class="film-notes" aria-label="Your notes on this video" hidden>
+      <form id="filmForm" autocomplete="off"><output id="filmAt">0:00</output><select id="filmTeam" aria-label="About"></select><input id="filmText" type="text" maxlength="300" placeholder="Note this moment" aria-label="Note"><button type="submit">Save</button></form>
+      <ul id="filmList"></ul>
+    </section>
     </div>
     <aside id="replaySummary" class="match-summary" aria-label="Score and prediction" hidden></aside>
     </div>
