@@ -1,8 +1,8 @@
-// Keeps the site usable where the Wi-Fi is not. Everything still comes from the network first, so
+// Keeps the site usable where the Wi-Fi is not. Pages and results come from the network first, so
 // nobody online ever sees an old copy; what this browser opened before is only used when the
-// network fails. ScoutVision, Vision UI and the app page are left alone.
-const PAGES = 'solar-pages-1', DATA = 'solar-data-1';
-const LIMITS = {[PAGES]: 80, [DATA]: 90};
+// network fails. Scripts and styles whose link names their contents are kept and used at once. ScoutVision, Vision UI and the app page are left alone.
+const PAGES = 'solar-pages-1', DATA = 'solar-data-1', FILES = 'solar-files-1';
+const LIMITS = {[PAGES]: 80, [DATA]: 90, [FILES]: 120};
 const API = /^\/api\/(seasons|openskill|ratings|trends|team-stats|matches|form|odds|progress|streams|parts|awards|events|event|team|skills)$/;
 const APART = /^\/(scoutvision|vision-ui|app|data|api|licenses)(\/|$)/;
 
@@ -13,6 +13,32 @@ async function keep(name, key, response) {
   for (const old of keys.slice(0, Math.max(0, keys.length - LIMITS[name]))) await cache.delete(old);
 }
 
+// The code in a link is made from the file's contents (scripts/stamp.mjs). A server that still answers with
+// the file from before a publish gives a different code, and that answer is not kept.
+const codeOf = (url) => /^\?v=([0-9a-f]{10})$/.exec(url.search)?.[1];
+async function keepFile(key, code, response) {
+  const text = (await response.clone().text()).replace(/\r/g, ''), sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('2' + text)));
+  if (![...sum].map((byte) => byte.toString(16).padStart(2, '0')).join('').startsWith(code)) return false;
+  const cache = await caches.open(FILES), path = key.split('?')[0];
+  await cache.put(key, response);
+  // One version of each file is enough.
+  for (const old of await cache.keys()) { const url = new URL(old.url || old, self.location.origin); if (url.pathname === path && url.pathname + url.search !== key) await cache.delete(old); }
+  return true;
+}
+async function file(event, key, code) {
+  const saved = await caches.open(FILES).then((cache) => cache.match(key)).catch(() => undefined);
+  if (saved) return saved;
+  try {
+    const response = await fetch(event.request);
+    if (response.ok && !response.redirected && response.type === 'basic') { const copy = response.clone(); event.waitUntil(keepFile(key, code, copy).catch(() => {})); }
+    return response;
+  } catch (error) {
+    const other = await caches.open(PAGES).then((cache) => cache.match(key)).catch(() => undefined);
+    if (!other) throw error;
+    return other;
+  }
+}
+
 // The front page also draws every team and event, so it is saved once, with the files it uses.
 async function saveShell() {
   const page = await fetch('/', {cache: 'no-cache'});
@@ -20,8 +46,8 @@ async function saveShell() {
   const files = [...(await page.clone().text()).matchAll(/(?:src|href)="(\/[^"/][^"]*\.(?:js|css|svg|woff2)(?:\?[^"]*)?)"/g)].map((match) => match[1]);
   await keep(PAGES, '/', page);
   await Promise.all([...new Set([...files, '/manrope.woff2'])].map(async (file) => {
-    const response = await fetch(file).catch(() => null);
-    if (response?.ok) await keep(PAGES, file, response);
+    const code = codeOf(new URL(file, self.location.origin)), response = await fetch(file).catch(() => null);
+    if (response?.ok && !(code && await keepFile(file, code, response.clone()).catch(() => false))) await keep(PAGES, file, response);
   }));
 }
 
@@ -73,7 +99,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (API.test(url.pathname)) { event.respondWith(data(event)); return; }
   if (APART.test(url.pathname)) return;
-  if (request.mode === 'navigate') event.respondWith(page(event, /^\/(team|event)\//.test(url.pathname) ? '/' : url.pathname));
+  const code = ['script', 'style'].includes(request.destination) && codeOf(url);
+  if (code) event.respondWith(file(event, url.pathname + url.search, code));
+  else if (request.mode === 'navigate') event.respondWith(page(event, /^\/(team|event)\//.test(url.pathname) ? '/' : url.pathname));
   else if (['script', 'style', 'font', 'image', 'manifest'].includes(request.destination)) event.respondWith(page(event, url.pathname + url.search));
 });
 

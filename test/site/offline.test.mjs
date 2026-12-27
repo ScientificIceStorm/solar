@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -16,7 +17,7 @@ function worker(network) {
     },
   };
   const self = {addEventListener: (name, handler) => { handlers[name] = handler; }, location: {origin: 'https://solar.test'}, clients: {claim: async () => {}}, skipWaiting: async () => {}};
-  vm.runInNewContext(read('sw.js'), {self, caches, fetch: network, URL, Response, setTimeout, clearTimeout, Promise});
+  vm.runInNewContext(read('sw.js'), {self, caches, fetch: network, URL, Response, setTimeout, clearTimeout, Promise, TextEncoder, crypto});
   const ask = async (path, extra = {}) => {
     const waits = [];
     let answer;
@@ -59,4 +60,18 @@ test('the season files the research tools use are kept as well', async () => {
   for (const file of ['matches', 'progress', 'form', 'odds', 'team-stats']) await ask('/api/' + file + '?seasonId=204');
   online = false;
   for (const file of ['matches', 'progress', 'form', 'odds', 'team-stats']) assert.equal((await ask('/api/' + file + '?seasonId=204')).status, 200, file);
+});
+
+test('a file whose link names its contents is asked for once, and an old answer is not kept', async () => {
+  const code = (text) => createHash('sha256').update('2' + text.replace(/\r/g, '')).digest('hex').slice(0, 10), basic = (text) => Object.defineProperties(new Response(text), {type: {value: 'basic'}, clone: {value: () => basic(text)}});
+  let body = 'old', asked = 0;
+  const {ask, stores} = worker(async () => { asked++; return basic(body); }), as = {destination: 'script'}, link = '/app.js?v=' + code('new\n');
+  assert.equal(await (await ask(link, as)).text(), 'old');
+  body = 'new\r\n';
+  assert.equal(await (await ask(link, as)).text(), 'new\r\n');
+  assert.equal(await (await ask(link, as)).text(), 'new\r\n');
+  assert.equal(asked, 2);
+  body = 'newer';
+  await ask('/app.js?v=' + code('newer'), as);
+  assert.deepEqual([...stores.get('solar-files-1').keys()], ['/app.js?v=' + code('newer')]);
 });
