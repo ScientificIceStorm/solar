@@ -2081,7 +2081,7 @@ function renderEvent(data, loadExtras) {
     const empty = section === 'standings' ? !standings.length : !matches.length;
     const noneYet = Date.parse(event.end || event.start) + 2 * 864e5 < Date.now() ? 'The results have not arrived yet.' : 'No matches yet.';
     const agenda = empty && !matches.length && ['standings', 'matches'].includes(section) && Date.parse(event.end || event.start) + 864e5 > Date.now() ? solarAgenda.schedule(event, information?.sections?.find(({title}) => title === 'Agenda')?.text) : '';
-    const page = (bare && section === 'roster' ? '<p class="status">No match results were posted.</p>' : '') + '<div class="' + (section === 'information' ? '' : ['stats', 'advance'].includes(section) ? 'stats-page ' : 'panel ') +
+    const page = (bare && section === 'roster' ? '<p class="status">No match results were posted.</p>' : '') + '<div class="' + (section === 'information' ? '' : ['stats', 'advance', 'skills'].includes(section) ? 'stats-page ' : 'panel ') +
       (animate ? 'event-section-enter' : '') + '">' +
       (data.matchesStale && ['matches', 'bracket'].includes(section) ?
         '<p class="status" role="status">' + (matches.length
