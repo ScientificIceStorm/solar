@@ -116,6 +116,7 @@ function open(body, season, args = []) {
   function showTeams() {
     const own = plan().teams;
     sides.innerHTML = [0, 2].map((from) => '<div class="' + SIDES[from] + '">' + [from, from + 1].map((at) => T.field(at, own[at], board, TITLE[SIDES[at]] + ' ' + (at % 2 + 1))).join('') + '</div>').join('');
+    sides.querySelectorAll('input').forEach((input) => { input.placeholder = 'Team'; });
     T.wireFields(sides, board, (slot, value) => { own[slot] = tidy(value); store(); document.activeElement?.blur(); showName(); showTeams(); if (value) sides.querySelector('.team-field input:placeholder-shown')?.focus(); });
     tokens.forEach((token, at) => { token.querySelector('b').textContent = nameOf(at); token.classList.toggle('named', nameOf(at).length > 2); token.setAttribute('aria-label', TITLE[SIDES[at]] + ' robot ' + nameOf(at) + '. Drag to move, tap to turn'); });
     const known = own.map((number) => number && S.teamOf(board, number)), all = board && known.every(Boolean) && new Set(own).size === 4, chance = all ? S.winChance(known.slice(0, 2), known.slice(2)) : null, scores = all ? T.likelyScores(known.slice(0, 2), known.slice(2), board) : [];

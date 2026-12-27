@@ -841,3 +841,4 @@ dialog[open]::backdrop{opacity:1}
 .path-spots li:last-child{border:0}
 .path-spots b{grid-column:1/-1;font-size:20px;font-weight:600}
 .path-spots span,.path-spots small{color:var(--s-muted);font-size:14.5px}
+@media(max-width:1000px){.my-next .my-days{text-align:left}}
