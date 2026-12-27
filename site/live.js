@@ -43,6 +43,12 @@ function row({event, now, video}, season) {
     '<ol class="live-matches next" aria-label="Next matches">' + (now.next.length ? now.next.map((match) => ahead(match, season)).join('') : '') + '</ol></article>';
 }
 let turn = 0, again;
+// The same odds as on the event's own page.
+async function marked(matches, season) {
+  if (!matches) return;
+  await globalThis.solarScouting.seasonChances(season).catch(() => null);
+  globalThis.solarScouting.markChances(matches, season);
+}
 // Fills [root] with the events of [season] on now, and keeps it up to date.
 async function open(root, season, calendar) {
   const own = ++turn;
@@ -68,6 +74,7 @@ async function open(root, season, calendar) {
       const waiting = playing.size ? list.filter((event) => playing.has(event.sku)) : [...list];
       const work = async () => { for (let event = waiting.shift(); event; event = waiting.shift()) {
         const data = await recentApi('event', {sku: event.sku}, .5).catch(() => null);
+        await marked(data?.matches, season);
         if (own !== turn) return;
         const now = data?.matches && standing(data.matches);
         if (now) playing.set(event.sku, now); else if (data?.matches) playing.delete(event.sku);
@@ -88,5 +95,5 @@ function lines(matches, season) {
   return last || next ? '<ol class="live-matches">' + (last ? result(last, season) : '') + (next && !next.completed ? ahead(next, season) : '') + '</ol>' : '';
 }
 const close = () => { turn++; clearTimeout(again); };
-return {open, close, candidates, standing, lines};
+return {open, close, candidates, standing, lines, marked};
 })();

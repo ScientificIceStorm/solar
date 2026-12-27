@@ -6,11 +6,12 @@ const ROUNDS = ['practice', 'qualification', 'round128', 'round64', 'round32', '
 const PAGE = 12000;
 let open, data;
 const time = (match) => { const at = Date.parse(match.scheduled || ''); return at ? new Date(at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : ''; };
-// The matches left in the order they will be played, and the ones scored, newest first.
+// The matches left in the order they will be played, and the ones scored, newest first. Playoff matches are
+// posted without a time until they start.
 function order(matches) {
   const place = (match) => [ROUNDS.indexOf(match.round), match.instance ?? 0, match.matchNumber ?? 0];
-  const sorted = matches.filter((match) => match.round !== 'practice' && match.alliances.some((side) => side.teams.length)).map((match) => ({match, place: place(match), at: Date.parse(match.started || match.scheduled || '') || 0}))
-    .sort((a, b) => a.place[0] - b.place[0] || (a.place[0] === 1 ? 0 : a.at - b.at) || a.place[1] - b.place[1] || a.place[2] - b.place[2]).map((entry) => entry.match);
+  const sorted = matches.filter((match) => match.round !== 'practice' && match.alliances.some((side) => side.teams.length)).map((match) => ({match, place: place(match), at: Date.parse(match.started || match.scheduled || '') || (match.completed ? 0 : Infinity)}))
+    .sort((a, b) => a.place[0] - b.place[0] || (a.place[0] === 1 || a.at === b.at ? 0 : a.at - b.at) || a.place[1] - b.place[1] || a.place[2] - b.place[2]).map((entry) => entry.match);
   const last = sorted.findLastIndex((match) => match.completed), done = sorted.filter((match) => match.completed);
   // A match skipped long ago is not "next".
   const left = sorted.filter((match, at) => !match.completed && (at > last || last - at < 4));

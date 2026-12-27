@@ -667,8 +667,9 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 .live-matches.next li{grid-template-columns:44px minmax(0,1fr) 44px minmax(0,1fr) 68px}
 .live-matches li>span:nth-child(2){text-align:right}
 @media(max-width:459px){.live-matches li>span{width:min-content}.live-matches li>span:nth-child(2){justify-self:end}}
-@media(min-width:460px){.live-matches li>span{white-space:nowrap}.live-event .live-matches.next li{grid-template-columns:40px minmax(max-content,1fr) 40px minmax(max-content,1fr) 60px;gap:8px}}
+@media(min-width:460px){.live-matches li>span{white-space:nowrap}.live-event .live-matches li{grid-template-columns:52px minmax(max-content,1fr) 74px minmax(max-content,1fr);gap:8px}.live-event .live-matches.next li{grid-template-columns:52px minmax(max-content,1fr) 40px minmax(max-content,1fr) 60px;gap:8px}}
 .live-matches b{font-weight:600;text-align:center}
+.live-matches .match-label{font-size:16px}
 .live-matches .lost{color:var(--s-muted)}
 .live-matches small{margin:0;color:var(--s-muted);font-size:13px;text-align:right;white-space:nowrap}
 .live-matches .fresh{animation:live-fresh 2.4s var(--s-ease,ease-out)}

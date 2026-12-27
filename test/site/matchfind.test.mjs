@@ -24,5 +24,7 @@ test('up next is the first match after the last one played', () => {
   assert.equal(upNext(list).id, 4);
   assert.equal(upNext(list.map((match) => ({...match, completed: false}))), null);
   assert.equal(upNext(list.map((match) => ({...match, completed: true}))), null);
+  const final = (id, completed) => ({...game(id, ['1A'], ['2B'], 60, completed, 'semifinals'), scheduled: null, ...(completed ? {started: new Date(36e5).toISOString()} : {})});
+  assert.equal(upNext([...list.map((match) => ({...match, completed: true})), final(20, true), final(21, false), final(22, false)]).id, 21);
   assert.ok(!bar('E', null, '').includes('data-up-next') && bar('E', list[3], '').includes('Up next: Q4'));
 });

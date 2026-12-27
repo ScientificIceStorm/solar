@@ -67,6 +67,7 @@ async function open(root, season, events, args = []) {
       const {sku} = tile.dataset, event = known.get(sku), on = event && during(event);
       if (!on && tile.querySelector('.wall-now').childElementCount) return;
       const data = await recentApi('event', {sku}, on ? .5 : 30).catch(() => null);
+      await globalThis.solarLive.marked(data?.matches, season);
       if (alive() && tile.dataset.sku === sku && data?.matches) { const html = globalThis.solarLive.lines(data.matches, season); if (tile.said !== html) tile.querySelector('.wall-now').innerHTML = tile.said = html; }
     }));
     if (alive()) again = setTimeout(look, 45000);

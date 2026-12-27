@@ -1,6 +1,6 @@
 // The bar over an event's matches: find a team or a match in the list, and jump to the one that is up next.
 globalThis.solarMatchFind = (() => {
-const asked = {event: '', text: ''}, timeOf = (match) => Date.parse(match.started || match.scheduled || '');
+const asked = {event: '', text: ''}, timeOf = (match) => Date.parse(match.started || match.scheduled || '') || Infinity;
 // The matches [text] is about: a match name, the start of a team number, or part of a team name. Null keeps all.
 function finds(matches, text, nameOf = () => '') {
   const want = text.trim().toUpperCase();
@@ -10,9 +10,10 @@ function finds(matches, text, nameOf = () => '') {
   const exact = matches.filter((match) => shortMatch(match).toUpperCase() === want);
   return new Set((exact.length ? exact : matches.filter((match) => match.alliances.some((side) => side.teams.some((team) => said(team.number))))).map((match) => String(match.id)));
 }
-// The first match after the last one played. A match that was skipped earlier in the day is not up next.
+// The first match after the last one played. A match that was skipped earlier in the day is not up next, and
+// playoff matches are posted without a time.
 function upNext(matches) {
-  const order = matches.filter((match) => match.round !== 'practice' && match.round !== 'none' && Number.isFinite(timeOf(match))).sort((a, b) => timeOf(a) - timeOf(b));
+  const order = matches.filter((match) => match.round !== 'practice' && match.round !== 'none' && !(match.completed && timeOf(match) === Infinity)).sort((a, b) => timeOf(a) === timeOf(b) ? 0 : timeOf(a) - timeOf(b));
   const last = order.findLastIndex((match) => match.completed);
   return last < 0 ? null : order.slice(last + 1).find((match) => !match.completed) || null;
 }
