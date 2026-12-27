@@ -28,6 +28,12 @@ Map<String, Map<String, Object?>> solarTrends({
           rating: ((row['skill'] as Map?)?['rating'] as num?)?.toDouble(),
         ),
   };
+  // How strong each team is over the whole season (bin/solar_strength.dart), for matches to come.
+  final strengths = {
+    for (final row in board)
+      if ((row['teamNumber'], row['strength']) case (final String number, final num strength))
+        number.toUpperCase(): strength.toDouble(),
+  };
   final byId = {for (final event in events) event.id: event};
   final matches = <_Played>[
     for (final row in rows)
@@ -336,7 +342,7 @@ Map<String, Map<String, Object?>> solarTrends({
           team: teams[team]!.toList(autoPoints[team]),
       },
     },
-    'form': {'season': season, ...form.toJson()},
+    'form': {'season': season, ...form.toJson(strengths)},
     'odds': {'season': season, 'red': _packedOdds(matches)},
     'progress': () {
       // Teams as event index, day index, value in thousandths, event index, …
@@ -653,8 +659,9 @@ class SolarForm {
   static double _value(List<_Form> side) => side.fold(0, (sum, team) => sum + team.value);
   static double _doubt(List<_Form> side) => side.fold(0, (sum, team) => sum + team.doubt);
 
-  /// Team → its value and doubt in thousandths, and the hour it last played (since 1970).
-  Map<String, Object?> toJson() => {
+  /// Team → its value and doubt in thousandths, the hour it last played (since 1970), and its
+  /// strength in thousandths when [strengths] has it.
+  Map<String, Object?> toJson([Map<String, double> strengths = const {}]) => {
     'usual': _round(_usual),
     'teams': {
       for (final team in _teams.keys.toList()..sort())
@@ -662,6 +669,7 @@ class SolarForm {
           (_teams[team]!.value * 1000).round(),
           (_teams[team]!.doubt * 1000).round(),
           _teams[team]!.at.millisecondsSinceEpoch ~/ Duration.millisecondsPerHour,
+          if (strengths[team] case final strength?) (strength * 1000).round(),
         ],
     },
   };

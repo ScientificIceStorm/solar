@@ -22,7 +22,7 @@ endorsed by VEX Robotics, the REC Foundation or RobotEvents.
 **Website**
 
 - World Skills leaderboards with season, grade, region and team filters
-- Team rankings from season OpenSkill ratings, and side-by-side comparison of
+- Team rankings from every match of the season and how good the opponents were, and side-by-side comparison of
   up to four teams, including OPR, DPR and CCWM estimates where available
 - Team profiles and per-event scouting reports
 - Event calendar, U.S. event map, and division pages with standings, schedules

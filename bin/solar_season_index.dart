@@ -163,12 +163,75 @@ Map<int, double> _percentiles(Map<int, double> values) {
   return result;
 }
 
+/// Every team's strength this season (see [solarStrengths]), kept until the matches change.
+final _strengths = <int, (String, Map<int, SolarStrength>)>{};
+
+Future<Map<int, SolarStrength>> _seasonStrengths(
+  SolarApi api,
+  int season,
+  List<EventSummary> events,
+  Iterable<MatchSummary> matches,
+) async {
+  // Areas and Skills come from both grades' lists, whichever list is being ranked.
+  final teams = <int, Map<String, dynamic>>{};
+  for (final grade in _gradeLevels.take(2)) {
+    try {
+      for (final row in await _skillsRows(api, season, grade)) {
+        if (row['teamId'] case final int id) teams[id] = row;
+      }
+    } on Exception {
+      // Teams without an area are compared as one group.
+    }
+  }
+  final played = <StrengthMatch>[
+    for (final match in matches)
+      if (match.round != MatchRound.practice && match.alliances.length == 2 && match.hasPostedResult)
+        if (match.started ?? match.scheduled case final DateTime at)
+          if (match.alliances.where((side) => side.color.toLowerCase() == 'red').firstOrNull case final red?)
+            if (match.alliances.where((side) => side.color.toLowerCase() == 'blue').firstOrNull case final blue?)
+              (
+                at: at,
+                event: match.event.id,
+                elimination: match.round != MatchRound.qualification,
+                red: [for (final team in red.teams) team.id],
+                blue: [for (final team in blue.teams) team.id],
+                redScore: red.score,
+                blueScore: blue.score,
+              ),
+  ];
+  final points = played.fold(0, (sum, match) => sum + match.redScore + match.blueScore);
+  final key = '${played.length} $points ${teams.length}';
+  if (_strengths[season] case (final saved, final strengths) when saved == key) return strengths;
+  final strengths = solarStrengths(
+    played,
+    // As of the newest match: a quiet week does not move anyone.
+    now: played.fold(DateTime.utc(2000), (last, match) => match.at.isAfter(last) && !match.at.isAfter(DateTime.now()) ? match.at : last),
+    bigEvents: {
+      for (final event in events)
+        if (_classifyEventTier(event).bucket case 'signature' || 'championship') event.id,
+    },
+    areas: {
+      for (final MapEntry(key: id, value: row) in teams.entries)
+        id: switch ('${row['country'] ?? ''}') {
+          'United States' || 'Canada' when '${row['eventRegion'] ?? ''}'.isNotEmpty => '${row['eventRegion']}',
+          final country => country,
+        },
+    },
+    skills: {
+      for (final MapEntry(key: id, value: row) in teams.entries)
+        id: ((row['programmingScore'] as num?) ?? 0).toDouble() + ((row['driverScore'] as num?) ?? 0),
+    },
+  );
+  _strengths[season] = (key, strengths);
+  return strengths;
+}
+
 Map<int, Map<String, Object>> _combinedRatings(
   int season,
   Map<int, double> base,
+  Map<int, SolarStrength> strengths,
   Map<Object?, Map<String, dynamic>> skills,
   Map<int, String> numbers,
-  Map<int, Set<int>> eventCoverage,
 ) {
   final teamwork = <int, List<double>>{};
   final programming = <int, List<double>>{};
@@ -245,21 +308,18 @@ Map<int, Map<String, Object>> _combinedRatings(
           : i + 1;
     }
   }
-  final normalized = _percentiles(base);
-  // Solar score is the team's OpenSkill percentile (0–100). Results from a
-  // single event are pulled toward the middle, since a run through one field
-  // (often a small local) says less than results across several events.
-  double score(int id) {
-    final eventCount = eventCoverage[id]?.length ?? 0;
-    return 100 *
-        (.5 +
-            (normalized[id]! - .5) * (.7 + .3 * eventCount / (eventCount + 1)));
-  }
+  // How many events a team went to no longer counts: at the top it used to matter more than how
+  // good the team was.
+  final scores = solarScores({
+    for (final id in base.keys)
+      if (strengths[id] case final strength?) id: strength,
+  });
 
   return {
     for (final id in base.keys)
       id: {
-        'score': score(id),
+        'score': scores[id] ?? 0.0,
+        if (strengths[id] case final strength?) 'strength': strength.value,
         'awardCount': awardCounts[numbers[id]?.toUpperCase()] ?? 0,
         'componentRanks': {
           for (final entry in ranks.entries)
@@ -646,17 +706,16 @@ Future<Map<String, Object>> _openSkillLeaderboard(
       divisionTotals[id] = (offense + opr, defense + dpr, count + 1);
     }
   }
-  // Solar ranks by OpenSkill: every team's rating learned from all of its
-  // season matches, against everyone it played.
+  // Solar ranks by strength: OpenSkill's idea of a match, worked out over the whole season at once.
   final combined = _combinedRatings(
     season,
     {
       for (final entry in analysis.ratings.entries)
         if (entry.value.matches > 0) entry.key: entry.value.rating,
     },
+    await _seasonStrengths(api, season, events, index.values),
     metadata,
     numbers,
-    eventCoverage,
   );
   final rows =
       [
