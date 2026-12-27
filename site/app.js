@@ -1574,7 +1574,10 @@ async function loadDetail(kind, code) {
       if (/^\d+$/.test(season)) query.seasonId = season;
       if (params.has('division')) query.division = params.get('division');
       eventQuery = query;
-      const asked = recentApi('event', query);
+      // Only the calendar says which grade an RECF event is for.
+      const grades = isRecf(season) ? recentApi('events', {seasonId: season}, 10).then((list) => list.find((entry) => entry.sku === code)?.grades).catch(() => null) : null;
+      const graded = async (payload) => { const known = await grades; if (known && payload.event) payload.event.grades = known; return payload; };
+      const asked = recentApi('event', query).then(graded);
       const data = await Promise.race([asked, new Promise((done) => setTimeout(done, 300)).then(() => id === detailId && !query.division ? calendarEvent(code, season, id) : null).then((early) => early || asked)]);
       if (id === detailId) {
         let extrasWanted = false;
@@ -1607,7 +1610,7 @@ async function loadDetail(kind, code) {
           if (id !== detailId) return;
           try {
             if (!document.hidden) {
-              const latest = await api('event', query, {quick: true});
+              const latest = await graded(await api('event', query, {quick: true}));
               if (id !== detailId) return;
               if ((latest.partial || latest.matchesStale) && !latest.matches?.length && current.matches?.length) {
                 // An answer that lost its matches keeps the ones on screen, marked as the last received.
