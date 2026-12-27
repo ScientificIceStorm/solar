@@ -153,7 +153,7 @@
 .big-screen time{font-size:1.5em;font-weight:500}
 .big-screen header button{padding:0;transition:opacity .3s,background-color .15s}
 .big-screen header svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-.big-screen.still header button{opacity:0}
+.big-screen.still header button,.big-screen.still [data-overlay]{opacity:0}
 .big-main{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .big-next h2{display:flex;align-items:baseline;gap:.5em;margin:0 0 .25em;font-size:4.4em;font-weight:500;letter-spacing:-.05em;line-height:1}
 .big-next h2 span{color:var(--s-muted);font-size:.4em;letter-spacing:-.02em}
@@ -170,8 +170,9 @@
 .big-screen h3{display:flex;align-items:baseline;justify-content:space-between;margin:1.3em 0 .35em;color:var(--s-muted);font-size:1.1em;font-weight:500}
 .big-main>h3:first-child,.big-standings h3{margin-top:0}
 .big-screen ol{margin:0;padding:0;list-style:none}
-.big-screen li{display:grid;grid-template-columns:3.6em minmax(0,1fr) 5.8em minmax(0,1fr) 4.6em;gap:.7em;align-items:center;padding:.36em 0;border-top:1px solid var(--s-line);font-size:1.25em}
-.big-screen li strong{font-weight:500}
+.big-screen li{display:grid;grid-template-columns:4.2em minmax(0,1fr) 5.8em minmax(0,1fr) 4.6em;gap:.7em;align-items:center;padding:.36em 0;border-top:1px solid var(--s-line);font-size:1.25em}
+.big-screen li strong{font-weight:500;white-space:nowrap}
+.big-screen [data-overlay]{padding:.5em .9em;font-size:.95em;transition:opacity .3s}
 .big-screen li>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .big-screen li b{margin-right:.45em;font-weight:600}
 .big-screen li>.red{text-align:right}
@@ -194,3 +195,19 @@
 }
 @media(max-width:700px){.big-screen li{grid-template-columns:3em minmax(0,1fr) 5.4em minmax(0,1fr)}.big-screen li small{display:none}.big-sides p small{display:block;margin:0}}
 @media(prefers-reduced-motion:reduce){.big-standings table{animation:none}}
+
+/* The bar over an event's stream. Nothing else is drawn, so the video shows through. */
+.stream-overlay,.stream-overlay body{overflow:hidden!important;background:transparent!important}
+.stream-overlay body>:not(.stream-bar){display:none!important}
+.stream-bar{position:fixed;left:50%;bottom:4vh;display:flex;align-items:stretch;overflow:hidden;border-radius:.55em;background:#0f1217;color:#fff;font:600 clamp(12px,1.45vw,44px)/1 var(--s-font);font-variant-numeric:tabular-nums;white-space:nowrap;transform:translateX(-50%);animation:page-in .5s var(--s-ease)}
+.stream-bar[hidden]{display:none}
+.stream-bar>*{display:flex;align-items:center;gap:.8em;padding:.85em 1.15em}
+.stream-bar strong{font-weight:600}
+.stream-bar :is(.red,.blue){color:#fff}
+.stream-bar .red{background:#c8354a}
+.stream-bar .blue{background:#2b5fd0}
+.stream-bar em{font-style:normal}
+.stream-middle span{font-size:.85em}
+.stream-middle i{width:7em;height:.42em;background:linear-gradient(90deg,#f0697b var(--red),#7da2ff var(--red))}
+.stream-bar small{color:#b9bfca;font-size:.85em}
+.stream-bar small b{color:#fff}

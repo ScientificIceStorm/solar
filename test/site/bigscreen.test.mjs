@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import vm from 'node:vm';
 
-const page = {solarStats: {}};
+const page = {solarStats: {}, URLSearchParams};
 page.globalThis = page;
 vm.createContext(page);
 vm.runInContext(readFileSync(new URL('../../site/bigscreen.js', import.meta.url), 'utf8'), page);

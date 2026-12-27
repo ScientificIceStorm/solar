@@ -51,7 +51,7 @@ function start(found) {
   open.page = 0;
   open.setAttribute('role', 'dialog');
   open.setAttribute('aria-label', 'Big screen');
-  open.innerHTML = '<header><strong>' + escape(shortEvent(data.event.name)) + '</strong><time></time><button type="button" class="round-button" aria-label="Close big screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></header><div class="big-main"></div><div class="big-standings"></div>';
+  open.innerHTML = '<header><strong>' + escape(shortEvent(data.event.name)) + '</strong><button type="button" class="quiet-button" data-overlay title="A link to add to OBS as a browser source, 1920 by 1080. It shows the match, the odds and the last score over your video">Copy stream overlay</button><time></time><button type="button" class="round-button" aria-label="Close big screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></header><div class="big-main"></div><div class="big-standings"></div>';
   document.body.append(open);
   document.documentElement.classList.add('big-screen-open');
   const screen = open, tick = () => { screen.querySelector('time').textContent = new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); };
@@ -70,14 +70,31 @@ function start(found) {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     screen.remove();
   }
-  screen.querySelector('button').onclick = close;
+  screen.querySelector('.round-button').onclick = close;
+  screen.querySelector('[data-overlay]').onclick = ({target}) => { const link = new URL(location.href); link.hash = ''; link.searchParams.set('overlay', '1'); navigator.clipboard.writeText(link.href).then(() => { target.textContent = 'Link copied'; }, () => { target.textContent = 'Could not copy'; }); };
   screen.onpointermove = calm;
   document.addEventListener('keydown', key); document.addEventListener('visibilitychange', awake); addEventListener('resize', size); addEventListener('popstate', close);
   (screen.requestFullscreen?.() || Promise.reject()).then(() => document.addEventListener('fullscreenchange', left), () => {});
   tick(); awake(); calm(); show();
-  screen.querySelector('button').focus({preventScroll: true});
+  screen.querySelector('.round-button').focus({preventScroll: true});
+}
+// Over a stream: a clear page with one bar, which a streaming program lays on top of the video.
+const overlaid = new URLSearchParams(globalThis.location?.search || '').has('overlay');
+if (overlaid) document.documentElement.classList.add('stream-overlay');
+let bar;
+function overlay({event, matches}) {
+  const {left, done} = order(matches), over = Date.parse(event.end || event.start || '') + 864e5 < Date.now(), next = over ? null : left[0], last = done[0], match = next || last;
+  const teams = (match, color) => teamsOf(match, color).map((number) => '<b>' + escape(number) + '</b>').join(''), points = (match, color) => escape(S.side(match, color)?.score ?? '');
+  const chance = next ? S.redChance(next) : null, red = Math.round(100 * chance);
+  const html = !match ? '' : '<strong>' + escape(shortMatch(match)) + '</strong><div class="red">' + teams(match, 'red') + '</div><div class="stream-middle">' + (!next ? '<em>' + points(match, 'red') + ' – ' + points(match, 'blue') + '</em>' : chance === null ? '<em>vs</em>' : '<span>' + red + '%</span><i style="--red:' + red + '%"></i><span>' + (100 - red) + '%</span>') + '</div><div class="blue">' + teams(match, 'blue') + '</div>' +
+    (next && last ? '<small>' + escape(shortMatch(last)) + ' <b>' + points(last, 'red') + ' – ' + points(last, 'blue') + '</b></small>' : '');
+  if (bar?.dataset.now === html) return;
+  bar?.remove();
+  bar = Object.assign(document.createElement('div'), {className: 'stream-bar', innerHTML: html, hidden: !html});
+  bar.dataset.now = html;
+  document.body.append(bar);
 }
 // New results of the event that is on the screen.
-function update(found) { if (open && data?.event.sku === found.event.sku) { data = found; show(); } }
+function update(found) { if (overlaid) overlay(found); if (open && data?.event.sku === found.event.sku) { data = found; show(); } }
 return {start, update, order};
 })();
