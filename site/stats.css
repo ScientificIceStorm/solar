@@ -423,6 +423,13 @@ tr.picked-taken .team-link{text-decoration:line-through}
 .next-sides li a{font-size:clamp(22px,2vw,34px);font-weight:600;letter-spacing:-.02em}
 .next-sides li span{overflow:hidden;color:var(--s-muted);text-overflow:ellipsis;white-space:nowrap}
 .next-sides li small{grid-column:1/-1;color:var(--s-muted);font-size:14px}
+.choosing h3{margin:0 0 10px;color:var(--s-muted);font-size:14px;font-weight:500}
+.choosing ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:18px clamp(24px,3vw,56px);margin:0;padding:0;list-style:none}
+.choosing li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 12px;align-items:baseline}
+.choosing li a{font-size:clamp(20px,1.5vw,26px);font-weight:600;letter-spacing:-.02em}
+.choosing li span{overflow:hidden;color:var(--s-muted);text-overflow:ellipsis;white-space:nowrap}
+.choosing li small{grid-column:1/-1;color:var(--s-muted);font-size:14px}
+.choosing .next-plan{display:flex;gap:22px}
 .next-chance{grid-column:2;margin:0;color:var(--s-muted)}
 .next-chance b{color:var(--s-ink);font-size:22px;font-weight:600}
 .result{font-style:normal}

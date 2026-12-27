@@ -148,6 +148,17 @@ function open(holder, data) {
       '<div><h3><span class="' + (next.color === 'red' ? 'blue">Blue' : 'red">Red') + '</span>, against</h3><ul>' + (next.rivals.map(person).join('') || '<li class="muted">Not known yet</li>') + '</ul></div></div>' +
       (next.chance === null ? '' : '<p class="next-chance"><b>' + percent(next.chance) + '</b> chance to win</p>') +
       '<div class="next-plan">' + (nextPlan ? nextPlan.notes.map(([phase, words]) => '<p><b>' + phase + '</b> ' + escape(words) + '</p>').join('') : '') + planLink(next.match, nextPlan ? 'Open the plan' : 'Plan this match') + '</div></section>' : '';
+    // Qualifications are over and the playoffs are not posted: alliances are about to be picked.
+    const quals = matches.filter((match) => match.round === 'qualification'), choosing = !over && !upNext && row?.rank > 0 && quals.length > 0 && quals.some((match) => match.completed) && quals.every((match) => match.completed || startOf(match) < Date.now() - 36e5) && !matches.some(S.isElimination);
+    const choice = !choosing ? '' : (() => {
+      const ftc = isFtc(season), ranked = standings.filter((entry) => entry.rank > 0).sort((a, b) => a.rank - b.rank).map((entry) => entry.team.number);
+      let state = {count: allianceCount(ranked.length, ftc), picks: {}};
+      try { state = {...state, ...JSON.parse(localStorage.getItem('solar-alliances:' + event.sku) || 'null')}; } catch {}
+      const {leads, offers, goal} = offersFor(ranked, state, mine, judge(standings, board, ftc)), page = '/event/' + encodeURIComponent(event.sku) + '?season=' + season;
+      return !offers.length ? '' : '<section class="next-match choosing"><div class="next-when"><h2>Alliance selection</h2><p><b>#' + row.rank + '</b><span>' + (leads ? 'You are likely to be a captain' : 'After qualifications') + '</span></p></div>' +
+        '<div><h3>' + (leads ? 'Best partners' : 'Best captains for you') + '</h3><ul>' + offers.slice(0, 6).map((entry) => '<li>' + teamLink(entry.number, season) + '<span>' + escape(name(entry.number)) + '</span><small>#' + rows.get(entry.number)?.rank + ' here, ' + chanceText(entry.odds?.[goal] ?? 0) + ' to ' + reach(goal, ftc) + '</small></li>').join('') + '</ul></div>' +
+        '<div class="next-plan"><a class="plan-link" href="' + escape(page) + '#bracket">Try alliances</a><a class="plan-link" href="' + escape(page) + '#picklist">Pick list</a></div></section>';
+    })();
     const played = row ? row.wins + row.losses + row.ties : 0, qualDone = done.filter((entry) => entry.match.round === 'qualification' && !entry.out), form = done.slice(-6);
     const finish = projection ? projection.best === projection.worst ? '#' + projection.best : '#' + projection.best + ' to ' + projection.worst : '';
     // Where the season's ratings put this team among everyone here, shown until it has played.
@@ -164,7 +175,7 @@ function open(holder, data) {
     const ifText = (entry) => { const found = stake.get(entry.match.id); if (!found) return '—'; const [win, lose] = entry.color === 'red' ? [found.red, found.blue] : [found.blue, found.red]; return '<b>#' + Math.round(win) + '</b> / #' + Math.round(lose); };
     const days = new Set(own.filter((entry) => entry.time).map((entry) => new Date(entry.time).toDateString())).size;
     const others = swings.filter((entry) => !entry.own).sort((a, b) => b.swing - a.swing).slice(0, 8);
-    holder.innerHTML = picker + upNext + (facts ? '<div class="stats stat-tiles">' + facts + '</div>' : '') +
+    holder.innerHTML = picker + upNext + choice + (facts ? '<div class="stats stat-tiles">' + facts + '</div>' : '') +
       (own.length ? block('Matches', next && !over ? left.length + ' still to play.' : '', S.table(own.map((entry, index) => ({...entry, index})), [
         {key: 'index', label: 'Match', text: true, low: true, format: (entry) => '<button type="button" class="match-label match-name" data-open-match="' + rememberMatch(entry.match, season) + '">' + escape(entry.match.name) + '</button>'},
         {key: 'time', label: 'Time', text: true, low: true, sort: (entry) => entry.time || null, format: (entry) => escape((days > 1 && entry.time ? new Date(entry.time).toLocaleDateString('en-US', {weekday: 'short'}) + ' ' : '') + clock(entry.time)) || '—'},
@@ -560,6 +571,27 @@ function guessedRanking(event, roster, board) {
   const rows = outlook(event, roster.map((team) => team.number), board);
   return rows ? [...rows].sort(([, a], [, b]) => a.mid - b.mid || b.top - a.top || b.title - a.title).map(([number], index) => ({rank: index + 1, team: {number}})) : [];
 }
+// How strong the teams of an event are, and the chances of a set of alliances.
+function judge(standings, board, ftc) {
+  const own = new Map(standings.map((row) => [row.team.number, row]));
+  const skill = (number) => { const known = S.teamOf(board, number) || own.get(number)?.skill; return Number.isFinite(known?.mean) && Number.isFinite(known?.uncertainty) ? known : {mean: 25, uncertainty: 25 / 3, rating: 0}; };
+  // A team without season ratings still gets a starting value, so every pair is compared the same way.
+  const sided = (number) => { const known = skill(number); return board?.form && !Number.isFinite(known.value) ? {...known, ...S.formOf(board.form.teams, number, Date.now())} : known; };
+  const strength = (number) => { const known = sided(number); return Number.isFinite(known.value) ? S.powerOf(known) : known.rating ?? 0; }, pair = (row) => [sided(row.captain), sided(row.partner)];
+  return {strength, oddsOf: (alliances) => (ftc && DOUBLE[alliances.length] ? doubleOdds : titleOdds)(alliances.length, (a, b) => S.winChance(pair(alliances[a]), pair(alliances[b])))};
+}
+// A captain's best partners, or for anybody else the best captains to play for, and how far they would get.
+function offersFor(ranked, {count, picks}, mine, {strength, oddsOf}) {
+  if (!ranked.includes(mine)) return {leads: false, offers: [], goal: 'title'};
+  const {alliances} = selection(ranked, count, picks, strength), at = alliances.findIndex((row) => row.captain === mine), leads = at >= 0;
+  const offers = leads ? alliances[at].open.map((number) => ({number, odds: oddsOf(selection(ranked, count, {...picks, [mine]: number}, strength).alliances)[at]})) :
+    captainsFor(ranked, count, picks, strength, mine).map((row) => ({number: row.captain, odds: oddsOf(row.alliances)[row.seat]}));
+  // For teams that hardly ever win it all, how far they get says more.
+  const goal = ['title', 'final', 'semis'].find((key) => Math.max(0, ...offers.map((row) => row.odds?.[key] ?? 0)) >= .02) || 'title';
+  return {leads, goal, offers: offers.sort((a, b) => (b.odds?.[goal] ?? 0) - (a.odds?.[goal] ?? 0) || (b.odds?.title ?? 0) - (a.odds?.title ?? 0)).slice(0, 8)};
+}
+const reach = (goal, ftc) => ({title: 'win it all', final: 'reach the final', semis: ftc ? 'reach the top 4' : 'reach the semifinals'})[goal];
+const chanceText = (value) => value >= .995 ? '>99%' : value < .005 ? '<1%' : Math.round(100 * value) + '%';
 function planner(holder, {event, standings, board, trends, guessed = false, actual = []}) {
   const saved = T.savedPicks(event), season = event.seasonId, ftc = isFtc(season);
   let ranked = standings.filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).map((row) => row.team.number);
@@ -578,23 +610,12 @@ function planner(holder, {event, standings, board, trends, guessed = false, actu
   let state = fresh();
   try { state = {...state, ...JSON.parse(localStorage.getItem(key) || 'null')}; } catch {}
   const keep = () => { try { localStorage.setItem(key, JSON.stringify(state)); } catch {} };
-  const own = new Map(standings.map((row) => [row.team.number, row]));
-  const skill = (number) => { const known = S.teamOf(board, number) || own.get(number)?.skill; return Number.isFinite(known?.mean) && Number.isFinite(known?.uncertainty) ? known : {mean: 25, uncertainty: 25 / 3, rating: 0}; };
-  // A team without season ratings still gets a starting value, so every pair is compared the same way.
-  const sided = (number) => { const known = skill(number); return board?.form && !Number.isFinite(known.value) ? {...known, ...S.formOf(board.form.teams, number, Date.now())} : known; };
-  const strength = (number) => { const known = sided(number); return Number.isFinite(known.value) ? S.powerOf(known) : known.rating ?? 0; }, pair = (row) => [sided(row.captain), sided(row.partner)];
-  const oddsOf = (alliances) => (ftc && DOUBLE[alliances.length] ? doubleOdds : titleOdds)(alliances.length, (a, b) => S.winChance(pair(alliances[a]), pair(alliances[b])));
-  const chance = (value) => value >= .995 ? '>99%' : value < .005 ? '<1%' : Math.round(100 * value) + '%';
+  const {strength, oddsOf} = judge(standings, board, ftc);
+  const chance = chanceText;
   const draw = () => {
     const {alliances, left} = selection(ranked, state.count, state.picks, strength), odds = oddsOf(alliances);
     const mine = alliances.findIndex((row) => row.captain === saved.mine || row.partner === saved.mine), leads = mine >= 0 && alliances[mine].captain === saved.mine;
-    // What each partner still open at your turn would do for your chance to win it all.
-    const ideas = leads ? alliances[mine].open.map((number) => { const plan = selection(ranked, state.count, {...state.picks, [saved.mine]: number}, strength).alliances; return {number, odds: oddsOf(plan)[mine]}; }) : [];
-    // Not a captain: whose partner would you rather be?
-    const hosts = leads || !rank.has(saved.mine) ? [] : captainsFor(ranked, state.count, state.picks, strength, saved.mine).map((row) => ({number: row.captain, odds: oddsOf(row.alliances)[row.seat]}));
-    // For teams that hardly ever win it all, how far they get says more.
-    const offers = leads ? ideas : hosts, goal = ['title', 'final', 'semis'].find((key) => Math.max(0, ...offers.map((row) => row.odds?.[key] ?? 0)) >= .02) || 'title';
-    offers.sort((a, b) => (b.odds?.[goal] ?? 0) - (a.odds?.[goal] ?? 0) || (b.odds?.title ?? 0) - (a.odds?.title ?? 0)).splice(8);
+    const {offers, goal} = offersFor(ranked, state, saved.mine, {strength, oddsOf});
     const best = Math.max(...odds.map((row) => row.title), .01), touched = Object.keys(state.picks).length && JSON.stringify(state) !== JSON.stringify(fresh());
     holder.innerHTML = '<section class="stat-block"><h2>' + (real ? 'Try other alliances' : 'Alliance selection') + '</h2>' + (real ? '' : '<p class="stat-note">' + (guessed ? 'Solar’s guess of the ranking and the partners. Choose other partners to try them.' : 'Partners are guesses until you choose them.') + '</p>') +
       '<div class="pick-actions"><label>Alliances <select data-count>' + (ftc ? [2, 4, 6, 8].filter((value) => 2 * value <= ranked.length) : Array.from({length: Math.min(16, Math.floor(ranked.length / 2)) - 1}, (_, index) => index + 2)).map((value) => '<option' + (value === state.count ? ' selected' : '') + '>' + value + '</option>').join('') + '</select></label><label>Your team <select data-mine><option value="">Choose…</option>' + [...ranked].sort(byNumber).map((number) => '<option data-note="' + escape(board?.get(number)?.teamName || '') + '"' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' + (touched ? '<button type="button" data-start-over>Start over</button>' : '') + '</div>' +
@@ -602,7 +623,7 @@ function planner(holder, {event, standings, board, trends, guessed = false, actu
         '<tr' + (index === mine ? ' class="own"' : '') + '><td>' + (index + 1) + '</td><td>' + teamLink(row.captain, season) + '<small>#' + rank.get(row.captain) + '</small></td><td><select data-partner="' + escape(row.captain) + '" class="' + (row.chosen ? 'chosen' : '') + '" aria-label="Partner of ' + escape(row.captain) + '">' + row.open.map((number) => '<option value="' + escape(number) + '"' + (number === row.partner ? ' selected' : '') + '>' + escape(number) + ' (#' + rank.get(number) + ')</option>').join('') + '</select></td>' +
         '<td class="numeric">' + chance(odds[index].semis) + '</td><td class="numeric">' + chance(odds[index].final) + '</td><td class="title-odds"><i style="width:' + (62 * odds[index].title / best).toFixed(1) + '%"></i><b>' + chance(odds[index].title) + '</b></td></tr>').join('') + '</tbody></table></div>' +
       (left.length ? '<p class="stat-note">Not picked: ' + left.length + (left.length === 1 ? ' team' : ' teams') + '</p>' : '') + '</section>' +
-      (offers.length > 1 ? block('Best ' + (leads ? 'partners' : 'captains') + ' for ' + escape(saved.mine), 'Chance to ' + {title: 'win it all', final: 'reach the final', semis: ftc ? 'reach the top 4' : 'reach the semifinals'}[goal] + ' together', '<ol class="team-list">' + offers.map((row) => '<li>' + teamLink(row.number, season) + '<small>#' + rank.get(row.number) + ' here</small><b>' + chance(row.odds?.[goal] ?? 0) + '</b></li>').join('') + '</ol>') : '');
+      (offers.length > 1 ? block('Best ' + (leads ? 'partners' : 'captains') + ' for ' + escape(saved.mine), 'Chance to ' + reach(goal, ftc) + ' together', '<ol class="team-list">' + offers.map((row) => '<li>' + teamLink(row.number, season) + '<small>#' + rank.get(row.number) + ' here</small><b>' + chance(row.odds?.[goal] ?? 0) + '</b></li>').join('') + '</ol>') : '');
   };
   draw();
   holder.onchange = (change) => {
