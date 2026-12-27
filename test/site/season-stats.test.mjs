@@ -123,6 +123,17 @@ test('line-ups are compared by what teams add to a score', () => {
   assert.ok(Math.abs(S.winChance(teams('1', '2'), teams('3', '4')) - .5) < 1e-6);
 });
 
+test('a season-long strength moves the odds, and older files work without it', () => {
+  const file = (strengths) => ({usual: 60, teams: Object.fromEntries(['1', '2', '3', '4'].map((number, at) => [number, [0, 30, 495000, ...(strengths ? [strengths[at]] : [])]]))});
+  const chance = (strengths) => { const form = S.openForm(file(strengths)), side = (...names) => names.map((name) => S.formOf(form.teams, name, 495000 * 36e5)); return S.winChance(side('1', '2'), side('3', '4')); };
+  assert.equal(chance(null), .5);
+  assert.equal(chance([0, 0, 0, 0]), .5);
+  assert.ok(chance([1000, 500, 0, 0]) > .75 && chance([0, 0, 1000, 500]) < .25);
+  // On the scale of what teams add to a score, for playing out whole events.
+  assert.equal(S.powerOf({value: .2}), .2);
+  assert.ok(S.powerOf({value: .2, strength: 1}) > S.powerOf({value: .2, strength: 0}));
+});
+
 test('a forecast sent with a match is made honest the same way', () => {
   const chance = (red) => S.redChance({forecast: {red}});
   assert.equal(chance(undefined), null);

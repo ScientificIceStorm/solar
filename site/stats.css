@@ -294,10 +294,38 @@ tr.picked-taken .team-link{text-decoration:line-through}
 
 /* One match */
 .match-dialog{width:min(860px,calc(100% - 24px))}
-#matchReport{padding:4px 24px 26px}
-#matchReport h3{margin:24px 0 10px;color:var(--s-muted);font-size:14px;font-weight:500;letter-spacing:0}
-#matchReport .stat-table{margin-top:22px}
-#matchReport .stat-table .table-wrap{margin:0;padding:0}
+.match-summary{padding:4px 24px 0}
+.match-summary h3{margin:26px 0 10px;color:var(--s-muted);font-size:14px;font-weight:500;letter-spacing:0}
+.match-more{padding:0 24px 26px}
+.match-more .stat-table{margin-top:22px}
+.match-more .stat-table .table-wrap{margin:0;padding:0}
+/* With a video: the match beside it, one column under it on narrow screens. */
+.replay-dialog.with-match{width:min(1760px,calc(100% - 2*var(--s-gutter)),calc((100dvh - 230px)*16/9 + 400px));max-height:calc(100dvh - 32px);overflow:auto;scrollbar-width:thin}
+.with-match header{position:sticky;top:0;z-index:2;background:var(--s-bg)}
+.with-match .replay-body{display:grid;grid-template-columns:minmax(0,1fr) 400px;align-items:start}
+.with-match iframe{border-radius:0 20px 20px 0}
+.with-match .match-summary{padding:0 28px 20px}
+.with-match .match-score-line{padding-top:0}
+.with-match .match-score-line>span{flex-direction:column;align-items:flex-end;font-size:17px}
+.with-match .match-score-line>span:last-child{align-items:flex-start}
+.breakdown{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.breakdown :is(td,th){height:auto;padding:9px 0;border:0;border-bottom:1px solid var(--s-line);background:none;text-align:center;vertical-align:middle}
+.breakdown thead :is(td,th){padding-top:0;color:var(--s-muted);font-size:13px;font-weight:500}
+.breakdown :is(td,th):first-child{width:92px;text-align:left}
+.breakdown :is(td,th):last-child{width:92px;text-align:right}
+.breakdown tbody b{font-size:21px;font-weight:500;letter-spacing:-.03em}
+.breakdown td small{display:inline;margin:0 0 0 6px;color:var(--s-muted);font-size:13px}
+.breakdown td i{color:var(--s-muted);font-size:18px;font-style:normal}
+.breakdown tbody th{color:var(--s-ink);font-size:14px;font-weight:500;line-height:1.3}
+.breakdown tbody th small{display:block;margin:0;color:var(--s-muted);font-size:12px;font-weight:400}
+.breakdown tbody tr:last-child :is(td,th){border:0}
+.breakdown tfoot :is(td,th){border:0;border-top:1px solid var(--s-ink);font-size:14px;font-weight:500}
+.breakdown tfoot b{font-size:21px;font-weight:600;letter-spacing:-.03em}
+.breakdown tfoot .red b,.breakdown thead .red{color:var(--s-red)}
+.breakdown tfoot .blue b,.breakdown thead .blue{color:var(--s-blue)}
+.match-jumps{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.match-jumps button{padding:9px 16px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font-size:14px;font-weight:600;transition:background-color .16s}
+.match-jumps button:hover{background:var(--s-chip-hover)}
 .match-score-line{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:20px;padding:10px 0 6px}
 .match-score-line>span{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:18px}
 .match-score-line>span:first-child{justify-content:flex-end}
@@ -358,7 +386,8 @@ tr.picked-taken .team-link{text-decoration:line-through}
   .predict-fields>div:first-child .suggestions{right:auto;width:calc(100vw - 2*var(--s-gutter))}
   .compare-table :is(th,td).numeric{min-width:74px}
   .compare-table th[scope=row]{position:sticky;left:0;z-index:1;background:var(--s-bg);white-space:normal}
-  #matchReport{padding:0 18px 22px}
+  .match-summary{padding:0 18px}
+  .match-more{padding:0 18px 22px}
   .match-score-line{gap:12px}
   .match-score-line>span{flex-direction:column;align-items:flex-start;font-size:16px}
   .match-score-line>span:first-child{align-items:flex-end}
@@ -504,3 +533,10 @@ tr.picked-taken .team-link{text-decoration:line-through}
 .explore-pick input{width:150px;height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font:inherit;font-size:15px}
 .explore-body{display:grid;grid-template-columns:minmax(0,1fr);gap:26px}
 .insight-columns.two{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
+@media(max-width:1100px){
+  .replay-dialog.with-match{width:min(860px,calc(100% - 24px))}
+  .with-match .replay-body{grid-template-columns:minmax(0,1fr)}
+  .with-match iframe{border-radius:0}
+  .with-match .match-score-line{padding-top:10px}
+}
+@media(max-width:700px){.with-match .match-summary{padding:0 18px}}

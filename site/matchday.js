@@ -103,9 +103,9 @@ function open(holder, data) {
     const played = row ? row.wins + row.losses + row.ties : 0, qualDone = done.filter((entry) => entry.match.round === 'qualification' && !entry.out), form = done.slice(-6);
     const finish = projection ? projection.best === projection.worst ? '#' + projection.best : '#' + projection.best + ' to ' + projection.worst : '';
     // Where the season's ratings put this team among everyone here, shown until it has played.
-    const ratings = numbers.map((number) => board?.get(number)?.skill?.rating).filter(Number.isFinite), strength = board?.get(mine)?.skill?.rating, ownSeason = board?.get(mine);
+    const ratings = numbers.map((number) => board?.get(number)?.score).filter(Number.isFinite), strength = board?.get(mine)?.score, ownSeason = board?.get(mine);
     const title = !matches.length && !over ? favorites(event, numbers, board)?.get(mine) : undefined;
-    const before = !done.length && Number.isFinite(strength) ? (title === undefined ? '' : tile('To win it', likely(title), 'Chance to win the event, before the schedule is out')) + tile('Strength here', '#' + (ratings.filter((value) => value > strength).length + 1), 'By season OpenSkill rating', 'of ' + ratings.length) + (ownSeason.rank > 0 ? tile('Solar rank', '#' + ownSeason.rank.toLocaleString('en-US'), '') : '') +
+    const before = !done.length && Number.isFinite(strength) ? (title === undefined ? '' : tile('To win it', likely(title), 'Chance to win the event, before the schedule is out')) + tile('Strength here', '#' + (ratings.filter((value) => value > strength).length + 1), 'By season Solar score', 'of ' + ratings.length) + (ownSeason.rank > 0 ? tile('Solar rank', '#' + ownSeason.rank.toLocaleString('en-US'), '') : '') +
       tile('Season average', one(ownSeason.averagePoints), 'Average alliance score') + tile('Season high', whole(teams?.get(mine)?.high), '') + (teams?.get(mine) ? tile('Last ' + (teams.get(mine).recentWins + teams.get(mine).recentLosses), teams.get(mine).recentWins + '–' + teams.get(mine).recentLosses, 'Wins and losses') : '') : '';
     const facts = before + (row ? tile('Rank', shown(row.rank), 'of ' + standings.length) + tile('Record', record(row), 'Qualifications') + tile('WP', shown(row.wp), played ? one(row.wp / played) + ' per match' : '') : '') +
         (projection ? tile('Likely finish', finish, Math.round(100 * projection.eight) + '% chance of top 8') : '') +
@@ -305,7 +305,8 @@ const titleChances = (teams, runs) => new Map([...playOut(teams, runs)].map(([nu
 function outlook(event, numbers, board) {
   const known = numbers.filter((number) => board?.get(number)?.skill?.matches > 0).length;
   if (!board?.size || !board.form || numbers.length < 12 || known < numbers.length / 2 || event.divisions?.length > 1 || ['League', 'Skills only', 'Worlds'].includes(S.eventLevel(event.name))) return null;
-  return playOut(numbers.map((number) => ({number, ...S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now())})));
+  const strengths = [...board.form.teams.values()].some((team) => Number.isFinite(team.strength));
+  return playOut(numbers.map((number) => { const team = S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now()); return {number, doubt: team.doubt, value: strengths ? S.powerOf(team) : team.value}; }));
 }
 const favorites = (event, numbers, board) => { const rows = outlook(event, numbers, board); return rows && new Map([...rows].map(([number, row]) => [number, row.title])); };
 // The average alliance score to expect. On 143 past events it was 5 points off on average.
@@ -337,7 +338,7 @@ function outlookBlock(event, rows, board, mine) {
     {key: 'semis', label: 'Semifinals', format: cell('semis')}, {key: 'final', label: 'Final', format: cell('final')},
     {key: 'title', label: 'Wins it', format: (row) => '<b>' + likely(row.title) + '</b>'},
   ], {id: 'outlook-' + event.sku, sort: 'title', down: true, limit: 16, rowAttributes: (row) => row.number === mine ? 'class="own"' : ''}) +
-    '<p class="stat-note">Checked on 143 past events: of the teams given about 60% to reach the semifinals, 62% did. 86% of teams ended inside their range of seeds.</p>');
+    '<p class="stat-note">Checked on 143 past events: of the teams given about 60% to reach the semifinals, 65% did. 86% of teams ended inside their range of seeds.</p>');
 }
 // The same for one team: its own chances, who it may play with, and who stands in the way.
 function ownOutlook(event, rows, board, mine, matches, title) {
@@ -358,9 +359,9 @@ function favoritesBlock(event, chance, board, mine) {
   if (!chance) return '';
   const rows = [...chance].sort((a, b) => b[1] - a[1]), shownRows = rows.slice(0, 10);
   const most = rows[0][1];
-  return block('Who is likely to win', 'The whole event played out 2,000 times with what each team adds to a score. Two teams win together, so all the chances add up to 200%.',
+  return block('Who is likely to win', 'The whole event played out 2,000 times with how strong each team is this season and how good its opponents were. Two teams win together, so all the chances add up to 200%.',
     '<ol class="favorites-list">' + shownRows.map(([number, value]) => '<li' + (number === mine ? ' class="mine"' : '') + '><span>' + teamLink(number, event.seasonId) + '<small>' + escape(board.get(number)?.teamName || '') + '</small></span><i><u style="width:' + (100 * value / most).toFixed(1) + '%"></u></i><b>' + likely(value) + '</b></li>').join('') +
-    '</ol><p class="stat-note">Checked on 143 events from Nov 14 on: the top pick won 46% of them, and a winner was among the first five at 84%.</p>');
+    '</ol><p class="stat-note">Checked on 143 events from Nov 14 on: the top pick won 44% of them, and a winner was among the first five at 84%.</p>');
 }
 function planner(holder, {event, standings, board, trends, actual = []}) {
   const playoffs = (trends?.rounds || []).filter((row) => row.round !== 'qualification' && row.forecast), rated = S.sum(playoffs.map((row) => row.forecast));
@@ -384,7 +385,7 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
   const skill = (number) => { const known = S.teamOf(board, number) || own.get(number)?.skill; return Number.isFinite(known?.mean) && Number.isFinite(known?.uncertainty) ? known : {mean: 25, uncertainty: 25 / 3, rating: 0}; };
   // A team without season ratings still gets a starting value, so every pair is compared the same way.
   const sided = (number) => { const known = skill(number); return board?.form && !Number.isFinite(known.value) ? {...known, ...S.formOf(board.form.teams, number, Date.now())} : known; };
-  const strength = (number) => { const known = sided(number); return known.value ?? known.rating ?? 0; }, pair = (row) => [sided(row.captain), sided(row.partner)];
+  const strength = (number) => { const known = sided(number); return Number.isFinite(known.value) ? S.powerOf(known) : known.rating ?? 0; }, pair = (row) => [sided(row.captain), sided(row.partner)];
   const oddsOf = (alliances) => titleOdds(alliances.length, (a, b) => S.winChance(pair(alliances[a]), pair(alliances[b])));
   const chance = (value) => value >= .995 ? '>99%' : value < .005 ? '<1%' : Math.round(100 * value) + '%';
   const draw = () => {

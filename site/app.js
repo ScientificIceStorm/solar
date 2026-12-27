@@ -1129,6 +1129,7 @@ async function withStreamMarks(replays, sku, matches, season) {
 
 // Fills in where each of these matches of one event is on video.
 async function loadReplays(sku, matches, season) {
+  for (const match of matches) if (match.event?.id) eventCodes.set(match.event.id, sku);
   await Promise.all([...new Set(matches.map((match) => match.division.id))].map(async (division) => {
     const own = matches.filter((match) => match.division.id === division);
     const found = await withStreamMarks(api('event', {sku, division, streams: 1}).catch(() => ({})), sku, own, season).catch(() => ({}));
@@ -1143,7 +1144,7 @@ function replayButton(match) {
       '';
   }
   const place = solarWatch.placeOf(match.replay), away = place && !place.vimeo && solarWatch.outside.has(place.id);
-  return '<button type="button" class="play-match' + (away ? ' away' : '') + '" data-replay="' + escape(match.replay) +
+  return '<button type="button" class="play-match' + (away ? ' away' : '') + '" data-replay-match="' + escape(match.id) + '" data-replay="' + escape(match.replay) +
     '" data-match-title="' + escape(match.name) + '"' + (away ? ' title="Plays on YouTube, from where this match starts"' : '') + ' aria-label="Play ' +
     escape(match.name || 'match replay') + (away ? ' on YouTube' : '') + '">▶' + (away ? '<i aria-hidden="true">↗</i>' : '') + '</button>';
 }
@@ -1157,13 +1158,20 @@ function rememberMatch(match, season) {
 const matchLabel = (match) => '<button type="button" class="match-label" title="' + escape(match.name || match.round || '') + '">' + escape(shortMatch(match)) + '</button>';
 // The event page's own standings; other pages ask for them when a card opens.
 let eventOnPage;
+// A match often knows its event's id and name only; the page or the videos' list knows its code.
+const eventCodes = new Map();
+function eventOf(match) {
+  if (eventOnPage && (!match.event || match.event.id === eventOnPage.event.id)) return eventOnPage.event;
+  return match.event && {...match.event, sku: match.event.sku || eventCodes.get(match.event.id) || ''};
+}
 document.addEventListener('click', (event) => {
   const row = event.target.closest('[data-open-match]');
   if (!row || event.target.closest('a, input, select, button:not(.match-label)') || window.getSelection()?.toString()) return;
   const {match, season} = matchesShown.get(row.dataset.openMatch) || {};
   if (!match) return;
   const own = eventOnPage && (!match.event || match.event.id === eventOnPage.event.id) && eventOnPage.standings.length ? eventOnPage : null;
-  solarTools.matchCard(match, {season, event: match.event || eventOnPage?.event, standings: own?.standings});
+  const about = {season, event: eventOf(match), standings: own?.standings};
+  if (match.replay) openReplay(match.replay, {match, about, autoplay: false}); else solarTools.matchCard(match, about);
 });
 
 // On a phone the tabs run off the side: the open one is brought to the middle.
@@ -1553,7 +1561,7 @@ async function loadTeamDetail(code, season, id) {
       const skill = row?.skill?.matches ? row.skill : data.skill;
       if (skill?.matches) for (const [key, text] of [['rating', oneDecimal(skill.rating)], ['mean', oneDecimal(skill.mean)],
         ['uncertainty', '±' + oneDecimal(skill.uncertainty)], ['rated', skill.matches]]) stats.querySelector('[data-stat=' + key + '] b')?.replaceChildren(String(text));
-      else if (!data.skill?.matches && !partial) stats.querySelector('[data-stat=rating] b').textContent = 'Unrated';
+      else if (!data.skill?.matches && !partial) stats.querySelector('[data-stat=score] b').textContent = 'Unrated';
       if (!row) {
         // In nobody's results this season: registered, but still to play.
         const waiting = ui.detail.querySelector('.awaiting-matches');
@@ -1561,6 +1569,7 @@ async function loadTeamDetail(code, season, id) {
         return;
       }
       const ranks = row.componentRanks || {};
+      if (Number.isFinite(row.score) && row.skill?.matches) stats.querySelector('[data-stat=score] b').textContent = oneDecimal(row.score);
       if (row.rank) stats.querySelector('[data-stat=solar] b').textContent = '#' + row.rank.toLocaleString();
       stats.querySelector('.more-stats .stats').insertAdjacentHTML('beforeend', [
         ['OpenSkill rank', ranks.openskill],
@@ -2318,10 +2327,10 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   document.title = [team.number, team.teamName, 'solarscout.'].filter(Boolean).join(' · ');
   // Two ranks arrive a moment later (loadTeamDetail fills these in by name).
   const slot = (key, label) => '<span data-stat="' + key + '"><small>' + label + '</small><b>—</b></span>';
-  const headline = slot('rating', 'OpenSkill') +
+  const headline = slot('score', 'Solar score') +
     stat('Record', skill?.matches ? [skill.wins, skill.losses, skill.draws].join('–') : '—') +
     '<span data-stat="scout" title="' + scoutTitle + '" hidden><small>ScoutVision</small><b></b></span>';
-  const ratings = skill?.matches ? slot('mean', 'Skill mean') + slot('uncertainty', 'Uncertainty') + slot('rated', 'Rated matches') : '';
+  const ratings = skill?.matches ? slot('rating', 'OpenSkill') + slot('mean', 'Skill mean') + slot('uncertainty', 'Uncertainty') + slot('rated', 'Rated matches') : '';
   const byEvent = new Map();
   for (const match of matches) {
     if (!byEvent.has(match.event.id)) byEvent.set(match.event.id, []);
@@ -2656,20 +2665,45 @@ document.addEventListener('click', (event) => {
   }
   const button = event.target.closest('[data-replay]');
   if (!button) return;
-  const url = new URL(button.dataset.replay);
-  if (url.protocol !== 'https:' || !['player.vimeo.com', 'www.youtube-nocookie.com', 'www.youtube.com'].includes(url.hostname)) return;
+  const {match, season} = matchesShown.get(button.dataset.replayMatch) || {};
+  // Known to play only on YouTube: straight there, at the second the match starts.
+  const place = solarWatch.placeOf(button.dataset.replay);
+  if (place && !place.vimeo && solarWatch.outside.has(place.id)) { solarWatch.openOutside(place.id, place.at); return; }
+  const page = match && eventOnPage && (!match.event || match.event.id === eventOnPage.event.id) ? eventOnPage : null;
+  openReplay(button.dataset.replay, {title: button.dataset.matchTitle, match, about: {season, event: match && eventOf(match), standings: page?.standings.length ? page.standings : undefined}});
+});
+// The window with a match's video. With [match], its score, prediction and teams stand beside it.
+function openReplay(address, {title, match, about, autoplay = true} = {}) {
+  if (!startReplay(address, autoplay)) return;
+  const summary = $('replaySummary'), more = $('replayMore');
+  $('replayTitle').textContent = match ? solarTools.matchTitle(match, about.event) : title || 'Match replay';
+  replayDialog.classList.toggle('with-match', Boolean(match));
+  summary.hidden = more.hidden = !match;
+  replayDialog.scrollTop = 0;
+  if (!match) { summary.token = null; return; }
+  solarTools.matchReport({summary, more, open: () => replayDialog.open, jump: (video, second) => {
+    if (solarWatch.outside.has(video) || replayDialog.classList.contains('elsewhere')) { solarWatch.openOutside(video, second); return; }
+    if (replayUrl.pathname.endsWith('/' + video)) { seekReplay(second); replayController?.play(); }
+    else startReplay('https://www.youtube.com/embed/' + video + '?start=' + second + '&autoplay=1', true);
+    if (innerWidth < 900) replayDialog.scrollTo({top: 0, behavior: calm.matches ? 'instant' : 'smooth'});
+  }}, match, about);
+}
+// Puts a video in that window. False for an address that is no player's.
+function startReplay(address, autoplay) {
+  const url = new URL(address);
+  if (url.protocol !== 'https:' || !['player.vimeo.com', 'www.youtube-nocookie.com', 'www.youtube.com'].includes(url.hostname)) return false;
   if (url.hostname !== 'player.vimeo.com') {
     url.hostname = 'www.youtube.com';
     url.searchParams.set('enablejsapi','1');
     url.searchParams.set('origin',location.origin);
   }
-  // Known to play only on YouTube: straight there, at the second the match starts.
+  if (!autoplay) url.searchParams.delete('autoplay');
+  if (replayFrame.src) freshReplayFrame();
   const place = solarWatch.placeOf(url.href);
-  if (place && !place.vimeo && solarWatch.outside.has(place.id)) { solarWatch.openOutside(place.id, place.at); return; }
-  if (place && !place.vimeo) solarWatch.plays(place.id).then((yes) => { if (!yes && session === replaySession && replayDialog.open && !replayDialog.classList.contains('elsewhere')) showYouTubeFallback(150); });
   replayUrl = url;
   replayController = undefined;
   const session = ++replaySession;
+  if (place && !place.vimeo) solarWatch.plays(place.id).then((yes) => { if (!yes && session === replaySession && replayDialog.open && !replayDialog.classList.contains('elsewhere')) showYouTubeFallback(150); });
   replayMessage('');
   delete $('replayStatus').dataset.providerError;
   replayDialog.classList.remove('elsewhere');
@@ -2681,12 +2715,11 @@ document.addEventListener('click', (event) => {
   showClock(0);
   clearInterval(replayTicking);
   replayTicking = setInterval(tickReplay, 250);
-  $('replayTitle').textContent = button.dataset.matchTitle || 'Match replay';
   updateReplayLink(replayPosition());
-  replayDialog.showModal();
-  if (isYouTubeReplay() && blockedYouTubeVideos.has(url.pathname)) {
-    showYouTubeFallback(blockedYouTubeVideos.get(url.pathname));
-    return;
+  if (!replayDialog.open) replayDialog.showModal();
+  if (isYouTubeReplay() && (blockedYouTubeVideos.has(url.pathname) || place && solarWatch.outside.has(place.id))) {
+    showYouTubeFallback(blockedYouTubeVideos.get(url.pathname) || 150);
+    return true;
   }
   replayFrame.src = url.href;
   replayReadyTimer = setTimeout(() => {
@@ -2697,7 +2730,8 @@ document.addEventListener('click', (event) => {
   attachReplayControls(session).catch(() => {
     if (session === replaySession) replayMessage('Pause and speed are not available here, but skipping still works.');
   });
-});
+  return true;
+}
 $('closeReplay').addEventListener('click', () => replayDialog.close());
 replayDialog.addEventListener('close', () => {
   clearTimeout(replayReadyTimer);
@@ -2705,6 +2739,12 @@ replayDialog.addEventListener('close', () => {
   replaySession++;
   replayUrl = undefined;
   replayController = undefined;
+  $('replaySummary').token = null;
+  freshReplayFrame();
+});
+// A new, empty player in place of the old one, whose controls are let go.
+function freshReplayFrame() {
+  clearTimeout(replayReadyTimer);
   const oldFrame = replayFrame;
   const player = oldFrame.replayInstance;
   replayFrame = oldFrame.cloneNode(false);
@@ -2714,7 +2754,7 @@ replayDialog.addEventListener('close', () => {
     const disposal = player?.destroy();
     disposal?.catch?.(() => {});
   } catch {}
-});
+}
 function wireSlidingIndicator(group, control, selected, hover = true) {
   const indicator = group.querySelector('.nav-indicator');
   function sync(target = group.querySelector(selected)) {

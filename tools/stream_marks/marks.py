@@ -7,6 +7,7 @@ stream where autonomous begins. Only timestamps are saved and published.
     python tools/stream_marks/marks.py vod RE-V5RC-26-4212
     python tools/stream_marks/marks.py vod RE-V5RC-26-4212 --video aPlgfR1hr7M
     python tools/stream_marks/marks.py live RE-V5RC-26-4597 --video <id>
+    python tools/stream_marks/marks.py results RE-V5RC-26-4212
     python tools/stream_marks/marks.py publish RE-V5RC-26-4212
 
 Results go to tools/stream_marks/out/<sku>.json. ``publish`` (and ``--publish``
@@ -33,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import core  # noqa: E402
+import results  # noqa: E402
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent.parent
@@ -178,13 +180,24 @@ def claim_video(video_id: str):
 _claims: list = []
 
 
-def record(sku: str, event: dict, video_id: str, meta: dict, marks: dict | None) -> dict:
-    """Saves one video's details and marks into the event's results."""
+def frame_line(t: float, texts: list[str], cells: list | None, sq: int | None = None) -> str:
+    row = {"t": round(t, 3), "texts": texts}
+    if sq is not None:
+        row["sq"] = sq
+    if cells is not None:
+        row["cells"] = cells
+    return json.dumps(row) + "\n"
+
+
+def record(sku: str, event: dict, video_id: str, meta: dict, marks: dict | None, shown: dict | None = None) -> dict:
+    """Saves one video's details, marks and score breakdowns into the event's results."""
     with locked(sku):
         result = load_result(sku)
         result["videos"][video_id] = {**result["videos"].get(video_id, {}), **meta}
         if marks is not None:
             merge_marks(result, event, video_id, marks)
+        if shown is not None:
+            merge_breakdowns(result, video_id, shown)
         save_result(result)
         return result
 
@@ -208,6 +221,22 @@ def merge_marks(result: dict, event: dict, video_id: str, marks: dict[int, core.
     result["name"] = event["name"]
 
 
+def merge_breakdowns(result: dict, video_id: str, shown: dict[int, dict]) -> None:
+    """Adds the breakdowns one video showed; the one with more numbers wins."""
+    rows = result.setdefault("breakdowns", {})
+    for match_id in [k for k, v in rows.items() if v["video"] == video_id]:
+        del rows[match_id]
+    for match_id, found in shown.items():
+        old = rows.get(str(match_id))
+        if old and unknown(old) <= unknown(found):
+            continue
+        rows[str(match_id)] = {**found, "video": video_id}
+
+
+def unknown(found: dict) -> int:
+    return [*found["red"], *found["blue"]].count(None)
+
+
 def report(result: dict, schedule: list[core.ScheduledMatch]) -> None:
     rows = result["matches"]
     verified = sum(1 for r in rows.values() if r["verified"])
@@ -223,7 +252,8 @@ def ocr_cache(video_id: str) -> Path:
     return CACHE / f"{video_id}.ocr.jsonl"
 
 
-def read_ocr_cache(video_id: str) -> list[tuple[float, list[str]]]:
+def read_ocr_cache(video_id: str) -> list[tuple[float, list[str], list | None]]:
+    """(seconds, texts, results-screen numbers) of every frame read."""
     path = ocr_cache(video_id)
     if not path.exists():
         return []
@@ -233,8 +263,8 @@ def read_ocr_cache(video_id: str) -> list[tuple[float, list[str]]]:
             row = json.loads(line)
         except json.JSONDecodeError:
             continue  # a line cut short by a stop
-        rows[row["t"]] = row["texts"]  # a follower that restarted may have read a segment twice
-    return sorted(rows.items())
+        rows[row["t"]] = (row["t"], row["texts"], row.get("cells"))  # a follower that restarted may have read a segment twice
+    return [rows[t] for t in sorted(rows)]
 
 
 def cached_segments(video_id: str) -> set[int]:
@@ -316,8 +346,8 @@ def index_video(video_id: str, event: dict, schedule, keep_video: bool) -> dict 
         began = time.time()
         with ocr_cache(video_id).open("a", encoding="utf-8") as handle:
 
-            def save(t: float, texts: list[str]) -> None:
-                handle.write(json.dumps({"t": round(t, 3), "texts": texts}) + "\n")
+            def save(t: float, texts: list[str], cells: list | None) -> None:
+                handle.write(frame_line(t, texts, cells))
                 handle.flush()
                 if int(t) % 300 < SAMPLE_SECONDS:
                     rate = (t - max(done_until, 0)) / max(time.time() - began, 1e-6)
@@ -328,9 +358,9 @@ def index_video(video_id: str, event: dict, schedule, keep_video: bool) -> dict 
         if not keep_video:
             path.unlink(missing_ok=True)
 
-    samples = [core.read_sample(t, texts) for t, texts in rows]
+    samples = [core.read_sample(t, texts) for t, texts, _ in rows]
     marks = core.mark_matches(samples, schedule, broadcast_start=start, duration=duration)
-    return record(event["sku"], event, video_id, meta, marks)
+    return record(event["sku"], event, video_id, meta, marks, results.read_stream(rows, schedule))
 
 
 def cmd_vod(args) -> None:
@@ -346,6 +376,36 @@ def cmd_vod(args) -> None:
     report(result, schedule)
     if args.publish:
         publish(result)
+
+
+def cmd_results(args) -> None:
+    """Completes the breakdowns of streams already read: looks at just the
+    results screens whose small numbers OCR skipped, one frame each."""
+    import video
+
+    event, schedule = load_event(args.sku)
+    reader = None
+    for video_id in args.video or list(load_result(args.sku)["videos"]):
+        rows = read_ocr_cache(video_id)
+        shown = results.read_stream(rows, schedule)
+        todo = sorted(found["shown"] for found in shown.values() if unknown(found))
+        log(f"{video_id}: {len(shown)} results screens, {len(todo)} to look at again")
+        if todo:
+            stream = video.SeekableVideo(video.video_info(video_id))
+            reader = reader or video.Reader()
+            with ocr_cache(video_id).open("a", encoding="utf-8") as handle:
+                for t in todo:
+                    got = stream.frame(t + 3)
+                    if got:
+                        # Its own row, a hair after any frame read before.
+                        handle.write(frame_line(got[0] + 0.001, *reader.read(got[1])))
+                        handle.flush()
+            shown = results.read_stream(read_ocr_cache(video_id), schedule)
+        left = sum(1 for found in shown.values() if unknown(found))
+        result = record(args.sku, event, video_id, {}, None, shown)
+        log(f"  {len(shown) - left} complete, {left} still missing a number")
+        if args.publish:
+            publish(result)
 
 
 # --- Live streams ------------------------------------------------------------
@@ -390,6 +450,7 @@ def cmd_live(args) -> None:
         log(f"  {len(seen)} segments already read; carrying on from there")
         last_sample = max(seen) * 5.0
     last_marks: dict = {}
+    last_shown: dict = {}
     last_refresh = time.time()
     last_publish = 0.0
     pending = None  # results not yet published
@@ -398,19 +459,21 @@ def cmd_live(args) -> None:
 
     def update() -> None:
         """Marks matches from everything read so far; publishes within ~20 s."""
-        nonlocal last_marks, pending, last_publish, last_update
+        nonlocal last_marks, last_shown, pending, last_publish, last_update
         last_update = time.time()
         rows = read_ocr_cache(video_id + ".live")
-        samples = [core.read_sample(t, texts) for t, texts in rows]
+        samples = [core.read_sample(t, texts) for t, texts, _ in rows]
         marks = core.mark_matches(samples, schedule, broadcast_start=start)
+        shown = results.read_stream(rows, schedule)
         new = {k: v for k, v in marks.items() if last_marks.get(k) != v}
-        if new:
+        if new or shown != last_shown:
+            last_shown = shown
             by_id = {m.id: m for m in schedule}
             for match_id, mark in sorted(new.items(), key=lambda kv: kv[1].t):
                 tag = "verified" if mark.verified else "estimate"
                 log(f"  {by_id[match_id].key} at {mark.t // 3600}:{mark.t // 60 % 60:02}:{mark.t % 60:02} ({tag})")
             meta["indexedUntil"] = round(rows[-1][0]) if rows else 0
-            pending = record(args.sku, event, video_id, meta, marks)
+            pending = record(args.sku, event, video_id, meta, marks, shown)
             last_marks = dict(marks)
         # Any marks that arrive while waiting go with the next publish.
         if args.publish and pending is not None and time.time() - last_publish > 20:
@@ -483,8 +546,7 @@ def cmd_live(args) -> None:
                         continue
                     offset, rgb = grabbed
                     t = sq * playlist.duration + offset
-                    texts = reader.texts(rgb)
-                    handle.write(json.dumps({"t": round(t, 3), "sq": sq, "texts": texts}) + "\n")
+                    handle.write(frame_line(t, *reader.read(rgb), sq=sq))
                     handle.flush()
                 if time.time() - last_update > 30 and chunk + LIVE_FETCH < len(todo):
                     update()
@@ -529,6 +591,7 @@ def publish(result: dict) -> None:
             for k, v in result["videos"].items()
         },
         "matches": result["matches"],
+        "breakdowns": result.get("breakdowns", {}),
     }
     request = urllib.request.Request(
         f"{SITE}/api/stream-marks",
@@ -638,6 +701,11 @@ def main() -> None:
     live.add_argument("--video", action="append")
     live.add_argument("--publish", action="store_true")
     live.set_defaults(run=cmd_live)
+    more = commands.add_parser("results", help="complete the score breakdowns of streams already read")
+    more.add_argument("sku")
+    more.add_argument("--video", action="append")
+    more.add_argument("--publish", action="store_true")
+    more.set_defaults(run=cmd_results)
     pub = commands.add_parser("publish", help="publish saved results")
     pub.add_argument("sku")
     pub.set_defaults(run=cmd_publish)

@@ -271,8 +271,8 @@ function pickRows({event, roster, lines, board, teams, skills, saved}) {
     const low = key === 'defense' || key === 'steady', values = rows.map((row) => row[key]).filter(Number.isFinite).map((value) => low ? -value : value);
     for (const row of rows) row[key + 'Share'] = Number.isFinite(row[key]) ? S.percentile(low ? -row[key] : row[key], values) : null;
   }
-  const strongest = rows.map((row) => skillOf(board, row.number)).filter(Boolean).sort((a, b) => b.rating - a.rating).slice(0, 16);
-  const rival = strongest.length >= 4 ? {mean: S.mean(strongest.map((skill) => skill.mean)), uncertainty: S.mean(strongest.map((skill) => skill.uncertainty)), value: S.mean(strongest.map((skill) => skill.value ?? NaN)), doubt: S.mean(strongest.map((skill) => skill.doubt ?? NaN))} : null, me = skillOf(board, saved.mine);
+  const strongest = rows.map((row) => skillOf(board, row.number)).filter(Boolean).sort((a, b) => (b.strength ?? b.rating) - (a.strength ?? a.rating)).slice(0, 16);
+  const rival = strongest.length >= 4 ? {mean: S.mean(strongest.map((skill) => skill.mean)), uncertainty: S.mean(strongest.map((skill) => skill.uncertainty)), value: S.mean(strongest.map((skill) => skill.value ?? NaN)), doubt: S.mean(strongest.map((skill) => skill.doubt ?? NaN)), ...(strongest.every((skill) => Number.isFinite(skill.strength)) ? {strength: S.mean(strongest.map((skill) => skill.strength))} : {})} : null, me = skillOf(board, saved.mine);
   for (const row of rows) {
     const parts = WANTS.map(([, key]) => [saved.wants[key], row[key + 'Share'] ?? .25]), weight = S.sum(parts.map(([level]) => level));
     row.fit = weight ? 100 * S.sum(parts.map(([level, value]) => level * value)) / weight : null;
@@ -370,46 +370,97 @@ function pickList(holder, data) {
 }
 
 // ---- One match ----
-// Who was in it, what was expected and what happened. [standings] are the event's, when known.
-async function matchCard(match, {season, event, standings}) {
-  const dialog = $('matchDialog'), output = $('matchReport');
+// What each alliance had at the end, read off the results screen in the match's video and kept only
+// when it adds up to the official score: [colored pins, yellow pins, robots in the midfield, bonus] for
+// red and for blue, null where a number could not be read. [shown] and [end] are the seconds in
+// [video] where that screen and 0:00 come.
+const PIN = 5, YELLOW = 10, PARK = 8;
+async function breakdownOf(match, event, season) {
+  const [file, marks] = await Promise.all([breakdownFile(season), event?.sku ? recentApi('stream-marks', {sku: event.sku}).catch(() => null) : null]);
+  const live = marks?.breakdowns?.[match.id], saved = file?.events?.[event?.sku]?.[match.id];
+  const kept = saved && {red: saved.slice(0, 4), blue: saved.slice(4, 8), video: saved[8], shown: saved[9], end: saved[10] ?? null};
+  const unknown = (entry) => [...entry.red, ...entry.blue].filter((value) => value === null).length;
+  return live && (!kept || unknown(live) <= unknown(kept)) ? live : kept || null;
+}
+const breakdownFiles = new Map();
+function breakdownFile(season) {
+  if (!breakdownFiles.has(season)) breakdownFiles.set(season, fetch('/data/breakdowns/' + Number(season) + '.json').then((answer) => answer.ok ? answer.json() : null).catch(() => null));
+  return breakdownFiles.get(season);
+}
+// The breakdown as rows of {name, each, red: {count, points}, blue}, or null when it does not match the
+// score. Pins and yellow pins share a row while their split is not known.
+function breakdownRows(found, scores) {
+  const sides = [found?.red, found?.blue];
+  if (!sides.every((side) => side?.length === 4)) return null;
+  const rest = sides.map(([, , robots, bonus], index) => robots === null || bonus === null ? null : scores[index] - robots * PARK - bonus);
+  const split = sides.every(([pins, yellow]) => pins !== null && yellow !== null);
+  if (rest.some((points) => points !== null && points < 0) || split && sides.some(([pins, yellow], index) => rest[index] !== null && pins * PIN + yellow * YELLOW !== rest[index])) return null;
+  const row = (name, each, at, worth) => ({name, each, sides: sides.map((side) => side[at] === null ? {count: null, points: null} : {count: side[at], points: side[at] * worth})});
+  const both = {name: 'Pins', each: 'colored and yellow', sides: rest.map((points) => ({count: null, points}))};
+  return [...(split ? [row('Colored pins', PIN + ' each', 0, PIN), row('Yellow pins', YELLOW + ' each', 1, YELLOW)] : [both]),
+    row('Parked in midfield', PARK + ' each', 2, PARK),
+    {name: 'Alliance bonus', each: 'autonomous', sides: sides.map((side) => ({count: null, points: side[3], text: side[3] === null ? '' : side[3] === 12 ? 'won' : side[3] === 6 ? 'tied' : sides.some((other) => other[3] === 12) ? 'lost' : 'none'}))}];
+}
+function breakdownTable(rows, scores) {
+  const cell = ({count, points, text}, color) => '<td class="' + color + '">' + (points === null ? '<i title="Could not be read for certain">?</i>' : '<b>' + (count ?? text ?? points) + '</b>' + (points && (count !== null || text) ? '<small>+' + points + '</small>' : '')) + '</td>';
+  return '<table class="breakdown"><thead><tr><th scope="col" class="red">Red</th><td></td><th scope="col" class="blue">Blue</th></tr></thead><tbody>' +
+    rows.map((row) => '<tr>' + cell(row.sides[0], 'red') + '<th scope="row">' + row.name + '<small>' + row.each + '</small></th>' + cell(row.sides[1], 'blue') + '</tr>').join('') +
+    '</tbody><tfoot><tr><td class="red"><b>' + scores[0] + '</b></td><th scope="row">Final score</th><td class="blue"><b>' + scores[1] + '</b></td></tr></tfoot></table>';
+}
+
+// Fills [summary] with the score, how it was made and who was expected to win, and [more] with the
+// teams. [standings] are the event's, when known. [open] says whether anyone is still looking, and
+// [jump] shows a second of a video.
+async function matchReport({summary, more, open, jump}, match, {season, event, standings}) {
   const red = S.side(match, 'red'), blue = S.side(match, 'blue');
   if (!red || !blue) return;
-  $('matchTitle').textContent = (match.name || 'Match') + (event ? ' · ' + shortEvent(event.name) : '');
-  let board, teams, trends;
+  const token = summary.token = {}, played = match.completed && red.score >= 0 && blue.score >= 0;
+  let board, teams, found, looked = !jump || !played;
   const draw = () => {
     const official = new Map((standings || []).map((row) => [row.team.number, row]));
     const line = (team, color) => { const row = board?.get(team.number); return {number: team.number, color, dq: S.side(match, color).disqualifiedTeamIds?.includes(team.id), row, extra: teams?.get(team.number), here: official.get(team.number)}; };
     const rows = [...red.teams.map((team) => line(team, 'red')), ...blue.teams.map((team) => line(team, 'blue'))];
-    const chance = S.redChance(match), played = match.completed && red.score >= 0 && blue.score >= 0;
-    const rate = (row) => row.here && Number.isFinite(row.here.opr) ? row.here : row.row;
+    const chance = S.redChance(match), rate = (row) => row.here && Number.isFinite(row.here.opr) ? row.here : row.row;
     // Only before a match: afterwards the season's numbers already contain its result.
     const expected = played ? [] : likelyScores(...[red, blue].map((side) => side.teams.map((team) => skillOf(board, team.number))), board);
     const favorite = Number.isFinite(chance) && chance !== .5 ? chance > .5 ? 'Red' : 'Blue' : null, winner = played && red.score !== blue.score ? red.score > blue.score ? 'Red' : 'Blue' : null;
     const when = match.started || match.scheduled;
-    const notes = [favorite && winner ? favorite === winner ? favorite + ' was favored and won.' : 'An upset: ' + winner.toLowerCase() + ' had a ' + percent(winner === 'Red' ? chance : 1 - chance) + ' chance.' : favorite ? favorite + ' is favored.' : '',
-      played ? red.score === blue.score ? 'A tie.' : 'Decided by ' + Math.abs(red.score - blue.score) + '.' : '', [match.field, Number.isFinite(Date.parse(when)) ? new Date(when).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : ''].filter(Boolean).join(', ')].filter(Boolean).join(' ');
-    output.innerHTML = '<div class="match-score-line"><span class="red' + (winner === 'Blue' ? ' lost' : '') + '">' + red.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span><b>' + (played ? '<span class="red">' + red.score + '</span><i>–</i><span class="blue">' + blue.score + '</span>' : '<i>vs</i>') + '</b><span class="blue' + (winner === 'Red' ? ' lost' : '') + '">' + blue.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span></div>' +
-      '<p class="stat-note">' + escape(notes) + '</p>' + (Number.isFinite(chance) ? '<h3>Chance before the match</h3>' + chanceBar(chance, 'Red', 'Blue') : '') +
-      (expected.length && expected.every(Number.isFinite) ? '<p class="stat-note">Likely score around ' + Math.round(expected[0]) + ' to ' + Math.round(expected[1]) + '.</p>' : '') +
-      S.table(rows.map((row, index) => ({...row, index})), [
+    const said = favorite && winner ? favorite === winner ? favorite + ' was the pick, and won.' : 'An upset. ' + favorite + ' was the pick, ' + winner.toLowerCase() + ' won.' : favorite && played ? favorite + ' was the pick. It ended in a tie.' : favorite ? favorite + ' is the pick.' : Number.isFinite(chance) ? 'Too close to call.' : '';
+    const about = [played ? winner ? 'Decided by ' + Math.abs(red.score - blue.score) : 'A tie' : '', match.field, Number.isFinite(Date.parse(when)) ? new Date(when).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : ''].filter(Boolean).join(', ');
+    const parts = played && found ? breakdownRows(found, [red.score, blue.score]) : null, second = (at, text) => Number.isFinite(at) ? '<button type="button" data-jump="' + at + '">' + text + '</button>' : '';
+    const jumps = parts && jump ? second(found.end, 'Field at 0:00') + second(found.shown, 'Results screen') : '';
+    summary.innerHTML = '<div class="match-score-line"><span class="red' + (winner === 'Blue' ? ' lost' : '') + '">' + red.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span><b>' + (played ? '<span class="red">' + red.score + '</span><i>–</i><span class="blue">' + blue.score + '</span>' : '<i>vs</i>') + '</b><span class="blue' + (winner === 'Red' ? ' lost' : '') + '">' + blue.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span></div>' +
+      '<p class="stat-note">' + escape(about) + '</p>' +
+      (Number.isFinite(chance) ? '<section><h3>' + (played ? 'Prediction before the match' : 'Prediction') + '</h3>' + chanceBar(chance, 'Red', 'Blue') + '<p class="stat-note">' + said + (expected.length && expected.every(Number.isFinite) ? ' Likely score around ' + Math.round(expected[0]) + ' to ' + Math.round(expected[1]) + '.' : '') + '</p></section>' : board && jump ? '<p class="stat-note">No prediction: none of these teams had played this season yet.</p>' : '') +
+      (parts ? '<section><h3>How the score was made</h3>' + breakdownTable(parts, [red.score, blue.score]) + '<p class="stat-note">Read off the results screen in the video. It adds up to the official score.</p>' + (jumps ? '<div class="match-jumps">' + jumps + '</div>' : '') + '</section>' :
+        jump && played ? '<p class="stat-note">' + (looked ? 'The results screen of this match has not been read yet.' : 'Looking for the score breakdown…') + '</p>' : '');
+    more.innerHTML = S.table(rows.map((row, index) => ({...row, index})), [
         {key: 'index', label: 'Team', text: true, className: 'stat-team', format: (row) => '<span class="' + row.color + '">' + teamLink(row.number, season) + '</span>' + (row.dq ? ' <span class="dq-tag" title="Disqualified">DQ</span>' : '') + '<small>' + escape(row.row?.teamName || '') + '</small>'},
         ...(standings?.length ? [{key: 'rank', label: 'Rank here', low: true, sort: (row) => row.here?.rank ?? null, format: (row) => shown(row.here?.rank ?? -1)}, {key: 'record', label: 'Record here', sort: (row) => row.here ? row.here.wins - row.here.losses : null, format: (row) => row.here ? record(row.here) : '—'}] : []),
-        {key: 'solar', label: 'Solar rank', low: true, sort: (row) => row.row?.rank ?? null, format: (row) => row.row?.rank ? '#' + count(row.row.rank) : '—'}, {key: 'rating', label: 'OpenSkill', sort: (row) => row.row?.skill?.rating ?? null, format: (row) => one(row.row?.skill?.rating)},
+        {key: 'solar', label: 'Solar rank', low: true, sort: (row) => row.row?.rank ?? null, format: (row) => row.row?.rank ? '#' + count(row.row.rank) : '—'}, {key: 'rating', label: 'Solar score', sort: (row) => row.row?.score ?? null, format: (row) => one(row.row?.score)},
         {key: 'opr', label: 'OPR', sort: (row) => rate(row)?.opr ?? null, format: (row) => one(rate(row)?.opr)}, {key: 'dpr', label: 'DPR', low: true, sort: (row) => rate(row)?.dpr ?? null, format: (row) => one(rate(row)?.dpr)},
         {key: 'auto', label: 'Auto', title: 'Share of autonomous periods won this season', sort: (row) => row.extra?.autoPoints ?? null, format: (row) => autoText(row.extra?.autoPoints, season)},
-      ], {sort: 'index'}) + '<div class="match-links">' + (match.replay ? '<button type="button" class="wide-play" data-replay="' + escape(match.replay) + '" data-match-title="' + escape(match.name) + '">▶ Watch replay</button>' : match.webcast ? externalLink(match.webcast, 'Event webcast') : '') +
+      ], {sort: 'index'}) + '<div class="match-links">' + (!match.replay && match.webcast ? externalLink(match.webcast, 'Event webcast') : '') +
         (analysisLinks.get(Number(match.id)) ? '<a href="/scoutvision/replay/?match=' + encodeURIComponent(analysisLinks.get(Number(match.id))) + '">Open 3D analysis</a>' : '') +
         '<a href="/#insights/predict/' + [...red.teams, ...blue.teams].map((team) => encodeURIComponent(team.number)).join('/') + '">Try other line-ups</a></div>';
   };
+  const update = () => { if (summary.token === token && open()) draw(); };
+  summary.onclick = (click) => { const button = click.target.closest('[data-jump]'); if (button) jump(found.video, Number(button.dataset.jump)); };
   draw();
-  if (!dialog.open) dialog.showModal();
-  const token = matchCard.token = {};
-  [board, teams, trends] = await Promise.all([C.seasonBoard(season), C.seasonTeams(season), C.seasonFile('trends', season),
+  if (!looked) breakdownOf(match, event, season).catch(() => null).then((result) => { found = result; looked = true; update(); });
+  [board, teams] = await Promise.all([C.seasonBoard(season), C.seasonTeams(season), C.seasonFile('trends', season),
     // Away from the event's own page, its standings are asked for as well.
     standings || !event?.sku ? null : recentApi('event', {sku: event.sku, ...(match.division?.id == null ? {} : {division: match.division.id})}).then((data) => { standings = data.standings; }, () => {})]);
-  if (matchCard.token === token && dialog.open) draw();
+  update();
+}
+const matchTitle = (match, event) => (match.name || 'Match') + (event ? ' · ' + shortEvent(event.name) : '');
+// A match nobody filmed; one with a video opens in the replay window (openReplay in app.js).
+function matchCard(match, about) {
+  const dialog = $('matchDialog');
+  $('matchTitle').textContent = matchTitle(match, about.event);
+  if (!dialog.open) dialog.showModal();
+  return matchReport({summary: $('matchSummary'), more: $('matchMore'), open: () => dialog.open}, match, about);
 }
 
-globalThis.solarTools = {compare, predict, simulate, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
+globalThis.solarTools = {compare, predict, simulate, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, matchReport, matchTitle, breakdownRows, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
 })();

@@ -189,10 +189,13 @@
   </dialog>
   <dialog id="matchDialog" class="replay-dialog scouting-dialog match-dialog" aria-labelledby="matchTitle">
     <header><strong id="matchTitle">Match</strong><button type="button" data-close aria-label="Close match">×</button></header>
-    <div id="matchReport"></div>
+    <div id="matchSummary" class="match-summary"></div>
+    <div id="matchMore" class="match-more"></div>
   </dialog>
   <dialog id="replayDialog" class="replay-dialog" aria-labelledby="replayTitle">
     <header><strong id="replayTitle">Match replay</strong><button type="button" id="closeReplay" aria-label="Close replay">×</button></header>
+    <div class="replay-body">
+    <div class="replay-main">
     <iframe id="replayPlayer" title="Match replay" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
     <a id="replayWatch" class="replay-watch" target="_blank" rel="noopener"><img id="replayPoster" alt=""><span><b>Watch on YouTube</b><small id="replayWatchAt"></small></span></a>
     <p id="replayStatus" class="replay-status" role="status" hidden></p>
@@ -211,6 +214,10 @@
         <a id="replayExternal" target="_blank" rel="noopener">YouTube ↗</a>
       </div>
     </div>
+    </div>
+    <aside id="replaySummary" class="match-summary" aria-label="Score and prediction" hidden></aside>
+    </div>
+    <div id="replayMore" class="match-more" hidden></div>
   </dialog>
 </body>
 </html>

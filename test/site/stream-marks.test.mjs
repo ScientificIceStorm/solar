@@ -72,6 +72,15 @@ test('malformed marks are refused', async () => {
   assert.equal((await call(env, '/api/stream-marks?sku=x')).status, 400);
 });
 
+test('score breakdowns are kept with the marks, and odd ones refused', async () => {
+  const env = {MATCHES: kv(), STREAM_MARKS_TOKEN: 'secret'}, row = {red: [2, 13, 2, 0], blue: [null, null, 1, 12], video: 'aPlgfR1hr7M', shown: 700, end: 480};
+  assert.equal((await post(env, {...marks, breakdowns: {152689259: {...row, extra: 'x'}}})).status, 200);
+  assert.deepEqual((await (await call(env, '/api/stream-marks?sku=RE-V5RC-26-4212')).json()).breakdowns, {152689259: row});
+  for (const wrong of [{...row, red: [1, 2, 3]}, {...row, blue: [1, 2, 3, 'x']}, {...row, red: [1, 2, 3, 400]}, {...row, video: 'notlisted00'}]) {
+    assert.equal((await post(env, {...marks, breakdowns: {1: wrong}})).status, 400, JSON.stringify(wrong));
+  }
+});
+
 test('the list of events with match jumps follows what is published', async () => {
   const env = {MATCHES: kv(), STREAM_MARKS_TOKEN: 'secret'};
   const index = async () => (await (await call(env, '/api/stream-marks')).json()).events;

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 import json
 import os
 import re
@@ -17,6 +18,9 @@ from typing import Callable, Iterator
 import av
 import numpy as np
 import yt_dlp
+
+import digits
+import results
 
 YTDLP_BASE = {
     "quiet": True,
@@ -129,13 +133,23 @@ class Reader:
         self._ocr = RapidOCR(det_use_cuda=cuda, rec_use_cuda=cuda, cls_use_cuda=cuda, use_cls=False)
 
     def texts(self, rgb: np.ndarray) -> list[str]:
+        return self.read(rgb)[0]
+
+    def read(self, rgb: np.ndarray) -> tuple[list[str], list[int | None] | None]:
+        """The frame's text and, on a results screen, its numbers (digits.py)."""
         h, w = rgb.shape[:2]
         if w != OCR_WIDTH:
             from PIL import Image
 
             rgb = np.asarray(Image.fromarray(rgb).resize((OCR_WIDTH, round(h * OCR_WIDTH / w))))
         result, _ = self._ocr(rgb)
-        return [row[1] for row in result or []]
+        result = result or []
+        texts = [row[1] for row in result]
+        if not any("placed" in text.lower() or "owned" in text.lower() for text in texts):
+            return texts, None
+        boxes = [(results.squash(text), sum(p[0] for p in box) / 4, sum(p[1] for p in box) / 4)
+                 for box, text, *_ in result]
+        return texts, digits.cells(rgb, boxes)
 
 
 # --- Finished videos -------------------------------------------------------
@@ -216,10 +230,10 @@ def ocr_video(
     every: float,
     reader: Reader,
     start: float = 0.0,
-    on_frame: Callable[[float, list[str]], None] | None = None,
+    on_frame: Callable[[float, list[str], list | None], None] | None = None,
     workers: int = OCR_WORKERS,
-) -> list[tuple[float, list[str]]]:
-    """OCR text of a keyframe every [every] seconds from [start] on.
+) -> list[tuple[float, list[str], list | None]]:
+    """OCR text (and results-screen numbers) of a keyframe every [every] seconds from [start] on.
 
     Decoding runs ahead on this thread while [workers] OCR readers (each with
     its own model session) read frames in parallel; results come back in order.
@@ -231,10 +245,10 @@ def ocr_video(
     for _ in range(workers - 1):
         free.put(Reader())
 
-    def read(rgb: np.ndarray) -> list[str]:
+    def read(rgb: np.ndarray) -> tuple[list[str], list | None]:
         own = free.get()
         try:
-            return own.texts(rgb)
+            return own.read(rgb)
         finally:
             free.put(own)
 
@@ -245,21 +259,41 @@ def ocr_video(
             pending.append((t, pool.submit(read, rgb)))
             while len(pending) > 4 * workers:
                 ft, fut = pending.pop(0)
-                texts = fut.result()
-                out.append((ft, texts))
+                out.append((ft, *fut.result()))
                 if on_frame:
-                    on_frame(ft, texts)
+                    on_frame(*out[-1])
         for ft, fut in pending:
-            texts = fut.result()
-            out.append((ft, texts))
+            out.append((ft, *fut.result()))
             if on_frame:
-                on_frame(ft, texts)
+                on_frame(*out[-1])
     return out
 
 
 # --- Live streams ----------------------------------------------------------
 
 _SQ = re.compile(r"/sq/(\d+)/")
+
+
+class SeekableVideo:
+    """Single frames of a finished video without downloading the rest of it."""
+
+    def __init__(self, info: dict) -> None:
+        self.url = LivePlaylist._hls_url(info)
+        with urllib.request.urlopen(self.url, timeout=30) as response:
+            lines = response.read().decode("utf-8", "replace").splitlines()
+        self.parts, at, length = [], 0.0, 0.0  # (start, url)
+        for line in lines:
+            if line.startswith("#EXTINF:"):
+                length = float(line[8:].split(",")[0])
+            elif line and not line.startswith("#"):
+                self.parts.append((at, line))
+                at += length
+
+    def frame(self, t: float) -> tuple[float, np.ndarray] | None:
+        i = max(0, bisect.bisect_right([start for start, _ in self.parts], t) - 1)
+        start, url = self.parts[i]
+        got = LivePlaylist.frame(None, url)  # type: ignore[arg-type]
+        return (start + got[0], got[1]) if got else None
 
 
 class LivePlaylist:

@@ -63,6 +63,7 @@ class ScheduledMatch:
     teams: tuple[str, ...]  # every team number in the match, upper case
     started: float | None = None  # RobotEvents start, seconds since epoch
     field: str | None = None
+    score: tuple[int, int] | None = None  # the official final score, red then blue
 
 
 @dataclass
@@ -598,6 +599,11 @@ def schedule_from_robotevents(rows: list[dict]) -> list[ScheduledMatch]:
             for team in alliance.get("teams", [])
             if team.get("team")
         )
+        # Scores are 0-0 until a match is scored.
+        points = {a.get("color"): a.get("score") for a in row.get("alliances", [])}
+        score = (points.get("red"), points.get("blue"))
+        if not all(isinstance(value, int) and value >= 0 for value in score) or not any(score):
+            score = None
         started = row.get("started")
         stamp = datetime.fromisoformat(started).timestamp() if started else None
         out.append(
@@ -607,6 +613,7 @@ def schedule_from_robotevents(rows: list[dict]) -> list[ScheduledMatch]:
                 teams,
                 stamp,
                 row.get("field") or None,
+                score,
             )
         )
     return out

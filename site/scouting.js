@@ -280,7 +280,7 @@ const autoText = (points, season) => {
 
 // ---- Team ----
 const RATED = [
-  ['Overall', (row) => row.score, 'Solar score: OpenSkill compared with every team', one],
+  ['Overall', (row) => row.score, 'Solar score: how often it would beat the season’s middle team', one],
   ['Scoring', (row) => row.opr, 'OPR: points the team adds to its alliance each match', one],
   ['Defense', (row) => Number.isFinite(row.dpr) ? -row.dpr : null, 'DPR: points opponents score against the team. Lower is better', (value) => one(-value)],
   ['Qualification average', (row) => row.averagePoints, 'Average alliance score in qualifications', one],

@@ -339,10 +339,13 @@ const honest = (z) => .095 + .81 * normal(.88 * z);
 // alliance score. Each team has a value and how unsure it still is, and results move the unsure
 // teams most. Fitted on the 14,729 matches before Nov 14, 2026. On the 18,150 after it the favorite
 // won 72% of the time (62% with OpenSkill), and every step from 50% to 90% came true within 3 points.
-const FORM = {start: -.21, unsure: .1, aging: .14 / 30, noise: .35, base: .75, limit: 1.3, steep: 3.06, most: .95};
+// [strong] and [mixed] weigh in each team's strength over the whole season (bin/solar_strength.dart),
+// which knows how good its opponents turned out to be. Set on Oct 10 to Nov 20; in the month after,
+// matches between teams of different areas went to the favorite 74% of the time instead of 71%.
+const FORM = {start: -.21, unsure: .1, aging: .14 / 30, noise: .35, base: .75, limit: 1.3, steep: 3.06, most: .95, strong: .904, mixed: 2.064, unknown: -.25};
 const HOUR = 36e5, DAY = 864e5;
 function openForm(file) {
-  return {usual: file.usual, teams: new Map(Object.entries(file.teams).map(([number, [value, doubt, hour]]) => [number, {value: value / 1000, doubt: doubt / 1000, at: hour * HOUR}]))};
+  return {usual: file.usual, teams: new Map(Object.entries(file.teams).map(([number, [value, doubt, hour, strength]]) => [number, {value: value / 1000, doubt: doubt / 1000, at: hour * HOUR, ...(Number.isFinite(strength) ? {strength: strength / 1000} : {})}]))};
 }
 // Match id → red's chance before it, or null when nobody could tell.
 function openOdds(file) {
@@ -355,13 +358,19 @@ function formOf(teams, number, now) {
   const team = teams.get(number);
   if (!team) return {value: FORM.start, doubt: FORM.unsure, at: now, fresh: true};
   const days = (now - team.at) / DAY;
-  return {value: team.value, doubt: days > 1 ? Math.min(FORM.unsure, team.doubt + FORM.aging * Math.min(days, 60)) : team.doubt, at: now};
+  return {value: team.value, doubt: days > 1 ? Math.min(FORM.unsure, team.doubt + FORM.aging * Math.min(days, 60)) : team.doubt, at: now, ...(team.strength === undefined ? {} : {strength: team.strength})};
 }
+// What a team is worth in a match, on the scale of [value]: that and its season-long strength together.
+const powerOf = (team) => Number.isFinite(team.strength) || team.fresh ? (FORM.mixed * team.value + FORM.strong * (team.strength ?? FORM.unknown)) / FORM.steep : team.value;
 const totalOf = (side, key) => sum(side.map((team) => team[key]));
 const hasForm = (side) => side.length > 0 && side.every((team) => Number.isFinite(team?.value) && Number.isFinite(team?.doubt));
 function formChance(own, other) {
   const lead = (totalOf(own, 'value') - totalOf(other, 'value')) / Math.sqrt(1 + totalOf(own, 'doubt') + totalOf(other, 'doubt'));
-  return Math.max(1 - FORM.most, Math.min(FORM.most, 1 / (1 + Math.exp(-FORM.steep * lead))));
+  // Older season files have no strengths; a team new to the season gets a typical newcomer's.
+  const known = [...own, ...other].some((team) => Number.isFinite(team.strength));
+  const strength = (side) => sum(side.map((team) => team.strength ?? (team.fresh ? FORM.unknown : 0)));
+  const odds = known ? FORM.mixed * lead + FORM.strong * (strength(own) - strength(other)) : FORM.steep * lead;
+  return Math.max(1 - FORM.most, Math.min(FORM.most, 1 / (1 + Math.exp(-odds))));
 }
 // Gives every match its chance: from the season's file when it was already counted there, otherwise
 // worked out here, finished matches first so the ones still to play know about them.
@@ -384,7 +393,7 @@ function setChances(matches, known) {
     if (!done) continue;
     for (const [entry, form] of [[red, own], [blue, other]]) {
       const miss = Math.max(-FORM.limit, Math.min(FORM.limit, entry.score / known.form.usual - FORM.base - totalOf(form, 'value'))), spread = totalOf(form, 'doubt') + FORM.noise;
-      numbers(entry).forEach((number, index) => { const {value, doubt} = form[index], share = doubt / spread; teams.set(number, {value: value + share * miss, doubt: doubt * (1 - share), at: time}); });
+      numbers(entry).forEach((number, index) => { const {value, doubt, strength} = form[index], share = doubt / spread; teams.set(number, {...(strength === undefined ? {} : {strength}), value: value + share * miss, doubt: doubt * (1 - share), at: time}); });
     }
   }
 }
@@ -422,7 +431,7 @@ function teamOf(board, number) {
   const skill = board?.get(number)?.skill;
   if (!Number.isFinite(skill?.mean) || !Number.isFinite(skill?.uncertainty)) return null;
   const form = board.form ? formOf(board.form.teams, String(number).toUpperCase(), Date.now()) : null;
-  return {mean: skill.mean, uncertainty: skill.uncertainty, rating: skill.rating ?? 0, ...(form ? {value: form.value, doubt: form.doubt} : {})};
+  return {mean: skill.mean, uncertainty: skill.uncertainty, rating: skill.rating ?? 0, ...(form ? {value: form.value, doubt: form.doubt, ...(form.strength === undefined ? {} : {strength: form.strength})} : {})};
 }
 
 // Red's chance before a match, null when nobody could tell. Seasons without a file of chances use
@@ -653,7 +662,7 @@ function wire(document) {
 }
 
 globalThis.solarStats = {sum, mean, median, inOrder, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
-  autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, openForm, formOf, openOdds, setChances, pointsAdded, openProgress, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
+  autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, powerOf, openForm, formOf, openOdds, setChances, pointsAdded, openProgress, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
   table, wire, rowPlaces, glideRows, csv, sheet, download, saveFile};
 if (globalThis.document) wire(document);
 })();

@@ -11,7 +11,7 @@ globalThis.solarExplore = (() => {
     high: ['High score', 'Best alliance score', ({extra}) => extra?.high, whole],
     spread: ['Score spread', 'How far scores usually land from the average. Lower is steadier', ({extra}) => extra?.spread, one],
     wins: ['Win rate', 'Share of matches won, with at least 8 played', ({row}) => row.skill?.matches >= 8 ? (row.skill.wins + (row.skill.draws || 0) / 2) / row.skill.matches : null, percentText],
-    solar: ['Solar score', 'Solar’s overall rating, out of 100', ({row}) => row.score, one],
+    solar: ['Solar score', 'How often it would beat the season’s middle team, out of 100', ({row}) => row.score, one],
     skill: ['OpenSkill', 'Strength worked out from who beat whom', ({row}) => row.skill?.rating, one],
     skills: ['Skills', 'Best driver run plus best autonomous run', ({row}) => row.combinedScore || null, whole],
     driver: ['Driver Skills', 'Driver part of its best Skills score', ({row}) => row.combinedScore ? row.driverScore : null, whole],

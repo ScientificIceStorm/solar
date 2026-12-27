@@ -12,7 +12,7 @@ const rounded = (value) => Number.isFinite(value) ? Math.round(value) + '%' : '�
 const COLUMNS = {
   region: ['Region', '', (row) => row.eventRegion || row.region || '', (value) => '<span class="muted">' + escape(value || '—') + '</span>', true],
   record: ['Record', 'Wins, losses and ties in every rated match', (row) => row.skill?.matches ? row.skill.wins - row.skill.losses : null, (value, row) => record({wins: row.skill.wins, losses: row.skill.losses, ties: row.skill.draws})],
-  score: ['Solar score', 'OpenSkill compared with every team, 0 to 100', (row) => row.score, one],
+  score: ['Solar score', 'How often it would beat the season’s middle team if both had an equally good partner, by every match and how good its opponents were', (row) => row.score, one],
   rating: ['OpenSkill', 'Solar’s cautious strength estimate from match results', (row) => row.skill?.rating, one],
   scout: ['ScoutVision', 'From matches ScoutVision has analyzed. 50 is an average team.', (row) => row.scout, whole],
   winRate: ['Win %', '', (row) => percentOf(row.skill?.wins, row.skill?.matches), rounded],

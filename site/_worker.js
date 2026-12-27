@@ -469,8 +469,16 @@ function cleanStreamMarks(body) {
     if (Number.isInteger(mark.division)) matches[id].division = mark.division;
     if (mark.partial === true) matches[id].partial = true;
   }
+  // What the results screen showed: [colored pins, yellow pins, robots in the midfield, bonus] for each
+  // alliance, null where it could not be read for certain.
+  const breakdowns = {}, side = (row) => Array.isArray(row) && row.length === 4 && row.every((value) => value === null || Number.isInteger(value) && value >= 0 && value <= 99);
+  for (const [id, row] of Object.entries(body.breakdowns || {})) {
+    if (!/^\d{1,12}$/.test(id) || !row || !(row.video in videos) || !side(row.red) || !side(row.blue)) return null;
+    breakdowns[id] = {red: row.red, blue: row.blue, video: row.video};
+    for (const key of ['shown', 'end']) if (Number.isInteger(row[key]) && row[key] >= 0 && row[key] <= 172800) breakdowns[id][key] = row[key];
+  }
   const eventId = Number.isInteger(body.eventId) ? body.eventId : null;
-  return {sku: body.sku, eventId, generated: text(body.generated, 40), videos, matches};
+  return {sku: body.sku, eventId, generated: text(body.generated, 40), videos, matches, breakdowns};
 }
 
 const STREAM_MARKS_INDEX = 'stream-marks-index';
