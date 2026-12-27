@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import vm from 'node:vm';
+
+const page = {console, isFtc: () => false, isRecf: () => false, isVex: () => true, dateRange: () => 'Nov 1', locationText: () => 'Ohio', shortEvent: (name) => name, escape: (value) => String(value).replace(/[&<>"]/g, (mark) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[mark])};
+page.globalThis = page;
+vm.createContext(page);
+for (const name of ['stats.js', 'report.js']) vm.runInContext(readFileSync(new URL('../../site/' + name, import.meta.url), 'utf8'), page);
+const R = page.solarReport;
+const team = (number) => ({id: Number.parseInt(number, 10), number}), side = (color, teams, score) => ({color, score, teams: teams.map(team)});
+const match = (id, name, round, red, blue, scores) => ({id, name, round, completed: true, scheduled: new Date(Date.UTC(2026, 10, 1, 12, id)).toISOString(), alliances: [side('red', red, scores[0]), side('blue', blue, scores[1])]});
+const matches = [match(1, 'Qualifier #1', 'qualification', ['1A', '2B'], ['3C', '4D'], [80, 40]), match(2, 'Qualifier #2', 'qualification', ['3C', '2B'], ['1A', '4D'], [70, 50]), match(3, 'Final #1-1', 'finals', ['1A', '2B'], ['3C', '4D'], [90, 60])];
+const standings = ['1A', '2B', '3C', '4D'].map((number, at) => ({team: team(number), rank: at + 1, wins: 1, losses: 1, ties: 0, opr: 40 - at}));
+const own = [[0, 'red', '2B', ['3C', '4D'], 80, 40], [1, 'blue', '4D', ['3C', '2B'], 50, 70], [2, 'red', '2B', ['3C', '4D'], 90, 60]].map(([at, color, partner, rivals, mine, other]) => ({match: matches[at], color, partners: [partner], rivals, own: mine, other, done: true}));
+
+test('the notebook report holds the whole event and escapes names', () => {
+  const html = R.eventHtml({event: {name: 'Fall <b>Open</b>', seasonId: 204}, matches, standings, board: new Map([['2B', {teamName: 'Nuts & Bolts'}]]), skills: [{team: team('1A'), type: 'driver', score: 60}, {team: team('1A'), type: 'driver', score: 45}, {team: team('1A'), type: 'programming', score: 30}],
+    awards: [{title: 'Tournament Champions (V5)', recipients: ['1A', '2B']}, {title: 'Design Award', recipients: ['3C']}]}, own, '1A');
+  for (const part of ['1st of 4', '1–1', 'Champion, alliance 1', '73.3 (event 65.0)', '90 (driver 60, autonomous 30)', '40.0 (1st)', 'Nuts &amp; Bolts', 'Fall &lt;b&gt;Open', '<td>Lost</td>'.slice(4, 8)]) assert.ok(html.includes(part), part);
+  assert.ok(!html.includes('Design Award'));
+  assert.equal(html.split('<tr><td>').length - 1, 3);
+});
+test('a team that missed the playoffs is told so, and nothing is said before them', () => {
+  assert.equal(R.playoffText(matches, standings, '9Z'), 'Not in the playoffs');
+  assert.equal(R.playoffText(matches.slice(0, 2), standings, '1A'), '');
+});

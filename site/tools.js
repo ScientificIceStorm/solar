@@ -487,7 +487,9 @@ async function matchReport({summary, more, open, jump}, match, {season, event, s
         {key: 'auto', label: 'Auto', title: 'Share of autonomous periods won this season', sort: (row) => row.extra?.autoPoints ?? null, format: (row) => autoText(row.extra?.autoPoints, season)},
       ], {sort: 'index'}) + ownNotes(rows, event, season) + '<div class="match-links">' + (!match.replay && match.webcast ? externalLink(match.webcast, 'Event webcast') : '') +
         (analysisLinks.get(Number(match.id)) ? '<a href="/scoutvision/replay/?match=' + encodeURIComponent(analysisLinks.get(Number(match.id))) + '">Open 3D analysis</a>' : '') +
-        '<a href="/#insights/predict/' + [...red.teams, ...blue.teams].map((team) => encodeURIComponent(team.number)).join('/') + '">Try other line-ups</a></div>';
+        '<a href="/#insights/predict/' + [...red.teams, ...blue.teams].map((team) => encodeURIComponent(team.number)).join('/') + '">Try other line-ups</a>' + (played ? '<button type="button" data-picture>Save as a picture</button>' : '') + '</div>';
+    const pictured = more.querySelector('[data-picture]');
+    if (pictured) pictured.onclick = () => globalThis.solarReport.saveMatch(match, event, parts, board);
   };
   const update = () => { if (summary.token === token && open()) draw(); };
   summary.onclick = (click) => { const button = click.target.closest('[data-jump]'); if (button) jump(found.video, Number(button.dataset.jump)); };

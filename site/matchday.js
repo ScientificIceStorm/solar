@@ -166,7 +166,7 @@ function open(holder, data) {
         {key: 'score', label: 'Score', sort: (entry) => entry.done ? entry.own - entry.other : null, format: (entry) => entry.done ? '<b>' + entry.own + '</b>–' + entry.other + ' <i class="result ' + results(entry) + '">' + results(entry) + '</i>' : '—'},
       ], {id: 'matchday-' + event.sku + mine, sort: 'index'})) : '<p class="status">The match schedule has not been posted yet.</p>') + rooting(others) + upcoming();
     const files = holder.querySelector('.matchday-files'), timed = toPlay.filter((entry) => entry.time > Date.now() - 6e5);
-    if (files) files.innerHTML = (timed.length ? '<button type="button" class="quiet-button" data-own-calendar>Add to calendar</button>' : '') + (toPlay.length ? '<button type="button" class="quiet-button" data-sheets>Print match sheets</button>' : '');
+    if (files) files.innerHTML = (timed.length ? '<button type="button" class="quiet-button" data-own-calendar>Add to calendar</button>' : '') + (toPlay.length ? '<button type="button" class="quiet-button" data-sheets>Print match sheets</button>' : '') + (done.length ? '<button type="button" class="quiet-button" data-event-paper title="Every match, a graph and room to write, for your notebook">Print event report</button>' : '');
     // Matches between other teams that move your own rank.
     function rooting(list) {
       if (!list.length) return '';
@@ -211,6 +211,7 @@ function open(holder, data) {
       return;
     }
     if (click.target.closest('[data-own-calendar]')) { S.saveFile(mine + '-' + event.sku + '.ics', matchesFile(event, toPlay, mine, location.origin + '/event/' + encodeURIComponent(event.sku) + '#myteam'), 'text/calendar;charset=utf-8'); return; }
+    if (click.target.closest('[data-event-paper]')) { globalThis.solarReport.print(data, teamMatches(matches, mine, board), mine); return; }
     if (click.target.closest('[data-sheets]')) { printSheets(data, toPlay, mine, saved); return; }
     if (!click.target.closest('[data-full]')) return;
     if (document.fullscreenElement) document.exitFullscreen(); else holder.requestFullscreen().catch(() => {});

@@ -335,7 +335,7 @@ tr.picked-taken .team-link{text-decoration:line-through}
 .match-score-line>.lost{opacity:.5}
 .match-score-line+.stat-note{max-width:none;text-align:center}
 .match-links{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin-top:22px;font-size:14px}
-.match-links a{color:var(--s-blue);font-weight:600;text-decoration:none}
+.match-links :is(a,button){padding:0;border:0;background:none;color:var(--s-blue);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
 .wide-play{padding:11px 20px;border:0;border-radius:999px;background:var(--s-on);color:var(--s-on-ink);font-size:14px;font-weight:600}
 .match-lines li[data-open-match]:hover .match-label{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 
@@ -599,3 +599,28 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
   .month-day.has-own em{color:var(--s-sun);font-weight:700}
 }
 @media(prefers-reduced-motion:reduce){.month-grid{animation:none!important}}
+
+/* An event for the notebook, only ever on paper. */
+@media print{
+  .event-report{font-size:10pt}
+  .report-head{display:flex;justify-content:space-between;gap:10mm;margin:0 0 5mm;padding-bottom:3mm;border-bottom:1pt solid #000}
+  .report-head h1{margin:0;font-size:22pt;font-weight:600;letter-spacing:0}
+  .report-head h1 small{font-size:12pt;font-weight:400}
+  .report-head p{margin:1mm 0 0}
+  .report-sign{display:grid;grid-template-columns:auto 38mm;gap:2mm 3mm;align-content:start;white-space:nowrap}
+  .report-sign i{border-bottom:.5pt solid #000}
+  .report-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm 8mm;margin:0 0 5mm}
+  .report-facts dt{font-size:8.5pt;color:#444}
+  .report-facts dd{margin:0;font-weight:600}
+  .report-graph{display:block;width:100%;height:auto}
+  .report-graph text{font:8.5px Manrope,sans-serif;fill:#444}
+  .report-key{margin:1mm 0 5mm;font-size:8.5pt;color:#444}
+  .report-matches{border-collapse:collapse;font-size:8.5pt}
+  .report-matches :is(th,td){border-bottom:.5pt solid #bbb;text-align:left;vertical-align:top}
+  .report-matches td small{display:block;margin:0}
+  .report-matches td:nth-child(4){white-space:nowrap}
+  .report-matches .sheet-note{width:34%}
+  .report-lines{break-inside:avoid;margin-top:6mm}
+  .report-lines h2{margin:0;font-size:12pt;font-weight:600}
+  .report-lines i{display:block;height:8mm;border-bottom:.5pt solid #999}
+}

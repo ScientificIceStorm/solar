@@ -1902,7 +1902,7 @@ function renderEvent(data, loadExtras) {
       awardsError = !awards || !skills;
     }).catch(() => { awardsError = true; }).finally(() => {
         awardsLoading = false;
-        if (content.isConnected && ['awards', 'skills', 'stats', 'picklist', 'advance'].includes(section)) renderSoon();
+        if (content.isConnected && ['awards', 'skills', 'stats', 'picklist', 'advance', 'myteam'].includes(section)) renderSoon();
       });
   };
   // One row per team: driver and autonomous runs side by side, ranked as RobotEvents ranks them.
@@ -1975,7 +1975,7 @@ function renderEvent(data, loadExtras) {
         content.innerHTML = '<div class="stats-page matchday event-section-enter"></div>';
         holder = content.firstChild;
       }
-      if (board && (standings.length || matches.length || roster || rosterError)) solarMatchday.open(holder, {event, matches, standings, roster, board: board.size ? board : null, teams: seasonTeams});
+      if (board && (standings.length || matches.length || roster || rosterError)) solarMatchday.open(holder, {event, matches, standings, skills, awards, roster, board: board.size ? board : null, teams: seasonTeams});
       else holder.innerHTML = skeletonTable(['', '', '', '', ''], 8);
       return;
     }
@@ -2107,7 +2107,7 @@ function renderEvent(data, loadExtras) {
       loadComparison();
       if (upcoming || !matches.length) loadRoster();
     }
-    if (['awards', 'skills', 'stats', 'picklist', 'advance'].includes(section)) loadAwards();
+    if (['awards', 'skills', 'stats', 'picklist', 'advance', 'myteam'].includes(section)) loadAwards();
     if (['matches', 'watch', 'bracket', 'stats', 'myteam', 'scout'].includes(section)) loadExtras?.();
     if (['information', 'matches', 'watch'].includes(section) && !information && !informationPending) {
       informationPending = true;
