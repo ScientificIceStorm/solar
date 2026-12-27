@@ -188,6 +188,52 @@ function pairFinder(body, season, args) {
   Promise.all([games(season), C.seasonBoard(season)]).then(([every, ranks]) => { if (!body.isConnected) return; [found, board] = [every, ranks]; if (!body.contains(document.activeElement)) controls(); show(); });
 }
 
+// ---- A list of teams side by side ----
+const LISTED = 'solar-team-list:', MOST = 120;
+// Team numbers out of anything pasted: a column of a spreadsheet, a message, a posted team list. With the
+// season's teams known, words and numbers that are nobody's are left out unless they look like a team.
+function numbersIn(text, known) {
+  const found = new Set();
+  for (const word of String(text || '').toUpperCase().split(/[^A-Z0-9]+/)) if (known?.has(word) || /^\d{1,6}[A-Z]?$/.test(word) && (!known || !/^\d{1,3}$/.test(word))) found.add(word);
+  return [...found].slice(0, MOST);
+}
+function teamList(body, season, args) {
+  const key = LISTED + leagueOf(season), T = globalThis.solarTools;
+  let board, teams, text = args.length ? args.map(tidy).filter(Boolean).join(' ') : read(key, {text: ''}).text, waiting;
+  body.innerHTML = '<div class="research"><div class="list-box"><textarea rows="3" spellcheck="false" autocomplete="off" placeholder="Paste team numbers" aria-label="Team numbers">' + escape(text) + '</textarea><div class="tool-actions"><button type="button" class="quiet-button" data-list-link>Copy link</button><button type="button" class="quiet-button" data-list-clear>Clear</button></div></div><div class="research-found"></div></div>';
+  const area = body.querySelector('textarea'), out = body.querySelector('.research-found');
+  function show() {
+    const numbers = numbersIn(text, board);
+    body.querySelector('.tool-actions').hidden = !numbers.length;
+    if (!numbers.length) { out.innerHTML = ''; return; }
+    if (!board) { out.innerHTML = skeletonTable(['', '', '', '', ''], Math.min(12, numbers.length)); return; }
+    const rows = numbers.filter((number) => board.has(number)).map((number) => ({number, row: board.get(number), extra: teams?.get(number)})), missing = numbers.filter((number) => !board.has(number));
+    const recent = ({extra}) => extra && extra.recentWins + extra.recentLosses ? extra.recentWins / (extra.recentWins + extra.recentLosses) : null, usual = (read) => S.median(rows.map(read).filter(Number.isFinite));
+    out.innerHTML = (rows.length > 2 ? '<div class="stats stat-tiles">' + tile('Teams', count(rows.length)) + tile('In the top 100', count(rows.filter(({row}) => row.rank > 0 && row.rank <= 100).length)) + tile('Median Solar rank', '#' + count(Math.round(usual(({row}) => row.rank || NaN)))) + tile('Median average score', one(usual(({row}) => row.averagePoints))) + '</div>' : '') +
+      (rows.length ? S.table(rows, [
+        {...C.teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + escape(row.row.teamName || '') + '</small>'},
+        {key: 'rank', label: 'Solar rank', low: true, sort: ({row}) => row.rank || null, format: ({row}) => row.rank ? '#' + count(row.rank) : '—'},
+        {key: 'record', label: 'Record', sort: ({row}) => row.skill?.matches ? row.skill.wins / row.skill.matches : null, format: ({row}) => row.skill?.matches ? record({wins: row.skill.wins, losses: row.skill.losses, ties: row.skill.draws}) : '—'},
+        {key: 'recent', label: 'Lately', title: 'Last 10 matches', sort: recent, format: (entry) => recent(entry) === null ? '—' : entry.extra.recentWins + '–' + entry.extra.recentLosses},
+        {key: 'average', label: 'Avg score', sort: ({row}) => row.averagePoints ?? null, format: ({row}) => one(row.averagePoints)}, {key: 'adds', label: 'Adds now', title: 'Points it is likely to add to its alliance’s next score', sort: ({extra}) => extra?.adds ?? null, format: ({extra}) => one(extra?.adds)},
+        {key: 'opr', label: 'OPR', sort: ({row}) => row.opr ?? null, format: ({row}) => one(row.opr)}, {key: 'dpr', label: 'DPR', low: true, sort: ({row}) => row.dpr ?? null, format: ({row}) => one(row.dpr)},
+        {key: 'high', label: 'High', sort: ({extra}) => extra?.high ?? null, format: ({extra}) => whole(extra?.high)}, {key: 'spread', label: 'Spread', low: true, title: 'How far scores usually land from the average. Lower is steadier', sort: ({extra}) => extra?.spread ?? null, format: ({extra}) => Number.isFinite(extra?.spread) ? '±' + one(extra.spread) : '—'},
+        {key: 'auto', label: autoWord(season), title: 'Share of these periods won', sort: ({extra}) => extra?.autoPoints ?? null, format: ({extra}) => C.autoText(extra?.autoPoints, season)},
+        ...(isFtc(season) ? [] : [{key: 'skills', label: isRecf(season) ? 'Solo' : 'Skills', sort: ({row}) => row.combinedScore || null, format: ({row}) => row.combinedScore > 0 ? whole(row.combinedScore) : '—'}]),
+        {key: 'region', label: 'Region', text: true, sort: ({row}) => row.eventRegion || row.region || null, format: ({row}) => escape(row.eventRegion || row.region || '')},
+      ], {id: 'team-list', sort: 'rank', limit: MOST}) : '') + (missing.length ? '<p class="stat-note">No results this season: ' + missing.map(escape).join(', ') + '</p>' : '') +
+      (rows.length > 1 && rows.length < 5 ? '<p><a class="text-link" href="/#insights/compare/' + rows.map(({number}) => encodeURIComponent(number)).join('/') + '">Compare these teams in detail</a></p>' : '');
+  }
+  area.oninput = () => { clearTimeout(waiting); waiting = setTimeout(() => { text = area.value.slice(0, 8000); write(key, {text}); place('teams'); show(); }, 250); };
+  body.onclick = (event) => {
+    if (event.target.closest('[data-list-clear]')) { text = area.value = ''; write(key, {text}); place('teams'); show(); area.focus(); }
+    else if (event.target.closest('[data-list-link]')) shareLink(event.target, location.origin + '/#tools/teams/' + numbersIn(text, board).join('/'), 'Team list');
+  };
+  S.forget('team-list');
+  show();
+  Promise.all([C.seasonBoard(season), C.seasonTeams(season)]).then(([ranks, rest]) => { if (body.isConnected) { [board, teams] = [ranks, rest]; show(); } });
+}
+
 // ---- Who a team has beaten ----
 // Each match counts by the best team on the other side.
 const LEVELS = [[1, 100], [101, 500], [501, 2000], [2001, Infinity]];
@@ -543,7 +589,7 @@ function take(data) {
   return changed.size;
 }
 
-const tabs = [['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['ranking', 'Your ranking'], ['events', 'Event finder'], ['notebook', 'Notebook']];
-const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, ranking, events: chooser, notebook})[tab](body, season, args);
-return {tabs, open, games, unfold, search, pairs, seenBy, faced, facedBlock, pastBlock, pastSummary, shared, sharedBlock, weigh, readWeights, packWeights, written, take, copy, STATS, PRESETS};
+const tabs = [['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['events', 'Event finder'], ['notebook', 'Notebook']];
+const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, teams: teamList, ranking, events: chooser, notebook})[tab](body, season, args);
+return {tabs, open, games, unfold, search, pairs, numbersIn, seenBy, faced, facedBlock, pastBlock, pastSummary, shared, sharedBlock, weigh, readWeights, packWeights, written, take, copy, STATS, PRESETS};
 })();

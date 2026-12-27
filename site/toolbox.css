@@ -302,3 +302,8 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 .tool-tabs button[aria-pressed=true]::after{transform:none}
 @media(max-width:700px){.tool-tabs{gap:22px;margin-right:calc(-1*var(--s-gutter));padding-right:var(--s-gutter)}}
 @media(prefers-reduced-motion:reduce){.tool-tabs button::after{transition:none}}
+
+/* A pasted list of teams. */
+.list-box{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;max-width:900px}
+.list-box textarea{box-sizing:border-box;width:100%;min-height:92px;max-height:260px;padding:16px 20px;border:0;border-radius:24px;background:var(--s-chip);color:var(--s-ink);font:500 17px/1.5 var(--s-font);resize:vertical;field-sizing:content}
+.list-box textarea::placeholder{color:var(--s-muted)}

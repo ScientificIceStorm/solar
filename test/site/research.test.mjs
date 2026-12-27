@@ -92,3 +92,10 @@ test('a past season is summed up without practice, and an empty one is null', ()
   assert.equal(R.pastSummary({matches: []}, '1A'), null);
   assert.equal(R.pastSummary(null, '1A'), null);
 });
+test('team numbers are found in whatever was pasted', () => {
+  const known = new Map([['1698V', {}], ['11A', {}], ['254', {}]]);
+  assert.deepEqual(plain(R.numbersIn('1. 1698v Power Beans\n2) 11A, 1698V; rank 3\t98601Y', known)), ['1698V', '11A', '98601Y']);
+  assert.deepEqual(plain(R.numbersIn('Team 254 and 12', known)), ['254']);
+  assert.deepEqual(plain(R.numbersIn('', known)), []);
+  assert.equal(R.numbersIn(Array.from({length: 300}, (_, at) => 1000 + at).join()).length, 120);
+});
