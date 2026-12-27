@@ -92,6 +92,33 @@ function winList(numbers, state) {
     {key: 'event', label: 'Event', text: true, className: 'stat-event', sort: (row) => names.get(row.win.sku) || '', format: (row) => eventLink(row.win.sku, names.get(row.win.sku) || row.win.sku, state.season)},
     {key: 'day', label: 'Date', sort: (row) => row.win.day, format: (row) => new Date(row.win.day + 'T00:00:00Z').toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'})}], {id: 'wins-' + [...numbers].sort()[0] + numbers.size, sort: 'day', down: true, limit: 15})) : '';
 }
+// Where the teams of a club go next: one row for each event, soonest first, with the teams signed up for it.
+function goingTo(found) {
+  const events = new Map();
+  for (const {number, events: own} of found) for (const event of own || []) (events.get(event.sku) || events.set(event.sku, {event, numbers: []}).get(event.sku)).numbers.push(number);
+  return [...events.values()].sort((a, b) => Date.parse(a.event.start) - Date.parse(b.event.start) || b.numbers.length - a.numbers.length);
+}
+const upcoming = new Map();
+async function nextOf(slot, season, club, numbers) {
+  const key = season + ' ' + club, draw = () => {
+    const rows = upcoming.get(key), C = globalThis.solarScouting;
+    if (!slot.isConnected || !rows?.length) return;
+    slot.innerHTML = C.block('Next events', '', S.table(rows, [
+      {key: 'event', label: 'Event', text: true, className: 'stat-event', sort: (row) => row.event.name, format: (row) => eventLink(row.event.sku, row.event.name, season) + '<small>' + escape(locationText({city: row.event.location?.city, region: row.event.location?.region || row.event.location?.country})) + '</small>'},
+      {key: 'teams', label: 'Teams', text: true, sort: (row) => row.numbers.length, file: (row) => row.numbers.join(' '), format: (row) => row.numbers.map((number) => teamLink(number, season)).join(' ')},
+      {key: 'date', label: 'Date', low: true, sort: (row) => Date.parse(row.event.start), file: (row) => row.event.start.slice(0, 10), format: (row) => escape(dateRange(row.event))},
+    ], {id: 'club-next-' + club, sort: 'date', limit: 10}));
+  };
+  if (upcoming.has(key)) { draw(); return; }
+  upcoming.set(key, null);
+  // Three at a time, so that the event service is never hurried.
+  const queue = numbers.slice(0, 18), found = [];
+  await Promise.all([1, 2, 3].map(async () => { while (queue.length) { const number = queue.shift(); found.push({number, events: await globalThis.solarLists.nextEvents(season, number).catch(() => null)}); } }));
+  upcoming.set(key, goingTo(found.sort((a, b) => a.number.localeCompare(b.number))));
+  // The page may have been drawn again while this was loading.
+  if (!slot.isConnected) slot = document.querySelector('[data-club-next="' + club + '"]') || slot;
+  draw();
+}
 function onePage(root, state, club) {
   const C = globalThis.solarScouting, list = [...state.board.values()].filter((row) => clubOf(row.teamNumber) === club && row.skill?.matches > 0);
   if (!list.length) { root.innerHTML = heading('clubs', 'Clubs', club, '') + '<p class="status">No team of this club has played this season.</p>'; return; }
@@ -100,8 +127,9 @@ function onePage(root, state, club) {
   root.innerHTML = heading('clubs', 'Clubs', club, [nameOf(list), placeOf(list)].filter((text) => text && text !== club).join(' · ')) +
     '<div class="stats stat-tiles">' + (own.teams > 1 ? C.tile('Club rank', '#' + count(place), 'By the average Solar score of its two best teams') : '') + C.tile('Teams', count(own.teams)) + C.tile('Best team', own.best.teamNumber, '', '#' + count(own.best.rank)) + C.tile('Record', recordOf(own)) +
     C.tile('Titles', count(own.titles), 'Tournament wins by its teams') + (own.awards === null ? '' : C.tile('Awards', count(own.awards))) + '</div>' +
-    C.block('Teams', '', teamRows(own.list, state, 'club-' + club)) +
+    C.block('Teams', '', teamRows(own.list, state, 'club-' + club)) + '<div data-club-next="' + escape(club) + '"></div>' +
     (lines.length ? C.block('Points added by event', '', S.plots.addedTimeline(lines, C.monthDay, () => '')) : '') + winList(numbers, state);
+  if (isNewestSeason(state.season)) nextOf(root.querySelector('[data-club-next]'), state.season, club, own.list.map((row) => row.teamNumber));
 }
 
 // ---- One region ----
@@ -142,5 +170,5 @@ function find(text, board, season) {
   return [...club.map((row) => ({href: '/#insights/clubs/' + row.number, label: '', name: 'Club ' + row.number, note: row.name === row.number ? row.list.length + ' teams' : row.name, kind: 'page'})),
     ...[...regions].sort((a, b) => a.toLowerCase().startsWith(text) === b.toLowerCase().startsWith(text) ? a.localeCompare(b) : a.toLowerCase().startsWith(text) ? -1 : 1).slice(0, 2).map((name) => ({href: '/#insights/regions/' + encodeURIComponent(name), label: '', name, note: 'Region', kind: 'page'}))];
 }
-return {tab, region, find, teamLine, clubs, clubOf, totals, link, regionLink, nameOf};
+return {tab, region, find, goingTo, teamLine, clubs, clubOf, totals, link, regionLink, nameOf};
 })();

@@ -48,6 +48,7 @@ small.inline{display:inline;margin:0}
 .stat-table .stat-team small{max-width:210px;overflow:hidden;text-overflow:ellipsis}
 .stat-table .stat-team small.inline{max-width:none}
 .stat-event .event-link{display:inline-block;max-width:clamp(290px,25vw,560px);overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+@media(min-width:761px){[data-club-next] .stat-event .event-link{max-width:46vw}}
 .stat-awards{min-width:190px;color:var(--s-sub);font-size:13.5px}
 .show-more{margin-top:14px;padding:10px 17px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-chip-ink);font-size:14px;font-weight:600}
 .show-more:hover{background:var(--s-chip-hover)}

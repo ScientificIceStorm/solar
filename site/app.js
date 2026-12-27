@@ -1014,7 +1014,7 @@ function teamLink(number, season) {
 // "Harbor Havoc: VEX V5 Robotics Competition Override (HS)" → "Harbor Havoc · HS". The part every event
 // shares goes; a tail that names one grade level stays as a tag, since both grades often share a name.
 function shortEvent(name) {
-  const full = String(name || '').replace(/[™®]|ᵀᴹ/g, '').replace(/\s{2,}/g, ' ').trim().replace(/^(?:VEX V5(?: Robotics Competition)?|RECF)\s*-\s*(?=\S{3})/i, '');
+  const full = String(name || '').replace(/[™®]|ᵀᴹ/g, '').replace(/\s{2,}/g, ' ').trim().replace(/^(?:VEX V5(?: Robotics Competition)?|RECF)\s*-\s+/i, '').replace(/(\S)\s+VEX V5(?:RC)?(?=\s+Signature Event)/i, '$1');
   const cut = full.search(/\s*[:\-–|]\s*(?:VEX\s+)?(?:V5RC|V5|VEX|VRC|Robotics)\b|\s+VEX V5 Robotics Competition\s*:/i);
   // With nothing to cut at, the competition's name still comes out of the middle: "Sunshine Showdown
   // VEX V5 Robotics Competition Signature Event" → "Sunshine Showdown Signature Event".
@@ -1026,7 +1026,7 @@ function shortEvent(name) {
   const tail = full.slice(cut), high = /\bHS\b|high|高中/i.test(tail), middle = /\bMS\b|middle|初中/i.test(tail);
   // "The North Dakota VEX V5 Robotics Competition Signature Event" → "The North Dakota Signature Event".
   const head = full.slice(0, cut).replace(/(\S)\s+VEX V5 Robotics Competition(?=\s+\D)/i, '$1');
-  return head + (high !== middle && !/\b[HM]S\b|\bhigh\b|\bmiddle\b/i.test(head) ? high ? ' · HS' : ' · MS' : '');
+  return head + (high !== middle && !/(?<![a-z])[HM]S(?![a-z])|\bhigh\b|\bmiddle\b/i.test(head) ? high ? ' · HS' : ' · MS' : '');
 }
 
 function eventLink(sku, name, season) {

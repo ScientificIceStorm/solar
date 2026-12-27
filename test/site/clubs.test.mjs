@@ -29,3 +29,8 @@ test('the search knows clubs and regions', () => {
   assert.deepEqual(['98601', 'club 98601', 'troy', '986', 'united'].map((text) => found(text).join()), ['/#insights/clubs/98601', '/#insights/clubs/98601', '/#insights/clubs/98601', '', '/#insights/regions/United%20States']);
   assert.deepEqual(found('california'), ['/#insights/regions/California%20-%20Region%204']);
 });
+test('the next events of a club, each once with its teams', () => {
+  const event = (sku, start) => ({sku, name: sku, start});
+  const rows = [...C.goingTo([{number: '1A', events: [event('B', '2027-02-01'), event('A', '2027-01-05')]}, {number: '1B', events: [event('B', '2027-02-01')]}, {number: '1C', events: null}])];
+  assert.deepEqual(rows.map((row) => row.event.sku + ' ' + [...row.numbers].join()), ['A 1A', 'B 1A,1B']);
+});
