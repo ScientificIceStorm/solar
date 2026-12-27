@@ -593,7 +593,7 @@ function open(root, {season, tab, args = []}) {
   else if (known === 'count') globalThis.solarQuickScore.open(body, league);
   else if (known === 'calls') globalThis.solarWhoWins.open(body, league, season);
   else if (known === 'batteries') globalThis.solarBatteries.open(body, league);
-  else if (known === 'path') globalThis.solarPaths.open(body, league);
+  else if (known === 'path') globalThis.solarPaths.open(body, league, args);
   else if (known === 'practice') globalThis.solarPractice.open(body, season);
   else if (known === 'cycles') globalThis.solarCycles.open(body, league);
   else if (known === 'gears') globalThis.solarGears.open(body, league);

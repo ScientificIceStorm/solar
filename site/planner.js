@@ -58,16 +58,34 @@ function code(route, pace, league) {
     ...way.list.filter((leg) => leg.away).flatMap((leg) => { const place = number(leg.to.x) + ', ' + number(leg.to.y) + ', '; return [...(Math.abs(leg.turn) > 20 ? ['    chassis.turnToPoint(' + place + allowed(Math.abs(leg.turn) / pace.spin) + back(leg) + ');'] : []), '    chassis.moveToPoint(' + place + allowed(leg.away / pace.speed) + back(leg) + ');' + note(leg.to)]; }), '}'].join('\n');
 }
 
-function open(body, league) {
+// A route in a link: start, points, which ones are driven backwards and what happens there.
+const pack = ({points, start}) => btoa(Array.from(new TextEncoder().encode(JSON.stringify([start, ...points.map((point) => [point.x, point.y, point.back ? 1 : 0, ...(point.note ? [point.note] : [])])])), (byte) => String.fromCharCode(byte)).join('')).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+function unpack(text) {
+  try {
+    const [start, ...points] = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(text).replaceAll('-', '+').replaceAll('_', '/')), (letter) => letter.charCodeAt(0)))), route = clean({start, points: points.map(([x, y, back, note]) => ({x, y, back: back === 1, note}))});
+    return route.points.length ? route : null;
+  } catch { return null; }
+}
+
+function open(body, league, args = []) {
   const [picture, across, game, limit] = FIELDS[league], key = 'solar-routes:' + league;
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch {}
-  const state = {at: Math.max(0, Math.min(ROUTES - 1, Number(saved.at) || 0)), speed: saved.speed >= 5 && saved.speed <= 120 ? saved.speed : 40, spin: saved.spin >= 30 && saved.spin <= 900 ? saved.spin : 180, routes: Array.from({length: ROUTES}, (_, at) => clean(saved.routes?.[at]))};
+  const state = {at: Math.max(0, Math.min(ROUTES - 1, Number(saved.at) || 0)), speed: saved.speed >= 5 && saved.speed <= 120 ? saved.speed : 40, spin: saved.spin >= 30 && saved.spin <= 900 ? saved.spin : 180, size: saved.size >= 6 && saved.size <= 24 ? saved.size : ROBOT, routes: Array.from({length: ROUTES}, (_, at) => clean(saved.routes?.[at]))};
   const past = [], store = () => { try { localStorage.setItem(key, JSON.stringify(state)); } catch {} }, route = () => state.routes[state.at];
   const remember = () => { past.push([state.at, JSON.stringify(route())]); if (past.length > 60) past.shift(); };
   let drag, playing, shown;
+  // A route someone sent goes into the first free place, or over the one on screen, where Undo brings that back.
+  const sent = args[0] && unpack(args[0]);
+  if (sent) {
+    const have = state.routes.findIndex((entry) => JSON.stringify(entry) === JSON.stringify(sent)), free = state.routes.findIndex((entry) => !entry.points.length);
+    if (have >= 0) state.at = have; else { if (free >= 0) state.at = free; else remember(); state.routes[state.at] = sent; }
+    store();
+    history.replaceState(history.state, '', '/#tools/path');
+    routed = location.href;
+  }
   body.onkeydown = body.onsubmit = null;
-  body.innerHTML = '<div class="tool-bar"><span class="picks" role="group" aria-label="Route">' + state.routes.map((_, at) => '<button type="button" data-route="' + at + '">Route ' + (at + 1) + '</button>').join('') + '</span><span class="tool-actions"><button type="button" class="quiet-button" data-undo>Undo</button><button type="button" class="quiet-button" data-other title="The same route for the other alliance">Other alliance</button><button type="button" class="quiet-button" data-mirror title="The same route from the other end of the wall">Mirror</button><button type="button" class="quiet-button" data-clear>Clear</button></span></div>' +
+  body.innerHTML = '<div class="tool-bar"><span class="picks" role="group" aria-label="Route">' + state.routes.map((_, at) => '<button type="button" data-route="' + at + '">Route ' + (at + 1) + '</button>').join('') + '</span><span class="tool-actions"><button type="button" class="quiet-button" data-undo>Undo</button><button type="button" class="quiet-button" data-other title="The same route for the other alliance">Other alliance</button><button type="button" class="quiet-button" data-mirror title="The same route from the other end of the wall">Mirror</button><button type="button" class="quiet-button" data-clear>Clear</button><button type="button" class="quiet-button" data-send>Share</button></span></div>' +
     '<div class="tool-play drawing"><div class="draw-field"><img src="' + picture + '" alt="' + game + ' field from above" draggable="false"><canvas aria-label="Tap to add a point, drag to move one"></canvas></div><div class="tool-column route-side"></div></div>';
   const field = body.querySelector('.draw-field'), canvas = field.querySelector('canvas'), side = body.querySelector('.route-side');
   const toPicture = (size) => ({x, y}) => [size / 2 + x * size / across, size / 2 - y * size / across];
@@ -85,7 +103,7 @@ function open(body, league) {
     }
     paint.setLineDash([]);
     if (points.length) {
-      const pose = playing ? poseAt(way, points, playing.seconds, state) : {...points[0], heading: way.first}, half = ROBOT / 2 * size / across;
+      const pose = playing ? poseAt(way, points, playing.seconds, state) : {...points[0], heading: way.first}, half = state.size / 2 * size / across;
       paint.save();
       paint.translate(...put(pose)); paint.rotate(pose.heading * Math.PI / 180);
       paint.fillStyle = '#0f1217c0'; paint.strokeStyle = '#ffd042'; paint.lineWidth = 2.5;
@@ -106,9 +124,9 @@ function open(body, league) {
     const {points, start} = route(), way = legs(route(), state), text = code(route(), state, league);
     body.querySelectorAll('[data-route]').forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.route) === state.at)));
     body.querySelector('[data-undo]').disabled = !past.some(([at]) => at === state.at);
-    for (const name of ['other', 'mirror', 'clear']) body.querySelector('[data-' + name + ']').disabled = !points.length;
+    for (const name of ['other', 'mirror', 'clear', 'send']) body.querySelector('[data-' + name + ']').disabled = !points.length;
     side.innerHTML = (points.length > 1 ? '<div class="stats stat-tiles">' + C.tile('Distance', Math.round(way.away) + ' in') + C.tile('Turning', Math.round(way.turned) + '°') + C.tile('Driving time', way.seconds.toFixed(1) + ' s', '', 'of ' + limit + ' s') + '</div><button type="button" class="solid-button" data-play>' + (playing ? 'Stop' : 'Play') + '</button>' : '<p class="tool-note">' + (points.length ? 'Tap where the robot goes next.' : 'Tap where the robot starts.') + '</p>') +
-      '<div class="route-pace"><label>Speed ' + number('speed', state.speed, 'Inches a second') + '<small>in/s</small></label><label>Turning ' + number('spin', state.spin, 'Degrees a second') + '<small>°/s</small></label></div>' +
+      '<div class="route-pace"><label>Speed ' + number('speed', state.speed, 'Inches a second') + '<small>in/s</small></label><label>Turning ' + number('spin', state.spin, 'Degrees a second') + '<small>°/s</small></label><label>Robot ' + number('size', state.size, 'Robot size in inches') + '<small>in</small></label></div>' +
       (points.length ? '<ol class="route-points"><li class="route-names" aria-hidden="true"><small></small><small>x</small><small>y</small><small>Facing</small></li>' + points.map((point, at) => '<li><b>' + (at || 'Start') + '</b>' + number('x', point.x, 'x of point ' + at, at) + number('y', point.y, 'y of point ' + at, at) + (at ? '<button type="button" class="mark-button" data-back="' + at + '" aria-pressed="' + point.back + '" title="Drive this part backwards">Back</button>' : '<label class="route-start">' + number('start', Math.round(start ?? way.first), 'Starting heading') + '<small>°</small></label>') +
         '<button type="button" class="round-button small" data-drop="' + at + '" aria-label="Remove ' + (at ? 'point ' + at : 'the start') + '">−</button>' + (at ? '<input type="text" class="route-note" maxlength="60" data-note="' + at + '" value="' + escape(point.note) + '" placeholder="What happens here" aria-label="What happens at point ' + at + '"><small>' + Math.round(way.list[at - 1].away) + ' in' + (Math.abs(way.list[at - 1].turn) >= 1 ? ', turn ' + Math.round(Math.abs(way.list[at - 1].turn)) + '° ' + (way.list[at - 1].turn > 0 ? 'right' : 'left') : '') + '</small>' : '') + '</li>').join('') + '</ol>' : '') +
       (text ? '<div class="route-code"><h2>' + (league === 'ftc' ? 'Road Runner' : 'LemLib') + '<button type="button" class="quiet-button" data-copy>Copy</button></h2><pre tabindex="0">' + escape(text) + '</pre></div>' : '');
@@ -154,6 +172,7 @@ function open(body, league) {
     if (!button) return;
     const {dataset} = button;
     if (dataset.play !== undefined) { if (playing) { stop(); refresh(); } else play(); return; }
+    if (dataset.send !== undefined) { shareLink(button, location.origin + '/#tools/path/' + pack(route()), 'Autonomous route'); return; }
     if (dataset.copy !== undefined) { navigator.clipboard.writeText(code(route(), state, league)).then(() => { button.textContent = 'Copied'; }, () => { button.textContent = 'Could not copy'; }); return; }
     stop();
     if (dataset.route) state.at = Number(dataset.route);
@@ -173,6 +192,7 @@ function open(body, league) {
     if (dataset.note === undefined && (target.value.trim() === '' || !Number.isFinite(value))) { panel(); return; }
     stop();
     if (dataset.speed !== undefined) state.speed = Math.max(5, Math.min(120, value));
+    else if (dataset.size !== undefined) state.size = Math.max(6, Math.min(24, value));
     else if (dataset.spin !== undefined) state.spin = Math.max(30, Math.min(900, value));
     else {
       remember();
@@ -193,5 +213,5 @@ function open(body, league) {
   shown.observe(field);
   refresh();
 }
-return {open, legs, poseAt, otherSide, mirrored, code, clean};
+return {open, legs, poseAt, otherSide, mirrored, code, clean, pack, unpack};
 })();

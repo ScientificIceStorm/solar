@@ -2,7 +2,8 @@
 .tool-body{padding-bottom:60px}
 .tool-body:fullscreen{display:grid;align-content:center;padding:4vw;background:var(--s-bg)}
 .tool-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;margin:4px 0 18px}
-.tool-actions{display:flex;margin-right:-14px}
+.tool-actions{display:flex;flex-wrap:wrap;margin-right:-14px}
+.tool-actions .quiet-button{white-space:nowrap}
 .tool-actions button:disabled{opacity:.35;cursor:default}
 .tool-play{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr);align-items:start;gap:28px clamp(28px,4vw,72px)}
 .tool-column{min-width:0}
@@ -615,3 +616,4 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 .number-share i{display:inline-block;overflow:hidden;width:clamp(56px,9vw,150px);height:6px;margin-right:12px;border-radius:3px;background:var(--s-chip-hover);vertical-align:middle}
 .number-share u{display:block;height:100%;border-radius:3px;background:var(--s-ink)}
 @media(max-width:640px){.number-table tbody th{min-width:190px;padding-right:14px}}
+@media(max-width:640px){.tool-actions .quiet-button{padding-inline:10px}.tool-actions{margin-inline:-10px}}

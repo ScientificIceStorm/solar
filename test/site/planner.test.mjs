@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import vm from 'node:vm';
 
-const page = {solarStats: {sum: (list) => list.reduce((sum, value) => sum + value, 0)}, solarScouting: {}};
+const page = {TextEncoder, TextDecoder, btoa, atob, solarStats: {sum: (list) => list.reduce((sum, value) => sum + value, 0)}, solarScouting: {}};
 page.globalThis = page;
 vm.createContext(page);
 vm.runInContext(readFileSync(new URL('../../site/planner.js', import.meta.url), 'utf8'), page);
@@ -43,4 +43,9 @@ test('the route as LemLib and as Road Runner', () => {
 test('odd saved routes are cleaned', () => {
   assert.deepEqual(plain(P.clean({points: [{x: 900, y: 'a'}, {x: 900, y: 3.3}], start: -90})), {points: [{x: 70, y: 3.5, back: false, note: ''}], start: 270});
   assert.deepEqual(plain(P.clean(null)), {points: [], start: null});
+});
+test('a route in a link comes back the same, and nonsense does not', () => {
+  const route = P.clean({start: 90, points: [{x: -60, y: 10}, {x: -20.5, y: 12, back: true, note: 'Drop “two” ✓'}]});
+  assert.deepEqual(plain(P.unpack(P.pack(route))), plain(route));
+  for (const text of ['', '%%', btoa('[1,2]'), btoa('{"a":1}'), btoa('[null,["x",1]]')]) assert.equal(P.unpack(text), null);
 });
