@@ -7,7 +7,14 @@ const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(va
 const kept = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
 const leagueOf = (season) => isFtc(season) ? 'ftc' : isRecf(season) ? 'recf' : 'vex';
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
-const tabsOf = (league) => [['score', 'Match calculator'], ...(league === 'ftc' ? [['advance', 'Advancement points']] : [['skills', league === 'recf' ? 'Solo calculator' : 'Skills calculator']]), ['timer', 'Timer'], ['board', 'Field notes'], ['checklist', 'Checklists'], ['scrimmage', 'Scrimmage'], ...(globalThis.solarResearch?.tabs || [])];
+// The tools in four groups; each keeps its own address, so a link opens the group it is in.
+const groupsOf = (league) => [
+  ['Calculators', [['score', 'Match calculator'], league === 'ftc' ? ['advance', 'Advancement points'] : ['skills', league === 'recf' ? 'Solo calculator' : 'Skills calculator']]],
+  ['Event day', [['timer', 'Timer'], ['board', 'Field notes'], ['checklist', 'Checklists']]],
+  ['Practice', [['practice', 'Practice log'], ['scrimmage', 'Scrimmage']]],
+  ['Research', globalThis.solarResearch?.tabs || []],
+];
+const tabsOf = (league) => groupsOf(league).flatMap(([, tools]) => tools);
 const step = (key, value, most, label) => '<span class="stepper"><button type="button" data-step="' + key + '" data-by="-1" aria-label="Less: ' + escape(label) + '"' + (value > 0 ? '' : ' disabled') + '>−</button><output>' + value + '</output>' +
   '<button type="button" data-step="' + key + '" data-by="1" aria-label="More: ' + escape(label) + '"' + (value < most ? '' : ' disabled') + '>+</button></span>';
 const choices = (name, options, chosen) => '<span class="picks" role="group" aria-label="' + escape(name) + '">' + options.map(([value, label, className = '']) => '<button type="button" class="' + className + '" data-pick="' + escape(value) + '" aria-pressed="' + (value === String(chosen)) + '">' + escape(label) + '</button>').join('') + '</span>';
@@ -560,15 +567,20 @@ let watcher;
 // ---- The page ----
 const place = (tab) => { history.replaceState(history.state, '', '/#tools/' + tab); routed = location.href; };
 let page;
+const lastOf = {};
 function open(root, {season, tab, args = []}) {
   const league = leagueOf(season), tabs = tabsOf(league), known = tabs.some(([key]) => key === tab) ? tab : 'score';
   if (!page || page.root !== root || page.league !== league || !root.querySelector('.tool-body')) {
-    root.innerHTML = '<div class="detail-toolbar insight-tabs"><div class="detail-tabs" role="group" aria-label="Tools"><span class="nav-indicator" aria-hidden="true"></span>' + tabs.map(([key, label]) => '<button type="button" data-tool-tab="' + key + '">' + label + '</button>').join('') + '</div></div><div class="tool-body"></div>';
+    root.innerHTML = '<div class="detail-toolbar insight-tabs"><div class="detail-tabs" role="group" aria-label="Kinds of tools"><span class="nav-indicator" aria-hidden="true"></span>' + groupsOf(league).map(([name], at) => '<button type="button" data-tool-group="' + at + '">' + name + '</button>').join('') + '</div></div><div class="tool-tabs" role="group" aria-label="Tools"></div><div class="tool-body"></div>';
     page = {root, league, indicator: wireSlidingIndicator(root.querySelector('.detail-tabs'), 'button', '[aria-pressed="true"]', false)};
   }
-  root.querySelectorAll('[data-tool-tab]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.toolTab === known)));
+  const groups = groupsOf(league), at = groups.findIndex(([, tools]) => tools.some(([key]) => key === known)), row = root.querySelector('.tool-tabs');
+  lastOf[at] = known;
+  root.querySelectorAll('[data-tool-group]').forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.toolGroup) === at)));
+  if (row.dataset.group !== String(at)) { row.dataset.group = at; row.innerHTML = groups[at][1].map(([key, label]) => '<button type="button" data-tool-tab="' + key + '">' + label + '</button>').join(''); }
+  row.querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.toolTab === known)));
   page.indicator.sync();
-  showOpenTab(root.querySelector('.detail-tabs'), Boolean(root.querySelector('.tool-body').dataset.tool));
+  for (const strip of [root.querySelector('.detail-tabs'), row]) showOpenTab(strip, Boolean(root.querySelector('.tool-body').dataset.tool));
   const old = root.querySelector('.tool-body'), body = document.createElement('div');
   body.className = 'tool-body' + (calm() ? '' : ' event-section-enter');
   body.dataset.tool = known;
@@ -577,6 +589,7 @@ function open(root, {season, tab, args = []}) {
   if (known === 'timer') timer(body, league);
   else if (known === 'board') board(body, league);
   else if (known === 'checklist') globalThis.solarPit.open(body, league);
+  else if (known === 'practice') globalThis.solarPractice.open(body, season);
   else if (known === 'scrimmage') globalThis.solarScrimmage.open(body);
   else if (globalThis.solarResearch?.tabs.some(([key]) => key === known)) globalThis.solarResearch.open(body, known, season, args);
   else if (known === 'advance') globalThis.solarAdvance.calculator(body, season);
@@ -586,11 +599,13 @@ function open(root, {season, tab, args = []}) {
   else vexScore(body, args);
 }
 document.addEventListener('click', (event) => {
-  const button = event.target.closest?.('[data-tool-tab]');
+  const button = event.target.closest?.('[data-tool-tab],[data-tool-group]');
   if (!button || !page || button.getAttribute('aria-pressed') === 'true') return;
-  history.pushState({scroll: 0}, '', '/#tools/' + button.dataset.toolTab);
+  // A group opens on the tool last used in it.
+  const tools = groupsOf(page.league)[button.dataset.toolGroup]?.[1], tab = tools ? (tools.find(([key]) => key === lastOf[button.dataset.toolGroup]) || tools[0])[0] : button.dataset.toolTab;
+  history.pushState({scroll: 0}, '', '/#tools/' + tab);
   routed = location.href;
-  open(page.root, {season: ui.season.value, tab: button.dataset.toolTab});
+  open(page.root, {season: ui.season.value, tab});
 });
 return {open, tabsOf, clockText, PERIODS};
 })();

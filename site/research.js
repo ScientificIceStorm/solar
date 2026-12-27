@@ -485,6 +485,7 @@ function notebook(body, season) {
   const total = () => written(season).size;
   function controls() {
     const any = total();
+    body.firstElementChild.classList.toggle('no-notes', !any);
     tools.innerHTML = (any ? '<label class="explore-pick"><small>Find</small><input type="search" class="wide" data-find placeholder="Team or words in a note" autocomplete="off" value="' + escape(state.find) + '"></label>' + pick('can', 'Can do', [['', 'Anything'], ...Scout.ABLE[league].map((name, index) => [index, name])], state.can) : '') +
       '<div class="explore-pick"><small>&nbsp;</small><span class="tool-actions">' + (any ? '<button type="button" class="quiet-button" data-keep title="One file with every note, to keep or open on another device">Save a copy</button>' : '') + '<button type="button" class="quiet-button" data-open>Open a copy</button><input type="file" accept="application/json,.json" hidden></span></div>';
   }

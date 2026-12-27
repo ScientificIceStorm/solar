@@ -205,7 +205,10 @@ async function home(root, season) {
   const soon = calendar.filter((event) => Date.parse(event.end || event.start) >= now - 864e5 && Date.parse(event.start) <= now + 3 * week && !/cancell?ed/i.test(event.name));
   // The biggest events of the next three weeks first in kind, then by date.
   const weight = (event) => ({Worlds: 0, Signature: 1, Championship: 2})[levelOf(event)] ?? 3;
-  const coming = soon.sort((a, b) => weight(a) - weight(b) || Date.parse(a.start) - Date.parse(b.start)).slice(0, 6).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  // The high school and middle school halves of one event take one line.
+  const spot = (event) => [event.start, event.location?.city, weight(event)].join('|'), halves = new Map();
+  for (const event of soon) if (weight(event) < 3 && (!halves.has(spot(event)) || S.eventGrade(event.name) !== 'Middle School' && S.eventGrade(halves.get(spot(event)).name) === 'Middle School')) halves.set(spot(event), event);
+  const coming = soon.filter((event) => weight(event) > 2 || halves.get(spot(event)) === event).sort((a, b) => weight(a) - weight(b) || Date.parse(a.start) - Date.parse(b.start)).slice(0, 6).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   const best = [...(board?.values() || [])].filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).slice(0, 6);
   const through = Date.parse(trends?.through) || now;
   const form = [...(teams || [])].map(([number, row]) => ({number, name: board?.get(number)?.teamName, rank: board?.get(number)?.rank ?? Infinity, ...row}))
@@ -297,7 +300,7 @@ document.documentElement.addEventListener('pointerleave', () => { clearTimeout(l
 // Pages worth reaching by name.
 const PAGES = [['World Skills rankings', '/#skills'], ['Team rankings', '/#teams'], ['Season insights', '/#insights'], ['Scoring trends', '/#insights/scoring'], ['Event statistics', '/#insights/events'], ['Skills calculator', '/#tools/skills'],
   ['Clubs', '/#insights/clubs'], ['Regions', '/#insights/regions'], ['Season records', '/#insights/records'], ['Awards', '/#insights/awards'], ['Compare teams', '/#insights/compare'], ['Match predictor', '/#insights/predict'], ['Events', '/#events'], ['Event map', '/#map'],
-  ['Match calculator', '/#tools/score'], ['Solo calculator', '/#tools/skills'], ['Advancement points', '/#tools/advance'], ['Match timer', '/#tools/timer'], ['Field notes', '/#tools/board'], ['Checklists for the pit', '/#tools/checklist'], ['Scrimmage schedule maker', '/#tools/scrimmage'], ['Match finder', '/#tools/matches'], ['Best alliance pairs', '/#tools/pairs'], ['Your own team ranking', '/#tools/ranking'], ['Event finder', '/#tools/events'], ['Scouting notebook', '/#tools/notebook'], ['Watch matches', '/#watch']];
+  ['Match calculator', '/#tools/score'], ['Solo calculator', '/#tools/skills'], ['Advancement points', '/#tools/advance'], ['Match timer', '/#tools/timer'], ['Field notes', '/#tools/board'], ['Checklists for the pit', '/#tools/checklist'], ['Practice log', '/#tools/practice'], ['Scrimmage schedule maker', '/#tools/scrimmage'], ['Match finder', '/#tools/matches'], ['Best alliance pairs', '/#tools/pairs'], ['Your own team ranking', '/#tools/ranking'], ['Event finder', '/#tools/events'], ['Scouting notebook', '/#tools/notebook'], ['Watch matches', '/#watch']];
 // A page only one league has.
 const ownPage = (name, season) => isFtc(season) ? !/skills|clubs|solo/i.test(name) : isRecf(season) ? !/^(skills calculator|advancement)/i.test(name) : !/^(solo|advancement)/i.test(name);
 async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5} = {}) {
