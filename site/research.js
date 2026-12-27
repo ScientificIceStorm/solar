@@ -626,5 +626,19 @@ function take(data) {
 
 const tabs = [['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['grid', 'Head to head'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['numbers', 'Numbers'], ['events', 'Event finder'], ['notebook', 'Notebook'], ['data', 'Downloads']];
 const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, grid: (...all) => globalThis.solarGrid.open(...all), teams: teamList, ranking, numbers: (...all) => globalThis.solarNumbers.open(...all), events: chooser, notebook, data: (...all) => globalThis.solarDownloads.open(...all)})[tab](body, season, args);
-return {tabs, open, asMatch, games, unfold, search, pairs, numbersIn, seenBy, faced, facedBlock, pastBlock, pastSummary, shared, sharedBlock, weigh, readWeights, packWeights, written, take, copy, STATS, PRESETS};
+// The newest event of a team: its record there and how far it got ('' when no playoffs were played).
+function lastEvent(found, number) {
+  const all = found?.byTeam.get(number) || [], dated = all.filter((game) => game.at), last = dated.length ? dated.reduce((a, b) => b.at > a.at ? b : a) : null;
+  if (!last) return null;
+  const own = all.filter((game) => game.sku === last.sku), knock = own.filter((game) => game.playoff), row = {sku: last.sku, at: last.at, wins: 0, losses: 0, ties: 0, final: 0, finish: ''};
+  for (const game of own) {
+    const side = game.red.includes(number) ? 0 : 1, gap = game.scores[side] - game.scores[1 - side];
+    row[gap > 0 ? 'wins' : gap < 0 ? 'losses' : 'ties']++;
+    if (/^Final/.test(game.name)) row.final += Math.sign(gap);
+  }
+  const place = (game) => /^Final/.test(game.name) ? 2 : /^SF/.test(game.name) ? 4 : /^QF/.test(game.name) ? 8 : Number(/^R(\d+)/.exec(game.name)?.[1]) || 99, best = Math.min(...knock.map(place));
+  row.finish = knock.length ? best === 2 ? row.final > 0 ? 'Champion' : row.final < 0 ? 'Finalist' : 'Final' : ({4: 'Semifinals', 8: 'Quarterfinals', 99: 'Playoffs'})[best] || 'Round of ' + best : found.list.some((game) => game.sku === last.sku && game.playoff) ? 'Not picked' : '';
+  return row;
+}
+return {tabs, open, lastEvent, asMatch, games, unfold, search, pairs, numbersIn, seenBy, faced, facedBlock, pastBlock, pastSummary, shared, sharedBlock, weigh, readWeights, packWeights, written, take, copy, STATS, PRESETS};
 })();

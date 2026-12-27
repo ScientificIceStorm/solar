@@ -303,6 +303,16 @@
       (lines.length > 1 ? block('Points added by event', '', S.plots.addedTimeline(lines, C.monthDay, () => '')) : '');
     globalThis.solarProfile?.syncFavorites();
     if (others.length) part(panel, still, async () => {
+      const [found, awards, calendar] = await Promise.all([globalThis.solarResearch.games(season), globalThis.solarAwards.season(season).catch(() => null), mine.calendar]), names = new Map(calendar.map((event) => [event.sku, event.name]));
+      const list = [team, ...others].map((number) => ({number, ...globalThis.solarResearch.lastEvent(found, number)})).filter((entry) => entry.sku).map((entry) => ({...entry, awards: (awards?.wins || []).filter((win) => win.sku === entry.sku && win.teams.includes(entry.number) && !['champion', 'finalist', 'semifinalist'].includes(win.kind)).map((win) => win.title)}));
+      return list.length ? block('Latest events', '', S.table(list, [
+        {key: 'at', label: 'Date', text: true, format: (entry) => C.monthDay(entry.at)}, {...C.teamColumn(season), format: (entry) => teamLink(entry.number, season) + '<small>' + escape(board?.get(entry.number)?.teamName || '') + '</small>'},
+        {key: 'record', label: 'Record', sort: (entry) => entry.wins - entry.losses, format: (entry) => C.record(entry)}, {key: 'finish', label: 'Finish', text: true, sort: (entry) => ['Champion', 'Finalist', 'Final', 'Semifinals', 'Quarterfinals'].indexOf(entry.finish) + 1 || 9, format: (entry) => entry.finish || '—'},
+        {key: 'event', label: 'Event', text: true, className: 'stat-event', sort: (entry) => names.get(entry.sku) || entry.sku, format: (entry) => eventLink(entry.sku, shortEvent(names.get(entry.sku) || entry.sku), season)},
+        ...(list.some((entry) => entry.awards.length) ? [{key: 'awards', label: 'Awards', text: true, sort: (entry) => -entry.awards.length, format: (entry) => escape(entry.awards.join(', ')) || '—'}] : []),
+      ], {id: 'my-latest', sort: 'at', down: true, rowAttributes: (entry) => entry.number === team ? 'class="own"' : ''})) : '';
+    });
+    if (others.length) part(panel, still, async () => {
       const plans = [];
       for (const number of others.slice(0, 10)) { const next = (await L.nextEvents(season, number))?.[0]; if (next) plans.push({number, next}); if (!still()) return ''; }
       const going = new Set(((await mine.upcoming) || []).map((event) => event.sku));

@@ -107,3 +107,12 @@ test('when a team is taken, the free teams most like it come first', () => {
   assert.deepEqual(Array.from(page.solarTools.standIns(rows, '1A', saved), (entry) => entry.number), ['2B', '3C']);
   assert.equal(page.solarTools.standIns(rows, '9Z', saved).length, 0);
 });
+test('the newest event of a team, and how far it got there', () => {
+  const day = 1700000000000, game = (sku, name, red, blue, scores, at = day) => ({sku, name, red, blue, scores, at, playoff: !/^Q\d/.test(name)});
+  const list = [game('A', 'Q1', ['1A', '2B'], ['3C', '4D'], [9, 5]), game('B', 'Q1', ['1A', '3C'], ['2B', '4D'], [1, 5], day + 5), game('B', 'SF #1-1', ['1A', '2B'], ['5E', '6F'], [3, 2], null), game('B', 'Final #1-1', ['1A', '2B'], ['7G', '8H'], [3, 2], null), game('B', 'Final #1-2', ['1A', '2B'], ['7G', '8H'], [3, 3], null)], byTeam = new Map();
+  for (const one of list) for (const team of [...one.red, ...one.blue]) byTeam.set(team, [...(byTeam.get(team) || []), one]);
+  const at = (team) => { const row = R.lastEvent({list, byTeam}, team); return row && [row.sku, row.wins, row.losses, row.ties, row.finish]; };
+  assert.deepEqual(plain(at('1A')), ['B', 2, 1, 1, 'Champion']);
+  assert.deepEqual(plain(at('4D')), ['B', 1, 0, 0, 'Not picked']);
+  assert.equal(at('9Z'), null);
+});
