@@ -1,12 +1,16 @@
 // Runs in the headless browser started by render.cjs.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { biobuzz } from "./biobuzz.js";
+import { pinnacle } from "./pinnacle.js";
 
 // Units are inches. x runs left to right, z towards the viewer, y up.
 const TILT = 42 * Math.PI / 180;      // how far above the floor the camera looks from
 const FIELD = { left: -74, width: 148, up: 60, height: 110, scale: 8 };
 const SPRITE_SCALE = 20;
 const SS = 3;                         // supersampling
+const GAME = new URLSearchParams(location.search).get("game"), PINNACLE = GAME === "pinnacle";
+const TILE = 23.45;                   // RECF Pinnacle is laid out on the tile lines
 
 const post = (name, body) => fetch(`/${name}`, { method: "POST", body });
 
@@ -31,6 +35,13 @@ function floorTexture() {
   };
   const white = "#f4f5f5", inner = 23.5, mid = inner / 2, edge = 59, stop = 58.4;
   g.save();
+  if (PINNACLE) {
+    // Zone lines, on the tile closer to the middle.
+    for (const s of [-1, 1]) {
+      line(white, 1, [s * (TILE - .5), -70.3], [s * (TILE - .5), 70.3]);
+      line(white, 1, [-TILE + 1, s * (TILE - .5)], [TILE - 1, s * (TILE - .5)]);
+    }
+  } else {
   line(white, 1, [0, -inner], [inner, 0], [0, inner], [-inner, 0], [0, -inner], [inner, 0]);
   line(white, 1, [stop, -stop], [mid, -mid]);
   line(white, 1, [-stop, stop], [-mid, mid]);
@@ -43,6 +54,7 @@ function floorTexture() {
     line("#d4122f", 1, [-edge, s * 71], [-edge, s * 46.6], [-71, s * 46.6]);
     line("#2f9fd8", 1, [edge, s * 71], [edge, s * 46.6], [71, s * 46.6]);
   }
+  }
   g.restore();
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -54,7 +66,7 @@ async function main() {
   const { scene: field } = await new GLTFLoader().parseAsync(await (await fetch("/model.glb")).arrayBuffer(), "");
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setClearColor(0, 0);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = renderer.localClippingEnabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
 
@@ -128,6 +140,15 @@ async function main() {
     g.imageSmoothingQuality = "high";
     g.drawImage(renderer.domElement, 0, 0, w, h);
     await post(name, await new Promise(done => out.toBlob(done, type, quality)));
+  }
+
+  if (PINNACLE) {
+    await pinnacle({ field, pin, cup, scene, shoot, paint, post, FIELD, TILE });
+    return;
+  }
+  if (GAME === "biobuzz") {
+    await biobuzz({ scene, shoot, paint, post, FIELD });
+    return;
   }
 
   // The field, with the toggles as they start (yellow), then each toggle turned.

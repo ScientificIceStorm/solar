@@ -18,12 +18,13 @@ const verdict = (red, blue) => red === blue ? 'Tied' : (red > blue ? 'Red' : 'Bl
 // Pictures made from VEX's own CAD, all from one angle without perspective, so a pin can stand anywhere by moving
 // its picture (the app's solar_field_art.dart uses the same numbers).
 const TILT = 42 * Math.PI / 180, FRAME = {left: -74, up: 60, width: 148, height: 110}, PITCH = 6.476, TALL = {neutral: 5.769, red: 3.249, blue: 3.249, midfield: 8.769};
+const IN_MIDFIELD = {red: [[-16.5, 4], [-10, -15]], blue: [[16.5, 4], [10, -15]]};
 const lift = (y, z) => y * Math.cos(TILT) - z * Math.sin(TILT);
 const percent = (value, of) => (100 * value / of).toFixed(3) + '%';
-const box = (x, up, width, height) => 'left:' + percent(x - FRAME.left, FRAME.width) + ';top:' + percent(FRAME.up - up, FRAME.height) + ';width:' + percent(width, FRAME.width) + ';height:' + percent(height, FRAME.height);
+const box = (x, up, width, height, frame = FRAME) => 'left:' + percent(x - frame.left, frame.width) + ';top:' + percent(frame.up - up, frame.height) + ';width:' + percent(width, frame.width) + ';height:' + percent(height, frame.height);
 const SPOTS = {far: [0, -71.5, 30, 7], right: [71.5, 0, 7, 24], near: [0, 71.5, 30, 7], left: [-71.5, 0, 7, 24]};
 const COLOR = {r: 'red', b: 'blue', y: 'yellow'};
-function fieldPicture(field, chosen, dropped) {
+function fieldPicture(field, chosen, dropped, robots = true) {
   // Far goals first, so nearer stacks stand in front.
   const order = G.GOALS.map((_, at) => at).sort((a, b) => G.GOALS[a].z - G.GOALS[b].z);
   return '<div class="play-field"><img src="/field/field.webp" alt="Override field" draggable="false">' +
@@ -31,8 +32,9 @@ function fieldPicture(field, chosen, dropped) {
     // The near toggle is seen from behind: paint the side that counts over it.
     '<i class="near-toggle ' + (field.toggles.near || 'yellow') + '" style="' + box(-13.4, lift(13.2, 71.5) + 1.3, 26.8, 2.5) + '"></i>' +
     '<i class="goal-ring" style="' + box(G.GOALS[chosen].x - 7.5, lift(0, G.GOALS[chosen].z) + 5, 15, 10) + '"></i>' +
-    order.map((at) => { const goal = G.GOALS[at]; return [...field.goals[at]].map((half, level) => '<img class="field-part' + (dropped?.goal === at && dropped.level === level ? ' drop' : '') + '" src="/field/' + (level ? 'stack' : 'seat') + '_' + COLOR[half] + '.webp" alt="" style="' +
-      box(goal.x - 2.5, lift(TALL[goal.kind] + .08 + level * PITCH, goal.z) + 4.5, 5, level ? 11 : 9) + '">').join(''); }).join('') +
+    [...order.map((at) => { const goal = G.GOALS[at]; return [goal.z, [...field.goals[at]].map((half, level) => '<img class="field-part' + (dropped?.goal === at && dropped.level === level ? ' drop' : '') + '" src="/field/' + (level ? 'stack' : 'seat') + '_' + COLOR[half] + '.webp" alt="" style="' +
+      box(goal.x - 2.5, lift(TALL[goal.kind] + .08 + level * PITCH, goal.z) + 4.5, 5, level ? 11 : 9) + '">').join('')]; }),
+      ...(robots ? SIDES : []).flatMap((side) => IN_MIDFIELD[side].slice(0, field.parked[side]).map(([x, z], robot) => [z, '<img class="field-part' + (dropped?.robot === side && robot === field.parked[side] - 1 ? ' drop' : '') + '" src="/field/robot_' + side + '.webp" alt="" style="' + box(x - 10, lift(0, z) + 17, 20, 24) + '">']))].sort((a, b) => a[0] - b[0]).map(([, html]) => html).join('') +
     Object.entries(SPOTS).map(([wall, [x, z, width, height]]) => '<button type="button" class="field-spot" data-wall="' + wall + '" style="' + box(x - width / 2, lift(13.2, z) + height / 2, width, height) + '" aria-label="' + G.WALLS[wall].name + ' toggle: ' + (field.toggles[wall] || 'yellow') + '"></button>').join('') +
     G.GOALS.map((goal, at) => '<button type="button" class="field-spot" data-goal="' + at + '" style="' + box(goal.x - 6.5, lift(4, goal.z) + 6.5, 13, 13) + '" aria-pressed="' + (at === chosen) + '" aria-label="' + goal.name + ', ' + field.goals[at].length + ' halves"></button>').join('') + '</div>';
 }
@@ -97,7 +99,7 @@ function vexScore(body, args) {
     if (goal !== undefined) { state.goal = Number(goal); draw(); }
     else if (wall) change((now) => { now.toggles[wall] = {null: 'red', red: 'blue', blue: null}[now.toggles[wall]]; });
     else if (letter) half(letter, Number(by));
-    else if (key) change((now) => { now.parked[key.slice(7)] = Math.max(0, Math.min(2, now.parked[key.slice(7)] + Number(by))); });
+    else if (key) change((now) => { now.parked[key.slice(7)] = Math.max(0, Math.min(2, now.parked[key.slice(7)] + Number(by))); if (by > 0) dropped = {robot: key.slice(7)}; });
     else if (bonus) change((now) => { now.bonus = now.bonus === bonus ? null : bonus; });
     else if (flag) change((now) => { now[flag][name] = !now[flag][name]; });
     else if (phase && phase !== state.phase) { state.phase = phase; store(); draw(); }
@@ -158,7 +160,7 @@ function vexSkills(body) {
     if (goal !== undefined) { chosen = Number(goal); draw(); }
     else if (wall) change(() => { field.toggles[wall] = {null: 'red', red: 'blue', blue: null}[field.toggles[wall]]; });
     else if (letter) half(letter, Number(by));
-    else if (button.matches('[data-park]')) change(() => { field.parked.red = field.parked.red ? 0 : 1; });
+    else if (button.matches('[data-park]')) change(() => { field.parked.red = field.parked.red ? 0 : 1; if (field.parked.red) dropped = {robot: 'red'}; });
     else if (button.matches('[data-clear]')) change(() => { field = G.emptyField(); });
   };
   body.onkeydown = (event) => {
@@ -170,70 +172,180 @@ function vexSkills(body) {
   draw();
 }
 
-// ---- FTC and RECF: counting ----
-const HIVE = [['Autonomous'], ['leave', 'Left the wall', 3, 2], ['autoPark', 'Parked', 5, 2], ['autoTips', 'Hive tips', 20, 12],
-  ['Driver-controlled'], ['tips', 'Hive tips', 20, 30], ['cells', 'Left in the hive', 2, 40], ['flower', 'In flowers it owns', 2, 60], ['bottom', 'Bottom nectar', 5, 4], ['garden', 'In the garden', 1, 60], ['park', 'Parked', 5, 2],
-  ['Fouls it made'], ['minors', 'Minor', 5, 20], ['majors', 'Major', 20, 20]];
-function countTable(state, rows, name = (key) => key) {
-  return '<table class="count-table"><tbody>' + rows.map(([key, label, worth, most]) => label === undefined ? '<tr class="count-head"><th colspan="3" scope="colgroup">' + key + '</th></tr>' :
-    '<tr><td class="red">' + step('red.' + name(key), state.red[key], most, 'Red ' + label) + '</td><th scope="row">' + label + '<small>' + worth + (worth === 1 ? ' point' : ' points') + '</small></th><td class="blue">' + step('blue.' + name(key), state.blue[key], most, 'Blue ' + label) + '</td></tr>').join('') + '</tbody></table>';
+// ---- The BIOBUZZ field ----
+// Drawn from the measurements in the manual, from the same angle. The hives rest one way or the other, and turn
+// with every tip.
+const TALL_FRAME = {left: -74, up: 65, width: 148, height: 115}, BALLS = {y: ['pollen', 1.4], r: ['nectar_red', 1.8], b: ['nectar_blue', 1.8]};
+const PLOTS = {red: {x: -61, z: -36, garden: [-60.5, 70]}, blue: {x: 61, z: 36, garden: [60.5, -70]}};
+function hivePicture(state, chosen, auto, dropped) {
+  const put = (x, up, width, height) => box(x, up, width, height, TALL_FRAME), parts = [];
+  const drop = (letter, x, y, z, fresh) => '<img class="field-part' + (fresh ? ' drop' : '') + '" src="/field/biobuzz/' + BALLS[letter][0] + '.webp" alt="" style="' + put(x - 2, lift(y, z) + 2, 4, 4) + '">';
+  G.FLOWERS.forEach((flower, at) => { let y = 3.6; parts.push([flower.z, [...state.flowers[at]].map((letter, level) => { const [, radius] = BALLS[letter], html = drop(letter, flower.x, y + radius, flower.z, dropped === 'flower.' + at && level === state.flowers[at].length - 1); y += 2 * radius; return html; }).join('')]); });
+  SIDES.forEach((side) => {
+    const own = state[side], sign = side === 'red' ? -1 : 1, tips = own.autoTips + (auto ? 0 : own.tips), near = (side === 'red') === (tips % 2 === 0), parked = auto ? own.autoPark : own.park, [, gardenZ] = PLOTS[side].garden;
+    // Two of them fit side by side in the loading zone.
+    for (let robot = 0; robot < parked; robot++) { const z = PLOTS[side].z + (robot ? 12 : -11), x = PLOTS[side].x - sign * (robot ? 6 : 1); parts.push([z, '<img class="field-part' + (dropped === 'park.' + side && robot === parked - 1 ? ' drop' : '') + '" src="/field/robot_' + side + '.webp" alt="" style="' + put(x - 10, lift(0, z) + 17, 20, 24) + '">']); }
+    if (!auto) {
+      parts.push([gardenZ, Array.from({length: Math.min(8, own.garden)}, (_, at) => drop('y', sign * (70.4 - at * 2.9), 1.4, sign * -70.4)).join('')]);
+      const out = near ? 1 : -1;
+      parts.push([-1, Array.from({length: Math.min(15, own.cells)}, (_, at) => { const row = Math.floor(at / 5); return drop('y', sign * (12.75 + 7.6 - (at % 5) * 3.6), 49 + 1.9 * row, out * (9.6 + 3.3 * row)); }).join('')]);
+    }
+    parts.push([0, '<img class="field-part hive' + (dropped === 'tip.' + side ? ' tipped' : '') + '" src="/field/biobuzz/hive_' + side + '_' + (near ? 'near' : 'far') + '.webp" alt="" style="' + put(sign * 12.75 - 12, 58, 24, 54) + '">']);
+  });
+  const spot = (name, x, up, width, height, label) => '<button type="button" class="field-spot" data-place-on="' + name + '" style="' + put(x, up, width, height) + '" aria-pressed="' + (name === chosen) + '" aria-label="' + label + '"></button>';
+  return '<div class="play-field biobuzz-field"><img src="/field/biobuzz/field.webp" alt="BIOBUZZ field" draggable="false">' + parts.sort((a, b) => a[0] - b[0]).map(([, html]) => html).join('') +
+    SIDES.map((side) => { const sign = side === 'red' ? -1 : 1, plot = PLOTS[side], count = auto ? state[side].autoPark : state[side].park; return '<button type="button" class="field-spot" data-park-on="' + side + '" style="' + put(plot.x - 12, lift(5, plot.z) + 15, 24, 30) + '" aria-label="' + TITLE[side] + ' loading zone, ' + count + ' parked"></button>' + spot('hive.' + side, sign * 12.75 - 12, 58, 24, 47, TITLE[side] + ' hive') + (auto ? '' : spot('garden.' + side, plot.garden[0] - 12, lift(1, plot.garden[1]) + 4, 24, 8, TITLE[side] + ' garden')); }).join('') +
+    (auto ? '' : G.FLOWERS.map((flower, at) => spot('flower.' + at, flower.x - 5, lift(22, flower.z) + 2, 10, 20, flower.name + ', ' + state.flowers[at].length + ' balls')).join('')) + '</div>';
 }
-function ftcScore(body) {
-  let state = kept('solar-calculator-ftc') || G.emptyHive();
-  const draw = () => {
-    const focus = body.contains(document.activeElement) && pathOf(document.activeElement), {red, blue} = G.biobuzz(state);
-    const goal = (own, name) => '<div><h3 class="' + name + '">' + TITLE[name] + ': ' + own.points + (own.points === 1 ? ' ranking point' : ' ranking points') + '</h3><ul class="ticks">' + tick(own.swarm, 'Swarm: ' + own.moved + ' of ' + G.SWARM + ' moving points') + tick(own.first, 'Pollinator 1: ' + own.tips + ' of ' + G.TIPS[0] + ' tips') + tick(own.second, 'Pollinator 2: ' + own.tips + ' of ' + G.TIPS[1] + ' tips') + '</ul></div>';
-    body.innerHTML = '<div class="tool-bar"><span></span><span class="tool-actions"><button type="button" class="quiet-button" data-clear>Clear</button></span></div><div class="tool-play counting"><div>' + countTable(state, HIVE) + '</div><div class="tool-column sticky">' + scoreLine(red.total, blue.total) + '<p class="tool-note">' + verdict(red.total, blue.total) + '</p>' +
-      sumRows([['Autonomous', '', red.auto, blue.auto], ['Driver-controlled', '', red.driver, blue.driver], ['From fouls', '', red.penalty, blue.penalty]]) + '<div class="win-points">' + goal(red, 'red') + goal(blue, 'blue') + '</div></div></div>';
+function ftcScore(body, args = []) {
+  const key = 'solar-calculator-ftc', saved = kept(key), known = saved?.end ? saved : {}, linked = G.openHive(args[0]);
+  const view = {phase: linked ? args[1] === 'auto' ? 'auto' : 'end' : known.phase === 'auto' ? 'auto' : 'end', state: linked || G.openHive(known.end) || G.emptyHive(), chosen: 'hive.red', past: []};
+  let dropped;
+  const store = () => { keep(key, {phase: view.phase, end: G.packHive(view.state)}); if (args[0]) { args = []; place('score'); } };
+  const change = (edit) => { view.past.push(G.packHive(view.state)); if (view.past.length > 60) view.past.shift(); edit(view.state); store(); draw(); };
+  const both = (label, name, most, worth) => '<div class="tool-row"><span>' + label + '<small>' + worth + ' points each</small></span><span class="two-steps">' + SIDES.map((side) => '<span class="' + side + '">' + step(side + '.' + name, view.state[side][name], most, TITLE[side] + ' ' + label.toLowerCase()) + '</span>').join('') + '</span></div>';
+  const row = (label, path, value, most, worth) => '<div class="tool-row"><span>' + label + '<small>' + worth + '</small></span>' + step(path, value, most, label) + '</div>';
+  function side() {
+    const auto = view.phase === 'auto', [kind, which] = (auto && !view.chosen.startsWith('hive') ? view.chosen = 'hive.red' : view.chosen).split('.'), {state} = view;
+    if (kind === 'hive') return '<h2>' + TITLE[which] + ' hive</h2>' + (auto ? row('Tips', which + '.autoTips', state[which].autoTips, 12, '20 points each') : row('Tips', which + '.tips', state[which].tips, 30, '20 points each' + (state[which].autoTips ? ', after ' + state[which].autoTips + ' in autonomous' : '')) + row('Left in the top cell', which + '.cells', state[which].cells, 40, '2 points each'));
+    if (kind === 'garden') return '<h2>' + TITLE[which] + ' garden</h2>' + row('Balls', which + '.garden', state[which].garden, 40, '1 point each');
+    const balls = state.flowers[which], {owner, bottom, points} = G.flowerOf(balls);
+    return '<h2>' + G.FLOWERS[which].name + '</h2><p class="tool-note">' + (owner ? points + ' points for ' + owner + ', and 5 for ' + bottom + '’s lowest nectar' : 'The nectar on top owns every ball') + '</p>' +
+      [['r', 'Red nectar'], ['b', 'Blue nectar'], ['y', 'Pollen']].map(([letter, label]) => '<div class="half-row ball-row"><img src="/field/biobuzz/' + BALLS[letter][0] + '.webp" alt=""><span>' + label + '</span><span class="stepper"><button type="button" data-ball="' + letter + '" data-by="-1" aria-label="Take off: ' + label + '"' + (G.how(balls, letter) ? '' : ' disabled') + '>−</button><output>' + G.how(balls, letter) + '</output><button type="button" data-ball="' + letter + '" data-by="1" aria-label="Add: ' + label + '"' + (balls.length < G.FLOWER_MOST ? '' : ' disabled') + '>+</button></span></div>').join('');
+  }
+  function draw() {
+    const focus = body.contains(document.activeElement) && pathOf(document.activeElement), auto = view.phase === 'auto', {state} = view, {red, blue} = G.biobuzz(state);
+    const score = auto ? [red.auto, blue.auto] : [red.total, blue.total], losing = red.total === blue.total ? null : red.total < blue.total ? 'red' : 'blue';
+    const goals = (own, name) => '<div><h3 class="' + name + '">' + TITLE[name] + ': ' + own.points + '</h3><ul class="ticks">' + tick(own.total >= (name === 'red' ? blue : red).total, red.total === blue.total ? 'Tie: 1' : own.total > (name === 'red' ? blue : red).total ? 'Win: 3' : 'No win') + tick(own.swarm, 'Swarm: ' + own.moved + ' of ' + G.SWARM + ' points') + tick(own.first, 'Pollinator 1: ' + own.tips + ' of ' + G.TIPS[0] + ' tips') + tick(own.second, 'Pollinator 2: ' + own.tips + ' of ' + G.TIPS[1] + ' tips') + '</ul></div>';
+    body.innerHTML = '<div class="tool-bar">' + choices('Part of the match', [['auto', 'Autonomous'], ['end', 'End of match']], view.phase).replace(/data-pick/g, 'data-phase') + '<span class="tool-actions"><button type="button" class="quiet-button" data-undo' + (view.past.length ? '' : ' disabled') + '>Undo</button><button type="button" class="quiet-button" data-clear>Clear</button><button type="button" class="quiet-button" data-link>Share</button></span></div>' +
+      '<div class="tool-play">' + hivePicture(state, view.chosen, auto, dropped) + '<div class="tool-column">' + scoreLine(...score) + '<p class="tool-note">' + verdict(...score) + '</p>' + side() +
+      (auto ? both('Left the wall', 'leave', 2, 3) + both('Parked', 'autoPark', 2, 5) + '<button type="button" class="solid-button" data-phase="end">Continue to the match</button></div>' :
+        both('Parked', 'park', 2, 5) + both('Minor fouls made', 'minors', 20, 5) + both('Major fouls made', 'majors', 20, 20) + '</div><div class="tool-more"><section><h2>Points</h2>' +
+        sumRows([['Autonomous', '', red.auto, blue.auto], ['Hive tips', '20 each', state.red.tips * 20, state.blue.tips * 20], ['Left in the hive', '2 each', state.red.cells * 2, state.blue.cells * 2], ['Flowers', '2 a ball', red.flower + red.bottom, blue.flower + blue.bottom], ['Garden', '1 each', state.red.garden, state.blue.garden], ['Parked', '5 each', state.red.park * 5, state.blue.park * 5], ['From fouls', '', red.penalty, blue.penalty]]) + '</section>' +
+        '<section><h2>Ranking points</h2><div class="win-points">' + goals(red, 'red') + goals(blue, 'blue') + '</div></section>' + (losing ? [losing] : SIDES).map((name) => { const {behind, moves} = G.biobuzzMoves(state, name); return '<section><h2>' + (behind ? 'How ' + name + ' comes back' : 'Next for ' + name) + '</h2><ol class="team-list moves">' + moves.slice(0, 5).map((move) => '<li><span>' + move.text + '</span><small>' + (move.wins ? 'wins it' : move.ties ? 'ties it' : move.point ? 'ranking point' : '') + '</small><b>+' + move.gain + '</b></li>').join('') + '</ol></section>'; }).join('') + '</div>') + '</div>';
+    dropped = undefined;
     if (focus) body.querySelector(focus)?.focus({preventScroll: true});
-  };
-  body.onkeydown = null;
+  }
+  const add = (letter, by) => { const [kind, at] = view.chosen.split('.'); if (kind !== 'flower') return; change((state) => {
+    const balls = state.flowers[at], top = balls.lastIndexOf(letter);
+    if (by > 0) { if (balls.length < G.FLOWER_MOST) { state.flowers[at] += letter; dropped = view.chosen; } } else if (top >= 0) state.flowers[at] = balls.slice(0, top) + balls.slice(top + 1);
+  }); };
   body.onclick = (event) => {
     const button = event.target.closest('button');
     if (!button) return;
-    if (button.dataset.step) { const [side, key] = button.dataset.step.split('.'); state[side][key] = Math.max(0, state[side][key] + Number(button.dataset.by)); }
-    else if (button.matches('[data-clear]')) state = G.emptyHive();
-    else return;
-    keep('solar-calculator-ftc', state);
-    draw();
+    const {step: path, by, ball, placeOn, parkOn, phase} = button.dataset;
+    if (placeOn) { view.chosen = placeOn; draw(); }
+    else if (parkOn) change((state) => { const name = view.phase === 'auto' ? 'autoPark' : 'park'; state[parkOn][name] = (state[parkOn][name] + 1) % 3; if (state[parkOn][name]) dropped = 'park.' + parkOn; });
+    else if (path) change((state) => { const [name, what] = path.split('.'); state[name][what] = Math.max(0, Math.min(G.HIVE_MOST[G.HIVE_KEYS.indexOf(what)], state[name][what] + Number(by))); if (/tips$/i.test(what)) dropped = 'tip.' + name; });
+    else if (ball) add(ball, Number(by));
+    else if (phase) { if (phase !== view.phase) { view.phase = phase; store(); draw(); } }
+    else if (button.matches('[data-undo]')) { const text = view.past.pop(); if (text) { view.state = G.openHive(text); store(); draw(); } }
+    else if (button.matches('[data-clear]')) change(() => { view.state = G.emptyHive(); });
+    else if (button.matches('[data-link]')) shareLink(button, location.origin + '/#tools/score/' + G.packHive(view.state) + '/' + view.phase, 'Match calculator');
+  };
+  // R and B drop nectar into the chosen flower, Y pollen; Backspace takes the top ball out.
+  body.onkeydown = (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || !view.chosen.startsWith('flower')) return;
+    const letter = event.key.toLowerCase(), balls = view.state.flowers[view.chosen.split('.')[1]];
+    if (['r', 'b', 'y'].includes(letter)) { event.preventDefault(); add(letter, 1); }
+    else if (event.key === 'Backspace') { event.preventDefault(); if (balls) add(balls.at(-1), -1); }
   };
   draw();
 }
-function recfScore(body, solo) {
-  const key = solo ? 'solar-calculator-solo' : 'solar-calculator-recf';
-  let state = kept(key) || G.emptyPinnacle();
-  const topChoice = (path, chosen) => choices('Color on top', [['red', 'Red', 'red'], ['blue', 'Blue', 'blue']], chosen).replace(/data-pick/g, 'data-path="' + path + '" data-top');
-  const sides = solo ? ['red'] : SIDES;
-  const stacks = (side) => '<div class="own-stacks"><h3 class="' + (solo ? '' : side) + '">' + (solo ? 'Alliance goals' : TITLE[side] + ' goals') + '<small>3 points a cup</small></h3>' + state[side].stacks.map((stack, at) => '<div class="own-stack">' + step(side + '.stacks.' + at + '.cups', stack.cups, 20, 'cups on goal ' + (at + 1)) +
-    '<button type="button" class="chip-toggle" data-extra="cap" data-side="' + side + '" data-at="' + at + '" aria-pressed="' + Boolean(stack.cap || stack.super) + '" title="A cap of the goal’s color: 4 points">Cap</button><button type="button" class="chip-toggle" data-extra="super" data-side="' + side + '" data-at="' + at + '" aria-pressed="' + Boolean(stack.super) + '" title="Super stack: counts double">Super</button>' +
-    '<button type="button" class="clear-field" data-drop="' + at + '" data-side="' + side + '" aria-label="Remove goal ' + (at + 1) + '">×</button></div>').join('') + (state[side].stacks.length < 6 ? '<button type="button" class="quiet-button" data-more="' + side + '">+ Goal</button>' : '') + '</div>';
-  const rest = [['floor', 'Cups in a floor stack', 1, 30], ['rollers', 'Rollers', 6, 12], ...(solo ? [] : [['parked', 'Robots at a loader', 21, 2]])];
-  const draw = () => {
-    const focus = body.contains(document.activeElement) && pathOf(document.activeElement), {red, blue} = G.pinnacle(state, solo);
-    body.innerHTML = '<div class="tool-bar"><span></span><span class="tool-actions"><button type="button" class="quiet-button" data-clear>Clear</button></span></div><div class="tool-play counting"><div class="pinnacle' + (solo ? ' solo' : '') + '"><div class="stack-sides">' + sides.map(stacks).join('') + '</div>' +
-      '<div class="shared-goals">' + state.neutral.map((goal, at) => '<div class="tool-row"><span>Neutral goal ' + (at + 1) + '<small>7 points a cup</small></span>' + step('neutral.' + at + '.cups', goal.cups, 20, 'cups on neutral goal ' + (at + 1)) + topChoice('neutral.' + at, goal.top) + '</div>').join('') +
-      '<div class="tool-row"><span>Center goal<small>10 points a cup</small></span>' + step('center.cups', state.center.cups, 20, 'cups on the center goal') + topChoice('center', state.center.top) + '</div></div>' +
-      (solo ? rest.map(([name, label, worth, most]) => '<div class="tool-row"><span>' + label + '<small>' + worth + (worth === 1 ? ' point' : ' points') + '</small></span>' + step('red.' + name, state.red[name], most, label) + '</div>').join('') : countTable(state, rest)) + '</div>' +
-      '<div class="tool-column sticky">' + (solo ? '<p class="tool-score"><b>' + red.total + '</b></p>' + '<ol class="team-list moves">' + [['Alliance goals', red.own], ['Neutral goals', red.neutral], ['Center goal', red.center], ['Floor', red.floor], ['Rollers', red.rollers]].map(([label, points]) => '<li><span>' + label + '</span><small></small><b>' + points + '</b></li>').join('') + '</ol>' :
-        scoreLine(red.total, blue.total) + '<p class="tool-note">' + verdict(red.total, blue.total) + '</p>' + sumRows([['Own goals', '', red.own, blue.own], ['Neutral goals', '', red.neutral, blue.neutral], ['Center goal', '', red.center, blue.center], ['Floor', '', red.floor, blue.floor], ['Rollers', '', red.rollers, blue.rollers], ['Parked', '', red.parked, blue.parked]]) +
-        '<div class="win-points">' + SIDES.map((name) => '<div><ul class="ticks">' + tick((name === 'red' ? red : blue).endgame, TITLE[name] + ' endgame point') + '</ul></div>').join('') + '</div>') + '</div></div>';
+
+// ---- The Pinnacle field ----
+// The same pictures as on the Override field: the two games share their goals, rollers, pins and cups.
+function peakPicture(state, chosen, dropped, solo) {
+  const parts = [];
+  G.PEAKS.forEach((goal, at) => {
+    const {cups, top, foe} = state.goals[at], rival = goal.kind === 'red' ? 'b' : goal.kind === 'blue' ? 'r' : 'y';
+    // The goals start with a pin in them.
+    const levels = Array.from({length: cups + 1}, (_, level) => !cups ? rival : level === cups ? top : foe && level === Math.max(0, cups - 1) ? rival : 'y');
+    parts.push([goal.z, levels.map((half, level) => '<img class="field-part' + (dropped?.goal === at && dropped.level === level ? ' drop' : '') + '" src="/field/' + (level ? 'stack' : 'seat') + '_' + COLOR[half] + '.webp" alt="" style="' + box(goal.x - 2.5, lift(TALL[goal.kind] + .08 + level * PITCH, goal.z) + 4.5, 5, level ? 11 : 9) + '">').join('')]);
+  });
+  if (!solo) G.LOADERS.forEach((loader, at) => { if (state.parked[at]) parts.push([loader.z, '<img class="field-part' + (dropped?.robot === at ? ' drop' : '') + '" src="/field/robot_' + loader.side + '.webp" alt="" style="' + box((loader.side === 'red' ? -57 : 57) - 10, lift(0, loader.z) + 17, 20, 24) + '">']); });
+  return '<div class="play-field pinnacle-field"><img src="/field/pinnacle/field.webp" alt="Pinnacle field" draggable="false">' +
+    G.ROLLERS.map((roller, at) => { const z = SPOTS[roller.wall][1], color = state.rollers[at]; return roller.wall === 'near' ? '<i class="near-toggle ' + (color || 'yellow') + '" style="' + box(roller.x - 13.4, lift(13.2, z) + 1.3, 26.8, 2.5) + '"></i>' : color ? '<img class="field-part" src="/field/toggle_far_' + color + '.webp" alt="" style="' + box(roller.x - 15, lift(13.2, z) + 3.5, 30, 7) + '">' : ''; }).join('') +
+    '<i class="goal-ring" style="' + box(G.PEAKS[chosen].x - 7.5, lift(0, G.PEAKS[chosen].z) + 5, 15, 10) + '"></i>' + parts.sort((a, b) => a[0] - b[0]).map(([, html]) => html).join('') +
+    G.ROLLERS.map((roller, at) => '<button type="button" class="field-spot" data-roller="' + at + '" style="' + box(roller.x - 15, lift(13.2, SPOTS[roller.wall][1]) + 4.5, 30, 9) + '" aria-label="' + roller.name + ': ' + (state.rollers[at] || 'yellow') + '"></button>').join('') +
+    (solo ? '' : G.LOADERS.map((loader, at) => '<button type="button" class="field-spot" data-loader="' + at + '" style="' + box((loader.side === 'red' ? -57 : 57) - 13, lift(5, loader.z) + 9, 26, 18) + '" aria-pressed="' + state.parked[at] + '" aria-label="' + loader.name + ': ' + (state.parked[at] ? 'robot parked' : 'empty') + '"></button>').join('')) +
+    G.PEAKS.map((goal, at) => '<button type="button" class="field-spot" data-goal="' + at + '" style="' + box(goal.x - 6.5, lift(4, goal.z) + 6.5, 13, 13) + '" aria-pressed="' + (at === chosen) + '" aria-label="' + goal.name + ', ' + state.goals[at].cups + ' cups"></button>').join('') + '</div>';
+}
+function recfScore(body, solo, args = []) {
+  const key = solo ? 'solar-calculator-solo' : 'solar-calculator-recf', saved = kept(key), known = typeof saved === 'object' && saved || {}, linked = solo ? null : G.openPinnacle(args[0]);
+  const view = {phase: solo ? 'end' : linked ? args[1] === 'auto' ? 'auto' : 'end' : known.phase === 'auto' ? 'auto' : 'end', auto: G.openPinnacle(known.auto) || G.emptyPinnacle(), end: G.openPinnacle(known.end) || G.emptyPinnacle(), goal: 6, past: []};
+  if (linked) view[view.phase] = linked;
+  let dropped;
+  const now = () => view[view.phase], store = () => { keep(key, {phase: view.phase, auto: G.packPinnacle(view.auto), end: G.packPinnacle(view.end)}); if (args[0]) { args = []; place('score'); } };
+  const change = (edit) => { view.past.push([view.phase, G.packPinnacle(now())]); if (view.past.length > 60) view.past.shift(); edit(now()); store(); draw(); };
+  function side() {
+    const goal = G.PEAKS[view.goal], stack = now().goals[view.goal], worth = G.peak(now(), view.goal, solo), own = goal.kind === 'red' || goal.kind === 'blue', rival = G.other(goal.kind);
+    const each = own ? 3 : goal.kind === 'neutral' ? 7 : 10;
+    const says = !stack.cups ? each + ' points a cup' : !worth.side ? 'Yellow on top counts for nobody' : worth.points + ' points' + (solo || own ? '' : ' for ' + worth.side) + (worth.twice ? ', a super stack' : own && !stack.foe && stack.top !== rival[0] ? ', doubled from the third cup' : '');
+    return '<h2>' + goal.name + '</h2><p class="tool-note">' + says + '</p><div class="tool-row"><span>Cups</span>' + step('cups', stack.cups, G.CUPS_MOST, 'cups on the ' + goal.name.toLowerCase()) + '</div>' +
+      '<div class="tool-row"><span>Color on top</span>' + choices('Color on top', [['r', 'Red', 'red'], ['y', 'Yellow', 'yellow'], ['b', 'Blue', 'blue']], stack.top).replace(/data-pick/g, 'data-top') + '</div>' +
+      (own ? '<button type="button" class="switch" role="switch" data-foe aria-checked="' + Boolean(stack.foe || stack.top === rival[0]) + '"' + (stack.top === rival[0] ? ' disabled' : '') + '><i aria-hidden="true"></i><span>' + TITLE[rival] + ' shows in the stack</span></button>' : '');
+  }
+  const floors = () => '<div class="tool-row"><span>Cups in floor stacks</span><span class="two-steps">' + (solo ? ['red'] : SIDES).map((name) => '<span class="' + (solo ? '' : name) + '">' + step('floor.' + name, now().floor[name], 30, (solo ? '' : TITLE[name] + ' ') + 'cups in floor stacks') + '</span>').join('') + '</span></div>';
+  const moveList = (moves, behind) => '<ol class="team-list moves">' + moves.slice(0, 5).map((move) => '<li><span>' + move.text + '</span><small>' + (behind ? move.wins ? 'wins it' : move.ties ? 'ties it' : '' : '') + '</small><b>+' + move.gain + '</b></li>').join('') + '</ol>';
+  function auto() {
+    const {red, blue} = G.pinnacle(now());
+    return '<div class="tool-column">' + scoreLine(red.total, blue.total) + '<p class="tool-note">' + verdict(red.total, blue.total) + '</p>' + side() + '<div class="win-points">' + [['red', red], ['blue', blue]].map(([name, own]) => '<div><h3 class="' + name + '">' + TITLE[name] + ' autonomous point</h3><ul class="ticks">' + tick(own.ownCups >= 3, own.ownCups + ' of 3 cups on its goals') + tick(own.turned, own.turned ? 'A roller turned' : 'No roller yet') + '</ul></div>').join('') + '</div>' +
+      '<button type="button" class="solid-button" data-carry>Continue to the match</button></div>';
+  }
+  function end() {
+    const {red, blue} = G.pinnacle(now()), losing = red.total === blue.total ? null : red.total < blue.total ? 'red' : 'blue';
+    return '<div class="tool-column">' + scoreLine(red.total, blue.total) + '<p class="tool-note">' + verdict(red.total, blue.total) + '</p>' + side() + floors() + '</div><div class="tool-more"><section><h2>Points</h2>' +
+      sumRows([['Own goals', '', red.own, blue.own], ['Neutral goals', '7 a cup', red.neutral, blue.neutral], ['Center goal', '10 a cup', red.center, blue.center], ['Floor', '', red.floor, blue.floor], ['Rollers', '6 each', red.rollers, blue.rollers], ['Parked', '21 each', red.parked, blue.parked]]) + '</section>' +
+      '<section><h2>Ranking points</h2><div class="win-points">' + [['red', red], ['blue', blue]].map(([name, own]) => '<div><h3 class="' + name + '">' + TITLE[name] + ': ' + own.points + '</h3><ul class="ticks">' + tick(own.total >= (name === 'red' ? blue : red).total, red.total === blue.total ? 'Tie: 1' : own.total > (name === 'red' ? blue : red).total ? 'Win: 2' : 'No win') +
+        '<li class="' + (now().auto[name] ? 'met' : 'unmet') + '"><button type="button" data-auto-point="' + name + '" aria-pressed="' + now().auto[name] + '"><i aria-hidden="true">' + (now().auto[name] ? '✓' : '') + '</i>Autonomous point</button></li>' + tick(own.tallest >= 5, own.tallest + ' of 5 cups in one stack') + tick(own.turned, own.turned ? 'A roller turned' : 'No roller yet') + tick(own.robots, own.robots ? 'A robot parked' : 'No robot parked') + '</ul></div>').join('') + '</div></section>' +
+      (losing ? [losing] : SIDES).map((name) => { const {behind, moves} = G.pinnacleMoves(now(), name); return '<section><h2>' + (behind ? 'How ' + name + ' comes back' : 'Next for ' + name) + '</h2>' + moveList(moves, behind) + '</section>'; }).join('') + '</div>';
+  }
+  function alone() {
+    const {red} = G.pinnacle(now(), true);
+    return '<div class="tool-column"><p class="tool-score"><b>' + red.total + '</b></p><p class="tool-note" data-place></p>' + side() + floors() + '</div><div class="tool-more"><section><h2>Points</h2><ol class="team-list moves">' + [['Colored goals', red.own], ['Neutral goals', red.neutral], ['Center goal', red.center], ['Floor', red.floor], ['Rollers', red.rollers]].map(([label, points]) => '<li><span>' + label + '</span><small></small><b>' + points + '</b></li>').join('') + '</ol></section><section><h2>What adds the most</h2>' + moveList(G.pinnacleMoves(now(), 'red', true).moves, 0) + '</section></div>';
+  }
+  function draw() {
+    const focus = body.contains(document.activeElement) && pathOf(document.activeElement);
+    body.innerHTML = '<div class="tool-bar">' + (solo ? '<span></span>' : choices('Part of the match', [['auto', 'Autonomous'], ['end', 'End of match']], view.phase).replace(/data-pick/g, 'data-phase')) + '<span class="tool-actions"><button type="button" class="quiet-button" data-undo' + (view.past.length ? '' : ' disabled') + '>Undo</button><button type="button" class="quiet-button" data-clear>Clear</button>' + (solo ? '' : '<button type="button" class="quiet-button" data-link>Share</button>') + '</span></div><div class="tool-play">' + peakPicture(now(), view.goal, dropped, solo) + (solo ? alone() : view.phase === 'auto' ? auto() : end()) + '</div>';
+    dropped = undefined;
     if (focus) body.querySelector(focus)?.focus({preventScroll: true});
+    if (solo) rank();
+  }
+  // Where this run would stand among this season's solo driving runs.
+  let runs;
+  const rank = () => {
+    const holder = body.querySelector('[data-place]'), {total} = G.pinnacle(now(), true).red, ahead = runs?.filter((score) => score > total).length;
+    holder.textContent = runs?.length && total ? 'Would be driving run #' + (ahead + 1).toLocaleString('en-US') + ' of ' + runs.length.toLocaleString('en-US') : '\u00a0';
   };
-  body.onkeydown = null;
+  if (solo) recentApi('skills', {seasonId: ui.season.value, gradeLevel: 'High School'}, 30).then((data) => { runs = (Array.isArray(data) ? data : data?.rows || []).map((row) => row.driverScore).filter((score) => score > 0); if (body.isConnected && body.dataset.tool === 'skills') rank(); }, () => {});
+  const cups = (by) => change((field) => { const goal = field.goals[view.goal], next = Math.max(0, Math.min(G.CUPS_MOST, goal.cups + by)); if (next > goal.cups) dropped = {goal: view.goal, level: next}; goal.cups = next; if (!next) Object.assign(goal, {top: 'y', foe: false}); });
+  const turn = {null: 'red', red: solo ? null : 'blue', blue: null};
   body.onclick = (event) => {
     const button = event.target.closest('button');
     if (!button) return;
-    const {step: path, by, extra, side, at, drop, more, top} = button.dataset;
-    const reach = (steps) => steps.reduce((node, part) => node[part], state);
-    if (path) { const parts = path.split('.'), last = parts.pop(), node = reach(parts); node[last] = Math.max(0, node[last] + Number(by)); }
-    else if (extra) { const stack = state[side].stacks[at]; if (extra === 'super') { stack.super = !stack.super; if (stack.super) stack.cap = true; } else { stack.cap = !(stack.cap || stack.super); if (!stack.cap) stack.super = false; } }
-    else if (drop !== undefined) state[side].stacks.splice(Number(drop), 1);
-    else if (more) state[more].stacks.push({cups: 1, cap: false, super: false});
-    else if (top) { const goal = reach(button.dataset.path.split('.')); goal.top = goal.top === top ? null : top; }
-    else if (button.matches('[data-clear]')) state = G.emptyPinnacle();
-    else return;
-    keep(key, state);
-    draw();
+    const {goal, roller, loader, step: path, by, top, phase, autoPoint} = button.dataset;
+    if (goal !== undefined) { view.goal = Number(goal); draw(); }
+    else if (roller !== undefined) change((field) => { field.rollers[roller] = turn[field.rollers[roller]]; });
+    else if (loader !== undefined) change((field) => { field.parked[loader] = !field.parked[loader]; if (field.parked[loader]) dropped = {robot: Number(loader)}; });
+    else if (path === 'cups') cups(Number(by));
+    else if (path) change((field) => { const name = path.slice(6); field.floor[name] = Math.max(0, Math.min(30, field.floor[name] + Number(by))); });
+    else if (top) change((field) => { field.goals[view.goal].top = top; });
+    else if (button.matches('[data-foe]')) change((field) => { field.goals[view.goal].foe = !field.goals[view.goal].foe; });
+    else if (autoPoint) change((field) => { field.auto[autoPoint] = !field.auto[autoPoint]; });
+    else if (phase && phase !== view.phase) { view.phase = phase; store(); draw(); }
+    else if (button.matches('[data-carry]')) { const {red, blue} = G.pinnacle(view.auto); view.phase = 'end'; view.end = {...G.openPinnacle(G.packPinnacle(view.auto)), auto: {red: red.autoPoint, blue: blue.autoPoint}, parked: G.LOADERS.map(() => false)}; store(); draw(); }
+    else if (button.matches('[data-undo]')) { const [was, text] = view.past.pop() || []; if (was) { view.phase = was; view[was] = G.openPinnacle(text); store(); draw(); } }
+    else if (button.matches('[data-clear]')) change(() => { view[view.phase] = G.emptyPinnacle(); });
+    else if (button.matches('[data-link]')) shareLink(button, location.origin + '/#tools/score/' + G.packPinnacle(now()) + '/' + view.phase, 'Match calculator');
+  };
+  // C adds a cup, Backspace takes one off, and R, Y and B set the color on top.
+  body.onkeydown = (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const letter = event.key.toLowerCase();
+    if (['r', 'b', 'y'].includes(letter)) { event.preventDefault(); change((field) => { field.goals[view.goal].top = letter; }); }
+    else if (letter === 'c') { event.preventDefault(); cups(1); }
+    else if (event.key === 'Backspace') { event.preventDefault(); cups(-1); }
   };
   draw();
 }
@@ -347,16 +459,19 @@ function runChart(scores, wide) {
 const SHEETS = [['auto', 'Autonomous'], ['driver', 'Driver control'], ['end', 'Endgame']];
 const PENS = [['red', '#e5484d', 'Red'], ['blue', '#3b82f6', 'Blue'], ['yellow', '#f5c400', 'Yellow'], ['white', '#ffffff', 'White']];
 const ROBOTS = [['red', 1, .14, .38], ['red', 2, .14, .62], ['blue', 1, .86, .38], ['blue', 2, .86, .62]];
-const emptySheet = () => ({lines: [], robots: ROBOTS.map(([, , x, y]) => [x, y, 0]), notes: ''});
+const PLANS = {vex: ['/field/top.jpg', 'Override'], recf: ['/field/pinnacle/top.jpg', 'Pinnacle'], ftc: ['/field/biobuzz/top.jpg', 'BIOBUZZ']};
+// Pinnacle robots start at their loaders.
+const STARTS = {ftc: [[.075, .28], [.075, .84], [.925, .16], [.925, .72]], recf: [[.1, .256], [.1, .744], [.9, .256], [.9, .744]]};
+const emptySheet = (league) => ({lines: [], robots: ROBOTS.map(([, , x, y], at) => [...STARTS[league]?.[at] || [x, y], 0]), notes: ''});
 function board(body, league) {
   const key = 'solar-board-' + league, saved = kept(key) || {};
-  const state = {sheet: saved.sheet || 'auto', pen: saved.pen || 'red', sheets: Object.fromEntries(SHEETS.map(([name]) => [name, {...emptySheet(), ...saved.sheets?.[name]}]))};
+  const state = {sheet: saved.sheet || 'auto', pen: saved.pen || 'red', sheets: Object.fromEntries(SHEETS.map(([name]) => [name, {...emptySheet(league), ...saved.sheets?.[name]}]))};
   const sheet = () => state.sheets[state.sheet];
   let storing;
   const store = () => { clearTimeout(storing); storing = setTimeout(() => keep(key, state), 250); };
   body.onkeydown = body.onsubmit = null;
   body.innerHTML = '<div class="tool-bar">' + choices('Part of the match', SHEETS, state.sheet).replace(/data-pick/g, 'data-sheet') + '<span class="tool-actions"><button type="button" class="quiet-button" data-undo>Undo</button><button type="button" class="quiet-button" data-clear>Clear</button><button type="button" class="quiet-button" data-picture>Save picture</button></span></div>' +
-    '<div class="tool-play drawing"><div class="draw-field ' + league + '">' + (league === 'vex' ? '<img src="/field/top.jpg" alt="Override field from above" draggable="false">' : '') + '<canvas aria-label="Draw on the field"></canvas>' +
+    '<div class="tool-play drawing"><div class="draw-field ' + league + '"><img src="' + PLANS[league][0] + '" alt="' + PLANS[league][1] + ' field from above" draggable="false"><canvas aria-label="Draw on the field"></canvas>' +
     ROBOTS.map(([side, number], at) => '<button type="button" class="draw-robot ' + side + '" data-robot="' + at + '" aria-label="' + TITLE[side] + ' robot ' + number + '. Drag to move, tap to turn"><i></i>' + number + '</button>').join('') + '</div>' +
     '<div class="tool-column"><h2>Pen</h2><div class="pens">' + PENS.map(([name, color, label]) => '<button type="button" data-pen="' + name + '" aria-label="' + label + ' pen" aria-pressed="' + (name === state.pen) + '"><i style="background:' + color + '"></i></button>').join('') + '</div><label class="draw-notes"><span>Notes</span><textarea rows="8" placeholder="Auton plan, who plays defense, what to watch for"></textarea></label></div></div>';
   const field = body.querySelector('.draw-field'), canvas = field.querySelector('canvas'), notes = body.querySelector('textarea'), tokens = [...field.querySelectorAll('.draw-robot')];
@@ -409,14 +524,13 @@ function board(body, league) {
     if (button.dataset.sheet) { state.sheet = button.dataset.sheet; store(); open(); }
     else if (button.dataset.pen) { state.pen = button.dataset.pen; body.querySelectorAll('[data-pen]').forEach((item) => item.setAttribute('aria-pressed', String(item === button))); store(); }
     else if (button.matches('[data-undo]')) { sheet().lines.pop(); store(); draw(); }
-    else if (button.matches('[data-clear]')) { const {notes: words} = sheet(); state.sheets[state.sheet] = {...emptySheet(), notes: words}; store(); draw(); }
+    else if (button.matches('[data-clear]')) { const {notes: words} = sheet(); state.sheets[state.sheet] = {...emptySheet(league), notes: words}; store(); draw(); }
     else if (button.matches('[data-picture]')) savePicture();
   };
   function savePicture() {
     const size = 1200, sheetNow = sheet(), picture = document.createElement('canvas'), paint = picture.getContext('2d'), photo = field.querySelector('img');
     picture.width = picture.height = size;
-    if (photo) paint.drawImage(photo, 0, 0, size, size);
-    else { paint.fillStyle = '#6b7079'; paint.fillRect(0, 0, size, size); paint.strokeStyle = '#8a909b'; paint.lineWidth = 2; for (let tile = 1; tile < 6; tile++) { paint.strokeRect(tile * size / 6, -2, 0, size + 4); paint.strokeRect(-2, tile * size / 6, size + 4, 0); } }
+    paint.drawImage(photo, 0, 0, size, size);
     trace(paint, size, sheetNow.lines);
     sheetNow.robots.forEach(([x, y, turn], robot) => {
       const [side, number] = ROBOTS[robot], half = size * .055;
@@ -463,8 +577,8 @@ function open(root, {season, tab, args = []}) {
   else if (known === 'board') board(body, league);
   else if (known === 'advance') globalThis.solarAdvance.calculator(body, season);
   else if (known === 'skills') league === 'recf' ? recfScore(body, true) : vexSkills(body);
-  else if (league === 'ftc') ftcScore(body);
-  else if (league === 'recf') recfScore(body, false);
+  else if (league === 'ftc') ftcScore(body, args);
+  else if (league === 'recf') recfScore(body, false, args);
   else vexScore(body, args);
 }
 document.addEventListener('click', (event) => {

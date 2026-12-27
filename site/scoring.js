@@ -104,39 +104,96 @@ function openField(text) {
 }
 
 // ---- RECF Pinnacle ----
-// Each alliance: stacks on its own goals {cups, cap, super}, cups on the floor, rollers, robots at a loader.
-// The neutral goals and the centre go to the colour on top.
-const emptyPinnacle = () => ({red: {stacks: [], floor: 0, rollers: 0, parked: 0}, blue: {stacks: [], floor: 0, rollers: 0, parked: 0}, neutral: [0, 1, 2].map(() => ({cups: 0, top: null})), center: {cups: 0, top: null}});
-const CUP = {floor: 1, own: 3, neutral: 7, center: 10}, ROLLER = 6, LOADER = 21, CAP = 4;
+// Inches from the middle, red on the left, seen from the audience. A goal holds cups with a pin on top: the
+// color you see there, and whether the other alliance's color shows anywhere in the stack.
+const PEAKS = [
+  {name: 'Far red goal', kind: 'red', x: -46.9, z: -23.45}, {name: 'Near red goal', kind: 'red', x: -46.9, z: 23.45},
+  {name: 'Far blue goal', kind: 'blue', x: 46.9, z: -23.45}, {name: 'Near blue goal', kind: 'blue', x: 46.9, z: 23.45},
+  {name: 'Far neutral goal', kind: 'neutral', x: 0, z: -46.9}, {name: 'Near neutral goal', kind: 'neutral', x: 0, z: 46.9},
+  {name: 'Center goal', kind: 'midfield', x: 0, z: 0},
+];
+const ROLLERS = [{name: 'Far left roller', wall: 'far', x: -46.9}, {name: 'Far middle roller', wall: 'far', x: 0}, {name: 'Near middle roller', wall: 'near', x: 0}, {name: 'Near right roller', wall: 'near', x: 46.9}];
+const LOADERS = [{name: 'Far red loader', side: 'red', z: -35.2}, {name: 'Near red loader', side: 'red', z: 35.2}, {name: 'Far blue loader', side: 'blue', z: -35.2}, {name: 'Near blue loader', side: 'blue', z: 35.2}];
+const CUP = {floor: 1, red: 3, blue: 3, neutral: 7, midfield: 10}, ROLLER = 6, LOADER = 21, CAP = 4, CUPS_MOST = 12;
+const emptyPinnacle = () => ({goals: PEAKS.map(() => ({cups: 0, top: 'y', foe: false})), rollers: ROLLERS.map(() => null), parked: LOADERS.map(() => false), floor: {red: 0, blue: 0}, auto: {red: false, blue: false}});
+// What one goal is worth, and to whom.
+function peak(state, at, solo = false) {
+  const {cups, top, foe} = state.goals[at], {kind} = PEAKS[at], own = kind === 'red' || kind === 'blue', color = {r: 'red', b: 'blue', y: null}[top];
+  if (!cups) return {side: own ? solo ? 'red' : kind : null, cups, points: 0, cap: false, twice: false};
+  if (own) {
+    const cap = color === kind, twice = cups >= 3 && !foe && color !== other(kind);
+    return {side: solo ? 'red' : kind, cups, points: (cups * CUP[kind] + (cap ? CAP : 0)) * (twice ? 2 : 1), cap, twice};
+  }
+  // Alone, every color counts; red on top of a neutral goal is a cap.
+  const cap = solo && kind === 'neutral' && color === 'red', side = solo ? 'red' : color;
+  return {side, cups, points: side ? cups * CUP[kind] + (cap ? CAP : 0) : 0, cap, twice: false};
+}
 function pinnacle(state, solo = false) {
-  const result = {};
+  const result = {}, goals = PEAKS.map((_, at) => peak(state, at, solo));
   for (const side of solo ? ['red'] : SIDES) {
-    const own = state[side];
-    let caps = 0, supers = 0;
-    // The two bonuses count twice at most, so the stacks they are worth most on come first.
-    const stacks = [...own.stacks].sort((a, b) => b.cups - a.cups).map((stack) => {
-      const cap = stack.cups && (stack.cap || stack.super) && (solo || caps < 2) ? (caps++, CAP) : 0, twice = stack.cups && stack.super && (solo || supers < 2) ? (supers++, 2) : 1;
-      return (stack.cups * CUP.own + cap) * twice;
-    });
-    const mine = (goal) => goal.top === side || solo && goal.top;
-    const parts = {own: add(stacks), neutral: add(state.neutral.map((goal) => mine(goal) ? goal.cups * CUP.neutral + (solo && goal.top === 'red' && goal.cups ? CAP : 0) : 0)), center: mine(state.center) ? state.center.cups * CUP.center : 0,
-      floor: own.floor >= 2 ? own.floor * CUP.floor : 0, rollers: own.rollers * ROLLER, parked: solo ? 0 : own.parked * LOADER};
-    const tall = Math.max(0, ...own.stacks.map((stack) => stack.cups), ...[...state.neutral, state.center].map((goal) => mine(goal) ? goal.cups : 0));
-    result[side] = {...parts, total: add(Object.values(parts)), endgame: tall >= 5 && own.rollers >= 1 && own.parked >= 1};
+    const mine = goals.map((goal, at) => ({...goal, kind: PEAKS[at].kind})).filter((goal) => goal.side === side), of = (...kinds) => add(mine.filter((goal) => kinds.includes(goal.kind)).map((goal) => goal.points));
+    const turned = state.rollers.filter((color) => color === side).length, parked = LOADERS.filter((loader, at) => loader.side === side && state.parked[at]).length, ownCups = add(mine.filter((goal) => CUP[goal.kind] === 3).map((goal) => goal.cups));
+    const parts = {own: of('red', 'blue'), neutral: of('neutral'), center: of('midfield'), floor: state.floor[side] >= 2 ? state.floor[side] * CUP.floor : 0, rollers: turned * ROLLER, parked: solo ? 0 : parked * LOADER};
+    const tallest = Math.max(0, state.floor[side] >= 5 ? 5 : 0, ...mine.map((goal) => goal.cups));
+    result[side] = {...parts, total: add(Object.values(parts)), turned, robots: parked, ownCups, tallest, endgame: tallest >= 5 && turned >= 1 && parked >= 1, autoPoint: ownCups >= 3 && turned >= 1};
+  }
+  if (!solo) for (const side of SIDES) {
+    const mine = result[side], foe = result[other(side)];
+    mine.points = (mine.total > foe.total ? 2 : mine.total === foe.total ? 1 : 0) + mine.endgame + Boolean(state.auto[side]);
   }
   return result;
 }
+// Single moves that help [side], best first, like vexMoves.
+function pinnacleMoves(state, side, solo = false) {
+  const lead = (now) => { const result = pinnacle(now, solo); return solo ? result.red.total : result[side].total - result[other(side)].total; };
+  const now = lead(state), letter = side[0], best = new Map();
+  const attempt = (text, change) => {
+    const next = openPinnacle(packPinnacle(state));
+    change(next);
+    const gain = lead(next) - now;
+    if (gain > 0 && !(best.get(text)?.gain >= gain)) best.set(text, {text, gain, wins: now + gain > 0, ties: now + gain === 0});
+  };
+  PEAKS.forEach((goal, at) => {
+    const own = goal.kind === side || solo && goal.kind === 'blue', shared = goal.kind === 'neutral' || goal.kind === 'midfield', name = 'the ' + goal.name.toLowerCase(), {cups, foe, top} = state.goals[at];
+    if (!own && !shared) return;
+    const color = own ? goal.kind[0] : letter;
+    if (cups < CUPS_MOST) attempt(own && cups === 2 && !foe ? 'Third cup on ' + name + ' for a super stack' : 'One more cup on ' + name + (shared && top !== letter && cups ? ', ' + side + ' on top' : ''), (next) => { next.goals[at].cups++; if (shared) next.goals[at].top = letter; });
+    if (cups && top !== color) attempt((own ? 'Cap ' : 'Put ' + side + ' on top of ') + name + (own ? ' in ' + goal.kind : ''), (next) => { next.goals[at].top = color; });
+    if (own && foe && cups >= 3) attempt('Hide ' + other(goal.kind) + ' in ' + name, (next) => { next.goals[at].foe = false; });
+  });
+  ROLLERS.forEach((roller, at) => { if (state.rollers[at] !== side) attempt(state.rollers[at] ? 'Turn the ' + roller.name.toLowerCase() + ' back to ' + side : 'Turn a roller to ' + side, (next) => { next.rollers[at] = side; }); });
+  if (!solo) LOADERS.forEach((loader, at) => { if (loader.side === side && !state.parked[at]) attempt('Get a robot to its loader', (next) => { next.parked[at] = true; }); });
+  return {behind: solo ? 0 : Math.max(0, -now), moves: [...best.values()].sort((a, b) => b.gain - a.gain)};
+}
+const packPinnacle = (state) => [state.goals.map((goal) => goal.cups + goal.top + (goal.foe ? 'x' : '')).join('.'), state.rollers.map((side) => side?.[0] || '-').join(''), state.parked.map(Number).join(''), state.floor.red + '.' + state.floor.blue, SIDES.map((side) => Number(state.auto[side])).join('')].join('_');
+function openPinnacle(text) {
+  const [goals, rollers, parked, floor, auto] = String(text || '').split('_'), each = String(goals || '').split('.').map((goal) => goal.match(/^(\d{1,2})([rby])(x?)$/)), state = emptyPinnacle(), letters = {r: 'red', b: 'blue'};
+  if (each.length !== PEAKS.length || each.some((goal) => !goal)) return null;
+  state.goals = each.map(([, cups, top, foe]) => ({cups: Math.min(CUPS_MOST, Number(cups)), top, foe: Boolean(foe)}));
+  state.rollers = ROLLERS.map((_, at) => letters[rollers?.[at]] || null);
+  state.parked = LOADERS.map((_, at) => parked?.[at] === '1');
+  SIDES.forEach((side, at) => { state.floor[side] = Math.min(30, Number(String(floor || '').split('.')[at]) || 0); state.auto[side] = auto?.[at] === '1'; });
+  return state;
+}
 
 // ---- FTC BIOBUZZ ----
-const emptyHive = () => Object.fromEntries(SIDES.map((side) => [side, {leave: 0, autoPark: 0, autoTips: 0, tips: 0, cells: 0, flower: 0, bottom: 0, garden: 0, park: 0, minors: 0, majors: 0}]));
+// Inches from the middle, red on the left, seen from the audience. A flower holds the balls that count, bottom to
+// top: y for pollen, r and b for nectar.
+const FLOWERS = [{name: 'Far flower', x: -24, z: -69.2}, {name: 'Right flower', x: 69.2, z: -24}, {name: 'Near flower', x: 24, z: 69.2}, {name: 'Left flower', x: -69.2, z: 24}], FLOWER_MOST = 7;
+const emptyHive = () => ({...Object.fromEntries(SIDES.map((side) => [side, {leave: 0, autoPark: 0, autoTips: 0, tips: 0, cells: 0, garden: 0, park: 0, minors: 0, majors: 0}])), flowers: FLOWERS.map(() => '')});
 const SWARM = 16, TIPS = [4, 7];
+// The nectar on top owns the flower; the lowest one earns its color five points.
+function flowerOf(balls) {
+  const nectar = [...balls].filter((ball) => ball !== 'y'), side = (letter) => letter ? letter === 'r' ? 'red' : 'blue' : null;
+  return {owner: side(nectar.at(-1)), bottom: side(nectar[0]), points: nectar.length ? balls.length * 2 : 0};
+}
 function biobuzz(state) {
-  const result = {};
+  const result = {}, flowers = state.flowers.map(flowerOf);
   for (const side of SIDES) {
-    const own = state[side], foe = state[other(side)];
-    const auto = own.leave * 3 + own.autoPark * 5 + own.autoTips * 20, driver = own.tips * 20 + own.cells * 2 + own.flower * 2 + own.bottom * 5 + own.garden + own.park * 5;
+    const own = state[side], foe = state[other(side)], flower = add(flowers.filter((each) => each.owner === side).map((each) => each.points)), bottom = 5 * flowers.filter((each) => each.bottom === side).length;
+    const auto = own.leave * 3 + own.autoPark * 5 + own.autoTips * 20, driver = own.tips * 20 + own.cells * 2 + flower + bottom + own.garden + own.park * 5;
     const penalty = foe.minors * 5 + foe.majors * 20, tips = own.autoTips + own.tips, moved = own.leave * 3 + (own.autoPark + own.park) * 5;
-    result[side] = {auto, driver, penalty, tips, moved, total: auto + driver + penalty, swarm: moved >= SWARM, first: tips >= TIPS[0], second: tips >= TIPS[1]};
+    result[side] = {auto, driver, penalty, flower, bottom, tips, moved, total: auto + driver + penalty, swarm: moved >= SWARM, first: tips >= TIPS[0], second: tips >= TIPS[1]};
   }
   for (const side of SIDES) {
     const mine = result[side], foe = result[other(side)];
@@ -144,5 +201,34 @@ function biobuzz(state) {
   }
   return result;
 }
-return {GOALS, WALLS, PIN, YELLOW, PARK, BONUS, SWARM, TIPS, emptyField, ownerOf, vexMatch, vexAuto, vexSkills, vexMoves, packField, openField, emptyPinnacle, pinnacle, emptyHive, biobuzz, other, how};
+const HIVE_KEYS = ['leave', 'autoPark', 'autoTips', 'tips', 'cells', 'garden', 'park', 'minors', 'majors'], HIVE_MOST = [2, 2, 12, 30, 40, 40, 2, 20, 20];
+const packHive = (state) => [...SIDES.map((side) => HIVE_KEYS.map((key) => state[side][key]).join('.')), state.flowers.map((balls) => balls || '-').join('.')].join('_');
+function openHive(text) {
+  const [red, blue, flowers] = String(text || '').split('_'), state = emptyHive(), balls = String(flowers || '').split('.');
+  if (balls.length !== FLOWERS.length || balls.some((each) => !/^(-|[rby]+)$/.test(each)) || ![red, blue].every((each) => /^\d+(\.\d+){8}$/.test(each || ''))) return null;
+  [red, blue].forEach((each, side) => each.split('.').forEach((value, at) => { state[SIDES[side]][HIVE_KEYS[at]] = Math.min(HIVE_MOST[at], Number(value)); }));
+  state.flowers = balls.map((each) => each.replace('-', '').slice(0, FLOWER_MOST));
+  return state;
+}
+// Single moves that help [side], best first. [point] says that it also earns a ranking point.
+function biobuzzMoves(state, side) {
+  const read = (now) => { const result = biobuzz(now), mine = result[side]; return {lead: mine.total - result[other(side)].total, extra: mine.swarm + mine.first + mine.second}; };
+  const now = read(state), moves = [];
+  const attempt = (text, change) => {
+    const next = openHive(packHive(state));
+    change(next);
+    const {lead, extra} = read(next), gain = lead - now.lead;
+    if (gain > 0) moves.push({text, gain, wins: now.lead < 0 && lead > 0, ties: now.lead < 0 && !lead, point: extra > now.extra});
+  };
+  attempt('Tip the hive once more', (next) => { next[side].tips++; });
+  if (state[side].park < 2) attempt(state[side].park ? 'Park the second robot' : 'Park a robot', (next) => { next[side].park++; });
+  if (!state[side].park) attempt('Park both robots', (next) => { next[side].park = 2; });
+  FLOWERS.forEach((flower, at) => { if (state.flowers[at].length < FLOWER_MOST && flowerOf(state.flowers[at]).owner !== side) attempt('Put ' + side + ' nectar on top of the ' + flower.name.toLowerCase(), (next) => { next.flowers[at] += side[0]; }); });
+  const owned = state.flowers.findIndex((balls) => balls.length < FLOWER_MOST && flowerOf(balls).owner === side);
+  if (owned >= 0) attempt('One more ball in the ' + FLOWERS[owned].name.toLowerCase(), (next) => { next.flowers[owned] += side[0]; });
+  attempt('Leave one more ball in the hive', (next) => { next[side].cells++; });
+  attempt('One more ball in the garden', (next) => { next[side].garden++; });
+  return {behind: Math.max(0, -now.lead), moves: moves.sort((a, b) => b.gain - a.gain || b.point - a.point)};
+}
+return {GOALS, WALLS, PIN, YELLOW, PARK, BONUS, SWARM, TIPS, emptyField, ownerOf, vexMatch, vexAuto, vexSkills, vexMoves, packField, openField, PEAKS, ROLLERS, LOADERS, CUPS_MOST, emptyPinnacle, peak, pinnacle, pinnacleMoves, packPinnacle, openPinnacle, FLOWERS, FLOWER_MOST, HIVE_KEYS, HIVE_MOST, emptyHive, flowerOf, biobuzz, biobuzzMoves, packHive, openHive, other, how};
 })();

@@ -8,6 +8,8 @@ const zlib = require("node:zlib");
 
 const vision = path.resolve(process.argv[2] ?? "../../vexvision");
 const root = path.resolve(__dirname, "../..");
+const game = process.argv[3] ?? "";              // "pinnacle" draws RECF's field, for the website only
+const folder = path.join(root, game ? "site" : "assets");
 const edge = process.env.BROWSER_EXE ?? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const esbuild = require(path.join(vision, "node_modules/esbuild"));
 
@@ -33,7 +35,7 @@ const server = http.createServer((request, response) => {
         return;
       }
       if (!/^[a-z0-9_/]+\.(webp|jpg)$/.test(name)) return;
-      const file = path.join(root, "assets", name);
+      const file = path.join(folder, name);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, body);
       console.log(name, body.length);
@@ -46,7 +48,7 @@ const server = http.createServer((request, response) => {
 });
 server.listen(0, "127.0.0.1", () => {
   browser = spawn(edge, ["--headless=new", "--no-first-run", `--user-data-dir=${profile}`,
-    `http://127.0.0.1:${server.address().port}/`], { stdio: "ignore" });
+    `http://127.0.0.1:${server.address().port}/${game && `?game=${game}`}`], { stdio: "ignore" });
   browser.on("exit", () => setTimeout(() => {
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}
   }, 500));
