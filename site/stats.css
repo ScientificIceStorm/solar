@@ -747,3 +747,16 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 .record-table td:last-child{width:auto}
 .record-table td:nth-child(2),.record-table th:nth-child(2){width:46%;padding-right:clamp(16px,4vw,72px)}
 @media(max-width:700px){.seed-columns{row-gap:40px}.record-table :is(td,th):last-child{display:none}.record-table td:nth-child(2),.record-table th:nth-child(2){width:38%;padding-right:8px}.record-table td:last-child,.record-table th:last-child{padding-left:12px}.record-table .seed-won b{width:40px}}
+
+/* Teams of an event to come and their matches on video (study.js). */
+.study:not(:empty){margin-top:56px}
+.study-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 20px}
+.study-match{display:flex;align-items:center;gap:10px;min-width:0;cursor:pointer}
+.study-match>span{min-width:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.study-match b{margin-right:4px;font-weight:600}
+.study-match small{overflow:hidden;text-overflow:ellipsis}
+.study td{vertical-align:middle}
+.study .study-cell{width:70%}
+.study-rank{display:none;margin-right:6px}
+@media(max-width:1100px){.study-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.study-list{grid-template-columns:minmax(0,1fr);min-width:0}.study-match:nth-child(n+3),.study :is(td,th):nth-child(2){display:none}.study-match>span{max-width:46vw}.study .match-cell small{max-width:30vw;overflow:hidden;text-overflow:ellipsis}.study-rank{display:inline}}

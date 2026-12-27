@@ -1859,7 +1859,7 @@ function renderEvent(data, loadExtras) {
   const loadComparison = () => {
     if (comparisonAsked || !event.seasonId) return;
     comparisonAsked = true;
-    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket', 'scout', 'roster'].includes(section)) renderSoon(); };
+    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket', 'scout', 'roster', 'watch'].includes(section)) renderSoon(); };
     solarAwards.season(event.seasonId).then((data) => { seasonAwards = data; if (data) redraw(); });
     solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
     solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
@@ -2067,7 +2067,7 @@ function renderEvent(data, loadExtras) {
     if (section === 'watch') {
       let holder = content.firstElementChild;
       if (!holder?.watch) {
-        content.innerHTML = '<div></div>';
+        content.innerHTML = '<div></div><div class="study"></div>';
         content.dataset.drawn = 'watch';
         holder = content.firstChild;
       }
@@ -2081,6 +2081,7 @@ function renderEvent(data, loadExtras) {
         else if (['http:', 'https:'].includes(url.protocol)) links.push({href: url.href, name: /youtube/.test(url.hostname) ? 'Organizer’s channel' : url.hostname.replace(/^www\./, '')});
       }
       solarWatch.open(holder, {event, matches, videos: streams?.get(event.sku) || [], posted: ids, links, read: replays.read, relined: () => { loadExtras?.('streams'); solarWatch.load(event.seasonId).then((found) => { streams = found; }); }, loading: !streams || informationPending || (!extrasIn.has('streams') && matches.length > 0), over: Date.parse(event.end || event.start) + 864e5 < Date.now()});
+      if (!over() && roster?.length && streams && board) solarStudy.open(content.lastElementChild, {event, roster, board, videos: streams});
       return;
     }
     const webcastLinks = section === 'matches' && !isVex(event.seasonId) && !streams?.get(event.sku)?.length ? eventWebcastLinks(event, information) : [];
@@ -2139,7 +2140,7 @@ function renderEvent(data, loadExtras) {
         rosterError = error.status === 503 ? error.message : 'Could not load registered teams.';
       }).finally(() => {
         rosterLoading = false;
-        if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam', 'scout', 'bracket'].includes(section)) renderSoon();
+        if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam', 'scout', 'bracket', 'watch'].includes(section)) renderSoon();
       });
   };
   content.addEventListener('click', (event) => {
@@ -2178,6 +2179,7 @@ function renderEvent(data, loadExtras) {
     if (['watch', 'matches', 'scout'].includes(section)) loadStreams();
     if (!looking && ['watch', 'matches'].includes(section) && solarWatch.during(event)) { looking = true; lookLive(); }
     if (section === 'roster') loadRoster();
+    if (section === 'watch' && !over()) { loadComparison(); loadRoster(); }
     if (['stats', 'picklist', 'myteam', 'bracket', 'scout'].includes(section)) {
       loadComparison();
       if (upcoming || !matches.length) loadRoster();
