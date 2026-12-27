@@ -132,7 +132,7 @@
   .tool-play.counting .tool-column.sticky{position:static;order:-1}
   .tool-play:not(.counting,.drawing) .tool-column{display:contents}
   .tool-play:not(.counting,.drawing)>*,.tool-play:not(.counting,.drawing) .tool-column>*{order:2}
-  .tool-play:not(.counting,.drawing) .play-field{order:1;width:min(100% + 24px,720px);margin-inline:auto;justify-self:center}
+  .tool-play:not(.counting,.drawing) .play-field{order:1;margin-inline:-12px;max-width:744px}
   .tool-play:not(.counting,.drawing) .tool-column>.tool-score{order:0;margin-bottom:-6px}
   .tool-play:not(.counting,.drawing) .tool-column>.tool-score+.tool-note{order:0}
   .tool-play:not(.counting,.drawing) .tool-column>.half-row{padding:0}

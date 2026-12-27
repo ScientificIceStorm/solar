@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {BEHIND, startClock, videoClocks, belongs, readFeed, readLink, titleFit, wrongVideo, youtubeApi, nearEvents, holds, clipMatch} from '../../scripts/find-streams.mjs';
+import {BEHIND, startClock, videoClocks, belongs, readFeed, readLink, titleFit, wrongVideo, youtubeApi, nearEvents, holds, clipMatch, strayStream} from '../../scripts/find-streams.mjs';
 
 const event = (name, start, end = start) => ({name, start: start + 'T14:00:00Z', end: end + 'T23:00:00Z'});
 const video = (title, published) => ({title, published: published + 'T18:00:00Z'});
@@ -102,4 +102,13 @@ test('a short upload is one match when its title says so', () => {
   const clip = (title, more = {}) => clipMatch({title, length: 180, ...more}, matches)?.id ?? null;
   assert.deepEqual(['Open 2026 - Q17', 'Signature Event - VEX V5 Finals 2', 'SF 1-2', 'Semi-finals 1-2', 'Qualification Match #2', 'Open 2026 - R16 2-1', 'Open 2026 - F1-2'].map((title) => clip(title)), [1, 2, 3, 3, 4, 5, 2]);
   assert.deepEqual([clip('Q17 and Q2'), clip('Q99'), clip('Finals 2026'), clip('Q17', {length: 9000}), clip('Q17', {start: '2026-11-14T14:00:00Z'})], [null, null, null, null, null]);
+});
+test('streams of other days and false starts are left out', () => {
+  const event = {start: '2026-11-08T05:00:00Z', end: '2026-11-08T05:00:00Z'}, ran = (start, end) => strayStream({start, end}, event);
+  assert.equal(ran('2026-11-08T15:02:59Z', '2026-11-08T20:39:55Z'), false);
+  assert.equal(ran('2026-11-08T14:38:00Z', '2026-11-08T14:40:15Z'), true);
+  assert.equal(ran('2025-09-13T14:02:22Z', '2025-09-13T22:20:14Z'), true);
+  assert.equal(ran('2026-11-08T15:02:59Z', undefined), false, 'still running');
+  assert.equal(strayStream({}, event), false, 'a plain upload has no start');
+  assert.equal(strayStream({start: '2026-11-08T14:38:00Z', end: '2026-11-08T14:40:15Z'}, event, 1), false, 'it shows a match');
 });

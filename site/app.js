@@ -1327,9 +1327,12 @@ function matchTable(matches, season, showOdds = true, focusTeam, {fold, longitud
     ['Other matches', matches.filter((match) => ['practice', 'none'].includes(match.round))],
   ];
   if (fold ? matchOrder === 'first' : matchOrder === 'last') phases.reverse();
+  // Practice is over once a match counts, so it goes last.
+  const practice = fold ? phases.findIndex(([label]) => label === 'Practice') : -1;
+  if (practice >= 0) phases.push(...phases.splice(practice, 1));
   // Most recent first: what has been played, newest on top, then what is still to come.
   if (matchOrder === 'last') phases.forEach((phase) => { phase[1] = [...phase[1].filter((match) => match.completed).reverse(), ...phase[1].filter((match) => !match.completed)]; });
-  const newest = phases.find(([, rows]) => rows.length)?.[0];
+  const newest = (phases.find(([label, rows]) => rows.length && label !== 'Practice') || phases.find(([, rows]) => rows.length))?.[0];
   return '<div class="match-tables" data-list="' + escape(list) + '">' + phases.filter(([, rows]) => rows.length).map(([label, rows]) => {
     const columns = [[fold ? 'Match' : label], ['Red', 'side-red'], ['Score', 'match-score'], ['Blue', 'side-blue'], ['', 'match-result']];
     if (showOdds) columns.splice(1, 0, ['Predicted', 'match-odds']);
@@ -1363,7 +1366,7 @@ function matchTable(matches, season, showOdds = true, focusTeam, {fold, longitud
       return ['<tr class="day-row"><td colspan="' + columns.length + '"><div><b>' + day.name + '</b><span>' + escape(day.date) + '</span><small>' + own.length + (own.length === 1 ? ' match' : ' matches') + '</small></div></td></tr>', ...own.map(line)];
     }) : rows.map(line);
     if (!fold) return table(columns, body);
-    const key = fold + ':' + label, open = roundsOpen.get(key) ?? (label === newest || rows.some((match) => match.completed) && rows.some((match) => !match.completed));
+    const key = fold + ':' + label, open = roundsOpen.get(key) ?? (label === newest || label !== 'Practice' && rows.some((match) => match.completed) && rows.some((match) => !match.completed));
     return '<details class="match-round" data-round="' + escape(key) + '"' + (open ? ' open' : '') + '><summary><h2>' + label + '</h2><span>' + rows.length + (rows.length === 1 ? ' match' : ' matches') + '</span></summary>' + table(columns, body) + '</details>';
   }).join('') + '</div>';
 }
@@ -1773,7 +1776,7 @@ function renderEvent(data, loadExtras) {
   const loadComparison = () => {
     if (comparisonAsked || !event.seasonId) return;
     comparisonAsked = true;
-    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket'].includes(section)) renderSoon(); };
+    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket', 'scout'].includes(section)) renderSoon(); };
     solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
     solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
     solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
@@ -1782,7 +1785,7 @@ function renderEvent(data, loadExtras) {
   const recf = isRecf(event.seasonId), ftc = isFtc(event.seasonId);
   const sections = [
     ...(upcoming ? [['roster', 'Teams'], ['stats', 'Preview']] : []),
-    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ...(isVex(event.seasonId) ? [['watch', 'Watch']] : []), ['myteam', 'My team'], ['picklist', 'Pick list'], ...(ftc ? [] : [['skills', recf ? 'Solo' : 'Skills']]),
+    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ...(isVex(event.seasonId) ? [['watch', 'Watch']] : []), ['myteam', 'My team'], ['picklist', 'Pick list'], ['scout', 'Scout'], ...(ftc ? [] : [['skills', recf ? 'Solo' : 'Skills']]),
     ...(!upcoming ? [['roster', 'Teams']] : []),
     ['bracket', '<span class="hide-narrow">Alliance bracket</span><span class="show-small">Bracket</span>'], ['awards', 'Awards'], ['information', 'Information'],
   ];
@@ -1967,6 +1970,17 @@ function renderEvent(data, loadExtras) {
       else holder.innerHTML = skeletonTable(['', '', '', '', ''], 8);
       return;
     }
+    if (section === 'scout') {
+      let holder = animate ? null : content.querySelector(':scope > .scout');
+      if (!holder) {
+        content.innerHTML = '<div class="stats-page scout event-section-enter"></div>';
+        content.dataset.drawn = section;
+        holder = content.firstChild;
+      }
+      if (standings.length || matches.length || roster || rosterError || !data.partial) solarScout.open(holder, {event, matches, standings, roster, board: board?.size ? board : null, teams: seasonTeams});
+      else holder.innerHTML = skeletonTable(['', '', '', '', ''], 8);
+      return;
+    }
     if (section === 'watch') {
       let holder = content.firstElementChild;
       if (!holder?.watch) {
@@ -1986,7 +2000,7 @@ function renderEvent(data, loadExtras) {
       solarWatch.open(holder, {event, matches, videos: streams?.get(event.sku) || [], posted: ids, links, read: replays.read, relined: () => { loadExtras?.('streams'); solarWatch.load(event.seasonId).then((found) => { streams = found; }); }, loading: !streams || informationPending || (!extrasIn.has('streams') && matches.length > 0), over: Date.parse(event.end || event.start) + 864e5 < Date.now()});
       return;
     }
-    const webcastLinks = section === 'matches' ? eventWebcastLinks(event, information) : [];
+    const webcastLinks = section === 'matches' && !isVex(event.seasonId) ? eventWebcastLinks(event, information) : [];
     const matchRows = section === 'matches' && information?.webcasts?.length ?
       matches.map((match) => ({...match, webcast: match.completed ? information.webcasts[0] : null})) : matches;
     const html = section === 'information' ? eventInformation(event, information, informationPending, infoSelection) :
@@ -2040,7 +2054,7 @@ function renderEvent(data, loadExtras) {
         rosterError = error.status === 503 ? error.message : 'Could not load registered teams.';
       }).finally(() => {
         rosterLoading = false;
-        if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam'].includes(section)) renderSoon();
+        if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam', 'scout'].includes(section)) renderSoon();
       });
   };
   content.addEventListener('change', (change) => {
@@ -2079,7 +2093,7 @@ function renderEvent(data, loadExtras) {
     }
   });
   let streams;
-  const loadStreams = () => { if (!streams) solarWatch.load(event.seasonId).then((found) => { streams = found; if (content.isConnected && ['watch', 'matches'].includes(section)) renderSoon(); }); };
+  const loadStreams = () => { if (!streams) solarWatch.load(event.seasonId).then((found) => { streams = found; if (content.isConnected && ['watch', 'matches', 'scout'].includes(section)) renderSoon(); }); };
   // While the event is on, a new stream shows up by itself a minute or two after it begins.
   let looking = false;
   async function lookLive() {
@@ -2092,15 +2106,15 @@ function renderEvent(data, loadExtras) {
     setTimeout(lookLive, 95000);
   }
   function loadSection() {
-    if (['watch', 'matches'].includes(section)) loadStreams();
+    if (['watch', 'matches', 'scout'].includes(section)) loadStreams();
     if (!looking && ['watch', 'matches'].includes(section) && solarWatch.during(event)) { looking = true; lookLive(); }
     if (section === 'roster') loadRoster();
-    if (['stats', 'picklist', 'myteam', 'bracket'].includes(section)) {
+    if (['stats', 'picklist', 'myteam', 'bracket', 'scout'].includes(section)) {
       loadComparison();
       if (upcoming || !matches.length) loadRoster();
     }
     if (['awards', 'skills', 'stats', 'picklist'].includes(section)) loadAwards();
-    if (['matches', 'watch', 'bracket', 'stats', 'myteam'].includes(section)) loadExtras?.();
+    if (['matches', 'watch', 'bracket', 'stats', 'myteam', 'scout'].includes(section)) loadExtras?.();
     if (['information', 'matches', 'watch'].includes(section) && !information && !informationPending) {
       informationPending = true;
       api('event', {sku: event.sku, information: 1}).then((result) => {

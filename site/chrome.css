@@ -176,5 +176,5 @@ html{overflow-x:clip}
 }
 @media(min-width:761px) and (max-width:860px){:root body #profileToggle,:root body #searchToggle,:root body .masthead .theme-toggle{width:34px;height:34px}}
 @media(max-width:430px){:root body .top-nav:not(.legal-nav){padding-inline:2px;font-size:10px}:root body .top-nav:not(.legal-nav)>a,:root body .top-nav:not(.legal-nav)>.platforms-toggle{letter-spacing:-.03em}}
-@media(max-width:350px){:root body .top-nav:not(.legal-nav){font-size:9px}}
+@media(max-width:375px){:root body .top-nav:not(.legal-nav){font-size:9px}}
 @media(max-width:345px){:root body :is(#profileToggle,#searchToggle),:root body .masthead .theme-toggle{width:32px;height:32px}:root body .header-actions{gap:2px}:root body .league button{padding:0 1px;font-size:10px}}

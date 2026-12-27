@@ -146,6 +146,14 @@ export function hole(video) {
   const gap = video.end && video.length ? Math.round((Date.parse(video.end) - Date.parse(video.start)) / 1000 - video.length) : 0;
   return Math.abs(gap) > 15 ? {gap, length: video.length} : {};
 }
+// A stream that ran on other days than the event (often last year's, still linked), or stopped within ten
+// minutes without showing a match: sound checks and false starts.
+export function strayStream(video, event, placed = 0) {
+  const start = Date.parse(video?.start || ''), end = Date.parse(video?.end || '');
+  if (!Number.isFinite(start) || placed) return false;
+  if (start < Date.parse(event.start) - 2 * DAY || start > Date.parse(event.end || event.start) + 3 * DAY) return true;
+  return Number.isFinite(end) && end - start < 6e5;
+}
 export function startClock(video, matches, divisions = []) {
   const start = Date.parse(video.start || '') / 1000, end = Date.parse(video.end || '') / 1000 || null;
   if (!Number.isFinite(start)) return null;
@@ -321,8 +329,8 @@ async function main() {
     if (answer.ok) { const body = await answer.json().catch(() => ({})); video.title = body.title || video.title; video.by = body.author_name; }
   }
   // Where the matches are. An event is worked out again while it is new, or when it gained a video.
-  const started = [...found].filter(([sku]) => Date.parse(events.get(sku).start) < Date.now()), ids = [...new Set(started.flatMap(([, list]) => [...list.values()].filter((video) => video.id && !video.gone && !video.match && (!video.read || !video.channel)).map((video) => video.id)))];
-  const times = official ? await official.times(ids) : {};
+  const started = [...found].filter(([sku]) => Date.parse(events.get(sku).start) < Date.now()), ids = [...new Set(started.flatMap(([, list]) => [...list.values()].filter((video) => video.id && !video.gone && !video.match && (!video.read || !video.channel)).map((video) => video.id)))], ahead = [...new Set([...found].filter(([sku]) => Date.parse(events.get(sku).start) >= Date.now()).flatMap(([, list]) => [...list.values()].filter((video) => video.id && !video.gone).map((video) => video.id)))];
+  const times = official ? await official.times([...new Set([...ids, ...ahead])]) : {};
   let worked = 0;
   for (const [sku, list] of started) {
     const event = events.get(sku), videos = [...list.values()].filter((video) => (video.id || video.vimeo) && !video.gone), fresh = Date.parse(event.end || event.start) + 4 * DAY > Date.now();
@@ -373,7 +381,7 @@ async function main() {
   for (const list of found.values()) for (const video of list.values()) if (video.id) uses.set(video.id, (uses.get(video.id) || 0) + 1);
   const out = {season: Number(season), generated: new Date().toISOString(), swept, ...(official && {looked: today}), pages, channels: [...channels.keys()].sort(), filming, events: {}};
   for (const [sku, list] of [...found].sort(([a], [b]) => a.localeCompare(b))) {
-    const event = events.get(sku), keep = [...list.values()].filter((video) => video.matches || video.placed > 9 || video.from === 'fans' || !(event && wrongVideo(video.title || '', event.name, event.start)) && !(uses.get(video.id) > 2)).map(({gone, ...video}) => gone ? {...video, gone} : video).sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0) || String(a.title || '').localeCompare(String(b.title || ''), 'en', {numeric: true}));
+    const event = events.get(sku), keep = [...list.values()].filter((video) => !(event && strayStream(times[video.id], event, video.placed || video.matches || video.timed))).filter((video) => video.matches || video.placed > 9 || video.from === 'fans' || !(event && wrongVideo(video.title || '', event.name, event.start)) && !(uses.get(video.id) > 2)).map(({gone, ...video}) => gone ? {...video, gone} : video).sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0) || String(a.title || '').localeCompare(String(b.title || ''), 'en', {numeric: true}));
     if (event && keep.length) out.events[sku] = keep;
   }
   await mkdir(dirname(file), {recursive: true});

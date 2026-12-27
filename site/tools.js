@@ -289,7 +289,7 @@ function pickList(holder, data) {
   const store = () => { try { localStorage.setItem(listKey(event), JSON.stringify(saved)); } catch {} };
   const season = event.seasonId;
   const draw = () => {
-    const {rows, here, deep} = pickRows({...data, saved});
+    const {rows, here, deep} = pickRows({...data, saved}), seen = globalThis.solarScout?.teamsAt(event.sku, season) || new Map();
     if (!rows.length) { holder.innerHTML = none('The pick list opens once the teams are posted.'); return; }
     if (!rows.some((row) => row.number === saved.mine)) { const mine = globalThis.solarProfile?.session?.user.user_metadata?.team; saved.mine = rows.some((row) => row.number === mine) ? mine : ''; }
     const visible = rows.filter((row) => row.number !== saved.mine && !(saved.hide && ['taken', 'no'].includes(row.mark)));
@@ -312,6 +312,7 @@ function pickList(holder, data) {
         {key: 'rank', label: 'Rank', low: true, format: (row) => shown(row.rank ?? -1)}, {key: 'overall', label: 'OpenSkill', format: (row) => one(row.overall)}, {key: 'scoring', label: 'OPR', format: (row) => one(row.scoring)}, {key: 'defense', label: 'DPR', low: true, format: (row) => one(row.defense)},
         {key: 'auto', label: 'Auto', title: 'Share of autonomous periods won', format: (row) => row.auto === null ? '—' : Math.round(100 * row.auto) + '%'}, {key: 'spread', label: 'Spread', title: 'How much scores move from match to match. Lower is steadier', low: true, format: (row) => Number.isFinite(row.spread) ? '±' + one(row.spread) : '—'},
         {key: 'skills', label: 'Skills', format: (row) => whole(row.skills)},
+        ...(seen.size ? [{key: 'scouted', label: 'Scouted', title: isRecf(season) ? 'Matches in your scouting notes' : 'Points it scored itself per match, from your scouting notes', sort: (row) => isRecf(season) ? seen.get(row.number)?.matches || null : seen.get(row.number)?.points ?? null, format: (row) => { const own = seen.get(row.number); return !own?.matches ? '—' : isRecf(season) ? String(own.matches) : one(own.points) + '<small>' + own.matches + (own.matches === 1 ? ' match' : ' matches') + '</small>'; }}] : []),
         {key: 'note', label: 'Notes', text: true, sort: (row) => saved.notes[row.number] ? 0 : 1, file: (row) => saved.notes[row.number], format: (row) => '<input class="pick-note" data-note="' + escape(row.number) + '" value="' + escape(saved.notes[row.number] || '') + '" placeholder="Add a note" aria-label="Note about ' + escape(row.number) + '" maxlength="160">'},
       ], {id: 'picks-' + event.sku, sort: 'fit', down: true, limit: 60, rowAttributes: (row) => row.mark ? 'class="picked-' + row.mark + '"' : ''});
   };

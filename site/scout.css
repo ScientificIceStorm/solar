@@ -1,0 +1,46 @@
+/* The Scout tab of an event (scout.js). */
+.scout-sheet{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(330px,1fr);align-items:start;gap:20px clamp(28px,4vw,72px)}
+.scout-side{position:sticky;top:90px;min-width:0}
+.scout-match{display:flex;align-items:center;gap:10px}
+.scout-score{margin-left:auto;font-size:30px;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.scout-score i{margin:0 6px;color:var(--s-muted);font-style:normal}
+.scout-score .red{color:var(--s-red)}
+.scout-score .blue{color:var(--s-blue)}
+.round-button{display:grid;place-items:center;flex:none;width:42px;height:42px;padding:0 0 3px;border:0;border-radius:50%;background:var(--s-chip);color:var(--s-ink);font:400 24px/1 var(--s-font);cursor:pointer;transition:background-color .15s,transform .12s var(--s-ease)}
+.round-button:hover{background:var(--s-chip-hover)}
+.round-button:active{transform:scale(.92)}
+.round-button:disabled{opacity:.35;cursor:default}
+.scout-robots{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:16px 0}
+.scout-robots button{min-width:0;padding:13px 16px;border:0;border-radius:18px;background:var(--s-chip);color:var(--s-ink);font:inherit;text-align:left;cursor:pointer;transition:background-color .18s,color .18s,transform .12s var(--s-ease)}
+.scout-robots button:active{transform:scale(.98)}
+.scout-robots b{display:block;font-size:19px;font-weight:500;letter-spacing:-.02em}
+.scout-robots small{display:block;overflow:hidden;color:var(--s-muted);font-size:12.5px;text-overflow:ellipsis;white-space:nowrap}
+.scout-robots .red b{color:var(--s-red)}
+.scout-robots .blue b{color:var(--s-blue)}
+.scout-robots .red[aria-pressed=true]{background:var(--s-red)}
+.scout-robots .blue[aria-pressed=true]{background:var(--s-blue)}
+.scout-robots [aria-pressed=true] b,.scout-robots [aria-pressed=true] small{color:var(--s-bg)}
+.scout-video iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:18px;background:#000}
+.scout-video .quiet-button{margin-left:-14px;text-decoration:none}
+.scout-facts{margin-top:20px}
+.scout-facts h2{margin:0 0 10px;font-size:19px;font-weight:500;letter-spacing:-.02em}
+.scout-who{display:flex;align-items:baseline;gap:12px;margin:22px 0 0;font-size:30px;letter-spacing:-.03em}
+.scout-who span{color:var(--s-muted);font-size:16px;letter-spacing:0}
+.scout-form h2{margin:4px 0 12px;font-size:19px;font-weight:500;letter-spacing:-.02em}
+.scout-trouble{display:flex;margin:16px 0}
+.scout-form .picks button{padding-inline:14px}
+.scout-note{box-sizing:border-box;display:block;width:100%;margin:0 0 14px;padding:14px 18px;border:0;border-radius:18px;background:var(--s-field,var(--s-chip));color:var(--s-ink);font:inherit;font-size:15px;line-height:1.45;resize:vertical}
+.scout-form .solid-button{width:100%}
+.scout-form .solid-button:disabled{opacity:.4;cursor:default}
+.scout-sum{margin-top:36px}
+.scout-notes{display:block;min-width:180px;max-width:380px;white-space:normal}
+.grade{display:inline-flex;gap:3px;vertical-align:middle}
+.grade i{width:14px;height:8px;border-radius:2px;background:linear-gradient(90deg,var(--s-ink) var(--fill),var(--s-chip-hover) var(--fill))}
+@media(max-width:900px){
+  .scout-sheet{grid-template-columns:minmax(0,1fr)}
+  .scout-side{position:static}
+}
+@media(max-width:560px){
+  .scout-robots{grid-template-columns:1fr 1fr}
+  .scout-form .picks button{padding-inline:12px;font-size:13.5px}
+}

@@ -126,6 +126,7 @@ function open(holder, data) {
         if (number !== mine) people.set(number + side, {number, side, when: entry, at: left.indexOf(entry)});
       }
       if (!people.size) return '';
+      const seen = globalThis.solarScout?.teamsAt(event.sku, season) || new Map(), written = (number) => [saved.notes[number], seen.get(number)?.notes.at(-1)].filter(Boolean).join('. ');
       return block('Upcoming partners and opponents', '', S.table([...people.values()], [
         {...C.teamColumn(season), format: (entry) => teamLink(entry.number, season) + '<small>' + escape(name(entry.number)) + '</small>'},
         {key: 'at', label: 'Match', text: true, low: true, format: (entry) => escape(entry.when.match.name)}, {key: 'side', label: 'Role', text: true, format: (entry) => entry.side === 'With' ? 'Partner' : 'Opponent'},
@@ -134,7 +135,7 @@ function open(holder, data) {
         {key: 'opr', label: 'OPR', sort: (entry) => rate(entry.number)?.opr ?? null, format: (entry) => one(rate(entry.number)?.opr)}, {key: 'dpr', label: 'DPR', low: true, sort: (entry) => rate(entry.number)?.dpr ?? null, format: (entry) => one(rate(entry.number)?.dpr)},
         {key: 'high', label: 'High', title: 'Highest alliance score this season', sort: (entry) => teams?.get(entry.number)?.high ?? null, format: (entry) => whole(teams?.get(entry.number)?.high)},
         {key: 'auto', label: 'Auto', title: 'Share of autonomous periods won this season', sort: (entry) => teams?.get(entry.number)?.autoPoints ?? null, format: (entry) => autoText(teams?.get(entry.number)?.autoPoints, season)},
-        {key: 'note', label: 'Your note', text: true, sort: (entry) => saved.notes[entry.number] ? 0 : 1, format: (entry) => escape(saved.notes[entry.number] || '—')},
+        {key: 'note', label: 'Your note', text: true, sort: (entry) => written(entry.number) ? 0 : 1, format: (entry) => escape(written(entry.number) || '—')},
       ], {id: 'ahead-' + event.sku + mine, sort: 'at', limit: 24}));
     }
   }
