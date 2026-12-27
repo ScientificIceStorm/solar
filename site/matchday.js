@@ -107,7 +107,7 @@ function open(holder, data) {
     const title = !matches.length && !over ? favorites(event, numbers, board)?.get(mine) : undefined;
     const before = !done.length && Number.isFinite(strength) ? (title === undefined ? '' : tile('To win it', likely(title), 'Chance to win the event')) + tile('Strength here', '#' + (ratings.filter((value) => value > strength).length + 1), 'By season Solar score', 'of ' + ratings.length) + (ownSeason.rank > 0 ? tile('Solar rank', '#' + ownSeason.rank.toLocaleString('en-US'), '') : '') +
       tile('Season average', one(ownSeason.averagePoints), 'Average alliance score') + tile('Season high', whole(teams?.get(mine)?.high), '') + (teams?.get(mine) ? tile('Last ' + (teams.get(mine).recentWins + teams.get(mine).recentLosses), teams.get(mine).recentWins + '–' + teams.get(mine).recentLosses, 'Wins and losses') : '') : '';
-    const facts = before + (row ? tile('Rank', shown(row.rank), 'of ' + standings.length) + tile('Record', record(row), 'Qualifications') + tile('WP', shown(row.wp), played ? one(row.wp / played) + ' per match' : '') : '') +
+    const facts = before + (row ? tile('Rank', shown(row.rank), 'of ' + standings.length) + tile('Record', record(row), 'Qualifications') + tile(isRecf(season) ? 'RP' : 'WP', shown(row.wp), played ? one(row.wp / played) + ' per match' : '') : '') +
         (projection ? tile('Likely finish', finish, Math.round(100 * projection.eight) + '% chance of top 8') : '') +
         (qualDone.length ? tile('Average score', one(S.mean(qualDone.map((entry) => entry.own))), 'Best ' + Math.max(...qualDone.map((entry) => entry.own))) : '') +
         (form.length ? tile('Last ' + form.length, form.map(results).join(' '), '') : '');

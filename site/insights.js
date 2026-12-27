@@ -195,13 +195,14 @@ function eventScatter(rows) {
 let skillsGrade = 'High School';
 const skillsLists = new Map();
 function skills({season}, redraw) {
-  const key = season + skillsGrade;
+  // The RECF has one list for every grade.
+  const recf = isRecf(season), wanted = recf ? 'High School' : skillsGrade, key = season + wanted;
   if (!skillsLists.has(key)) {
     skillsLists.set(key, null);
-    recentApi('skills', {seasonId: season, gradeLevel: skillsGrade}, 10).then((rows) => { skillsLists.set(key, rows); redraw(); }, () => { skillsLists.set(key, []); redraw(); });
+    recentApi('skills', {seasonId: season, gradeLevel: wanted}, 10).then((rows) => { skillsLists.set(key, rows); redraw(); }, () => { skillsLists.set(key, []); redraw(); });
   }
   const rows = skillsLists.get(key);
-  const picker = '<div class="toolbar"><select data-skills-grade aria-label="Grade">' + ['High School', 'Middle School'].map((grade) => '<option' + (grade === skillsGrade ? ' selected' : '') + '>' + grade + '</option>').join('') + '</select></div>';
+  const picker = recf ? '' : '<div class="toolbar"><select data-skills-grade aria-label="Grade">' + ['High School', 'Middle School'].map((grade) => '<option' + (grade === skillsGrade ? ' selected' : '') + '>' + grade + '</option>').join('') + '</select></div>';
   if (!rows) return picker + skeletonTable(['', '', '', ''], 6);
   if (!rows.length) return picker + none('No Skills results for this season yet.');
   const totals = rows.map((row) => row.combinedScore).sort((a, b) => b - a), step = 10;
@@ -209,7 +210,7 @@ function skills({season}, redraw) {
   const best = (field) => [...rows].sort((a, b) => b[field] - a[field]).slice(0, 8).map((row) => ({number: row.teamNumber, name: row.teamName, value: row[field]}));
   const counts = S.histogram(totals, step);
   return picker + block('Skills rank check', '', '<form class="calculator" data-calculator="skills"><label>Driver <input type="number" name="driver" min="0" max="999" inputmode="numeric" placeholder="0"></label>' +
-      '<label>Autonomous <input type="number" name="auto" min="0" max="999" inputmode="numeric" placeholder="0"></label><output>Type both scores.</output></form>') +
+      '<label>' + autoWord(season) + ' <input type="number" name="auto" min="0" max="999" inputmode="numeric" placeholder="0"></label><output>Type both scores.</output></form>') +
     '<div class="stat-pair">' + block('Score needed for each rank', '', S.table(marks.map((rank) => ({rank, score: totals[rank - 1]})), [
       {key: 'rank', label: 'World rank', text: true, low: true, sort: (row) => row.rank, format: (row) => row.rank === 1 ? 'First' : 'Top ' + count(row.rank)}, {key: 'score', label: 'Score needed', format: (row) => whole(row.score)},
       {key: 'share', label: 'Teams at or above', sort: (row) => row.rank, format: (row) => row.rank === 1 ? '—' : (100 * row.rank / totals.length).toFixed(1) + '%'}], {id: 'insight-skills-' + key, sort: 'rank'})) +
@@ -217,7 +218,7 @@ function skills({season}, redraw) {
         layers: [{type: 'bars', data: counts.map((value, index) => ({x0: index * step, x1: (index + 1) * step, to: value, tip: index * step + '–' + ((index + 1) * step - 1) + '\n' + count(value) + ' teams'}))}, {type: 'rule', x: S.median(totals), label: 'Middle ' + P.plain(S.median(totals))}],
         note: count(totals.length) + ' teams with a score'})) + '</div>' +
     block('Driver and autonomous scores', '', skillsScatter(rows)) +
-    '<div class="insight-columns">' + [['Best drivers', 'driverScore'], ['Best autonomous', 'programmingScore'], ['Best combined', 'combinedScore']].map(([title, field]) =>
+    '<div class="insight-columns">' + [['Best drivers', 'driverScore'], ['Best ' + autoWord(season).toLowerCase(), 'programmingScore'], ['Best combined', 'combinedScore']].map(([title, field]) =>
       block(title, '', teamList(best(field), season, (row) => whole(row.value)))).join('') + '</div>';
 }
 function skillsScatter(rows) {

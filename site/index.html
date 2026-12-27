@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="Browse VEX V5 teams, events and official World Skills rankings.">
+  <meta name="description" content="Browse VEX V5 and RECF Achieve teams, events and rankings.">
   <title>solarscout.</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -32,7 +32,10 @@
 </head>
 <body>
   <header class="masthead">
-    <a class="brand" href="/" aria-label="Solar home">solar<span class="brand-dot">.</span></a>
+    <div class="masthead-start">
+      <a class="brand" href="/" aria-label="Solar home">solar<span class="brand-dot">.</span></a>
+      <div class="league" id="league" role="group" aria-label="Competition"><button type="button" data-league="vex" aria-pressed="true">VEX</button><button type="button" data-league="recf" aria-pressed="false">RECF</button></div>
+    </div>
     <nav class="top-nav" aria-label="Explore Solar">
       <span class="nav-indicator" aria-hidden="true"></span>
       <a href="/#skills" aria-current="page">Skills</a>
@@ -146,8 +149,8 @@
     <section id="detail" aria-label="Competition details" hidden></section>
     <section id="accountView" class="account" aria-labelledby="accountTitle" hidden></section>
     <footer class="site-footer" id="footer" hidden>
-      <p><strong>SolarScout</strong><span class="divider">/</span>VEX V5 Robotics Competition<span class="divider">/</span><span class="made-by">Made by <a class="makers" href="/developers">SolarScout Dev Team</a></span></p>
-      <div class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></div>
+      <p><strong>SolarScout</strong><span class="divider">/</span><span id="footerLeague">VEX V5 Robotics Competition</span><span class="divider">/</span><span class="made-by">Made by <a class="makers" href="/developers">SolarScout Dev Team</a></span></p>
+      <div class="footer-links"><a href="/credits">Credits</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a id="footerSource" href="https://www.robotevents.com/" target="_blank" rel="noopener">Data from VEX Events ↗</a></div>
     </footer>
   </main>
   <dialog id="searchDialog" class="search-screen" aria-label="Search Solar">

@@ -45,6 +45,46 @@ Future<void> _publishSolarData(
     );
   }
 
+  final (scored, latestMatch, ranked) = await _publishSeasonNumbers(api, output, season, events, index, skills);
+  Future<void> write(String name, Object data) => _writePublic(output, name, data);
+  await write('seasons.json', {
+    'program': solarPrimaryProgramFilter,
+    'gradeLevels': _gradeLevels,
+    'seasons': seasons.map((season) => season.toJson()).toList(),
+    // Apart from the list above, whose newest season is the one Solar opens with.
+    'recf': await _publishRecf(api, output),
+  });
+  await write(
+    'events/$season.json',
+    events.map((event) => event.toJson()).toList(),
+  );
+  stdout.writeln(
+    'Published ' +
+        ranked.toString() +
+        ' Solar Scores based on ' +
+        scored.toString() +
+        ' scored matches through ' +
+        latestMatch.toUtc().toIso8601String(),
+  );
+}
+
+Future<void> _writePublic(Directory output, String name, Object data) async {
+  final file = File('${output.path}/$name');
+  await file.parent.create(recursive: true);
+  await file.writeAsString(jsonEncode(data));
+}
+
+/// Writes everything Solar works out from a season's matches. Returns how many matches that was, when
+/// the newest one was played, and how many teams were ranked.
+Future<(int, DateTime, int)> _publishSeasonNumbers(
+  SolarApi api,
+  Directory output,
+  int season,
+  List<EventSummary> events,
+  _MatchIndex index,
+  Map<String, List<Map<String, dynamic>>> skills,
+) async {
+  Future<void> write(String name, Object data) => _writePublic(output, name, data);
   final scored = index.values
       .where(
         (match) =>
@@ -64,12 +104,6 @@ Future<void> _publishSolarData(
       );
   if (latestMatch == null)
     throw StateError('There are no verified scored matches');
-
-  Future<void> write(String name, Object data) async {
-    final file = File('${output.path}/$name');
-    await file.parent.create(recursive: true);
-    await file.writeAsString(jsonEncode(data));
-  }
 
   final all = await _openSkillLeaderboard(api, season, 'All');
   final rows = all['rows'] as List;
@@ -116,23 +150,7 @@ Future<void> _publishSolarData(
   await write('form/$season.json', trends['form']!);
   await write('odds/$season.json', trends['odds']!);
   await write('progress/$season.json', trends['progress']!);
-  await write('seasons.json', {
-    'program': solarPrimaryProgramFilter,
-    'gradeLevels': _gradeLevels,
-    'seasons': seasons.map((season) => season.toJson()).toList(),
-  });
-  await write(
-    'events/$season.json',
-    events.map((event) => event.toJson()).toList(),
-  );
-  stdout.writeln(
-    'Published ' +
-        rows.length.toString() +
-        ' Solar Scores based on ' +
-        scored.length.toString() +
-        ' scored matches through ' +
-        latestMatch.toUtc().toIso8601String(),
-  );
+  return (scored.length, latestMatch, rows.length);
 }
 
 Map<String, Map<String, Object?>> _seasonTrends(

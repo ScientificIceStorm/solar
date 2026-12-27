@@ -55,7 +55,7 @@ function played(matches) {
     ELIMINATIONS.indexOf(a.match.round) - ELIMINATIONS.indexOf(b.match.round) ||
     (a.match.instance ?? 0) - (b.match.instance ?? 0) || (a.match.matchNumber ?? 0) - (b.match.matchNumber ?? 0));
 }
-const timeOf = (match) => Date.parse(match.started || match.scheduled) || 0;
+const timeOf = (match) => Date.parse(match.started || match.scheduled || match.after) || 0;
 
 function summary(games) {
   const scores = games.flatMap((game) => [game.red.score, game.blue.score]);
@@ -163,8 +163,10 @@ function disqualifications(matches, standings) {
   return result;
 }
 
-// Win Points beyond 2 per win and 1 per tie can only be Autonomous Win Points.
-function autoWinPoints(row, league = false) {
+// Win Points beyond 2 per win and 1 per tie can only be Autonomous Win Points. The RECF's Ranking
+// Points have extras of their own, so its seasons have none.
+function autoWinPoints(row, league = false, season = 0) {
+  if (season > 900000) return null;
   if (Number.isInteger(row.awp) && row.awp >= 0) return row.awp;
   const count = row.wins + row.losses + row.ties;
   const extra = row.wp - 2 * row.wins - row.ties;
@@ -235,7 +237,7 @@ function teamLines(games, standings = [], ratings = new Map(), {season, league =
       opr: finite(standing?.opr), dpr: finite(standing?.dpr), ccwm: finite(standing?.ccwm),
       ap: standing?.ap >= 0 ? standing.ap : null,
       autos: standing ? autoShare(standing.ap, matches, season) : null,
-      awp: standing ? autoWinPoints(standing, league) : null,
+      awp: standing ? autoWinPoints(standing, league, season) : null,
     };
   });
 }
@@ -377,7 +379,7 @@ function formChance(own, other) {
 function setChances(matches, known) {
   if (!known) { for (const match of matches || []) delete match.redChance; return; }
   const teams = new Map(), now = Date.now(), numbers = (entry) => entry.teams.map((team) => String(team.number).toUpperCase());
-  const at = (match) => Date.parse(match.started || match.scheduled || '') || now;
+  const at = (match) => Date.parse(match.started || match.scheduled || match.after || '') || now;
   const rows = (matches || []).flatMap((match) => {
     const red = side(match, 'red'), blue = side(match, 'blue');
     match.redChance = null;
@@ -496,9 +498,12 @@ const sorted = (rows, column, down) => [...rows].sort((a, b) => {
 });
 const tables = new Map();
 let tableCount = 0;
+// Not every season posts autonomous points; a column of nothing but dashes is left out.
+const AUTO_COLUMNS = ['auto', 'autos', 'awp'];
 function table(rows, cols, {sort, down, limit = 0, rowAttributes = () => '', id} = {}) {
   const key = id || 'stat-table-' + (++tableCount % 200);
   const saved = id && tables.get(id);
+  cols = cols.filter((entry) => !AUTO_COLUMNS.includes(entry.key) || rows.some((row, index) => entry.format(row, index) !== '—'));
   tables.set(key, {rows, cols, sort: saved?.sort ?? sort ?? cols[0].key, down: saved?.down ?? down ?? false,
     limit: saved?.limit ?? limit, step: limit, rowAttributes});
   return '<div class="stat-table" data-stat-table="' + escape(key) + '">' + tableBody(key) + '</div>';

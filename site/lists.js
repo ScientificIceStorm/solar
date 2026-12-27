@@ -63,7 +63,7 @@ function chooseTeams(rows, extras) {
   }).map(([row]) => row);
 }
 function teamTable(rows, extras, season) {
-  const keys = VIEWS[choice.view][1], simple = choice.view === 'overview';
+  const keys = shownKeys(), simple = choice.view === 'overview';
   // Phones keep the simple row: number, team, and the number the list is sorted by.
   const spoken = simple ? keys.includes(choice.sort) ? choice.sort : 'score' : null;
   const heading = (key, label, title, className) => '<th scope="col" class="' + className + '"' + (choice.sort === key ? ' aria-sort="' + (choice.down ? 'descending' : 'ascending') + '"' : '') +
@@ -83,7 +83,7 @@ function teamTable(rows, extras, season) {
 function listFile(view, rows, extras) {
   if (view === 'skills') return [['Rank', 'Team', 'Name', 'Organization', 'Region', 'Score', 'Driver', 'Autonomous', 'Event', 'Date'],
     ...rows.map((row) => [row.rank, row.teamNumber, row.teamName, row.organization, row.eventRegion || row.region || row.country, row.combinedScore, row.driverScore, row.programmingScore, row.eventSku, row.eventStartDate])];
-  const keys = VIEWS[choice.view][1];
+  const keys = shownKeys();
   return [['Solar rank', 'Team', 'Name', 'Organization', ...keys.map((key) => COLUMNS[key][0])], ...rows.map((row) => {
     const x = extras?.get(row.teamNumber);
     return [row.rank > 0 ? row.rank : '', row.teamNumber, row.teamName, row.organization, ...keys.map((key) => {
@@ -97,6 +97,8 @@ function sortTeams(key) {
   choice.down = choice.sort === key ? !choice.down : !low;
   choice.sort = key;
 }
+// ScoutVision has only watched VEX matches, and only VEX posts Autonomous Points.
+const shownKeys = () => VIEWS[choice.view][1].filter((key) => !isRecf(ui.season.value) || !['scout', 'auto'].includes(key));
 const options = (entries, chosen) => entries.map(([key, [name]]) => '<option value="' + key + '"' + (key === chosen ? ' selected' : '') + '>' + escape(name) + '</option>').join('');
 
 // ---- Events ----
@@ -104,8 +106,10 @@ const eventFilter = {level: ''};
 const LEVELS = ['Signature', 'Championship', 'Tournament', 'League', 'Worlds', 'Scrimmage', 'Skills only'];
 const regionOf = (event) => event.location?.region || event.location?.country || '';
 function keepEvent(event, {grade, region}) {
-  const own = S.eventGrade(event.name);
-  return (!eventFilter.level || S.eventLevel(event.name) === eventFilter.level) && (!region || regionOf(event) === region) && (grade === 'All' || own === 'Blended' || own === grade);
+  // An RECF event says its grades and kind itself; a VEX event only in its name.
+  const own = !event.grades ? S.eventGrade(event.name) : /middle/i.test(event.grades) === /high/i.test(event.grades) ? 'Blended' : /middle/i.test(event.grades) ? 'Middle School' : 'High School';
+  const level = /^solo/i.test(event.kind || '') ? 'Skills only' : /^league/i.test(event.kind || '') ? 'League' : S.eventLevel(event.name);
+  return (!eventFilter.level || level === eventFilter.level) && (!region || regionOf(event) === region) && (grade === 'All' || own === 'Blended' || own === grade);
 }
 // Teams, scores and champions of an event that has been played.
 function eventFacts(sku, facts, season) {
@@ -304,7 +308,7 @@ async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5
   const events = (calendar || []).filter((event) => { const own = [event.name, event.sku, locationText(event.location)].join(' ').toLowerCase(); return words.every((word) => own.includes(word)); })
     .sort((a, b) => Math.abs(Date.parse(a.start) - now) - Math.abs(Date.parse(b.start) - now)).slice(0, mostEvents)
     .map((event) => ({href: '/event/' + encodeURIComponent(event.sku), label: '', name: shortEvent(event.name), note: dateRange(event), kind: 'event'}));
-  if (/^(re|ve)-[a-z0-9-]+$/.test(text) && !events.length) events.push({href: '/event/' + encodeURIComponent(text.toUpperCase()), label: '', name: text.toUpperCase(), kind: 'event'});
+  if (/^(?:(re|ve)-[a-z0-9-]+|ach\d{8,10})$/.test(text) && !events.length) events.push({href: '/event/' + encodeURIComponent(text.toUpperCase()), label: '', name: text.toUpperCase(), kind: 'event'});
   const pages = PAGES.filter(([name]) => text.length > 2 && name.toLowerCase().includes(text)).slice(0, 3).map(([name, href]) => ({href, label: '', name, kind: 'page'}));
   return {items: [...found, ...events, ...pages], failed: !calendar && !board};
 }

@@ -26,7 +26,7 @@
   async function render(team) {
     const id = ++request, current = () => id === request && !root.hidden;
     if (!root.querySelector('.my-page')) root.innerHTML = '<div class="account-head"><h1 id="accountTitle">' + escape(team) + '</h1></div>' + waiting(6);
-    const {seasons} = await api('seasons'), season = currentSeason(seasons);
+    const {seasons, recf} = await api('seasons'), season = document.getElementById('season').dataset.league === 'recf' && recf?.length ? recf[0].id : currentSeason(seasons);
     const [profile, board, extras, progress, trends] = await Promise.all([api('team', {seasonId: season, number: team}), C.seasonBoard(season), C.seasonTeams(season), C.seasonProgress(season), C.seasonFile('trends', season)]);
     if (id !== request) return;
     C.markChances(profile.matches || [], season);

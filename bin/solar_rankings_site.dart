@@ -17,6 +17,7 @@ import 'solar_trends.dart';
 
 part 'solar_season_index.dart';
 part 'solar_publish_data.dart';
+part 'solar_recf.dart';
 part 'solar_team_standings.dart';
 
 const _defaultPort = 8787;

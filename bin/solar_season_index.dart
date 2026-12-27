@@ -219,7 +219,8 @@ Future<Map<int, SolarStrength>> _seasonStrengths(
     },
     skills: {
       for (final MapEntry(key: id, value: row) in teams.entries)
-        id: ((row['programmingScore'] as num?) ?? 0).toDouble() + ((row['driverScore'] as num?) ?? 0),
+        if (row['programmingScore'] != null || row['driverScore'] != null)
+          id: ((row['programmingScore'] as num?) ?? 0).toDouble() + ((row['driverScore'] as num?) ?? 0),
     },
   );
   _strengths[season] = (key, strengths);

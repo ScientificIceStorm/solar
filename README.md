@@ -87,6 +87,10 @@ flowchart LR
   Marks -->|match timestamps| Worker
 ```
 
+- **`scripts/find-recf.mjs`** reads RECF Achieve events and results from the public
+  pages of [recfevents.org](https://recfevents.org), slowly and only where its
+  robots.txt allows. RECF teams are ranked by the same method in a season of their
+  own (`bin/solar_recf.dart`) and never mixed with VEX's.
 - **`lib/`** is the app. It reads RobotEvents directly for event and team data,
   and takes ratings, win forecasts and video timestamps from skyloft.tech so
   both show the same numbers. It also holds the Dart models and clients that

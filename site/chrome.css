@@ -26,6 +26,16 @@ html{overflow-x:clip}
 :root body header.masthead{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;
   box-sizing:border-box;width:100%;max-width:calc(var(--s-width) + 2*var(--s-gutter));margin:0 auto;padding:14px var(--s-gutter);
   border:0;background:none;color:var(--s-ink);font-family:var(--s-font);letter-spacing:normal;pointer-events:auto}
+.masthead-start{display:flex;align-items:center;gap:16px;min-width:0}
+/* VEX or RECF: the pill slides to the one that is on. */
+:root body .league{position:relative;display:grid;grid-template-columns:1fr 1fr;border-radius:999px;background:var(--s-chip)}
+:root body .league[hidden]{display:none}
+.league::before{content:"";position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);border-radius:999px;background:var(--s-ink);transition:transform .32s var(--s-ease)}
+.league:has([data-league=recf][aria-pressed=true])::before{transform:translateX(100%)}
+:root body .league button{position:relative;min-width:52px;min-height:32px;margin:0;padding:0 11px;border:0;border-radius:999px;background:none;box-shadow:none;color:var(--s-mute);font:600 12px/1 var(--s-font);cursor:pointer;transition:color .2s}
+:root body .league button:hover{color:var(--s-ink)}
+:root body .league button[aria-pressed=true]{color:var(--s-bg)}
+@media(prefers-reduced-motion:reduce){.league::before{transition:none}}
 /* The bar's own colour runs the full width of the window; a hairline appears once the page scrolls. */
 :root body header.masthead::before{content:"";position:absolute;z-index:-1;inset:0 auto 0 50%;width:100vw;transform:translateX(-50%);background:var(--s-bg);
   border-bottom:1px solid transparent;transition:border-color .2s}

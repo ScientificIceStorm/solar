@@ -225,7 +225,7 @@ function forecastTable(event, matches, standings) {
   const chance = (value) => value > .995 ? '>99%' : value < .005 ? value ? '<1%' : '—' : Math.round(100 * value) + '%';
   return block('Projected ranking', '', S.table(rows, [
     {key: 'projected', label: 'Predicted', low: true, format: (row) => String(row.projected)}, C.teamColumn(event.seasonId),
-    {key: 'rank', label: 'Now', low: true, format: (row) => shown(row.rank)}, {key: 'wp', label: 'WP now', format: (row) => shown(row.wp)}, {key: 'left', label: 'Matches left', format: (row) => String(row.left)},
+    {key: 'rank', label: 'Now', low: true, format: (row) => shown(row.rank)}, {key: 'wp', label: isRecf(event.seasonId) ? 'RP now' : 'WP now', format: (row) => shown(row.wp)}, {key: 'left', label: 'Matches left', format: (row) => String(row.left)},
     {key: 'place', label: 'Likely finish', low: true, title: 'Eight times out of ten it finishes in this range', format: (row) => row.best === row.worst ? String(row.best) : row.best + ' to ' + row.worst},
     {key: 'eight', label: 'Top 8', title: 'Chance of a top-8 seed', format: (row) => chance(row.eight)}, {key: 'first', label: 'First', title: 'Chance of the top seed', format: (row) => chance(row.first)},
   ], {id: 'forecast-' + event.sku, sort: 'projected', limit: 12}));
