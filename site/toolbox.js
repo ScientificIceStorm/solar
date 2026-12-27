@@ -9,6 +9,7 @@ const leagueOf = (season) => isFtc(season) ? 'ftc' : isRecf(season) ? 'recf' : '
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 // The tools in four groups; each keeps its own address, so a link opens the group it is in.
 const groupsOf = (league) => [
+  ['All', [['all', 'All tools']]],
   ['Calculators', [['score', 'Match calculator'], league === 'ftc' ? ['advance', 'Advancement points'] : ['skills', league === 'recf' ? 'Solo calculator' : 'Skills calculator'], ['points', 'Points and times'], ['gears', 'Gear ratios']]],
   ['Event day', [['timer', 'Timer'], ['board', 'Match plans'], ['checklist', 'Checklists'], ['batteries', 'Batteries']]],
   ['Practice', [['path', 'Autonomous planner'], ['practice', 'Practice log'], ['cycles', 'Cycle timer'], ['scrimmage', 'Scrimmage'], ['interview', 'Interview'], ['count', 'Quick score'], ['calls', 'Who wins?'], ['draft', 'Alliance picks']]],
@@ -461,12 +462,30 @@ function runChart(scores, wide) {
     '<path d="M' + trail.map((value, at) => x(at).toFixed(1) + ' ' + y(value).toFixed(1)).join('L') + '"/>' + shown.map((value, at) => '<circle cx="' + x(at).toFixed(1) + '" cy="' + y(value).toFixed(1) + '" r="4"><title>' + value + '</title></circle>').join('') + '</svg>';
 }
 
+// ---- Every tool on one page ----
+const ABOUT = {score: 'Count a match', advance: 'Points toward a championship', skills: 'Count a run', points: 'What scores what', gears: 'Speed and torque', timer: 'Match clock with sounds', board: 'Draw and write each match', checklist: 'Pit and match', batteries: 'Which one is next',
+  path: 'Draw it, get the code', practice: 'Every run and driver', cycles: 'Time each part', scrimmage: 'Teams, schedule, ranking', interview: 'Judges’ questions', count: 'How fast can you score it?', calls: 'Call real matches', draft: 'Pick at real events',
+  matches: 'Any match this season', pairs: 'Teams that play together', grid: 'Who beats whom', chain: 'From one team to any other', teams: 'Your list, compared', ranking: 'Weigh what matters to you', numbers: 'What counts as good', events: 'By place, date and field', notebook: 'All your notes', data: 'Tables for a spreadsheet'};
+const RECENT = 'solar-tools-recent';
+function recent(tabs, used) {
+  const list = (Array.isArray(kept(RECENT)) ? kept(RECENT) : []).filter((key) => tabs.some(([name]) => name === key && name !== 'all'));
+  if (!used || used === 'all') return list.slice(0, 4);
+  const next = [used, ...list.filter((key) => key !== used)].slice(0, 6);
+  keep(RECENT, next);
+  return next;
+}
+function index(body, league) {
+  const tabs = tabsOf(league), last = recent(tabs), link = ([key, label]) => '<li><a href="/#tools/' + key + '"><b>' + escape(label) + '</b><span>' + escape(ABOUT[key] || '') + '</span></a></li>';
+  body.innerHTML = '<div class="tool-index">' + (last.length > 1 ? '<section class="last"><h2>Last used</h2><p>' + last.map((key) => '<a class="quiet-button" href="/#tools/' + key + '">' + escape(tabs.find(([name]) => name === key)[1]) + '</a>').join('') + '</p></section>' : '') +
+    groupsOf(league).slice(1).map(([name, tools]) => '<section><h2>' + name + '</h2><ul>' + tools.map(link).join('') + '</ul></section>').join('') + '</div>';
+}
+
 // ---- The page ----
-const place = (tab) => { history.replaceState(history.state, '', '/#tools/' + tab); routed = location.href; };
+const place = (tab) => { history.replaceState(history.state, '', '/#tools' + (tab === 'all' ? '' : '/' + tab)); routed = location.href; };
 let page;
 const lastOf = {};
 function open(root, {season, tab, args = []}) {
-  const league = leagueOf(season), tabs = tabsOf(league), known = tabs.some(([key]) => key === tab) ? tab : 'score';
+  const league = leagueOf(season), tabs = tabsOf(league), known = tabs.some(([key]) => key === tab) ? tab : 'all';
   if (!page || page.root !== root || page.league !== league || !root.querySelector('.tool-body')) {
     root.innerHTML = '<div class="detail-toolbar insight-tabs"><div class="detail-tabs" role="group" aria-label="Kinds of tools"><span class="nav-indicator" aria-hidden="true"></span>' + groupsOf(league).map(([name], at) => '<button type="button" data-tool-group="' + at + '">' + name + '</button>').join('') + '</div></div><div class="tool-tabs" role="group" aria-label="Tools"></div><div class="tool-body"></div>';
     page = {root, league, indicator: wireSlidingIndicator(root.querySelector('.detail-tabs'), 'button', '[aria-pressed="true"]', false)};
@@ -476,6 +495,8 @@ function open(root, {season, tab, args = []}) {
   root.querySelectorAll('[data-tool-group]').forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.toolGroup) === at)));
   if (row.dataset.group !== String(at)) { row.dataset.group = at; row.innerHTML = groups[at][1].map(([key, label]) => '<button type="button" data-tool-tab="' + key + '">' + label + '</button>').join(''); }
   row.querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.toolTab === known)));
+  row.hidden = known === 'all';
+  recent(tabs, known);
   page.indicator.sync();
   for (const strip of [root.querySelector('.detail-tabs'), row]) showOpenTab(strip, Boolean(root.querySelector('.tool-body').dataset.tool));
   const old = root.querySelector('.tool-body'), body = document.createElement('div');
@@ -483,7 +504,8 @@ function open(root, {season, tab, args = []}) {
   body.dataset.tool = known;
   running = undefined;
   old.replaceWith(body);
-  if (known === 'timer') timer(body, league);
+  if (known === 'all') index(body, league);
+  else if (known === 'timer') timer(body, league);
   else if (known === 'board') globalThis.solarPlans.open(body, season, args);
   else if (known === 'checklist') globalThis.solarPit.open(body, league);
   else if (known === 'points') globalThis.solarPoints.open(body, league);

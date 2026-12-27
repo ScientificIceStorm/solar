@@ -663,3 +663,18 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 .win-chain>li>span{display:block;margin-top:6px;color:var(--s-muted);font-size:14.5px}
 .win-chain>li>span a{color:var(--s-sub)}
 @media(max-width:760px){.chain-teams{gap:6px 10px}.chain-teams .named-field{order:-1;width:100%}.chain-teams>button{margin:0}}
+
+/* Every tool on one page. */
+.tool-tabs[hidden]{display:none}
+.tool-index{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:34px clamp(30px,4vw,72px);padding-top:10px}
+.tool-index .last{grid-column:1/-1}
+.tool-index .last p{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.tool-index .last a{background:var(--s-chip);color:var(--s-ink);text-decoration:none}
+.tool-index h2{margin:0 0 8px;color:var(--s-muted);font-size:15px;font-weight:500;letter-spacing:0}
+.tool-index ul{margin:0;padding:0;list-style:none}
+.tool-index li a{display:block;padding:11px 0;border-bottom:1px solid var(--s-line);color:var(--s-ink);text-decoration:none}
+.tool-index li:last-child a{border:0}
+.tool-index li b{display:block;font-size:19px;font-weight:500;letter-spacing:-.02em;transition:transform .26s var(--s-ease)}
+.tool-index li span{color:var(--s-muted);font-size:14px}
+.tool-index li a:is(:hover,:focus-visible) b{transform:translateX(6px)}
+@media(prefers-reduced-motion:reduce){.tool-index li b{transition:none}}
