@@ -70,3 +70,10 @@ test('nearby events are sorted by distance', () => {
   assert.deepEqual([...found].map((row) => row.name), ['first', 'second']);
   assert.match(found[1].away, /miles$/);
 });
+test('two regions are compared', () => {
+  const names = (query) => { const found = ask(query); return found?.kind === 'regions' ? found.places.map((place) => place.name) : found?.kind; };
+  for (const query of ['texas vs california', 'compare TX and CA', 'is Texas better than California', 'teams from texas against california', 'texs vs californa']) assert.deepEqual(names(query), ['Texas', 'California'], query);
+  assert.equal(names('texas vs texas'), undefined);
+  assert.equal(names('1698z vs 98601y'), 'compare');
+  assert.equal(names('best teams in texas'), 'ranking');
+});

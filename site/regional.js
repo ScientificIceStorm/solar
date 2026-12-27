@@ -21,7 +21,8 @@ function tally(list, placeOf) {
         const row = rows.get(name) || rows.set(name, {...empty(name), against: new Map(), list: []}).get(name);
         add(row, result, chance);
         row.list.push({game, result, chance});
-        for (const other of new Set(sides[1 - at])) add(row.against.get(other) || row.against.set(other, empty(other)).get(other), result, chance);
+        // A match between two regions has neither of them on both sides.
+        for (const other of new Set(sides[1 - at])) if (!sides[at].includes(other)) add(row.against.get(other) || row.against.set(other, empty(other)).get(other), result, chance);
       }
     });
   }

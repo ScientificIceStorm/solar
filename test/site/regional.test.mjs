@@ -18,8 +18,13 @@ test('only matches with a region on one side count for it', () => {
   assert.deepEqual(seen('Utah'), [2, 1, 0, 1]);
   assert.ok(Math.abs(above(rows.get('Ohio')) - .4) < 1e-9);
   assert.equal(rate(rows.get('Ohio')), .75);
-  assert.equal(rows.get('Texas').against.get('Ohio').games, 3);
+  assert.equal(rows.get('Texas').against.get('Ohio').games, 2);
   assert.equal(rows.get('Texas').against.get('Utah').losses, 1);
+});
+test('two regions meet only when each is on its own side', () => {
+  const rows = tally([game('AC', 'DE', 9, 5)], (number) => places[number]);
+  assert.equal(rows.get('Ohio').against.get('Utah').wins, 1);
+  assert.equal(rows.get('Ohio').against.get('Texas'), undefined);
 });
 test('a team from nowhere known leaves the match out, and no prediction leaves the comparison out', () => {
   const rows = tally([game('AB', 'CX', 5, 9, .5), game('AB', 'CD', 9, 5)], (number) => places[number] || '');

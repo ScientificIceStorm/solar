@@ -132,6 +132,12 @@ function placeIn(text, board, calendar) {
   const close = after && places.find(([key]) => distance(after, key, allowed(after)) <= allowed(after));
   return close ? {key: close[0], name: close[1], said: after} : null;
 }
+// A name that is a place and nothing else: "tx", "texas", "Texas Region 2", "californa".
+function placeNamed(words, board, calendar) {
+  const text = words.replace(/\b(?:the|teams|team|from|robots)\b/g, '').replace(/\s+/g, ' ').trim(), key = STATES[text] || PLACES[text] || text, places = placesOf(board, calendar);
+  const found = places.find(([name]) => name === key) || (key.length >= 4 ? places.find(([name]) => distance(key, name, allowed(key)) <= allowed(key)) : null);
+  return found ? {key: found[0], name: found[1]} : null;
+}
 const inPlace = (row, place) => !place || [row.region, row.country, row.eventRegion, row.location?.region, row.location?.country].some((name) => plain(name) === place.key);
 
 // ---- Reading the question ----
@@ -150,6 +156,12 @@ function read(query, {board, calendar, own, videos}) {
     return meant || word;
   });
   const text = words.join(' ');
+  // "texas vs california"
+  const both = text.replace(/^(?:compare|is|are|who is better|which is better)\s+/, '').split(/ (?:vs|versus|v|against|and|or|with|to|better than|stronger than) /);
+  if (both.length === 2) {
+    const places = both.map((part) => placeNamed(part, board, calendar));
+    if (places[0] && places[1] && places[0].key !== places[1].key) return {fixed: [], text, kind: 'regions', places};
+  }
   // Teams, in the order they were written. Each has the words it came from.
   const teams = [], used = new Set();
   const add = (number, at, length, sure = true, typed) => { teams.push({number, at, sure, typed}); for (let index = at; index < at + length; index++) used.add(index); };
@@ -305,6 +317,21 @@ function reply(asked, data) {
         show(!met || !sum(met.with) && !sum(met.against) ? 'They have not been in the same match this season.' : [sum(met.against) ? 'Against each other: ' + escape(teams[0]) + ' won ' + met.against[0] + ' of ' + sum(met.against) + '.' : '', sum(met.with) ? 'On the same side: ' + met.with[0] + ' of ' + sum(met.with) + ' won.' : '',
           '<a href="/#tools/matches/' + encodeURIComponent(teams[0]) + (sum(met.against) ? '/-/' : '/') + encodeURIComponent(teams[1]) + '">See the matches</a>'].filter(Boolean).join(' '));
       } : null};
+  }
+  if (asked.kind === 'regions') {
+    const {places} = asked, lists = places.map((place) => [...board.values()].filter((row) => row.skill?.matches > 0 && inPlace(row, place)).sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9))), link = '/#insights/regions';
+    if (lists.some((list) => !list.length)) return {link, html: card(places.map((place) => escape(place.name)).join(' and '), '<p>No team from ' + escape(places[lists.findIndex((list) => !list.length)].name) + ' has played this season.</p>', link, 'All regions')};
+    const mean = (list, read) => S.mean(list.map(read).filter(Number.isFinite)), row = (name, read, write, low) => { const all = lists.map(read), best = low ? Math.min(...all) : Math.max(...all); return '<tr><th scope="row">' + name + '</th>' + all.map((one) => '<td class="' + (all[0] !== all[1] && one === best ? 'best' : '') + '">' + (Number.isFinite(one) ? write(one) : '—') + '</td>').join('') + '</tr>'; };
+    const table = '<div class="table-wrap"><table class="answer-table"><thead><tr><th></th>' + places.map((place, at) => '<th scope="col">' + escape(place.name) + '<small>' + count(lists[at].length) + (lists[at].length === 1 ? ' team' : ' teams') + '</small></th>').join('') + '</tr></thead><tbody>' +
+      row('Average Solar score', (list) => mean(list, (team) => team.score), C.one) + row('Best five', (list) => mean(list.slice(0, 5), (team) => team.score), C.one) + row('In the top 100', (list) => list.filter((team) => team.rank <= 100).length, count) + row('Average score', (list) => mean(list, (team) => team.averagePoints), C.one) +
+      '<tr><th scope="row">Best team</th>' + lists.map((list) => '<td>' + teamLink(list[0].teamNumber, season) + ' <small class="inline">#' + count(list[0].rank) + '</small></td>').join('') + '</tr></tbody></table></div>';
+    return {link, html: card(places.map((place) => escape(place.name)).join(' and '), '<div data-later><p class="answer-note">Counting their matches…</p></div>' + table, link, 'All regions'), more: async (show) => {
+      const found = await globalThis.solarResearch.games(season), of = (number) => { const team = board.get(number); return !team ? '' : (places.find((place) => inPlace(team, place)) || {name: '-'}).name; };
+      const met = found && globalThis.solarRegional.tally(found.list, of).get(places[0].name)?.against.get(places[1].name);
+      if (!met) return show('<p>They have not met this season.</p>');
+      const ahead = met.wins >= met.losses ? 0 : 1;
+      show('<p class="answer-big"><b>' + Math.max(met.wins, met.losses) + '–' + Math.min(met.wins, met.losses) + (met.ties ? '–' + met.ties : '') + '</b><span>' + (met.wins === met.losses ? 'Even when they meet' : escape(places[ahead].name) + ' is ahead when they meet') + (met.known && met.wins !== met.losses ? '<br>It was expected to win ' + percent((ahead ? met.known - met.expected : met.expected) / met.known) : '') + '</span></p>');
+    }};
   }
   if (asked.kind === 'match' || asked.kind === 'together') {
     const red = asked.red || asked.teams, sides = [red, asked.blue || []].map((side) => side.map((number) => S.teamOf(board, number)));
