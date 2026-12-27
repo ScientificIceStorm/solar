@@ -10,7 +10,7 @@ const STAGES = {round128: 'Round of 128', round64: 'Round of 64', round32: 'Roun
 function scoreGraph(done) {
   const width = 680, height = 170, left = 30, bottom = 22, most = Math.max(10, ...done.flatMap((game) => [game.own, game.other])), each = [10, 20, 25, 50, 100, 200, 250].find((step) => most / step <= 5) || 500, top = Math.ceil(most / each) * each;
   const x = (at) => left + (at + .5) * (width - left) / done.length, y = (score) => 8 + (height - bottom - 8) * (1 - score / top), average = S.mean(done.map((game) => game.own));
-  const short = (name) => name.replace(/^Qualif\w*\s*#?/i, 'Q').replace(/^Q(\d)/, 'Q$1').replace(/^(?:Playoff)\s*#?/i, 'P').replace(/^Finals?\s*#?/i, 'F').replace(/^Semifinals?\s*#?/i, 'SF').replace(/^Quarterfinals?\s*#?/i, 'QF').replace(/[\s#]+/g, '');
+  const short = (name) => name.replace(/^Qualif\w*\s*#?/i, 'Q').replace(/^Q(\d)/, 'Q$1').replace(/^(?:Playoff)\s*#?/i, 'P').replace(/^Finals?\s*#?/i, 'F').replace(/^Semifinals?\s*#?/i, 'SF').replace(/^Quarterfinals?\s*#?/i, 'QF').replace(/^(R\d+)\s+/, '$1·').replace(/[\s#]+/g, '');
   return '<svg class="report-graph" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Score in every match">' +
     Array.from({length: top / each + 1}, (_, at) => '<line x1="' + left + '" x2="' + width + '" y1="' + y(at * each) + '" y2="' + y(at * each) + '" stroke="' + (at ? '#ddd' : '#000') + '"/><text x="' + (left - 6) + '" y="' + (y(at * each) + 3) + '" text-anchor="end">' + at * each + '</text>').join('') +
     '<line x1="' + left + '" x2="' + width + '" y1="' + y(average) + '" y2="' + y(average) + '" stroke="#000" stroke-dasharray="4 3"/>' +
@@ -39,16 +39,36 @@ function eventHtml({event, matches, standings, board, skills, awards}, own, team
     '<table class="report-matches"><thead><tr><th>Match</th><th>With</th><th>Against</th><th>Score</th><th></th><th>What happened</th></tr></thead><tbody>' + done.map((game) => '<tr><td>' + escape(game.match.name) + '<small class="' + game.color + '">' + (game.color === 'red' ? 'Red' : 'Blue') + '</small></td><td>' + teams(game.partners) + '</td><td>' + teams(game.rivals) + '</td><td><b>' + game.own + '</b>–' + game.other + '</td><td>' + (game.out ? 'DQ' : game.own > game.other ? 'Won' : game.own < game.other ? 'Lost' : 'Tied') +
       '</td><td class="sheet-note"></td></tr>').join('') + '</tbody></table>' + lines('What worked', 4) + lines('What to fix', 4) + lines('Before the next event', 4);
 }
-function print(data, own, team) {
+// ---- A team on one page ----
+// What to know before playing with or against a team: its season, where it stands out, every event and
+// the last matches, with room to write.
+function teamHtml({team, season, matches, board, teams, rank}) {
+  const own = S.teamSeason(matches, team.number, {}), row = board?.get(team.number), extra = teams?.get(team.number), C = globalThis.solarScouting, parts = C.ratedParts(team.number, board, teams, season), solo = isRecf(season) ? 'Solo' : 'Skills';
+  const facts = [row?.rank && ['Solar rank', '#' + row.rank.toLocaleString('en-US')], ['Record', record(own)], ['Average score', one(own.average) + ' (allows ' + one(own.conceded) + ')'], ['Highest score', String(own.high)], ['Usual spread', '±' + one(own.spread)], own.matches > 10 && ['Last 10', record(own.recent)],
+    own.elims.matches && ['Playoffs', record(own.elims)], Number.isFinite(row?.opr) && ['OPR / DPR', one(row.opr) + ' / ' + one(row.dpr)], Number.isFinite(extra?.autoPoints) && [autoWord(season) + ' won', C.autoText(extra.autoPoints, season)], row?.combinedScore > 0 && [solo, row.combinedScore + ' (driver ' + row.driverScore + ', ' + autoWord(season).toLowerCase() + ' ' + row.programmingScore + ')']].filter(Boolean);
+  const byEvent = new Map();
+  for (const game of own.games) byEvent.set(game.match.event?.id, [...(byEvent.get(game.match.event?.id) || []), game]);
+  const events = [...byEvent.values()].reverse().map((games) => ({name: shortEvent(games[0].match.event?.name || ''), at: games.at(-1).match.started || games.at(-1).match.scheduled, ...['W', 'L', 'T'].reduce((sum, result) => ({...sum, [result]: games.filter((game) => game.result === result).length}), {}), average: S.mean(games.map((game) => game.own.score)), high: Math.max(...games.map((game) => game.own.score)), last: games.at(-1).match}));
+  const recent = own.games.slice(-24).map((game) => ({match: {...game.match, name: shortMatch(game.match)}, own: game.own.score, other: game.other.score, result: game.result, partners: game.partners, rivals: game.rivals}));
+  const strips = [...parts].sort((a, b) => b.share - a.share), notes = (globalThis.solarScout?.eventsWith(team.number) || []).filter((entry) => isFtc(entry.season) === isFtc(season) && isRecf(entry.season) === isRecf(season)).sort((a, b) => b.last - a.last).flatMap((entry) => entry.row.notes).slice(0, 6);
+  return '<header class="report-head"><div><h1>' + escape(team.number) + (team.teamName ? ' <small>' + escape(team.teamName) + '</small>' : '') + '</h1><p>' + escape([team.organization, locationText(team.location)].filter(Boolean).join(', ')) + '</p></div><p>' + new Date().toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'}) + '</p></header>' +
+    '<dl class="report-facts">' + facts.map(([label, value]) => '<div><dt>' + escape(label) + '</dt><dd>' + escape(value) + '</dd></div>').join('') + '</dl>' +
+    (strips.length ? '<h2>Compared with every team</h2><div class="report-strips">' + strips.map((part) => '<div><span>' + escape(part.label) + '</span><i><b style="left:' + (100 * part.share).toFixed(1) + '%"></b></i><span>' + escape(part.text) + '</span><small>#' + part.rank.toLocaleString('en-US') + '</small></div>').join('') + '</div>' : '') +
+    (recent.length > 1 ? '<h2>' + (own.matches > 24 ? 'Last 24 matches' : 'Every match') + '</h2>' + scoreGraph(recent) : '') +
+    '<h2>Events</h2><table class="report-matches"><thead><tr><th>Event</th><th>Record</th><th>Average</th><th>High</th><th>Last match</th></tr></thead><tbody>' + events.slice(0, 8).map((event) => '<tr><td>' + escape(event.name) + '</td><td>' + event.W + '–' + event.L + (event.T ? '–' + event.T : '') + '</td><td>' + one(event.average) + '</td><td>' + event.high + '</td><td>' + escape(shortMatch(event.last)) + '</td></tr>').join('') + '</tbody></table>' +
+    (notes.length ? '<h2>Your notes</h2><ul class="report-notes">' + notes.map((note) => '<li>' + escape(note) + '</li>').join('') + '</ul>' : '') + '<section class="report-lines"><h2>Notes</h2>' + '<i></i>'.repeat(notes.length ? 3 : 5) + '</section>';
+}
+function onPaper(html, name) {
   document.querySelector('.match-sheets')?.remove();
   const paper = document.createElement('div');
-  paper.className = 'match-sheets event-report';
-  paper.innerHTML = eventHtml(data, own, team);
+  paper.className = 'match-sheets event-report' + name;
+  paper.innerHTML = html;
   document.body.append(paper);
   document.documentElement.classList.add('print-sheets');
   addEventListener('afterprint', () => { document.documentElement.classList.remove('print-sheets'); paper.remove(); }, {once: true});
   globalThis.print();
 }
+const print = (data, own, team) => onPaper(eventHtml(data, own, team), ''), printTeam = (data) => onPaper(teamHtml(data), ' team-sheet');
 
 // ---- A match as a picture ----
 const INK = '#111827', MUTED = '#656c79', RED = '#c8364a', BLUE = '#2f5fd8', LINE = '#e6e8ed';
@@ -97,5 +117,5 @@ async function saveMatch(match, event, rows, board) {
   link.href = URL.createObjectURL(blob); link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 4000);
 }
-return {eventHtml, playoffText, print, picture, saveMatch};
+return {eventHtml, teamHtml, playoffText, print, printTeam, picture, saveMatch};
 })();

@@ -2476,7 +2476,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   ui.detail.innerHTML = '<div class="detail-intro"><a class="back-link" href="/#teams">← Teams</a><h1>' + escape(team.number) + '</h1>' +
     (team.teamName ? '<p class="team-name">' + escape(team.teamName) + '</p>' : '') + '<p>' +
     escape([team.organization, locationText(team.location)].filter(Boolean).join(' · ')) + '</p>' +
-    '<div class="detail-actions"><button type="button" class="quiet-button" data-share>Share</button><button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button></div></div>' +
+    '<div class="detail-actions">' + (eventCards.length && matches.some((match) => match.completed) ? '<button type="button" class="quiet-button hide-small" id="printTeam" title="The team’s season on one page, with room for notes">Print sheet</button>' : '') + '<button type="button" class="quiet-button" data-share>Share</button><button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button></div></div>' +
     '<p class="team-tools"><a href="/#insights/compare/' + encodeURIComponent(team.number) + '">Compare with another team</a><a href="/#insights/predict/' + encodeURIComponent(team.number) + '">Predict a match</a><a href="/#tools/matches/' + encodeURIComponent(team.number) + '">Search its matches</a></p>' +
     '<section class="panel" id="officialStats"><div class="detail-toolbar"><h2>Season</h2><select id="teamSeason" aria-label="Season"></select></div>' +
     '<div class="stats season-stats">' + slot('solar', 'Solar rank') + (isFtc(season) ? '' : slot('skills', isRecf(season) ? 'Solo rank' : 'Skills rank')) + headline + '</div>' +
@@ -2511,6 +2511,10 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   });
   if (eventCards.length) wireTeamTabs({team, season, matches, events: eventRows, byEvent, partial});
   populateTeamSeasons($('teamSeason'), season);
+  $('printTeam')?.addEventListener('click', async () => {
+    const [board, teams] = await Promise.all([solarScouting.seasonBoard(season), solarScouting.seasonTeams(season)]);
+    solarReport.printTeam({team, season, matches, board, teams});
+  });
   $('retryTeamResults')?.addEventListener('click', () => loadDetail('team', team.number));
   ui.detail.querySelector('[data-retry-team]')?.addEventListener('click', () => loadDetail('team', team.number));
   wireJumps(ui.detail);

@@ -620,6 +620,23 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
   .report-matches td small{display:block;margin:0}
   .report-matches td:nth-child(4){white-space:nowrap}
   .report-matches .sheet-note{width:34%}
+  .team-sheet>h2{margin:4mm 0 1.5mm;font-size:11pt;font-weight:600}
+  .team-sheet .report-facts{grid-template-columns:repeat(4,1fr);gap:2mm 6mm;margin:0}
+  .team-sheet .report-head{margin-bottom:3.5mm}
+  .team-sheet .report-graph{max-height:44mm}
+  .team-sheet .report-key{margin-bottom:0}
+  .team-sheet .report-matches{width:100%}
+  .team-sheet .report-matches :is(th,td){padding:.8mm 2mm .8mm 0}
+  .team-sheet .report-lines{margin-top:4mm}
+  .team-sheet .report-lines h2{font-size:11pt}
+  .team-sheet .report-lines i{height:7mm}
+  .report-strips{display:grid;grid-template-columns:1fr 1fr;gap:1.2mm 9mm;font-size:8.5pt}
+  .report-strips div{display:grid;grid-template-columns:31mm 1fr 11mm 13mm;gap:2mm;align-items:center}
+  .report-strips i{position:relative;height:0;border-bottom:.5pt solid #888}
+  .report-strips b{position:absolute;top:-1mm;width:2mm;height:2mm;margin-left:-1mm;border-radius:50%;background:#000;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .report-strips :is(span,small){margin:0;white-space:nowrap}
+  .report-strips span:not(:first-child),.report-strips small{text-align:right}
+  .report-notes{margin:0;padding-left:5mm;font-size:9pt}
   .report-lines{break-inside:avoid;margin-top:6mm}
   .report-lines h2{margin:0;font-size:12pt;font-weight:600}
   .report-lines i{display:block;height:8mm;border-bottom:.5pt solid #999}
