@@ -740,3 +740,6 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 @media(max-width:1100px){.wall[data-size="6"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.wall,.wall[data-size]{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.wall article{animation:none}}
+
+/* Many winners of one award take several lines on a phone. */
+@media(max-width:700px){.award-winners{display:block;min-width:120px;white-space:normal;line-height:1.5}}

@@ -1958,7 +1958,7 @@ function renderEvent(data, loadExtras) {
     return table([['Award'], ['Winner'], ...(qualifies ? [['Qualifies for']] : [])],
       [...awards].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((award) =>
         '<tr><td>' + escape(title(award.title)) + '</td><td>' +
-        (award.recipients || []).map(winner).join(', ') + '</td>' + (qualifies ? '<td class="muted">' +
+        '<span class="award-winners">' + (award.recipients || []).map(winner).join(', ') + '</span></td>' + (qualifies ? '<td class="muted">' +
         escape((award.qualifications || []).join(', ') || '—') + '</td>' : '') + '</tr>'));
   };
   const loadAwards = () => {

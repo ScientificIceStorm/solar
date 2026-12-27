@@ -556,7 +556,8 @@ function teamPeople({team, season, matches, board}) {
     {key: 'average', label: 'Avg score', title: 'Average score of this team’s alliance in those matches', format: (row) => one(row.average)},
     {key: 'conceded', label: 'Avg opponent', low: true, format: (row) => one(row.conceded)},
   ];
-  const beaten = own.rivalList.filter((row) => row.wins).sort((a, b) => (b.rating ?? -99) - (a.rating ?? -99)).slice(0, 5);
+  const place = (row) => board?.get(row.number)?.rank ?? Infinity;
+  const beaten = own.rivalList.filter((row) => row.wins).sort((a, b) => place(a) - place(b) || (b.rating ?? -99) - (a.rating ?? -99)).slice(0, 5);
   return (beaten.length ? '<p class="stat-read"><b>Best teams beaten:</b> ' + beaten.map((row) => teamLink(row.number, season) + (board?.get(row.number)?.rank ? ' <span class="muted">#' +
     board.get(row.number).rank.toLocaleString('en-US') + '</span>' : '')).join(', ') + '</p>' : '') +
     block('Partners', '', S.table(own.partnerList, columns(['Together', 'Record']), {id: 'partners-' + team.number, sort: 'rating', down: true, limit: 12})) +

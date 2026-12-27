@@ -271,7 +271,7 @@ function regions({board, teams, season}) {
   });
   const strongest = [...rows].filter((row) => row.teams >= 20).sort((a, b) => b.spread[2] - a.spread[2]).slice(0, 14);
   return '<div class="toolbar"><select data-region-by aria-label="Group by"><option value="region"' + (regionBy === 'region' ? ' selected' : '') + '>By region</option><option value="country"' + (regionBy === 'country' ? ' selected' : '') + '>By country</option></select></div>' +
-    (strongest.length > 3 ? block('Strongest on average', 'Solar score. Yellow is the median team.', '<div class="range-list">' + strongest.map((row) =>
+    (strongest.length > 3 ? block(regionBy === 'country' ? 'Strongest countries' : 'Strongest regions', 'Solar score of the middle team', '<div class="range-list">' + strongest.map((row) =>
       '<div data-tip="' + escape(row.name + '\n' + row.teams + ' teams\nMiddle team ' + one(row.spread[2]) + '\nMiddle half ' + one(row.spread[1]) + ' to ' + one(row.spread[3])) + '"><span>' + escape(row.name) + '</span><i style="--a:' + row.spread[0].toFixed(1) + ';--b:' + row.spread[1].toFixed(1) + ';--c:' + row.spread[2].toFixed(1) + ';--d:' + row.spread[3].toFixed(1) + ';--e:' + row.spread[4].toFixed(1) + '"><u></u><s></s><b></b></i><small>' + one(row.spread[2]) + '</small></div>').join('') +
       '<div class="range-axis" aria-hidden="true"><span></span><i>' + [0, 25, 50, 75, 100].map((at) => '<em style="left:' + at + '%">' + at + '</em>').join('') + '</i><small></small></div></div>') : '') +
     block(regionBy === 'country' ? 'Every country' : 'Every region', '', S.table(rows, [
