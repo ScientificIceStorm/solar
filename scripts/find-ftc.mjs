@@ -110,7 +110,7 @@ export function readEvent(listed, detail, now = Date.now(), places = {}) {
       location: {...place(listed.location), address1: (listed.address || '').trim(), ...located(listed, places)}, divisions: [{id: 1, name: 'Default'}], livestreamLink: ''},
     code: listed.code, region: place(listed.location).region, grades: '', kind, webcasts,
     divisions: [{id: 1, name: 'Default', matches, standings}], skills: [], awards,
-    roster: detail.teams.map(({teamNumber, team}) => ({...teamRef(teamNumber), teamName: (team?.name || '').trim(), organization: (team?.schoolName || '').trim(), robotName: '', location: {...place(team?.location), city: ''}, grade: ''})).map(({name, ...team}) => team),
+    roster: detail.teams.map(({teamNumber, team}) => ({...teamRef(teamNumber), teamName: (team?.name || '').trim(), organization: (team?.schoolName || '').trim().replace(/^unknown$/i, ''), robotName: '', location: {...place(team?.location), city: ''}, grade: ''})).map(({name, ...team}) => team),
     sections: [{title: 'About', text: kind + (listed.timezone ? '\nTime zone: ' + listed.timezone.replace(/_/g, ' ') : '')}],
     updatedAt: listed.updatedAt, readAt: new Date(now).toISOString(),
   };

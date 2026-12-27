@@ -296,3 +296,9 @@ test('a disqualified team loses, and its opponents get the win it had', () => {
   assert.equal(record([match(1, 60, [1])], '3'), '1–0–0');
   assert.equal(record([match(1, 20, [1])], '3'), '1–0–0');
 });
+test('first matches of an event and matches right after a loss', () => {
+  const event = (id, games) => games.map((game) => ({...game, event: {id}, started: new Date(Date.parse(game.started) + 864e5 * id).toISOString()}));
+  const rows = [...event(1, [match(1, [1, 2], 50, 20, [3, 4]), match(2, [1, 2], 10, 20, [3, 4]), match(3, [1, 2], 30, 20, [3, 4]), match(4, [1, 2], 5, 20, [3, 4])]), ...event(2, [match(1, [1, 2], 60, 20, [3, 4])])];
+  const own = S.teamSeason(rows, '1');
+  assert.deepEqual([own.fresh.wins, own.fresh.losses, own.after.wins, own.after.losses], [3, 1, 1, 0]);
+});

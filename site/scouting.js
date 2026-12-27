@@ -350,12 +350,26 @@ function ratedParts(number, board, teams, season) {
 function splits(season) {
   const rows = [['All matches', season], ['Qualifications', season.quals], ['Playoffs', season.elims], ['Last 10', season.recent],
     ['Against the top 100', season.top], ['When favored', season.favored], ['As the underdog', season.underdog],
-    ['Close (10 points or fewer)', season.close], ['On red', season.red], ['On blue', season.blue]].filter(([, row]) => row.matches);
+    ['Close (10 points or fewer)', season.close], ['First 3 matches of an event', season.fresh], ['Right after a loss', season.after], ['On red', season.red], ['On blue', season.blue]].filter(([, row]) => row.matches);
   return '<div class="stat-table"><div class="table-wrap"><table><thead><tr><th scope="col"></th><th scope="col" class="numeric">Record</th><th scope="col" class="numeric">Win %</th>' +
     '<th scope="col" class="numeric">Avg score</th><th scope="col" class="numeric">Avg opponent</th><th scope="col" class="numeric">Margin</th></tr></thead><tbody>' + rows.map(([name, row]) =>
       '<tr><td>' + name + '</td><td class="numeric">' + record(row) + '</td><td class="numeric">' + share(row.wins, row.matches) + '</td><td class="numeric">' + one(row.average) +
       '</td><td class="numeric">' + one(row.conceded) + '</td><td class="numeric">' + signed(row.average - row.conceded) + '</td></tr>').join('') + '</tbody></table></div></div>';
 }
+
+// What its wins have in common that its losses do not. Averages over its matches of each kind.
+function winLoss(own, number, teams, season, files) {
+  const kinds = ['W', 'L'].map((result) => own.games.filter((game) => game.result === result && !game.dq && !game.given));
+  if (kinds.some((games) => games.length < 3)) return [];
+  const usual = S.mean([...(teams || new Map()).values()].map((row) => row.adds).filter(Number.isFinite)), adds = (list) => list.length && usual !== null ? S.sum(list.map((name) => teams.get(name)?.adds ?? usual)) : null;
+  const bonus = (game) => { const parts = files && isVex(season) ? globalThis.solarParts?.of(game.match, season, files(game.match)) : null; return parts ? Number(parts[game.own === game.red ? 'red' : 'blue'].bonus > 0) : null; };
+  const percent = (value) => Math.round(100 * value) + '%', few = (values) => values.length < 3 ? null : S.mean(values);
+  return [['Its score', (game) => game.own.score, one], ['Their score', (game) => game.other.score, one], ['Its partner adds', (game) => adds(game.partners), one], ['Its opponents add', (game) => adds(game.rivals), one],
+    ['Autonomous bonus', bonus, percent], ['Chance beforehand', (game) => game.chance, percent]]
+    .map(([label, read, format]) => { const [won, lost] = kinds.map((games) => few(games.map(read).filter(Number.isFinite))); return {label, won, lost, format}; }).filter((row) => row.won !== null && row.lost !== null);
+}
+const winLossBlock = (rows) => !rows.length ? '' : block('Wins and losses', '', '<div class="stat-table"><div class="table-wrap"><table><thead><tr><th scope="col"></th><th scope="col" class="numeric">When it wins</th><th scope="col" class="numeric">When it loses</th></tr></thead><tbody>' +
+  rows.map((row) => '<tr><td>' + row.label + '</td><td class="numeric"><b>' + row.format(row.won) + '</b></td><td class="numeric">' + row.format(row.lost) + '</td></tr>').join('') + '</tbody></table></div></div>');
 
 function teamStats({team, season, matches, board, teams, history, awp, progress, files}) {
   const ratings = ratingsOf(board);
@@ -392,7 +406,7 @@ function teamStats({team, season, matches, board, teams, history, awp, progress,
     (steps.length > 1 ? block('Points added by event', '', S.plots.addedTimeline([{number: team.number, steps, tone: 'sun'}], monthDay, (id) => shortEvent(names.get(id)))) : '') +
     (rated.length > 1 ? block('Skill over the season', '', S.plots.ratingTimeline(rated, monthDay, (entry) => shortEvent(entry.name))) : '') +
     alikeBlock(team.number, season, board, teams) +
-    block('Season splits', '', splits(own)) + (globalThis.solarResearch?.pastBlock(team.number, season) || '');
+    '<div class="insight-columns two">' + winLossBlock(winLoss(own, team.number, teams, season, files)) + block('Season splits', '', splits(own)) + '</div>' + (globalThis.solarResearch?.pastBlock(team.number, season) || '');
 }
 // Teams whose numbers look the most like this one's, for scouting ideas and fair comparisons.
 function alikeBlock(number, season, board, teams) {
@@ -583,6 +597,6 @@ function teamPeople({team, season, matches, board}) {
     block('Opponents', '', S.table(own.rivalList, columns(['Met', 'Record']), {id: 'rivals-' + team.number, sort: 'rating', down: true, limit: 12}));
 }
 
-globalThis.solarScouting = {worthSeeing, rosterTable, scheduleLuck, growth, lateness, teamAtEvent, ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
+globalThis.solarScouting = {worthSeeing, winLoss, rosterTable, scheduleLuck, growth, lateness, teamAtEvent, ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
   matchLine, skillsTotals, eventLines, ratingsOf, record, one, whole, share, signed, tile, block, autoText, teamColumn, monthDay, place};
 })();

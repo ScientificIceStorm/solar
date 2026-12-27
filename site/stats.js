@@ -329,7 +329,7 @@ function teamSeason(matches, number, {ratings = new Map(), top = new Set()} = {}
     red: record(games.filter((game) => game.own === game.red)), blue: record(games.filter((game) => game.own === game.blue)),
     close: record(games.filter((game) => game.margin <= 10)), big: record(games.filter((game) => game.margin >= 50)),
     top: record(games.filter((game) => game.rivals.some((name) => top.has(name)))),
-    recent: record(games.slice(-10)), bestStreak: best, streak: games.length ? {result: games.at(-1).result, length: streak} : null,
+    recent: record(games.slice(-10)), fresh: record(games.filter((game, at) => at < 3 || games[at - 3].match.event?.id !== game.match.event?.id)), after: record(games.filter((game, at) => games[at - 1]?.result === 'L' && games[at - 1].match.event?.id === game.match.event?.id)), bestStreak: best, streak: games.length ? {result: games.at(-1).result, length: streak} : null,
     favored: record(games.filter((game) => game.chance > .5)), underdog: record(games.filter((game) => game.chance !== null && game.chance < .5)),
     expected: forecast.length ? sum(forecast.map((game) => game.chance)) : null,
     actual: forecast.filter((game) => game.result === 'W').length, forecast: forecast.length,
