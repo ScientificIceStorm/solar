@@ -6,11 +6,12 @@ import {fileURLToPath} from 'node:url';
 
 const site = fileURLToPath(new URL('../site/', import.meta.url));
 
+// The number at the start gives every file a new link when it goes up.
 export function stamp(html, read) {
   return html.replace(/((?:href|src)=")(\/[\w./-]+\.(?:css|js))(?:\?v=[^"]*)?"/g, (link, start, path) => {
     const text = read(path);
     if (text === null) return link;
-    return start + path + '?v=' + createHash('sha256').update(text.replace(/\r/g, '')).digest('hex').slice(0, 10) + '"';
+    return start + path + '?v=' + createHash('sha256').update('2').update(text.replace(/\r/g, '')).digest('hex').slice(0, 10) + '"';
   });
 }
 

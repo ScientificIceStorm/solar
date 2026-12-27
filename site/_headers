@@ -1,10 +1,16 @@
 /*
   Referrer-Policy: strict-origin-when-cross-origin
 
-/sw.js
-  Cache-Control: no-cache
+# "private" keeps Cloudflare from telling browsers to hold on to these for hours. While a new version
+# spreads, a server can still answer with an old file, and that copy must not outlive a refresh.
+/*.js
+  Cache-Control: private, no-cache
+
+/*.css
+  Cache-Control: private, no-cache
 
 /scoutvision/assets/*
+  ! Cache-Control
   Cache-Control: public, max-age=86400
 
 /scoutvision/import/
