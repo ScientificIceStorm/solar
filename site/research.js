@@ -217,6 +217,39 @@ function facedBlock(number, season, matches, board) {
     '<div class="insight-columns two faced-games">' + (best.length ? '<div><h3>Best wins</h3><ul class="match-lines">' + best.map(line).join('') + '</ul></div>' : '') + (worst.length ? '<div><h3>Losses it should have won</h3><ul class="match-lines">' + worst.map(line).join('') + '</ul></div>' : '') + '</div>');
 }
 
+// ---- Seasons before this one ----
+// Each season is a request of its own, so they are only asked for on a click, one after another.
+function pastSummary(data, number) {
+  const own = S.teamSeason(data?.matches || [], number), events = new Map();
+  for (const game of own.games) events.set(game.match.event.id, [...(events.get(game.match.event.id) || []), game.match]);
+  if (!own.matches) return null;
+  const finishes = [...events.values()].map((matches) => S.alliances(S.played(matches)).find((entry) => entry.teams.includes(number))).filter(Boolean);
+  return {wins: own.wins, losses: own.losses, ties: own.ties, share: (own.wins + own.ties / 2) / own.matches, quals: own.quals, elims: own.elims, streak: own.bestStreak, events: events.size, titles: finishes.filter((entry) => entry.champion).length};
+}
+const olderSeasons = (season) => { const all = [...ui.season.options].map((option) => ({id: option.value, name: option.textContent})), at = all.findIndex(({id}) => String(id) === String(season)); return at < 0 ? [] : all.slice(at + 1, at + 4); };
+const pastBlock = (number, season) => leagueOf(season) !== 'vex' || !olderSeasons(season).length ? '' :
+  block('Past seasons', '', '<div data-past="' + escape(number) + '" data-season="' + escape(season) + '"><button type="button" class="solid-button" data-show-past>Show ' + (olderSeasons(season).length === 1 ? 'the season before' : 'the last ' + olderSeasons(season).length) + '</button></div>');
+async function showPast(holder) {
+  const number = holder.dataset.past, seasons = olderSeasons(holder.dataset.season), rows = [];
+  const draw = (more) => {
+    const played = rows.filter((row) => row.found), missing = rows.filter((row) => !row.found);
+    holder.innerHTML = (played.length ? S.table(played, [
+      {key: 'name', label: 'Season', text: true, sort: (row) => rows.indexOf(row), file: (row) => row.name, format: (row) => '<a class="event-link" href="' + escape(teamPath(number, row.id)) + '">' + escape(row.name) + '</a>'},
+      {key: 'record', label: 'Record', sort: (row) => row.found.wins, format: (row) => record(row.found)}, {key: 'share', label: 'Win %', sort: (row) => row.found.share, format: (row) => percent(row.found.share)},
+      {key: 'quals', label: 'Qualifications', sort: (row) => row.found.quals.wins, format: (row) => record(row.found.quals)}, {key: 'elims', label: 'Playoffs', sort: (row) => row.found.elims.wins, format: (row) => row.found.elims.matches ? record(row.found.elims) : '—'},
+      {key: 'events', label: 'Events', sort: (row) => row.found.events, format: (row) => count(row.found.events)}, {key: 'titles', label: 'Titles', title: 'Tournaments won', sort: (row) => row.found.titles, format: (row) => count(row.found.titles)}, {key: 'streak', label: 'Best streak', sort: (row) => row.found.streak, format: (row) => count(row.found.streak)},
+    ], {id: 'past-' + number, sort: 'name'}) : '') + (more ? '<p class="status">Loading ' + escape(more) + '…</p>' : [[missing.filter((row) => row.failed), 'could not load'], [missing.filter((row) => !row.failed), 'has no matches']].filter(([list]) => list.length).map(([list, says]) => '<p class="stat-note">' + list.map((row) => escape(row.name)).join(', ') + ': ' + (says === 'has no matches' ? 'no matches' : says) + '.</p>').join(''));
+  };
+  for (const season of seasons) {
+    draw(season.name);
+    const data = await api('team', {seasonId: season.id, number}).catch(() => null);
+    if (!holder.isConnected) return;
+    rows.push({...season, found: data && pastSummary(data, number), failed: !data});
+  }
+  draw();
+}
+globalThis.document?.addEventListener('click', (event) => { const button = event.target.closest?.('[data-show-past]'); if (button) showPast(button.parentElement); });
+
 // ---- Shared opponents ----
 // Teams that two or more of [numbers] have all played against, and how each did against them.
 function shared(found, numbers) {
@@ -511,5 +544,5 @@ function take(data) {
 
 const tabs = [['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['ranking', 'Your ranking'], ['events', 'Event finder'], ['notebook', 'Notebook']];
 const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, ranking, events: chooser, notebook})[tab](body, season, args);
-return {tabs, open, games, unfold, search, pairs, seenBy, faced, facedBlock, shared, sharedBlock, weigh, readWeights, packWeights, written, take, copy, STATS, PRESETS};
+return {tabs, open, games, unfold, search, pairs, seenBy, faced, facedBlock, pastBlock, pastSummary, shared, sharedBlock, weigh, readWeights, packWeights, written, take, copy, STATS, PRESETS};
 })();

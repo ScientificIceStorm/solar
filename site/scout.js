@@ -122,7 +122,7 @@ function build(holder, first) {
   const {event} = first, league = leagueOf(event.seasonId), sheet = SHEETS[league], book = load(event.sku), ATKEY = 'solar-scout-at';
   let state = first, mode = 'match', at = null, robot = null, pit = '', video = false, shownVideo = '', told = '';
   try { const last = JSON.parse(sessionStorage.getItem(ATKEY) || 'null'); if (last?.sku === event.sku) ({mode = 'match', at = null, robot = null, pit = '', video = false} = last); } catch {}
-  holder.innerHTML = '<div class="scout-given"></div><div class="tool-bar"><span class="picks" role="group" aria-label="What to note"><button type="button" data-mode="match">Matches</button><button type="button" data-mode="pit">Robots</button><button type="button" data-mode="plan">Shifts</button></span><span class="tool-actions"><button type="button" class="quiet-button" data-send title="A link that adds your notes to a teammate’s">Share with team</button><button type="button" class="quiet-button" data-clear>Clear</button></span></div>' +
+  holder.innerHTML = '<div class="scout-given"></div><div class="tool-bar"><span class="picks" role="group" aria-label="What to note"><button type="button" data-mode="match">Matches</button><button type="button" data-mode="pit">Robots</button><button type="button" data-mode="plan">Shifts</button></span><span class="tool-actions"><button type="button" class="quiet-button" data-pit-forms title="Every team on paper, to fill in by hand">Paper form</button><button type="button" class="quiet-button" data-send title="A link that adds your notes to a teammate’s">Share with team</button><button type="button" class="quiet-button" data-clear>Clear</button></span></div>' +
     '<div class="scout-shifts" hidden></div><div class="scout-sheet"><div class="scout-side"><div class="scout-at"></div><div class="scout-video"></div><div class="scout-facts"></div></div><div class="scout-form"></div></div><div class="scout-sum"></div>';
   const [given, where, screen, known, form, sum] = ['.scout-given', '.scout-at', '.scout-video', '.scout-facts', '.scout-form', '.scout-sum'].map((name) => holder.querySelector(name));
   const sent = /^#scout\/([\w-]{8,60000})$/.exec(location.hash), offered = sent && unpack(sent[1]);
@@ -159,6 +159,7 @@ function build(holder, first) {
     sheetNow.hidden = sum.hidden = mode === 'plan';
     shifts.hidden = mode !== 'plan';
     holder.querySelector('.tool-actions').hidden = mode === 'plan';
+    holder.querySelector('[data-pit-forms]').hidden = mode !== 'pit' || !teams().length;
     if (mode === 'plan') {
       drawVideo(null);
       if (!shifts.contains(document.activeElement) || !shifts.firstChild) globalThis.solarShifts.open(shifts, {event, games, noted: (match, number) => Boolean(entryOf(match, number)), go: (match, number) => { mode = 'match'; at = match; robot = number; draw(); }});
@@ -250,6 +251,7 @@ function build(holder, first) {
       if (next) robot = next.number; else { at = list[list.indexOf(match) + 1]?.id ?? at; robot = null; }
     } else if (data.pit) { const all = teams(); pit = all[all.indexOf(pit) + Number(data.pit)] || pit; }
     else if ('video' in data) video = !video;
+    else if ('pitForms' in data) { globalThis.solarShifts.paper(globalThis.solarShifts.pitForms(event, teams().map((number) => [number, nameOf(number)]))); return; }
     else if ('send' in data) { shareLink(button, location.origin + location.pathname + location.search + '#scout/' + pack(book), shortEvent(event.name) + ' scouting'); return; }
     else if ('clear' in data) { if (!confirm('Delete every scouting note for this event?')) return; Object.assign(book, empty()); store(event, book); }
     else if ('join' in data || 'skip' in data) {
@@ -276,5 +278,6 @@ function build(holder, first) {
     draw();
   };
 }
-return {open, ABLE, troubleText, store, load, join, pack, unpack, summary, teamsAt, teamBlock, eventsWith, columnsOf, notesOf, SHEETS};
+const sheetOf = (season) => ({sheet: SHEETS[leagueOf(season)], able: ABLE[leagueOf(season)]});
+return {open, sheetOf, ABLE, troubleText, store, load, join, pack, unpack, summary, teamsAt, teamBlock, eventsWith, columnsOf, notesOf, SHEETS};
 })();

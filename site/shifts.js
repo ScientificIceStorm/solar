@@ -51,7 +51,7 @@ function open(holder, {event, games, noted, go}) {
     const plan = assign(list, names, {length: Number(saved.length), own: saved.own}), jobs = plan.flatMap((game) => game.jobs), times = (name) => jobs.filter((job) => job.scout === name).length;
     const cell = (game, color, at) => { const robot = globalThis.solarStats.side(game.match, color)?.teams[at]?.number; if (!robot) return '<td></td>'; const job = game.jobs.find((entry) => entry.robot === robot); return '<td class="' + color + (only && job?.scout !== only ? ' other' : '') + '"><button type="button" data-job="' + escape(game.match.id) + '" data-robot-at="' + escape(robot) + '"><b>' + escape(robot) + '</b><small>' + (job ? escape(job.scout) + (noted(game.match, robot) ? ' ✓' : '') : robot === saved.own ? 'your robot' : '—') + '</small></button></td>'; };
     const most = Math.max(...list.map((game) => Math.max(...['red', 'blue'].map((color) => globalThis.solarStats.side(game.match, color)?.teams.length || 0)))), seats = Array.from({length: most}, (_, at) => at);
-    out.innerHTML = '<div class="tool-bar"><span class="picks" role="group" aria-label="Whose matches"><button type="button" data-only="" aria-pressed="' + !only + '">Everyone</button>' + names.map((name) => '<button type="button" data-only="' + escape(name) + '" aria-pressed="' + (name === only) + '">' + escape(name) + ' <small>' + times(name) + '</small></button>').join('') + '</span><span class="tool-actions"><button type="button" class="quiet-button" data-copy-plan>Copy</button><button type="button" class="quiet-button" data-print-plan>Print</button></span></div>' +
+    out.innerHTML = '<div class="tool-bar"><span class="picks" role="group" aria-label="Whose matches"><button type="button" data-only="" aria-pressed="' + !only + '">Everyone</button>' + names.map((name) => '<button type="button" data-only="' + escape(name) + '" aria-pressed="' + (name === only) + '">' + escape(name) + ' <small>' + times(name) + '</small></button>').join('') + '</span><span class="tool-actions"><button type="button" class="quiet-button" data-copy-plan>Copy</button><button type="button" class="quiet-button" data-forms title="A page for each scout to fill in by hand">Paper forms</button><button type="button" class="quiet-button" data-print-plan>Print</button></span></div>' +
       '<div class="table-wrap"><table class="shift-table"><thead><tr><th>Match</th>' + ['Red', 'Blue'].map((name) => '<th colspan="' + most + '">' + name + '</th>').join('') + '</tr></thead><tbody>' + plan.filter((game) => !only || game.jobs.some((job) => job.scout === only)).map((game) => '<tr><th scope="row">' + escape(shortMatch(game.match)) + '<small>' + escape(clock(game.match)) + '</small></th>' + ['red', 'blue'].map((color) => seats.map((at) => cell(game, color, at)).join('')).join('') + '</tr>').join('') + '</tbody></table></div>';
     out.plan = plan;
   }
@@ -66,7 +66,8 @@ function open(holder, {event, games, noted, go}) {
   holder.onclick = async (click) => {
     const button = click.target.closest('button');
     if (!button) return;
-    if ('only' in button.dataset) { only = button.dataset.only; draw(); }
+    if (button.matches('[data-forms]')) paper(matchForms(event, out.plan, only ? [only] : namesOf(saved.names)));
+    else if ('only' in button.dataset) { only = button.dataset.only; draw(); }
     else if (button.dataset.job) go(button.dataset.job, button.dataset.robotAt);
     else if (button.matches('[data-print-plan]')) printed(event, out.querySelector('.table-wrap').innerHTML, only);
     else if (button.matches('[data-copy-plan]')) {
@@ -76,6 +77,34 @@ function open(holder, {event, games, noted, go}) {
     }
   };
   draw();
+}
+// ---- On paper ----
+const scoutSheet = (event) => globalThis.solarScout.sheetOf(event.seasonId);
+const picksLine = (sheet) => sheet.filter(([, , kind]) => kind === 'pick').map(([, , , names, short]) => '<b>' + short + '</b> ' + names.map((name, at) => at + ' ' + name.toLowerCase()).join(', ')).join('. ');
+// A page for each scout: the robots they watch, with a box for everything the form on the site asks.
+function matchForms(event, plan, names) {
+  const {sheet} = scoutSheet(event);
+  return names.map((name) => {
+    const rows = plan.flatMap((game) => game.jobs.filter((job) => job.scout === name).map((job) => ({game, robot: job.robot, side: globalThis.solarStats.side(game.match, 'red')?.teams.some((team) => team.number === job.robot) ? 'Red' : 'Blue'})));
+    return !rows.length ? '' : '<section class="paper-form"><header><b>' + escape(name) + '</b> ' + escape(shortEvent(event.name)) + '<small>' + picksLine(sheet) + '</small></header><table><thead><tr><th>Match</th><th>Robot</th>' + sheet.map(([, , , , short]) => '<th>' + escape(short) + '</th>').join('') + '<th class="words">Notes</th></tr></thead><tbody>' +
+      rows.map(({game, robot, side}) => '<tr><td>' + escape(shortMatch(game.match)) + '</td><td><b>' + escape(robot) + '</b> ' + side + '</td>' + sheet.map(([, , kind]) => '<td>' + (kind === 'tick' ? '<i class="tick-box"></i>' : '') + '</td>').join('') + '<td></td></tr>').join('') + '</tbody></table></section>';
+  }).join('');
+}
+// Every team at the event with what to ask in the pits. [teams]: [[number, name]…].
+function pitForms(event, teams) {
+  const {able} = scoutSheet(event);
+  return '<section class="paper-form pit-form"><header><b>Robots</b> ' + escape(shortEvent(event.name)) + '</header><table><thead><tr><th>Team</th>' + able.map((name) => '<th>' + escape(name) + '</th>').join('') + '<th class="words">Notes</th></tr></thead><tbody>' +
+    teams.map(([number, name]) => '<tr><td><b>' + escape(number) + '</b> ' + escape(name) + '</td>' + able.map(() => '<td><i class="tick-box"></i></td>').join('') + '<td></td></tr>').join('') + '</tbody></table></section>';
+}
+function paper(html) {
+  document.querySelector('.match-sheets')?.remove();
+  const sheet = document.createElement('div');
+  sheet.className = 'match-sheets';
+  sheet.innerHTML = html;
+  document.body.append(sheet);
+  document.documentElement.classList.add('print-sheets');
+  addEventListener('afterprint', () => { document.documentElement.classList.remove('print-sheets'); sheet.remove(); }, {once: true});
+  print();
 }
 function printed(event, table, only) {
   document.querySelector('.match-sheets')?.remove();
@@ -87,5 +116,5 @@ function printed(event, table, only) {
   addEventListener('afterprint', () => { document.documentElement.classList.remove('print-sheets'); sheet.remove(); }, {once: true});
   print();
 }
-return {assign, namesOf, open};
+return {assign, namesOf, open, matchForms, pitForms, paper};
 })();

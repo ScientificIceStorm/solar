@@ -373,7 +373,7 @@ function teamStats({team, season, matches, board, teams, history, awp, progress,
     (steps.length > 1 ? block('Points added by event', '', S.plots.addedTimeline([{number: team.number, steps, tone: 'sun'}], monthDay, (id) => shortEvent(names.get(id)))) : '') +
     (rated.length > 1 ? block('Skill over the season', '', S.plots.ratingTimeline(rated, monthDay, (entry) => shortEvent(entry.name))) : '') +
     alikeBlock(team.number, season, board, teams) +
-    block('Season splits', '', splits(own));
+    block('Season splits', '', splits(own)) + (globalThis.solarResearch?.pastBlock(team.number, season) || '');
 }
 // Teams whose numbers look the most like this one's, for scouting ideas and fair comparisons.
 function alikeBlock(number, season, board, teams) {

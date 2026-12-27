@@ -85,3 +85,10 @@ test('pairs count only matches on the same side', () => {
   }
   assert.ok(R.pairs(found, {team: '1A'}).every((row) => row.teams[0] === '1A'));
 });
+test('a past season is summed up without practice, and an empty one is null', () => {
+  const match = (id, round, red, blue, sku = 1) => ({id, name: round + id, round, instance: 1, matchNumber: id, completed: true, event: {id: sku}, alliances: [{color: 'red', score: red, teams: [{id: 1, number: '1A'}, {id: 2, number: '2B'}]}, {color: 'blue', score: blue, teams: [{id: 3, number: '3C'}, {id: 4, number: '4D'}]}]});
+  const past = plain(R.pastSummary({matches: [match(1, 'practice', 9, 1), match(2, 'qualification', 30, 10), match(3, 'qualification', 5, 10), match(4, 'finals', 40, 20), match(5, 'qualification', 10, 10, 2)]}, '1A'));
+  assert.deepEqual([past.wins, past.losses, past.ties, past.events, past.titles, past.elims.wins], [2, 1, 1, 2, 1, 1]);
+  assert.equal(R.pastSummary({matches: []}, '1A'), null);
+  assert.equal(R.pastSummary(null, '1A'), null);
+});

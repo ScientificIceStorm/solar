@@ -120,3 +120,25 @@
   .shift-table td b{font-size:13.5px}
   .shift-table td small{max-width:19vw;overflow:hidden;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
 }
+/* Forms to fill in by hand, only ever on paper. */
+@media print{
+  .paper-form{break-after:page}
+  .paper-form:last-child{break-after:auto}
+  .paper-form header{font-size:13pt}
+  .paper-form header small{display:block;margin-top:1.5mm;font-size:8pt}
+  .paper-form header small b{font-weight:600}
+  .paper-form table{width:100%;border-collapse:collapse;font-size:9pt}
+  .paper-form :is(th,td){height:8.5mm;padding:0 1.5mm;border:.4pt solid #999;text-align:left;font-weight:400}
+  .paper-form th{height:auto;white-space:normal;padding-block:1.2mm;font-size:7.5pt;vertical-align:bottom}
+  .paper-form td:nth-child(-n+2){white-space:nowrap}
+  .pit-form td:first-child{max-width:46mm;overflow:hidden;text-overflow:ellipsis}
+  .paper-form .words{width:32%}
+  .pit-form .words{width:26%}
+  .shift-print .shift-table{font-size:9.5pt}
+  .shift-print .shift-table :is(th,td){padding:1.2mm 2mm 1.2mm 0;border-bottom:.4pt solid #bbb}
+  .shift-print .shift-table tbody th{font-size:10pt}
+  .shift-print .shift-table :is(th,td) small{display:inline;margin:0 0 0 1.6mm;font-size:9pt}
+  .shift-print .shift-table td button{display:inline;padding:0}
+  .paper-form tr{break-inside:avoid}
+  .tick-box{display:block;width:3.4mm;height:3.4mm;margin:auto;border:.6pt solid #000}
+}
