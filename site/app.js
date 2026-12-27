@@ -1802,7 +1802,9 @@ function renderEvent(data, loadExtras) {
     solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
     if (isVex(event.seasonId)) solarTools.breakdownFile(event.seasonId).then((data) => { breakdowns = data?.events?.[event.sku]; if (breakdowns) redraw(); });
   };
-  const upcoming = Boolean(event.start && new Date(event.start) > new Date());
+  // The morning of an event still belongs to the preview: it ends with the first score, not at midnight.
+  const over = () => Date.parse(event.end || event.start || '') + 864e5 < Date.now();
+  const upcoming = Boolean(event.start) && (new Date(event.start) > new Date() || !over() && !data.partial && !matches.some((match) => match.completed));
   const recf = isRecf(event.seasonId), ftc = isFtc(event.seasonId);
   const sections = [
     ...(upcoming ? [['roster', 'Teams'], ['stats', 'Preview']] : []),
@@ -1938,8 +1940,10 @@ function renderEvent(data, loadExtras) {
   const renderStats = () => {
     const html = !upcoming || matches.some((match) => match.completed)
       ? solarScouting.event({event, standings, matches, skills, board: board?.size ? board : null, trends, breakdowns}) : '';
+    const named = upcoming && ui.detail.querySelector('[data-section="stats"]'), name = html ? 'Stats' : 'Preview';
+    if (named && named.textContent !== name) named.textContent = name;
     if (html) return html;
-    if (upcoming) return solarScouting.preview({event, roster, board, teams: seasonTeams, trends});
+    if (upcoming || !over() && !data.partial) return solarScouting.preview({event, roster, board, teams: seasonTeams, trends});
     return data.partial ? skeletonTable(['', '', '', '', ''], 8) : '<p class="status">' + (Date.parse(event.end || '') + 864e5 < Date.now() ? 'No scored matches were posted for this event.' : 'Stats appear once the first match is scored.') + '</p>';
   };
   const markDisqualified = () => { if (!league && !data.partial) markDqs(matches, solarStats.disqualifications(matches, standings)); };
