@@ -515,7 +515,7 @@ function chooser(body, season) {
     if (!calendar) { out.innerHTML = skeletonTable(['', '', ''], 6); return; }
     const rows = listed(), visible = rows.slice(0, most);
     out.innerHTML = !rows.length ? status('No events fit.') : '<p class="stat-note">' + count(rows.length) + (rows.length === 1 ? ' event' : ' events') + '</p><ul class="event-choices">' + visible.map(({event, far}) => { const start = new Date(event.start), part = (wants) => escape(start.toLocaleDateString(undefined, {...wants, timeZone: 'UTC'})); return '<li><span class="event-day"><small>' + part({month: 'short'}) + '</small><b>' + part({day: 'numeric'}) + '</b></span><div>' + eventLink(event.sku, event.name, season) + '<small>' +
-      escape([L.levelOf(event), locationText({city: event.location?.city, region: event.location?.region || event.location?.country}), far === null ? '' : far < 10 ? 'close by' : away(far)].filter(Boolean).join(' · ')) + '</small></div><div class="event-field" data-field="' + escape(event.sku) + '">' + facts(event.sku) + '</div></li>'; }).join('') + '</ul>' + (rows.length > most ? '<button type="button" class="show-more" data-further>Show more <span>' + visible.length + ' of ' + count(rows.length) + '</span></button>' : '');
+      escape([L.levelOf(event), locationText({city: event.location?.city, region: event.location?.region || event.location?.country}), far === null ? '' : far < 10 ? 'close by' : away(far)].filter(Boolean).join(' · ')) + '</small><button type="button" class="versus-add" data-versus="' + escape(event.sku) + '" aria-pressed="' + against.has(event.sku) + '">Compare</button></div><div class="event-field" data-field="' + escape(event.sku) + '">' + facts(event.sku) + '</div></li>'; }).join('') + '</ul>' + (rows.length > most ? '<button type="button" class="show-more" data-further>Show more <span>' + visible.length + ' of ' + count(rows.length) + '</span></button>' : '');
     // Three at a time, so that the event service is never hurried.
     const waiting = visible.map(({event}) => event.sku).filter((sku) => !fields.get(sku));
     const next = async () => {
@@ -529,7 +529,18 @@ function chooser(body, season) {
     await Promise.all([next(), next(), next()]);
   }
   body.onchange = (event) => { const key = event.target.dataset?.choose; if (key) { saved[key] = event.target.value; most = STEP; write(FINDER, saved); show(); } };
-  body.onclick = (event) => { if (event.target.closest('[data-further]')) { most += STEP; show(); } };
+  // Up to four events can be put side by side.
+  const against = new Set(), tray = body.appendChild(Object.assign(document.createElement('div'), {className: 'versus-tray', hidden: true}));
+  body.onclick = (event) => {
+    if (event.target.closest('[data-further]')) { most += STEP; show(); return; }
+    const button = event.target.closest('[data-versus]');
+    if (!button) return;
+    const sku = button.dataset.versus;
+    if (against.has(sku)) against.delete(sku); else if (against.size < 4) against.add(sku); else return;
+    button.setAttribute('aria-pressed', String(against.has(sku)));
+    tray.hidden = !against.size;
+    tray.innerHTML = against.size > 1 ? '<a class="solid-button" href="/#tools/versus/' + [...against].map(encodeURIComponent).join('/') + '">Compare ' + against.size + ' events</a>' : '<span>Pick one more event</span>';
+  };
   controls();
   show();
   Promise.all([C.seasonBoard(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]).then(([ranks, events]) => { if (!body.isConnected) return; board = ranks; calendar = events || []; widen(); if (!body.contains(document.activeElement)) controls(); show(); });
@@ -641,8 +652,8 @@ function take(data) {
   return changed.size;
 }
 
-const tabs = [['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['grid', 'Head to head'], ['chain', 'Win chain'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['numbers', 'Numbers'], ['events', 'Event finder'], ['notebook', 'Notebook'], ['data', 'Downloads']];
-const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, grid: (...all) => globalThis.solarGrid.open(...all), chain: (...all) => globalThis.solarChain.open(...all), teams: teamList, ranking, numbers: (...all) => globalThis.solarNumbers.open(...all), events: chooser, notebook, data: (...all) => globalThis.solarDownloads.open(...all)})[tab](body, season, args);
+const tabs = [['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['grid', 'Head to head'], ['chain', 'Win chain'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['numbers', 'Numbers'], ['events', 'Event finder'], ['versus', 'Compare events'], ['notebook', 'Notebook'], ['data', 'Downloads']];
+const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, grid: (...all) => globalThis.solarGrid.open(...all), versus: (...all) => globalThis.solarEventCompare.open(...all), chain: (...all) => globalThis.solarChain.open(...all), teams: teamList, ranking, numbers: (...all) => globalThis.solarNumbers.open(...all), events: chooser, notebook, data: (...all) => globalThis.solarDownloads.open(...all)})[tab](body, season, args);
 // The newest event of a team: its record there and how far it got ('' when no playoffs were played).
 function lastEvent(found, number) {
   const all = found?.byTeam.get(number) || [], dated = all.filter((game) => game.at), last = dated.length ? dated.reduce((a, b) => b.at > a.at ? b : a) : null;

@@ -195,6 +195,13 @@
 .event-choices .event-day :is(small,b){display:block}
 .event-choices .event-link{font-size:18px;letter-spacing:-.02em}
 .event-choices li>div>small{display:block;margin-top:4px;color:var(--s-muted);font-size:14px}
+.event-choices .versus-add{margin:10px 0 0;padding:6px 14px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-sub);font:inherit;font-size:13px;font-weight:550;transition:background .2s,color .2s}
+.event-choices .versus-add:hover{color:var(--s-ink)}
+.event-choices .versus-add[aria-pressed=true]{background:var(--s-ink);color:var(--s-bg)}
+.versus-tray{position:sticky;bottom:24px;z-index:8;width:max-content;margin:18px auto 0;animation:page-in .3s var(--s-ease)}
+.versus-tray[hidden]{display:none}
+@media(max-width:760px){.versus-tray{bottom:calc(84px + env(safe-area-inset-bottom))}}
+.versus-tray span{display:block;padding:12px 22px;border-radius:999px;background:var(--s-ink);color:var(--s-bg);font-size:14px;font-weight:550}
 .event-choices .event-day small{color:var(--s-muted);font-size:12px}
 .event-field{display:grid;align-content:center;min-height:66px}
 .named-field .team-field:has(>small:empty){margin-bottom:-25px}
