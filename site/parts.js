@@ -49,9 +49,10 @@ function shares(rows, pull = 1) {
 }
 
 // Two bars for every part: [first] and [second] are lists of sides.
-function versus(first, second, names, league) {
-  const rows = PARTS[league].map(([key, label]) => ({label, values: [first, second].map((sides) => S.mean(sides.map((side) => side[key])))})).filter(({values}) => values.some((value) => value >= .05)), most = Math.max(...rows.flatMap((row) => row.values));
-  const totals = [first, second].map((sides) => S.mean(sides.map((side) => S.sum(PARTS[league].map(([key]) => side[key])))));
+const versus = (first, second, names, league) => bars([first, second].map((sides) => PARTS[league].map(([key]) => S.mean(sides.map((side) => side[key])))), names, league);
+function bars(means, names, league) {
+  const rows = PARTS[league].map(([, label], at) => ({label, values: means.map((list) => list[at])})).filter(({values}) => values.some((value) => value >= .05)), most = Math.max(...rows.flatMap((row) => row.values));
+  const totals = means.map((list) => S.sum(list));
   return '<div class="part-key"><span><i></i>' + names[0] + '</span><span><i class="second"></i>' + names[1] + '</span></div><table class="part-rows"><tbody>' + rows.map(({label, values}) => '<tr><th scope="row">' + label + '</th><td class="part-bars">' +
     values.map((value, index) => '<i' + (index ? ' class="second"' : '') + ' style="width:' + (100 * value / most).toFixed(2) + '%"></i>').join('') + '</td>' + values.map((value) => '<td>' + value.toFixed(1) + '</td>').join('') + '</tr>').join('') +
     '</tbody><tfoot><tr><th scope="row">Total</th><td></td>' + totals.map((value) => '<td>' + value.toFixed(1) + '</td>').join('') + '</tr></tfoot></table>';
@@ -112,5 +113,17 @@ function ftcRows(match) {
   return [row('Leaving and parking', 'autonomous', (side) => side.leave), row('Hive tips', 'autonomous', (side) => side.autoHive, (side) => side.autoTips), row('Hive tips', 'driving', (side) => side.hive, (side) => side.tips),
     row('Flowers', '', (side) => side.flower), row('Garden', '', (side) => side.garden), row('Parked', '5 each', (side) => side.park, robots(2)), row('Opponents’ fouls', '', (side) => side.fouls, (side) => side.minors + side.majors)];
 }
-return {of, shares, eventBlock, teamBlock, ftcRows, robotShares, PARTS};
+// The whole season (scripts/season-parts.mjs): winners next to losers, how often having more of something wins,
+// and what scores of each size are made of.
+function seasonBlock(file, season) {
+  const C = globalThis.solarScouting, league = leagueOf(season), parts = PARTS[league];
+  if (!parts || !file?.edges || file.keys.join() !== parts.map(([key]) => key).join()) return '';
+  const label = (key) => parts.find(([own]) => own === key)[1], edges = file.edges.filter((edge) => edge.uneven >= 100).map((edge) => ({...edge, share: edge.won / edge.uneven})).sort((a, b) => b.share - a.share);
+  const matter = parts.map((_, at) => at).filter((at) => file.bands.some((band) => band.parts[at] >= .5)), head = (name) => '<th scope="col">' + name + '</th>';
+  return '<div class="stat-pair">' + C.block('Where the points came from', '', bars([file.winners, file.losers], ['Winners', 'Losers'], league) + '<p class="stat-note">' + file.matches.toLocaleString('en-US') + ' matches at ' + file.events + ' events</p>') +
+    C.block('How often the side with more won', '', '<table class="part-rows part-wins"><tbody>' + edges.map((edge) => '<tr title="' + edge.won.toLocaleString('en-US') + ' of ' + edge.uneven.toLocaleString('en-US') + ' matches where one side had more"><th scope="row">' + label(edge.key) + '</th><td class="part-bars"><i style="width:' + (100 * edge.share).toFixed(1) + '%"></i></td><td>' + Math.round(100 * edge.share) + '%</td></tr>').join('') + '</tbody></table>') + '</div>' +
+    C.block('What scores are made of', 'Average points from each part.', '<div class="table-wrap"><table class="part-bands"><thead><tr>' + head('Score') + matter.map((at) => head(parts[at][1])).join('') + head('Alliances') + '</tr></thead><tbody>' +
+      file.bands.map((band) => { const most = Math.max(...matter.map((at) => band.parts[at])); return '<tr><th scope="row">' + band.from + '–' + band.to + '</th>' + matter.map((at) => '<td' + (band.parts[at] === most ? ' class="most"' : '') + '>' + band.parts[at].toFixed(1) + '</td>').join('') + '<td>' + band.sides.toLocaleString('en-US') + '</td></tr>'; }).join('') + '</tbody></table></div>');
+}
+return {of, shares, seasonBlock, eventBlock, teamBlock, ftcRows, robotShares, PARTS};
 })();

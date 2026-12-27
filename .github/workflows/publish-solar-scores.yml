@@ -93,6 +93,11 @@ jobs:
             [ -f "$RUNNER_TEMP/solar-public/streams/$season.json" ] || cp "site/data/streams/$season.json" "$RUNNER_TEMP/solar-public/streams/" || true
             node scripts/find-linked-streams.mjs "$RUNNER_TEMP/solar-public" "$season" "$RUNNER_TEMP/solar-public/streams/$season.json"
           done
+      # What wins matches this season, from the points FTC posts for each part of a match.
+      - name: Work out what wins FTC matches
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node scripts/season-parts.mjs 702026 "$RUNNER_TEMP/solar-public/ftc/702026" "$RUNNER_TEMP/solar-public/parts/702026.json"
       - uses: actions/cache/save@v4
         if: always() && steps.calculate.outcome != 'skipped'
         with:
@@ -101,8 +106,8 @@ jobs:
       - name: Publish the verified data
         working-directory: ${{ runner.temp }}/solar-public
         run: |
-          mkdir -p streams recf ftc && touch streams/.keep recf/.keep ftc/.keep
-          git add -- recf ftc streams seasons.json events openskill ratings skills trends team-stats form odds progress
+          mkdir -p streams recf ftc parts && touch streams/.keep recf/.keep ftc/.keep parts/.keep
+          git add -- recf ftc streams parts seasons.json events openskill ratings skills trends team-stats form odds progress
           if git diff --cached --quiet; then
             exit 0
           fi

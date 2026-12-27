@@ -62,3 +62,12 @@
 .part-rows tfoot th,.part-rows tfoot td{border:0;font-weight:600}
 .part-tiles{margin-top:16px}
 @media(max-width:560px){.part-rows th{width:34%;padding-right:12px;white-space:normal;font-size:14px}.part-rows td:not(.part-bars){min-width:38px;padding-left:8px}}
+.part-wins tbody tr:last-child>*{border-color:var(--s-line)}
+.part-rows.part-wins td:last-child{color:var(--s-ink)}
+.part-bands{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.part-bands :is(th,td){padding:10px 0 10px 18px;border-bottom:1px solid var(--s-line);font-weight:400;text-align:right;white-space:nowrap}
+.part-bands :is(th,td):first-child{padding-left:0;text-align:left}
+.part-bands thead th{color:var(--s-muted);font-size:13.5px}
+.part-bands .most{font-weight:600}
+.part-bands td:last-child{color:var(--s-muted)}
+.part-bands tbody tr:last-child>*{border:0}

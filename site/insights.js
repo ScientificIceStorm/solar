@@ -87,7 +87,7 @@ function weekly(weeks) {
 }
 
 // ---- Scoring ----
-function scoring({trends, season}) {
+function scoring({trends, season, parts}) {
   const {histogram: h, totals: t, spread, rounds, calibration} = trends;
   const lookup = '<form class="calculator" data-calculator="score"><label>Alliance score <input type="number" name="score" min="0" max="999" step="1" inputmode="numeric" placeholder="' + whole(spread.score[75]) + '"></label>' +
     '<output>Type a score.</output></form>';
@@ -97,6 +97,7 @@ function scoring({trends, season}) {
       block('Chance of winning by score', '', P.winCurve(h.winning, h.losing, h.step, {width: h.step, least: 20})) + '</div>' +
     '<div class="stat-pair">' + block('Winning margins', '', margins(h.margin, h.step, t.marginMedian)) +
       block('Prediction accuracy', '', reliability(calibration)) + '</div>' +
+    (solarParts.seasonBlock(parts, season)) +
     block('By round', '', S.table(rounds.map((row, index) => ({...row, index})), [
       {key: 'index', label: 'Round', text: true, sort: (row) => row.index, format: (row) => row.round === 'semifinals' && isFtc(season) ? 'Playoffs' : roundNames[row.round] || escape(row.round)},
       {key: 'matches', label: 'Matches', format: (row) => count(row.matches)}, {key: 'average', label: 'Avg score', format: (row) => one(row.average)},
@@ -289,13 +290,14 @@ function open(root, {season, tab, args = []}) {
   const own = tabs.filter(([key]) => key !== 'skills' || !isFtc(season)), known = own.some(([key]) => key === tab) ? tab : 'overview';
   const fresh = !state || state.root !== root || state.season !== season || !root.querySelector('.insight-tabs');
   if (fresh) {
-    state = {root, season, trends: undefined, board: undefined, teams: undefined, calendar: undefined, progress: undefined};
+    state = {root, season, trends: undefined, parts: undefined, board: undefined, teams: undefined, calendar: undefined, progress: undefined};
     root.innerHTML = '<div class="detail-toolbar insight-tabs"><div class="detail-tabs" role="group" aria-label="Insights"><span class="nav-indicator" aria-hidden="true"></span>' +
       own.map(([key, label]) => '<button type="button" data-insight="' + key + '">' + label + '</button>').join('') + '</div></div><div class="stats-page" id="insightBody"></div>';
     state.indicator = wireSlidingIndicator(root.querySelector('.detail-tabs'), 'button', '[aria-pressed="true"]', false);
     const mine = state;
     const got = (key) => (value) => { mine[key] = value ?? null; if (state === mine) draw(); };
     C.seasonFile('trends', season).then(got('trends'));
+    if (!isRecf(season)) C.seasonFile('parts', season).then(got('parts'));
     C.seasonBoard(season).then(got('board'));
     C.seasonTeams(season).then(got('teams'));
     C.seasonProgress(season).then(got('progress'));
