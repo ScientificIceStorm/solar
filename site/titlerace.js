@@ -58,21 +58,26 @@ function standing(race, at, title) {
   if (title < 1e-9) return last?.round === 'Playoff' ? 'Out' : last ? 'Out in the ' + (ROUND[last.round] || 'round of ' + last.spots) : 'Out';
   return next ? 'Plays ' + next.name.replace(/^(QF|SF|R\d+) #(\d+)-\d+$/, '$1 $2').replace(/^Final #\d+-(\d+)$/, 'final $1') : 'Waiting';
 }
-function block(event, matches, {standings = [], board, mine}) {
-  if (!board?.size || !(Date.parse(event.end || event.start) > Date.now() - 2 * 864e5)) return '';
+// Every alliance with its chances while the playoffs are on, best first; null before and after.
+function current(event, matches, {standings = [], board}) {
+  if (!board?.size || !(Date.parse(event.end || event.start) > Date.now() - 2 * 864e5)) return null;
   const race = read(matches), M = globalThis.solarMatchday;
-  if (!race) return '';
+  if (!race) return null;
   const ftc = isFtc(event.seasonId), {chanceOf} = M.judge(standings, board, ftc), chance = (a, b) => chanceOf(race.alliances[a].teams, race.alliances[b].teams);
   // A second final says so too.
   const long = M.longFinal(event) || !race.double && race.games.filter((game) => game.round === 'Final').length > 1;
   const now = odds(race, chance, long), start = odds(race, chance, long, []);
-  if (over(now) || !whole(now)) return '';
-  const best = Math.max(...now.map((row) => row.title)), text = M.chanceText;
-  const rows = race.alliances.map((side, at) => ({...side, ...now[at], start: start[at].title, moved: now[at].title - start[at].title, where: standing(race, at, now[at].title)})).sort((a, b) => b.title - a.title || b.start - a.start);
+  if (over(now) || !whole(now)) return null;
+  return race.alliances.map((side, at) => ({...side, ...now[at], start: start[at].title, moved: now[at].title - start[at].title, where: standing(race, at, now[at].title)})).sort((a, b) => b.title - a.title || b.start - a.start);
+}
+function block(event, matches, {standings, board, mine}) {
+  const rows = current(event, matches, {standings, board}), text = globalThis.solarMatchday.chanceText;
+  if (!rows) return '';
+  const best = Math.max(...rows.map((row) => row.title));
   const move = (row) => { const by = Math.round(100 * row.moved); return by ? '<span class="' + (by > 0 ? 'up' : 'down') + '">' + (by > 0 ? '▲ ' : '▼ ') + Math.abs(by) + '</span>' : '='; };
   return C.block('Title race', '', '<div class="table-wrap"><table class="planner title-race"><thead><tr><th scope="col">Seed</th><th scope="col">Alliance</th><th scope="col">Now</th><th scope="col" class="numeric">Final</th><th scope="col" class="numeric" title="Next to its chance before the playoffs, in percentage points">Change</th><th scope="col">Wins it all</th></tr></thead><tbody>' + rows.map((row) =>
     '<tr class="' + [row.teams.includes(mine) && 'own', row.title < 1e-9 && 'gone'].filter(Boolean).join(' ') + '"><td>' + row.seed + '</td><td>' + row.teams.map((number) => teamLink(number, event.seasonId)).join(' ') + '</td><td>' + row.where.replace(/^(Out)( in .+)$/, '$1<span class="hide-narrow">$2</span>').replace(/^Plays /, '<span class="hide-narrow">Plays </span>') + '</td><td class="numeric">' + (row.title < 1e-9 && row.final < 1e-9 ? '—' : row.final > 1 - 1e-9 ? 'In' : text(row.final)) + '</td><td class="numeric">' + move(row) + '</td>' +
     '<td class="title-odds">' + (row.title < 1e-9 ? '<b>—</b>' : '<i style="width:' + (62 * row.title / best).toFixed(1) + '%"></i><b>' + text(row.title) + '</b>') + '</td></tr>').join('') + '</tbody></table></div>');
 }
-return {read, odds, block, twoWins, standing};
+return {read, odds, current, block, twoWins, standing};
 })();

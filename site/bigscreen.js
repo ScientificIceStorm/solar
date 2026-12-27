@@ -39,13 +39,24 @@ function show() {
 // As many teams as fit, turning the page every few seconds.
 function table() {
   const holder = open.querySelector('.big-standings'), rows = [...data.standings].filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank), own = globalThis.solarProfile?.team;
+  // While the playoffs are on, who is likely to win.
+  const race = globalThis.solarTitleRace.current(data.event, data.matches, data)?.filter((entry) => entry.title > 1e-9);
+  if (race) {
+    open.classList.remove('alone');
+    holder.innerHTML = '<h3>Wins it all</h3><table><tbody>' + race.slice(0, 8).map((entry) => '<tr' + (entry.teams.includes(own) ? ' class="own"' : '') + '><td>' + entry.seed + '</td><th scope="row">' + entry.teams.map(escape).join(' ') + '</th><td><small>' + escape(entry.where.replace('Plays ', '')) + '</small></td><td>' + globalThis.solarMatchday.chanceText(entry.title) + '</td></tr>').join('') + '</tbody></table>';
+    return;
+  }
   if (!rows.length) { holder.innerHTML = ''; open.classList.add('alone'); return; }
   open.classList.remove('alone');
   const unit = parseFloat(getComputedStyle(open).fontSize), fits = Math.max(5, Math.floor((holder.clientHeight - unit * 2.6) / (unit * 2.15))), pages = Math.ceil(rows.length / fits), page = open.page % pages, part = rows.slice(page * fits, (page + 1) * fits), usual = isVex(data.event.seasonId) ? 'WP' : 'RP';
   holder.innerHTML = '<h3>Standings' + (pages > 1 ? '<span>' + (page + 1) + ' of ' + pages + '</span>' : '') + '</h3><table><tbody>' + part.map((row) => '<tr' + (row.team.number === own ? ' class="own"' : '') + '><td>' + row.rank + '</td><th scope="row">' + escape(row.team.number) + '</th><td>' + row.wins + '–' + row.losses + (row.ties ? '–' + row.ties : '') + '</td><td>' + (Number.isFinite(row.wp) && row.wp >= 0 ? escape(row.wp) + ' <small>' + usual + '</small>' : '') + '</td></tr>').join('') + '</tbody></table>';
 }
+let ranks;
+const withRanks = (found) => found.board?.size ? found : {...found, board: ranks || found.board};
 function start(found) {
-  data = found;
+  data = withRanks(found);
+  // Opened from a page that did not need the season's rankings: team names and odds come with them.
+  if (!data.board?.size) globalThis.solarScouting.seasonBoard(found.event.seasonId).then((board) => { ranks = board; if (board && data?.event.sku === found.event.sku) { data = withRanks(data); show(); } }, () => {});
   if (open) return;
   open = document.createElement('div');
   open.className = 'big-screen';
@@ -96,6 +107,6 @@ function overlay({event, matches}) {
   document.body.append(bar);
 }
 // New results of the event that is on the screen.
-function update(found) { if (overlaid) overlay(found); if (open && data?.event.sku === found.event.sku) { data = found; show(); } }
+function update(found) { if (overlaid) overlay(found); if (open && data?.event.sku === found.event.sku) { data = withRanks(found); show(); } }
 return {start, update, order};
 })();
