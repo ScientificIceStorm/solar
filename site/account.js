@@ -114,7 +114,7 @@
       const own = M.teamMatches(found, team, board), next = own.length ? M.nextMatch(own) : null, row = data?.standings?.find((entry) => entry.team.number === team), left = own.filter((entry) => !entry.done).length;
       const names = (numbers) => numbers.map((number) => teamLink(number, season)).join(' ');
       body = heading(row?.rank > 0 ? '#' + row.rank + ' of ' + data.standings.length + ', ' + C.record(row) : '') +
-        (next ? '<div class="stats stat-tiles">' + tile('Next match', escape(next.match.name), '', M.until(next.time)) + (next.chance === null ? '' : tile('Chance to win', percent(next.chance))) + tile('With', names(next.partners) || '—') + tile('Against', names(next.rivals) || '—') + tile('Still to play', left) + '</div>' : own.length ? '<p class="stat-read">All matches played.</p>' : '');
+        (next ? '<div class="stats stat-tiles">' + tile('Next match', next.match.name, '', M.until(next.time)) + (next.chance === null ? '' : tile('Chance to win', percent(next.chance))) + '<span><small>With</small><b>' + (names(next.partners) || '—') + '</b></span>' + '<span><small>Against</small><b>' + (names(next.rivals) || '—') + '</b></span>' + tile('Still to play', left) + '</div>' : own.length ? '<p class="stat-read">All matches played.</p>' : '');
       if (own.length) body += '<p class="my-links"><a class="more-link" href="/event/' + encodeURIComponent(first.sku) + '?season=' + season + '#myteam">Your day at this event</a> <a class="more-link" href="/event/' + encodeURIComponent(first.sku) + '?season=' + season + '#watch">Watch</a></p>';
     }
     if (!body || !/stat-tiles|stat-read/.test(body)) {
@@ -225,11 +225,22 @@
   }
 
   // Events near home that you have not signed up for.
-  async function close({info, season, team, ...mine}) {
+  async function close({info, season, team, board, ...mine}) {
     const [calendar, planned] = await Promise.all([mine.calendar, mine.upcoming]), going = new Set((planned || []).map((event) => event.sku));
     const events = A.nearby(calendar, info.location, {grade: info.grade}).filter((event) => !going.has(event.sku) && Date.parse(event.start) > Date.now()).slice(0, 8);
     if (!events.length) return '';
-    return block('Events near you', 'Next 10 weeks', '<ol class="team-list events my-near">' + events.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([event.away, S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region})].filter(Boolean).join(' · ')) + '</small><b>' + escape(dateRange(event).replace(/, \d{4}$/, '')) + '</b></li>').join('') + '</ol>');
+    // Who has signed up so far, and how it would go if this team did too.
+    const rows = await Promise.all(events.map(async (event) => {
+      const numbers = (await Promise.race([rosterOf(event.sku), new Promise((done) => setTimeout(done, 7000, []))])).map((entry) => entry.number), own = numbers.length ? M.outlook({...event, seasonId: Number(season)}, [...new Set([...numbers, team])], board)?.get(team) : null;
+      return {event, teams: numbers.length, own, top: numbers.filter((number) => board?.get(number)?.rank <= 100).length};
+    }));
+    return block('Events near you', 'Next 10 weeks. Your chances if you sign up, against the teams signed up so far', S.table(rows, [
+      {key: 'event', label: 'Event', text: true, className: 'stat-event', sort: (row) => row.event.name, format: (row) => eventLink(row.event.sku, row.event.name, season) + '<small>' + escape([S.eventLevel(row.event.name) === 'Tournament' ? '' : S.eventLevel(row.event.name), locationText({city: row.event.location?.city, region: row.event.location?.region})].filter(Boolean).join(' · ')) + '</small>'},
+      {key: 'date', label: 'Date', sort: (row) => Date.parse(row.event.start), format: (row) => escape(dateRange(row.event).replace(/, \d{4}$/, ''))}, {key: 'away', label: 'Away', sort: (row) => row.event.miles, format: (row) => escape(row.event.away)},
+      {key: 'teams', label: 'Teams', format: (row) => row.teams ? count(row.teams) : '—'}, {key: 'top', label: 'Top 100', title: 'Teams in the season’s top 100', format: (row) => row.teams ? String(row.top) : '—'},
+      {key: 'seed', label: 'Likely seed', sort: (row) => row.own?.mid ?? null, format: (row) => row.own ? M.span(row.own) : '—'}, {key: 'picked', label: 'Playoffs', sort: (row) => row.own?.picked ?? null, format: (row) => row.own ? M.likely(row.own.picked) : '—'},
+      {key: 'title', label: 'Wins it', sort: (row) => row.own?.title ?? null, format: (row) => row.own ? '<b>' + M.likely(row.own.title) + '</b>' : '—'},
+    ], {id: 'near-' + season + team, sort: 'date'}));
   }
   async function analyses({team}) {
     const response = await fetch('/api/scoutvision/matches?team=' + encodeURIComponent(team), {signal: AbortSignal.timeout(15000)}).catch(() => null), rows = response?.ok ? (await response.json()).matches || [] : [];

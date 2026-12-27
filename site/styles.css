@@ -695,8 +695,6 @@ dialog[open]::backdrop{opacity:1}
 .work-list div>b{font-size:20px;font-weight:500;text-align:right}
 .work-list p{grid-column:2/-1;margin:2px 0 0;color:var(--s-muted);font-size:13.5px;text-align:right}
 .work-list p b{color:var(--s-ink);font-weight:600}
-.my-near{columns:2;column-gap:clamp(40px,5vw,96px)}
-.my-near li{break-inside:avoid}
 .my-pick{max-width:640px}
 .team-picks button{display:grid;grid-template-columns:86px minmax(0,1fr) auto;align-items:baseline;gap:10px;width:100%;padding:13px 14px;border:0;border-radius:14px;background:none;color:var(--s-ink);font:inherit;text-align:left}
 .team-picks button:is(:hover,:focus-visible){background:var(--s-chip)}
@@ -710,7 +708,6 @@ dialog[open]::backdrop{opacity:1}
   .work-list>div{grid-template-columns:minmax(0,1fr) auto}
   .work-list svg{grid-column:1/-1;grid-row:2}
   .work-list p{grid-column:1/-1;text-align:left}
-  .my-near{columns:1}
 }
 .my-page td .favorite-button.small{margin:-6px 0 -6px 6px;padding:2px 6px;background:none;color:var(--s-sun)}
 
