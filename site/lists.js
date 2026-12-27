@@ -293,7 +293,7 @@ document.documentElement.addEventListener('pointerleave', () => { clearTimeout(l
 // ---- Search from anywhere ----
 // Pages worth reaching by name.
 const PAGES = [['World Skills rankings', '/#skills'], ['Team rankings', '/#teams'], ['Season insights', '/#insights'], ['Scoring trends', '/#insights/scoring'], ['Event statistics', '/#insights/events'], ['Skills calculator', '/#insights/skills'],
-  ['Regions', '/#insights/regions'], ['Season records', '/#insights/records'], ['Compare teams', '/#insights/compare'], ['Match predictor', '/#insights/predict'], ['Events', '/#events'], ['Event map', '/#map']];
+  ['Regions', '/#insights/regions'], ['Season records', '/#insights/records'], ['Awards', '/#insights/awards'], ['Compare teams', '/#insights/compare'], ['Match predictor', '/#insights/predict'], ['Events', '/#events'], ['Event map', '/#map']];
 async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5} = {}) {
   const text = query.trim().toLowerCase();
   const [board, high, middle, calendar] = await Promise.all([C.seasonBoard(season), ...['High School', 'Middle School'].map((gradeLevel) => recentApi('skills', {seasonId: season, gradeLevel}, 10).catch(() => [])), recentApi('events', {seasonId: season}, 10).catch(() => null)]);

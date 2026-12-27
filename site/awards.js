@@ -1,0 +1,77 @@
+// Insights, Awards tab: who has won what this season, the championship spots teams earned with it, and how
+// strong the teams that win each award are. From awards/<season>.json (scripts/find-awards.mjs).
+globalThis.solarAwards = (() => {
+const S = globalThis.solarStats;
+const count = (value) => Number(value || 0).toLocaleString('en-US');
+// Excellence is judged for each grade; for a team it is the same award.
+const baseOf = (title) => title.replace(/, (?:High School|Middle School|Blended)$/i, '');
+const topAward = (season) => isFtc(season) ? 'Inspire Award' : 'Excellence Award';
+function kindOf(title, season) {
+  const name = baseOf(title);
+  if (/^(tournament champions?|winning alliance|division winner|division champions?)$/i.test(name)) return 'champion';
+  if (/^(tournament finalists?|finalist alliance|division finalists?)$/i.test(name)) return 'finalist';
+  if (/semi-?finalist/i.test(name) && !/dean/i.test(name)) return 'semifinalist';
+  if (/skills|solo match/i.test(name)) return /champion|winner|1st/i.test(name) ? 'skills' : 'other';
+  return name === topAward(season) ? 'top' : 'judged';
+}
+// Every win as one row: {sku, day, title, kind, teams, spots}.
+function open(file, season) {
+  if (!file?.events) return null;
+  const wins = [];
+  for (const [sku, [day, rows]] of Object.entries(file.events)) for (const [title, teams, spots] of rows) wins.push({sku, day, title: baseOf(file.titles[title]), kind: kindOf(file.titles[title], season), teams, spots: (spots || []).map((at) => file.spots[at])});
+  return {wins, events: Object.keys(file.events).length};
+}
+// Number → how often it won each kind, with its newest win.
+function byTeam(wins) {
+  const teams = new Map();
+  for (const win of wins) for (const number of win.teams) {
+    if (!teams.has(number)) teams.set(number, {number, all: 0, champion: 0, finalist: 0, semifinalist: 0, top: 0, skills: 0, judged: 0, other: 0, last: win});
+    const row = teams.get(number);
+    row.all++; row[win.kind]++;
+    if (win.day > row.last.day) row.last = win;
+  }
+  return [...teams.values()];
+}
+// What each spot was earned with: one row for each team and championship, its first win.
+function spotRows(wins) {
+  const rows = new Map();
+  for (const win of [...wins].sort((a, b) => a.day < b.day ? -1 : 1)) for (const spot of win.spots) for (const number of win.teams) { const key = number + '|' + spot; if (!rows.has(key)) rows.set(key, {number, spot, win}); }
+  return [...rows.values()];
+}
+
+const chosen = {title: '', region: '', season: 0};
+function tab(root, state) {
+  const {season, board, calendar} = state, C = globalThis.solarScouting;
+  if (chosen.season !== season) Object.assign(chosen, {title: '', region: '', season});
+  if (state.awards === undefined) state.awards = null, C.seasonFile('awards', season).then((file) => { state.awards = open(file, season) || false; if (root.isConnected && state.tab === 'awards') tab(root, state); });
+  if (!state.awards || board === undefined || calendar === undefined) {
+    root.innerHTML = state.awards === false ? '<p class="status">No awards have been collected for this season.</p>' : skeletonTable(['', '', '', ''], 8);
+    return;
+  }
+  const names = new Map((calendar || []).map((event) => [event.sku, event.name])), row = (number) => board?.get(number), home = (number) => row(number)?.eventRegion || row(number)?.region || row(number)?.country || '';
+  const day = (value) => new Date(value + 'T00:00:00Z').toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'}), where = (win) => eventLink(win.sku, names.get(win.sku) || win.sku, season);
+  const all = state.awards.wins, titles = new Map(), regions = new Set();
+  for (const win of all) { titles.set(win.title, (titles.get(win.title) || 0) + 1); for (const number of win.teams) if (home(number)) regions.add(home(number)); }
+  const wins = all.filter((win) => !chosen.title || win.title === chosen.title), inRegion = (entry) => !chosen.region || home(entry.number) === chosen.region, teams = byTeam(wins).filter(inRegion), spots = spotRows(wins).filter(inRegion);
+  const option = (value, label, on) => '<option value="' + escape(value) + '"' + (on ? ' selected' : '') + '>' + escape(label) + '</option>', top = topAward(season).replace(' Award', '');
+  const numeric = (key, label, title) => ({key, label, title, format: (entry) => entry[key] ? count(entry[key]) : '—'}), rank = {key: 'rank', label: 'Solar rank', low: true, sort: (entry) => row(entry.number)?.rank ?? null, format: (entry) => row(entry.number)?.rank ? '#' + count(row(entry.number).rank) : '—'};
+  const last = {key: 'last', label: 'Latest', text: true, className: 'stat-event', sort: (entry) => entry.last.day, format: (entry) => where(entry.last) + '<small>' + (chosen.title ? '' : escape(entry.last.title) + ', ') + day(entry.last.day) + '</small>'};
+  const some = (key) => teams.some((entry) => entry[key]);
+  const who = [...titles].filter(([, given]) => given >= 5).map(([title, given]) => {
+    const own = all.filter((win) => win.title === title), numbers = [...new Set(own.flatMap((win) => win.teams))], scores = numbers.map((number) => row(number)?.score).filter(Number.isFinite), first = numbers.filter((number) => row(number)?.rank <= 100).length;
+    return {title, given, teams: numbers.length, score: scores.length ? S.quantile(scores.sort((a, b) => a - b), .5) : null, first};
+  });
+  root.innerHTML = '<div class="toolbar"><select data-award="title" aria-label="Award">' + option('', 'All awards', !chosen.title) + [...titles].sort((a, b) => b[1] - a[1]).map(([title]) => option(title, title, title === chosen.title)).join('') + '</select><select data-award="region" aria-label="Region">' + option('', 'All regions', !chosen.region) +
+      [...regions].sort((a, b) => a.localeCompare(b)).map((name) => option(name, name, name === chosen.region)).join('') + '</select><span class="count">' + count(state.awards.events) + ' events</span></div>' +
+    (teams.length ? C.block(chosen.title ? 'Who has won it' : 'Most awards', '', S.table(teams, [C.teamColumn(season), {key: 'all', label: chosen.title ? 'Times' : 'Awards', format: (entry) => count(entry.all)},
+      ...(chosen.title ? [] : [numeric('champion', 'Champion', 'Won the event'), ...(some('finalist') ? [numeric('finalist', 'Finalist')] : []), numeric('top', top, 'The highest judged award'), ...(some('skills') ? [numeric('skills', isRecf(season) ? 'Solo' : 'Skills', 'Best score at the event')] : []), numeric('judged', 'Judged', 'Other judged awards')]), rank, last],
+      {id: 'awards-' + season + chosen.title + chosen.region, sort: 'all', down: true, limit: 25})) : '<p class="status">Nobody from here has won it yet.</p>') +
+    (spots.length ? C.block('Championship spots earned', '', S.table(spots, [C.teamColumn(season), {key: 'spot', label: 'Spot at', text: true, format: (entry) => escape(entry.spot)}, {key: 'title', label: 'Earned with', text: true, sort: (entry) => entry.win.title, format: (entry) => escape(entry.win.title)},
+      {key: 'event', label: 'Event', text: true, className: 'stat-event', sort: (entry) => names.get(entry.win.sku) || '', format: (entry) => where(entry.win)}, {key: 'day', label: 'Date', sort: (entry) => entry.win.day, format: (entry) => day(entry.win.day)}],
+      {id: 'spots-' + season + chosen.title + chosen.region, sort: 'day', down: true, limit: 15})) : '') +
+    (chosen.title || chosen.region || who.length < 3 ? '' : C.block('How strong the winners are', '', S.table(who, [{key: 'title', label: 'Award', text: true, format: (entry) => '<b>' + escape(entry.title) + '</b>'}, {key: 'given', label: 'Events', format: (entry) => count(entry.given)}, {key: 'teams', label: 'Different teams', format: (entry) => count(entry.teams)},
+      {key: 'score', label: 'Middle Solar score', title: 'Half of its winners are stronger than this, half weaker', format: (entry) => C.one(entry.score)}, {key: 'first', label: 'Won by the top 100', title: 'Teams in the Solar top 100 that have won it', format: (entry) => count(entry.first)}], {id: 'award-strength-' + season, sort: 'score', down: true})));
+  root.onchange = (change) => { const key = change.target.dataset.award; if (!key) return; chosen[key] = change.target.value; tab(root, state); };
+}
+return {tab, open, byTeam, spotRows, kindOf};
+})();

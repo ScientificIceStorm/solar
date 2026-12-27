@@ -9,7 +9,7 @@ const day = (value) => new Date(value).toLocaleDateString('en-US', {month: 'shor
 const roundNames = {qualification: 'Qualifications', round32: 'Round of 32', round16: 'Round of 16', quarterfinals: 'Quarterfinals', semifinals: 'Semifinals', finals: 'Finals'};
 const none = (text) => '<p class="status">' + text + '</p>';
 
-const tabs = [['overview', 'Overview'], ['scoring', 'Scoring'], ['events', 'Events'], ['skills', 'Skills'], ['regions', 'Regions'],
+const tabs = [['overview', 'Overview'], ['scoring', 'Scoring'], ['events', 'Events'], ['skills', 'Skills'], ['awards', 'Awards'], ['regions', 'Regions'],
   ['records', 'Records'], ['explore', 'Explore'], ['compare', 'Compare teams'], ['predict', 'Match predictor']];
 
 // ---- Shared pieces ----
@@ -316,6 +316,8 @@ function draw(animate = false) {
   const body = state.root.querySelector('#insightBody');
   if (!body) return;
   const {tab, trends} = state;
+  if (tab === 'awards') { globalThis.solarAwards.tab(body, state); if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); } return; }
+  body.onchange = null;
   if (tab === 'explore') {
     globalThis.solarExplore.open(body, state);
     return;
