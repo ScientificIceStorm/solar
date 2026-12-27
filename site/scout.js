@@ -265,5 +265,5 @@ function build(holder, first) {
     draw();
   };
 }
-return {open, load, join, pack, unpack, summary, teamsAt, teamBlock, eventsWith, columnsOf, notesOf, SHEETS};
+return {open, ABLE, troubleText, store, load, join, pack, unpack, summary, teamsAt, teamBlock, eventsWith, columnsOf, notesOf, SHEETS};
 })();

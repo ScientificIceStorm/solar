@@ -150,6 +150,7 @@ Future<(int, DateTime, int)> _publishSeasonNumbers(
   await write('team-stats/$season.json', trends['teams']!);
   await write('form/$season.json', trends['form']!);
   await write('odds/$season.json', trends['odds']!);
+  await write('matches/$season.json', trends['matches']!);
   await write('progress/$season.json', trends['progress']!);
   return (scored.length, latestMatch, rows.length);
 }

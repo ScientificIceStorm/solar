@@ -121,6 +121,17 @@ void main() {
     expect(calibration.fold<int>(0, (sum, row) => sum + (row['matches'] as int)), 1);
   });
 
+  test('every match is kept in short, with the chance it had', () {
+    final short = result['matches']!, teams = (short['teams'] as List).cast<String>();
+    final played = ((short['events'] as Map)['RE-V5RC-26-0007'] as List).cast<List>();
+    expect(played.first.sublist(3, 5), [60, 40]);
+    expect([for (final place in played.first[1] as List) teams[place as int]], ['1A', '2A']);
+    expect(played.first[5], isNull, reason: 'nobody had played yet');
+    expect(played.first[0], 'Q1');
+    expect([for (final match in played.take(2)) match[6]], [1, 1], reason: 'numbers count on from the match before');
+    expect(played[1][7], 360, reason: 'six minutes later');
+  });
+
   test('the same lead decides more matches in FTC', () {
     int second(int season) {
       final built = solarTrends(

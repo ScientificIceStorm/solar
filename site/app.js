@@ -2474,7 +2474,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     (team.teamName ? '<p class="team-name">' + escape(team.teamName) + '</p>' : '') + '<p>' +
     escape([team.organization, locationText(team.location)].filter(Boolean).join(' · ')) + '</p>' +
     '<div class="detail-actions"><button type="button" class="quiet-button" data-share>Share</button><button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button></div></div>' +
-    '<p class="team-tools"><a href="/#insights/compare/' + encodeURIComponent(team.number) + '">Compare with another team</a><a href="/#insights/predict/' + encodeURIComponent(team.number) + '">Predict a match</a></p>' +
+    '<p class="team-tools"><a href="/#insights/compare/' + encodeURIComponent(team.number) + '">Compare with another team</a><a href="/#insights/predict/' + encodeURIComponent(team.number) + '">Predict a match</a><a href="/#tools/matches/' + encodeURIComponent(team.number) + '">Search its matches</a></p>' +
     '<section class="panel" id="officialStats"><div class="detail-toolbar"><h2>Season</h2><select id="teamSeason" aria-label="Season"></select></div>' +
     '<div class="stats season-stats">' + slot('solar', 'Solar rank') + (isFtc(season) ? '' : slot('skills', isRecf(season) ? 'Solo rank' : 'Skills rank')) + headline + '</div>' +
     '<details class="more-stats"><summary>More stats</summary><div class="stats">' + ratings +
@@ -2499,7 +2499,13 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   renderTeamUpcoming($('teamUpcomingList'), events, false, true);
   const honors = $('teamAwards'), club = $('teamClub');
   if (!isFtc(season)) solarScouting.seasonBoard(season).then((board) => { if (club.isConnected) club.innerHTML = solarClubs.teamLine(team.number, season, board); });
-  solarAwards.season(season).then((data) => { if (data && honors.isConnected) honors.innerHTML = solarAwards.teamBlock(team.number, season, data, allEvents); });
+  solarAwards.season(season).then(async (data) => {
+    if (!data) return;
+    // While the team's results are still loading, the season's calendar knows the events' names.
+    const named = new Set([...allEvents.values()].map((event) => event.sku));
+    const calendar = data.wins.some((win) => win.teams.includes(team.number) && !named.has(win.sku)) ? await recentApi('events', {seasonId: season}, 10).catch(() => []) : [];
+    if (honors.isConnected) honors.innerHTML = solarAwards.teamBlock(team.number, season, data, new Map([...calendar.map((event) => [event.id, event]), ...allEvents]));
+  });
   if (eventCards.length) wireTeamTabs({team, season, matches, events: eventRows, byEvent, partial});
   populateTeamSeasons($('teamSeason'), season);
   $('retryTeamResults')?.addEventListener('click', () => loadDetail('team', team.number));

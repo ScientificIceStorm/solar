@@ -10,7 +10,8 @@ import 'package:solar_v6/solar_v6.dart';
 ///
 /// Returns 'trends' (totals, spreads, weeks, records and one short row per event), 'teams' (one
 /// short row per team), 'form' (what each team adds to a score now), 'progress' (the same after
-/// each of its events) and 'odds' (every match's chance beforehand), kept apart because most pages need only some of them.
+/// each of its events), 'odds' (every match's chance beforehand) and 'matches' (every match in short), kept apart
+/// because most pages need only some of them.
 Map<String, Map<String, Object?>> solarTrends({
   required int season,
   required List<EventSummary> events,
@@ -344,6 +345,7 @@ Map<String, Map<String, Object?>> solarTrends({
     },
     'form': {'season': season, ...form.toJson(strengths)},
     'odds': {'season': season, 'red': _packedOdds(matches)},
+    'matches': {'season': season, ..._packedMatches(matches)},
     'progress': () {
       // Teams as event index, day index, value in thousandths, event index, …
       final events = {for (final path in progress.values) ...path.keys}.toList()..sort();
@@ -368,8 +370,36 @@ Map<String, Map<String, Object?>> solarTrends({
   };
 }
 
+/// Every match in short, by event: name ('Q12' for a qualifier), the teams of each side as places in
+/// 'teams', the score, red's chance in percent (null when nobody could tell), then its number and the
+/// second it started, both counted from the match before it (null when no start was posted), and its
+/// division when that is not the first.
+Map<String, Object?> _packedMatches(List<_Played> matches) {
+  final teams = <String, int>{}, events = <String, List<Object?>>{};
+  final last = <String, (int, int)>{};
+  int place(String team) => teams.putIfAbsent(team, () => teams.length);
+  for (final match in matches) {
+    if (match.event.sku.isEmpty) continue;
+    final (id, second) = last[match.event.sku] ?? (0, 0);
+    final started = match.started == null ? null : match.started!.millisecondsSinceEpoch ~/ 1000;
+    last[match.event.sku] = (match.id, started ?? second);
+    events.putIfAbsent(match.event.sku, () => []).add([
+      match.name.replaceFirst(RegExp(r'^Qualifier #?'), 'Q'),
+      [for (final team in match.red) place(team)],
+      [for (final team in match.blue) place(team)],
+      match.redScore,
+      match.blueScore,
+      match.redChance == null ? null : (100 * match.redChance!).round(),
+      match.id - id,
+      started == null ? null : started - second,
+      if (match.division != 1) match.division,
+    ]);
+  }
+  return {'teams': teams.keys.toList(), 'events': events};
+}
+
 class _Played {
-  _Played._(this.id, this.event, this.name, this.round, this.division, this.at, this.red,
+  _Played._(this.id, this.event, this.name, this.round, this.division, this.at, this.started, this.red,
       this.blue, this.redScore, this.blueScore, this.redOut, this.blueOut);
 
   static _Played? from(Map<String, Object?> row, Map<int, EventSummary> events) {
@@ -390,7 +420,7 @@ class _Played {
         alliance.teams.isNotEmpty &&
         alliance.teams.every((team) => alliance.disqualifiedTeamIds.contains(team.id));
     return _Played._(match.id, event, match.name, match.round.label, match.division.id, at,
-        numbers(red), numbers(blue), red.score, blue.score, out(red), out(blue));
+        match.started, numbers(red), numbers(blue), red.score, blue.score, out(red), out(blue));
   }
 
   final int id;
@@ -399,6 +429,7 @@ class _Played {
   final String round;
   final int division;
   final DateTime at;
+  final DateTime? started;
   final List<String> red;
   final List<String> blue;
   final int redScore;

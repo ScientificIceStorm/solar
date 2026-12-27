@@ -90,7 +90,8 @@ function compare(body, state, animate) {
     (chosen.length < 2 ? none('Choose two to four teams.') + (board ? '<p class="stat-note">Try <a class="text-link" data-try href="/#insights/compare">the two best teams of the season</a>.</p>' : '') : (board ? '' : skeletonTable(['', '', ''], 8)) +
       (known.length === 2 && known.every((team) => skillOf(board, team.number)) ? headline(known, board) : '') +
       (known.length ? block('Side by side', '', '<div class="stat-table compare-table"><div class="table-wrap"><table><thead><tr><th scope="col"></th>' + rows.map((team) => '<th scope="col" class="numeric">' + teamLink(team.number, season) + '</th>').join('') + '</tr></thead><tbody>' + MEASURES.map(cells).join('') + '</tbody></table></div></div>') : '') +
-      growth(rows, state.progress) + overlay(rows) + meetings(rows, season));
+      growth(rows, state.progress) + overlay(rows) + meetings(rows, season) + '<div class="shared-rivals"></div>');
+  if (chosen.length > 1) globalThis.solarResearch?.sharedBlock(body.querySelector('.shared-rivals'), chosen, season, board);
   if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
   const choose = (teamsNow) => { state.args = teamsNow; address('compare', teamsNow); compare(body, state); };
   wireFields(body, board, (slot, value) => { const next = [...chosen]; if (value) next[slot] = value; else next.splice(slot, 1); document.activeElement?.blur(); choose(next.filter(Boolean)); });
@@ -495,8 +496,10 @@ async function matchReport({summary, more, open, jump}, match, {season, event, s
   summary.onclick = (click) => { const button = click.target.closest('[data-jump]'); if (button) jump(found.video, Number(button.dataset.jump)); };
   draw();
   if (!looked) breakdownOf(match, event, season).catch(() => null).then((result) => { found = result; looked = true; update(); });
-  [board, teams] = await Promise.all([C.seasonBoard(season), C.seasonTeams(season), C.seasonFile('trends', season),
-    // Away from the event's own page, its standings are asked for as well.
+  // Away from the event's own page, its standings are asked for as well; the season's numbers do not wait for them.
+  [board, teams] = await Promise.all([C.seasonBoard(season), C.seasonTeams(season)]);
+  update();
+  await Promise.all([C.seasonFile('trends', season),
     standings || !event?.sku ? null : recentApi('event', {sku: event.sku, ...(match.division?.id == null ? {} : {division: match.division.id})}).then((data) => { standings = data.standings; }, () => {})]);
   update();
 }
@@ -509,5 +512,5 @@ function matchCard(match, about) {
   return matchReport({summary: $('matchSummary'), more: $('matchMore'), open: () => dialog.open}, match, about);
 }
 
-globalThis.solarTools = {compare, predict, simulate, stakes, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, matchReport, matchTitle, breakdownRows, breakdownFile, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
+globalThis.solarTools = {compare, predict, simulate, stakes, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, matchReport, matchTitle, breakdownRows, breakdownFile, field, wireFields, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
 })();

@@ -682,6 +682,6 @@ function wire(document) {
 
 globalThis.solarStats = {winnerOf, sum, mean, median, inOrder, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
   autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, powerOf, openForm, formOf, openOdds, setChances, pointsAdded, openProgress, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
-  table, wire, rowPlaces, glideRows, csv, sheet, download, saveFile};
+  table, forget: (id) => tables.delete(id), wire, rowPlaces, glideRows, csv, sheet, download, saveFile};
 if (globalThis.document) wire(document);
 })();
