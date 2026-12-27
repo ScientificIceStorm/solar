@@ -52,6 +52,10 @@ function teamBlock(number, season, data, events) {
     (list.length > 3 ? '<details class="record-more"><summary>Show ' + (list.length - 3) + ' more</summary><ol class="award-lines">' + list.slice(3).join('') + '</ol></details>' : ''));
 }
 
+// Spots nobody earned go to the best Skills teams of the region: [rows] of one grade without a spot yet, in line.
+const inLine = (rows, region, qualified) => rows.filter((row) => (row.eventRegion || row.region) === region && row.combinedScore > 0 && !qualified.has(row.teamNumber)).sort((a, b) => a.rank - b.rank).map((row, at) => ({...row, number: row.teamNumber, line: at + 1}));
+const GRADES = ['High School', 'Middle School'];
+
 const chosen = {title: '', region: '', season: 0};
 function tab(root, state) {
   const {season, board, calendar} = state, C = globalThis.solarScouting;
@@ -74,17 +78,27 @@ function tab(root, state) {
     const own = all.filter((win) => win.title === title), numbers = [...new Set(own.flatMap((win) => win.teams))], scores = numbers.map((number) => row(number)?.score).filter(Number.isFinite), first = numbers.filter((number) => row(number)?.rank <= 100).length;
     return {title, given, teams: numbers.length, score: scores.length ? S.quantile(scores.sort((a, b) => a - b), .5) : null, first};
   });
-  root.innerHTML = '<div class="toolbar"><select data-award="title" aria-label="Award">' + option('', 'All awards', !chosen.title) + [...titles].sort((a, b) => b[1] - a[1]).map(([title]) => option(title, title, title === chosen.title)).join('') + '</select><select data-award="region" aria-label="Region">' + option('', 'All regions', !chosen.region) +
-      [...regions].sort((a, b) => a.localeCompare(b)).map((name) => option(name, name, name === chosen.region)).join('') + '</select><span class="count">' + count(state.awards.events) + ' events</span></div>' +
-    (teams.length ? C.block(chosen.title ? 'Who has won it' : 'Most awards', '', S.table(teams, [C.teamColumn(season), {key: 'all', label: chosen.title ? 'Times' : 'Awards', format: (entry) => count(entry.all)},
+  const winners = (teams.length ? C.block(chosen.title ? 'Who has won it' : 'Most awards', '', S.table(teams, [C.teamColumn(season), {key: 'all', label: chosen.title ? 'Times' : 'Awards', format: (entry) => count(entry.all)},
       ...(chosen.title ? [] : [numeric('champion', 'Champion', 'Won the event'), ...(some('finalist') ? [numeric('finalist', 'Finalist')] : []), numeric('top', top, 'The highest judged award'), ...(some('skills') ? [numeric('skills', isRecf(season) ? 'Solo' : 'Skills', 'Best score at the event')] : []), numeric('judged', 'Judged', 'Other judged awards')]), rank, last],
-      {id: 'awards-' + season + chosen.title + chosen.region, sort: 'all', down: true, limit: 25})) : '<p class="status">Nobody from here has won it yet.</p>') +
-    (spots.length ? C.block('Championship spots earned', '', S.table(spots, [C.teamColumn(season), {key: 'spot', label: 'Spot at', text: true, format: (entry) => escape(entry.spot)}, {key: 'title', label: 'Earned with', text: true, sort: (entry) => entry.win.title, format: (entry) => escape(entry.win.title)},
+      {id: 'awards-' + season + chosen.title + chosen.region, sort: 'all', down: true, limit: chosen.region ? 10 : 25})) : '<p class="status">Nobody from here has won it yet.</p>'),
+    qualified = (spots.length ? C.block('Championship spots earned', '', S.table(spots, [C.teamColumn(season), {key: 'spot', label: 'Spot at', text: true, format: (entry) => escape(entry.spot)}, {key: 'title', label: 'Earned with', text: true, sort: (entry) => entry.win.title, format: (entry) => escape(entry.win.title)},
       {key: 'event', label: 'Event', text: true, className: 'stat-event', sort: (entry) => names.get(entry.win.sku) || '', format: (entry) => where(entry.win)}, {key: 'day', label: 'Date', sort: (entry) => entry.win.day, format: (entry) => day(entry.win.day)}],
       {id: 'spots-' + season + chosen.title + chosen.region, sort: 'day', down: true, limit: 15})) : '') +
+    (chosen.region && !isFtc(season) ? '<div data-in-line></div>' : '');
+  root.innerHTML = '<div class="toolbar"><select data-award="title" aria-label="Award">' + option('', 'All awards', !chosen.title) + [...titles].sort((a, b) => b[1] - a[1]).map(([title]) => option(title, title, title === chosen.title)).join('') + '</select><select data-award="region" aria-label="Region">' + option('', 'All regions', !chosen.region) +
+      [...regions].sort((a, b) => a.localeCompare(b)).map((name) => option(name, name, name === chosen.region)).join('') + '</select><span class="count">' + count(state.awards.events) + ' events</span></div>' +
+    (chosen.region ? qualified + winners : winners + qualified) +
     (chosen.title || chosen.region || who.length < 3 ? '' : C.block('How strong the winners are', '', S.table(who, [{key: 'title', label: 'Award', text: true, format: (entry) => '<b>' + escape(entry.title) + '</b>'}, {key: 'given', label: 'Events', format: (entry) => count(entry.given)}, {key: 'teams', label: 'Different teams', format: (entry) => count(entry.teams)},
       {key: 'score', label: 'Middle Solar score', title: 'Half of its winners are stronger than this, half weaker', format: (entry) => C.one(entry.score)}, {key: 'first', label: 'Won by the top 100', title: 'Teams in the Solar top 100 that have won it', format: (entry) => count(entry.first)}], {id: 'award-strength-' + season, sort: 'score', down: true})));
+  const line = root.querySelector('[data-in-line]'), region = chosen.region;
+  if (line) Promise.all(GRADES.map((gradeLevel) => recentApi('skills', {seasonId: season, gradeLevel}, 10).catch(() => []))).then((lists) => {
+    if (!line.isConnected) return;
+    const word = isRecf(season) ? 'Solo' : 'Skills';
+    line.innerHTML = lists.map((rows, at) => { const next = inLine(rows, region, state.awards.spots); return next.length ? C.block('Next by ' + word + ', ' + GRADES[at], '', S.table(next, [{key: 'line', label: '', low: true, className: 'rank', format: (entry) => String(entry.line)}, {...C.teamColumn(season), format: (entry) => teamLink(entry.number, season) + '<small>' + escape(entry.teamName || '') + '</small>'},
+      {key: 'combinedScore', label: word, format: (entry) => '<b>' + entry.combinedScore + '</b>'}, {key: 'driverScore', label: 'Driver', format: (entry) => count(entry.driverScore)}, {key: 'programmingScore', label: 'Autonomous', format: (entry) => count(entry.programmingScore)},
+      {key: 'rank', label: 'World rank', low: true, format: (entry) => '#' + count(entry.rank)}, rank], {id: 'line-' + season + region + at, sort: 'line', limit: 15})) : ''; }).join('');
+  });
   root.onchange = (change) => { const key = change.target.dataset.award; if (!key) return; chosen[key] = change.target.value; tab(root, state); };
 }
-return {tab, season: seasonOf, teamBlock, open, byTeam, spotRows, kindOf};
+return {tab, inLine, season: seasonOf, teamBlock, open, byTeam, spotRows, kindOf};
 })();

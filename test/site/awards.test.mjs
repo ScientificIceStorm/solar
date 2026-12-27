@@ -35,3 +35,7 @@ test('wins are counted by kind for each team, and a spot once', () => {
   assert.deepEqual([...A.spotRows(wins)].map((row) => row.number + row.win.title).sort(), ['1ATournament Champions', '2BTournament Champions']);
   assert.deepEqual([A.kindOf('Inspire Award', 702026), A.kindOf('Inspire Award', 204), A.kindOf('Winning Alliance', 702026), A.kindOf('Dean’s List Semi-Finalist', 702026)], ['top', 'judged', 'champion', 'judged']);
 });
+test('the line for leftover spots skips qualified teams and other regions', () => {
+  const row = (teamNumber, rank, combinedScore, eventRegion = 'Indiana') => ({teamNumber, rank, combinedScore, eventRegion});
+  assert.deepEqual([...A.inLine([row('C', 9, 80), row('A', 2, 200), row('B', 5, 150), row('D', 6, 140, 'Ohio'), row('E', 20, 0)], 'Indiana', new Map([['A', []]]))].map((entry) => entry.line + entry.number), ['1B', '2C']);
+});
