@@ -89,6 +89,7 @@
   // ---- Overview ----
   function overview(panel, mine, still) {
     part(panel, still, () => nextEvent(mine), 5);
+    part(panel, still, () => sinceLast(mine), 2);
     if (mine.early || mine.events.some((event) => Date.parse(event.start) > Date.now())) part(panel, still, () => laterEvents(mine), 4);
     const now = document.createElement('div');
     now.innerHTML = tiles(mine);
@@ -108,6 +109,10 @@
   }
 
   const rosterOf = (sku) => recentApi('event', {sku, roster: 1}, 30).then((rows) => Array.isArray(rows) ? rows : [], () => []);
+  async function sinceLast({team, season, board, upcoming}) {
+    const [first] = (await upcoming) || [], teams = first ? (await rosterOf(first.sku)).map((entry) => entry.number) : [];
+    return globalThis.solarSince.block({season, board, teams: [team, ...(globalThis.solarProfile?.favorites?.teams || []).filter((number) => number !== team)], next: first ? {sku: first.sku, name: first.name, teams} : null});
+  }
   const isOn = (event) => { const left = L.daysAway(event); return left === 'On now'; };
   const eventLine = (event) => [dateRange(event), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ');
   // The next event: the match about to start when it is on, or the whole event played out in advance.
