@@ -859,3 +859,6 @@ dialog[open]::backdrop{opacity:1}
 .sheet-links li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px}
 .sheet-links b{grid-column:1/-1;font-weight:600}
 .sheet-links code{padding:12px 16px;border-radius:14px;background:var(--s-chip);font:500 13px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.calendar-links{display:flex;flex-wrap:wrap;gap:2px}
+.calendar-links a{text-decoration:none}
+@media(max-width:760px){.calendar-links{margin-left:-14px}}

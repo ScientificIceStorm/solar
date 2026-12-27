@@ -1016,6 +1016,12 @@ function teamLink(number, season) {
     ? '<a class="team-link' + (number && number === globalThis.solarProfile?.team ? ' mine' : '') + '" href="' + teamPath(number, season) + '">' + text + '</a>' : text;
 }
 
+// A calendar to follow once: events a team signs up for later appear in it by themselves.
+function teamCalendars(number, season) {
+  const feed = 'webcal://' + location.host + '/api/calendar/' + encodeURIComponent(number) + '.ics?seasonId=' + encodeURIComponent(season);
+  return '<span class="calendar-links"><a class="quiet-button" href="' + escape(feed) + '" title="Also for Outlook. New events appear by themselves">Follow in Apple Calendar</a><a class="quiet-button" href="https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(feed) + '" target="_blank" rel="noopener" title="New events appear by themselves">Google Calendar</a></span>';
+}
+
 // "Harbor Havoc: VEX V5 Robotics Competition Override (HS)" → "Harbor Havoc · HS". The part every event
 // shares goes; a tail that names one grade level stays as a tag, since both grades often share a name.
 function shortEvent(name) {
@@ -1711,8 +1717,9 @@ async function loadTeamDetail(code, season, id) {
     if (saved && data !== saved) { ui.detail.style.minHeight = ui.detail.offsetHeight + 'px'; setTimeout(() => { ui.detail.style.minHeight = ''; }, 2500); }
     renderTeam(data, season, {partial, failed});
     const schedule = $('teamUpcomingList');
-    upcomingRequest.then((events) => {
+    Promise.all([upcomingRequest, initialize()]).then(([events]) => {
       if (id !== detailId || !schedule.isConnected) return;
+      schedule.closest('.upcoming-panel').hidden = !isNewestSeason(season);
       const combined = new Map((data.events || []).map(event => [event.id, event]));
       for (const event of events || []) combined.set(event.id, event);
       renderTeamUpcoming(schedule, [...combined.values()], events === null);
@@ -2537,7 +2544,8 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
 }
 
 // Seasons are listed newest first.
-const isNewestSeason = (season) => String(season) === ui.season.options[0]?.value;
+// Until the seasons are here, the one asked for counts as the newest.
+const isNewestSeason = (season) => !seasonsReady || String(season) === ui.season.options[0]?.value;
 function renderTeam(data, season, {partial = false, failed = false} = {}) {
   teamReplayObserver?.disconnect();
   const {team, events = [], skill, matches = []} = data;
@@ -2594,7 +2602,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     '</div></details></section>' +
     '<div id="teamClub"></div><div class="stats-page" id="teamAwards"></div>' +
     (partial && matches.length && !isNewestSeason(season) ? '<p class="stat-note late-note">Some events are missing from this season.</p>' : '') +
-    '<section class="panel upcoming-panel"' + (isNewestSeason(season) ? '' : ' hidden') + '><div class="detail-toolbar"><h2>Upcoming events</h2></div>' +
+    '<section class="panel upcoming-panel"' + (isNewestSeason(season) ? '' : ' hidden') + '><div class="detail-toolbar"><h2>Upcoming events</h2>' + teamCalendars(team.number, season) + '</div>' +
     '<div id="teamUpcomingList" aria-live="polite"></div></section>' +
     (eventCards.length ? '<div class="detail-toolbar"><div class="detail-tabs" id="teamTabs" role="group" aria-label="Team sections">' +
       '<span class="nav-indicator" aria-hidden="true"></span>' + teamTabs.map(([key, label]) => '<button type="button" data-team-tab="' + key +

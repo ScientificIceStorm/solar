@@ -763,6 +763,33 @@ function sheetRows(kind, data) {
       ...(match.completed ? [red?.score, blue?.score, red?.score === blue?.score ? 'tie' : red?.score > blue?.score ? 'red' : 'blue'] : ['', '', ''])];
   })];
 }
+// A team's events as a calendar a phone can follow: /api/calendar/1698Z.ics?seasonId=204. New events turn up by themselves.
+const calendarText = (value) => String(value ?? '').replace(/[\\;,]/g, (mark) => '\\' + mark).replace(/\s*\r?\n\s*/g, ' ');
+// Lines longer than 75 bytes go on in the next one, after a space.
+const foldLine = (line) => { const out = ['']; let size = 0; for (const letter of line) { const own = new TextEncoder().encode(letter).length; if (size + own > 73) { out.push(' '); size = 1; } out[out.length - 1] += letter; size += own; } return out.join('\r\n'); };
+function teamCalendar(number, events, origin) {
+  const day = (value, more = 0) => { const at = new Date(String(value).slice(0, 10) + 'T00:00:00Z'); at.setUTCDate(at.getUTCDate() + more); return at.toISOString().slice(0, 10).replaceAll('-', ''); }, stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SolarScout//Team events//EN', 'X-WR-CALNAME:' + calendarText(number + ' events'), 'REFRESH-INTERVAL;VALUE=DURATION:PT12H', 'X-PUBLISHED-TTL:PT12H', ...events.filter((event) => event.sku && Date.parse(event.start)).flatMap((event) => {
+    // A league runs for months: it is put on its first day only.
+    const long = Date.parse(event.end || event.start) - Date.parse(event.start) > 10 * 864e5, last = long ? event.start : event.end || event.start, place = event.location || {};
+    const where = [place.venue, place.address1, place.city, place.region, place.country].filter(Boolean).join(', ');
+    return ['BEGIN:VEVENT', 'UID:' + event.sku + '-' + number + '@skyloft.tech', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + day(event.start), 'DTEND;VALUE=DATE:' + day(last, 1), 'SUMMARY:' + calendarText(event.name.replace(/[™®]/g, '')) + (long ? ' (until ' + String(event.end).slice(0, 10) + ')' : ''),
+      ...(where ? ['LOCATION:' + calendarText(where)] : []), 'URL:' + origin + '/event/' + encodeURIComponent(event.sku), 'TRANSP:TRANSPARENT', 'END:VEVENT'];
+  }), 'END:VCALENDAR'].map(foldLine).join('\r\n') + '\r\n';
+}
+async function calendarFeed(url, env, ctx) {
+  const number = /^\/api\/calendar\/([A-Z0-9]{1,12})\.ics$/i.exec(url.pathname)?.[1]?.toUpperCase(), season = url.searchParams.get('seasonId') || '';
+  if (!number || !/^\d{1,7}$/.test(season)) return error('Unknown calendar.', 404);
+  const ask = new URL('/api/team', url);
+  ask.searchParams.set('seasonId', season);
+  ask.searchParams.set('number', number);
+  const answer = await route(new Request(ask), env, ctx);
+  if (!answer.ok) return answer;
+  const {events} = await answer.json();
+  // An empty answer would take every event off the phone.
+  if (!Array.isArray(events)) return error('Solar’s data service is temporarily unavailable.', 503);
+  return new Response(teamCalendar(number, events, url.origin), {headers: {'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'public, max-age=3600'}});
+}
 async function sheet(url, env, ctx) {
   const kind = /^\/api\/sheet\/(standings|matches)\.csv$/.exec(url.pathname)?.[1], sku = url.searchParams.get('sku') || '', division = url.searchParams.get('division') || '';
   if (!kind || !/^[A-Z0-9-]{5,40}$/i.test(sku) || !/^\d{0,6}$/.test(division)) return error('Unknown table.', 404);
@@ -810,6 +837,7 @@ async function route(request, env, ctx) {
   }
   if (url.pathname === '/api/live') return liveVideos(request, env, ctx, url);
   if (url.pathname.startsWith('/api/sheet/')) return sheet(url, env, ctx);
+  if (url.pathname.startsWith('/api/calendar/')) return calendarFeed(url, env, ctx);
   const keys = routes[url.pathname];
   if (!keys) return error('Unknown API route.', 404);
   if (url.search.length > 300) return error('Invalid filters.', 400);
