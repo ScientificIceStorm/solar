@@ -635,3 +635,15 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 @media(max-width:640px){.number-table tbody th{min-width:190px;padding-right:14px}}
 @media(max-width:640px){.tool-actions .quiet-button{padding-inline:10px}.tool-actions{margin-inline:-10px}}
 @media(max-width:700px){.plan-pens{flex-wrap:wrap;gap:4px}.plan-pens .tool-actions{flex-basis:100%}.plan-teams{grid-template-columns:minmax(0,1fr)}.plan-which{flex-basis:100%}.plan-which input{flex:1;width:auto;min-width:130px}.plan-which .select-wrap{max-width:100%}}
+
+/* Alliance picks (draft.js). */
+.draft>h2{margin:0 0 14px;font-size:clamp(22px,2vw,30px);font-weight:500;letter-spacing:-.03em}
+.draft-taken{display:flex;flex-wrap:wrap;gap:6px 26px;margin:0 0 20px;color:var(--s-muted);font-variant-numeric:tabular-nums}
+.draft-taken b{margin-right:3px;color:var(--s-ink);font-weight:600}
+.draft-answer{margin:0 0 26px}
+.draft-answer p{max-width:80ch;margin:0 0 8px}
+.draft-answer p:first-child{font-size:20px}
+.draft-answer .solid-button{margin-top:8px}
+.draft .stats{margin-top:30px}
+.draft-pick{min-height:34px;padding:0 16px;border:0;border-radius:99px;background:var(--s-chip);color:var(--s-ink);font:inherit;font-weight:500;cursor:pointer;transition:background .2s var(--s-ease),color .2s var(--s-ease)}
+.draft-pick:is(:hover,:focus-visible){background:var(--s-ink);color:var(--s-on-ink)}
