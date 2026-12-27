@@ -78,6 +78,21 @@ async function ownPath({team, season, info, calendar}) {
     found.near.map((row) => '<li' + (row.number === team ? ' class="own"' : '') + '><i>' + row.line + '</i>' + teamLink(row.number, season) + '<small>' + escape(row.teamName || '') + '</small><b>' + row.combinedScore + '</b></li>').join('') + '</ol><p class="my-links"><a class="more-link" href="/#insights/awards/' + encodeURIComponent(found.region) + '">Everyone in line</a></p>');
 }
 
+// The teams that already have a spot at the championship of [region], as the field of one event: how it would go
+// today. Middle and high school play apart.
+function forecast(data, region, board, season) {
+  const M = globalThis.solarMatchday, mine = globalThis.solarProfile?.team, fields = new Map();
+  for (const [number, spots] of data.spots) {
+    const row = board?.get(number);
+    if (!row || (row.eventRegion || row.region) !== region || !spots.some((spot) => /region|state|provinc|national/i.test(spot.spot))) continue;
+    const grade = row.grade === 'Middle School' ? 'Middle School' : 'High School';
+    (fields.get(grade) || fields.set(grade, []).get(grade)).push(number);
+  }
+  return ['High School', 'Middle School'].filter((grade) => fields.get(grade)?.length >= 12).map((grade) => {
+    const event = {sku: 'champs-' + region + grade, name: region + ' championship', kind: 'Championship', seasonId: Number(season)};
+    return M.outlookBlock(event, M.outlook(event, fields.get(grade), board), board, mine, 'If the championship were today' + (fields.size > 1 && !isFtc(season) ? ', ' + grade.toLowerCase() : ''));
+  }).join('');
+}
 const chosen = {title: '', region: '', season: 0};
 function tab(root, state) {
   const {season, board, calendar} = state, C = globalThis.solarScouting;
@@ -111,7 +126,7 @@ function tab(root, state) {
     (chosen.region && !isFtc(season) ? '<div data-in-line></div>' : '');
   root.innerHTML = '<div class="toolbar"><select data-award="title" aria-label="Award">' + option('', 'All awards', !chosen.title) + [...titles].sort((a, b) => b[1] - a[1]).map(([title]) => option(title, title, title === chosen.title)).join('') + '</select><select data-award="region" aria-label="Region">' + option('', 'All regions', !chosen.region) +
       [...regions].sort((a, b) => a.localeCompare(b)).map((name) => option(name, name, name === chosen.region)).join('') + '</select><span class="count">' + count(state.awards.events) + ' events</span></div>' +
-    (chosen.region ? qualified + winners : winners + qualified) +
+    (chosen.region ? (chosen.title ? '' : forecast(state.awards, chosen.region, board, season)) + qualified + winners : winners + qualified) +
     (chosen.title || chosen.region || who.length < 3 ? '' : C.block('How strong the winners are', '', S.table(who, [{key: 'title', label: 'Award', text: true, format: (entry) => '<b>' + escape(entry.title) + '</b>'}, {key: 'given', label: 'Events', format: (entry) => count(entry.given)}, {key: 'teams', label: 'Different teams', format: (entry) => count(entry.teams)},
       {key: 'score', label: 'Middle Solar score', title: 'Half of its winners are stronger than this, half weaker', format: (entry) => C.one(entry.score)}, {key: 'first', label: 'Won by the top 100', title: 'Teams in the Solar top 100 that have won it', format: (entry) => count(entry.first)}], {id: 'award-strength-' + season, sort: 'score', down: true})));
   const line = root.querySelector('[data-in-line]'), region = chosen.region;
@@ -124,5 +139,5 @@ function tab(root, state) {
   });
   root.onchange = (change) => { const key = change.target.dataset.award; if (!key) return; chosen[key] = change.target.value; if (key === 'region') { history.replaceState(history.state, '', '/#insights/awards' + (chosen.region ? '/' + encodeURIComponent(chosen.region) : '')); routed = location.href; } tab(root, state); };
 }
-return {tab, inLine, placeInLine, ownPath, season: seasonOf, teamBlock, open, byTeam, spotRows, kindOf};
+return {tab, forecast, inLine, placeInLine, ownPath, season: seasonOf, teamBlock, open, byTeam, spotRows, kindOf};
 })();

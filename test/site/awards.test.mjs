@@ -49,3 +49,15 @@ test('your place in line, and the points that pass the next team', () => {
   assert.equal(A.placeInLine(rows, 'A', spots), null);
   assert.equal(A.placeInLine(rows, 'Z', spots), null);
 });
+test('a region’s qualified teams are the field of its championship, grades apart', () => {
+  const asked = [], page = {solarStats: {}, solarScouting: {}, isFtc: () => false, isRecf: () => false, solarMatchday: {outlook: (event, numbers) => { asked.push(Array.from(numbers)); return new Map(); }, outlookBlock: (event, rows, board, mine, title) => title + ';'}};
+  page.globalThis = page;
+  vm.createContext(page);
+  vm.runInContext(readFileSync(new URL('../../site/awards.js', import.meta.url), 'utf8'), page);
+  const board = new Map(), spots = new Map();
+  for (let at = 0; at < 30; at++) { board.set('H' + at, {eventRegion: at < 14 ? 'Ohio' : 'Utah', grade: 'High School'}); spots.set('H' + at, [{spot: at === 0 ? 'World Championship' : 'Event Region Championship'}]); }
+  for (let at = 0; at < 5; at++) { board.set('M' + at, {eventRegion: 'Ohio', grade: 'Middle School'}); spots.set('M' + at, [{spot: 'Event Region Championship'}]); }
+  assert.equal(page.solarAwards.forecast({spots}, 'Ohio', board, 204), 'If the championship were today, high school;');
+  assert.equal(asked[0].length, 13);
+  assert.equal(page.solarAwards.forecast({spots}, 'Iowa', board, 204), '');
+});
