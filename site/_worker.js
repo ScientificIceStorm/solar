@@ -721,13 +721,33 @@ async function linkCard(url, env) {
     const file = await read('ratings/' + season + '/all.json'), row = piece(file, file.indexOf('["' + named + '",')), columns = piece(file, file.indexOf('[', file.indexOf('"columns":')));
     if (!row || !columns) return {title: named, about: ''};
     const team = Object.fromEntries(columns.map((name, at) => [name, row[at]])), [wins, losses, draws] = row.slice(columns.length + 3, columns.length + 6);
-    return {title: [named, team.teamName].filter(Boolean).join(' · '), about: [team.rank ? '#' + team.rank.toLocaleString('en-US') : '', wins + losses + draws ? wins + '–' + losses + (draws ? '–' + draws : '') : '', team.averagePoints ? Math.round(team.averagePoints) + ' points a match' : '', team.combinedScore ? (leagueOf(season)?.name === 'recf' ? 'Solo ' : 'Skills ') + team.combinedScore : '',
+    return {number: named, name: team.teamName || '', rank: team.rank || null, record: wins + losses + draws ? [wins, losses, ...(draws ? [draws] : [])].join('–') : '', title: [named, team.teamName].filter(Boolean).join(' · '), about: [team.rank ? '#' + team.rank.toLocaleString('en-US') : '', wins + losses + draws ? wins + '–' + losses + (draws ? '–' + draws : '') : '', team.averagePoints ? Math.round(team.averagePoints) + ' points a match' : '', team.combinedScore ? (leagueOf(season)?.name === 'recf' ? 'Solo ' : 'Skills ') + team.combinedScore : '',
       [team.city, team.region || team.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ')};
   }
   const file = await read('events/' + season + '.json'), at = file.indexOf('"sku":"' + named + '"'), event = at < 0 ? null : piece(file, file.lastIndexOf('{', at));
   if (!event) return null;
   const day = (value, more) => new Date(value).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC', ...more}), same = event.start?.slice(0, 10) === event.end?.slice(0, 10), place = event.location || {};
   return {title: event.name.replace(/[™®]/g, '').replace(/\s*:?\s*VEX V5 Robotics Competition\s*(?:Override)?/i, ' ').replace(/\s{2,}/g, ' ').trim() || event.name, about: [event.start ? (same || !event.end ? '' : day(event.start) + ' – ') + day(event.end || event.start, {year: 'numeric'}) : '', [place.city, place.region, place.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ')};
+}
+// A team's place and record as a small picture for its own website: /api/badge/1698Z.svg?season=204&theme=dark.
+const wide = (letter) => letter.codePointAt(0) > 0x2e7f ? 2 : 1;
+function shortened(text, most) {
+  let size = 0, out = '';
+  for (const letter of text) { size += wide(letter); if (size > most) return out.trimEnd() + '…'; out += letter; }
+  return out;
+}
+function badgeOf(card, dark) {
+  const [paper, ink, soft] = dark ? ['#171c22', '#f3f5f7', '#9aa5b1'] : ['#f3f5f7', '#0f1722', '#5d6875'], facts = [card.rank ? ['#' + card.rank.toLocaleString('en-US'), 'Solar rank'] : null, card.record ? [card.record, 'Record'] : null].filter(Boolean);
+  const width = 176 + facts.length * 92, text = (x, y, size, color, value, more = '') => '<text x="' + x + '" y="' + y + '" font-size="' + size + '" fill="' + color + '"' + more + '>' + inPage(value) + '</text>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="72" viewBox="0 0 ' + width + ' 72" role="img" font-family="Manrope,system-ui,-apple-system,Segoe UI,Roboto,sans-serif"><title>' + inPage([card.title, ...facts.map(([value, label]) => label + ' ' + value)].join(', ')) + '</title><rect width="' + width + '" height="72" rx="18" fill="' + paper + '"/>' +
+    text(20, 34, 21, ink, card.number, ' font-weight="600"') + text(20, 53, 12, soft, shortened(card.name || 'SolarScout', 22)) + facts.map(([value, label], at) => text(222 + at * 92, 34, 17, ink, value, ' text-anchor="middle" font-weight="500"') + text(222 + at * 92, 53, 11.5, soft, label, ' text-anchor="middle"')).join('') + '</svg>';
+}
+async function badge(url, env) {
+  const number = /^\/api\/badge\/([A-Z0-9]{1,12})\.svg$/i.exec(url.pathname)?.[1], season = url.searchParams.get('season') || '';
+  if (!number || !/^\d{0,7}$/.test(season)) return error('Unknown badge.', 404);
+  const card = await linkCard(new URL('/team/' + number + (season ? '?season=' + season : ''), url), env).catch(() => null);
+  if (!card) return error('Solar’s data service is temporarily unavailable.', 503);
+  return new Response(badgeOf({number: number.toUpperCase(), name: '', ...card}, url.searchParams.get('theme') === 'dark'), {headers: {'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Access-Control-Allow-Origin': '*'}});
 }
 async function previewPage(url, env) {
   const page = await env.ASSETS.fetch(new URL('/', url)), card = await linkCard(url, env).catch(() => null);
@@ -838,6 +858,7 @@ async function route(request, env, ctx) {
   if (url.pathname === '/api/live') return liveVideos(request, env, ctx, url);
   if (url.pathname.startsWith('/api/sheet/')) return sheet(url, env, ctx);
   if (url.pathname.startsWith('/api/calendar/')) return calendarFeed(url, env, ctx);
+  if (url.pathname.startsWith('/api/badge/')) return badge(url, env);
   const keys = routes[url.pathname];
   if (!keys) return error('Unknown API route.', 404);
   if (url.search.length > 300) return error('Invalid filters.', 400);

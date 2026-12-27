@@ -205,8 +205,8 @@ th.rank{font-size:13px;letter-spacing:0}
 .detail-intro p{margin:0;color:var(--s-muted)}
 .detail-intro .team-name{color:var(--s-ink);font-weight:600}
 .team-tools{display:flex;flex-wrap:wrap;gap:6px 22px;margin:-8px 0 26px;font-size:14px}
-.team-tools a,.more-link,.text-link{color:var(--s-blue);font-weight:600;text-decoration:none}
-:is(.team-tools a,.more-link,.text-link):hover{text-decoration:underline;text-underline-offset:3px}
+.team-tools :is(a,button),.more-link,.text-link{color:var(--s-blue);font-weight:600;text-decoration:none}
+:is(.team-tools :is(a,button),.more-link,.text-link):hover{text-decoration:underline;text-underline-offset:3px}
 .back-link{width:max-content;margin-bottom:12px;color:var(--s-muted);font-size:14px;text-decoration:none}
 .back-link:hover{color:var(--s-ink)}
 /* Small links take a finger from a little further away. */
@@ -864,3 +864,7 @@ dialog[open]::backdrop{opacity:1}
 @media(max-width:760px){.calendar-links{margin-left:-14px}}
 .since-teams{margin:14px 0 0;line-height:1.7}
 .since-teams small{color:var(--s-muted)}
+.team-tools button{padding:0;border:0;background:none;font:inherit;font-weight:600;cursor:pointer}
+.badge-panel{max-width:820px;margin:-6px 0 34px}
+.badge-look{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px}
+.badge-look img{max-width:100%;height:auto;min-height:60px}
