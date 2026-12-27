@@ -1533,6 +1533,18 @@ function detailError(message, retry) {
       skeletonTable(['', '', '', '', ''], 6) + '</section>';
     return;
   }
+  if (/not found|^There is no/.test(message)) {
+    // Trying again would not help: the way back, and to the search.
+    const event = location.pathname.startsWith('/event/'), [title, ...rest] = message.split(' this season. ');
+    ui.detail.innerHTML = '<div class="detail-intro"><a class="back-link" href="/#' + (event ? 'events' : 'teams') + '">← ' + (event ? 'Events' : 'Teams') + '</a><h1>' + escape(title.replace(/\.$/, '')) + '</h1><p role="status">' +
+      escape(rest.join(' ') || 'Check the ' + (event ? 'event code' : 'number') + ' and try again.') + '</p></div>';
+    const typed = decodeURIComponent(/^\/team\/([^/]+)/.exec(location.pathname)?.[1] || ''), about = ui.detail.querySelector('[role=status]'), season = new URLSearchParams(location.search).get('season') || ui.season.value;
+    if (typed) solarScouting.seasonBoard(season).then((board) => {
+      const near = about.isConnected ? solarAsk.nearTeams(typed, board) : [];
+      if (near.length) about.innerHTML = 'Did you mean ' + near.map((number) => teamLink(number, season)).join(', ') + '?';
+    }).catch(() => {});
+    return;
+  }
   ui.detail.innerHTML = '<section class="panel"><p class="status" role="status">' +
     escape(message) + (retry ? ' <button type="button">Retry</button>' : '') + '</p></section>';
   if (retry) ui.detail.querySelector('button').addEventListener('click', retry);
@@ -1748,6 +1760,12 @@ async function loadTeamDetail(code, season, id) {
       stats.querySelector('[data-stat=skills] b').textContent = '#' + skills.rank.toLocaleString();
       stats.querySelector('.more-stats .stats').insertAdjacentHTML('beforeend', metric(isRecf(season) ? 'Solo score' : 'Skills score', skills.combinedScore));
     });
+    // Nothing to show this season: no row of dashes.
+    Promise.all([rankingRequest, skillsRequest]).then(([leaderboard]) => setTimeout(() => {
+      if (id !== detailId || !stats.isConnected || !leaderboard?.rows.length) return;
+      const empty = [...stats.querySelectorAll('.season-stats>:not([hidden]) b')].every((value) => ['—', 'Unrated'].includes(value.textContent));
+      for (const part of stats.querySelectorAll('.season-stats,.more-stats')) part.hidden = empty;
+    }));
   };
   let summaryRequest;
   const loadSummary = () => {
