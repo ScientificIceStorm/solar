@@ -810,3 +810,9 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 .goes-with u.against{background:var(--s-muted);opacity:.55}
 .goes-with b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
 @media(max-width:760px){.goes-with button{grid-template-columns:128px minmax(0,1fr) 48px;gap:10px;font-size:14.5px}}
+
+/* Title race on the bracket tab (titlerace.js). */
+.title-race a+a{margin-left:12px}
+.title-race .gone :is(td,a){color:var(--s-muted)}
+.title-race td:nth-child(3){color:var(--s-sub)}
+@media(max-width:760px){.title-race td:nth-child(2) a{display:block}.title-race a+a{margin-left:0}}

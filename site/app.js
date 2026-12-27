@@ -1950,7 +1950,7 @@ function renderEvent(data, loadExtras) {
       ? 'Matches have been scored but no standings are posted yet. Solar checks again every minute.'
       : 'Standings have not been posted.') + '</p>';
   const content = $('eventContent');
-  let planHolder, pastHolder;
+  let planHolder, pastHolder, raceHolder;
   const tabs = ui.detail.querySelector('.detail-tabs');
   disconnectEventIndicator?.();
   const indicator = wireSlidingIndicator(tabs, 'button', '[aria-pressed="true"]', false);
@@ -2130,6 +2130,10 @@ function renderEvent(data, loadExtras) {
       pastHolder ??= Object.assign(document.createElement('div'), {className: 'stats-page past-years'});
       content.append(pastHolder);
       solarPastYears.open(pastHolder, event, (roster?.length ? roster.map((team) => team.number) : standings.map((row) => row.team.number)));
+    }
+    if (section === 'bracket' && board) {
+      const race = solarTitleRace.block(event, matches, {standings, board, mine: solarProfile?.team});
+      if (race) { raceHolder ??= Object.assign(document.createElement('div'), {className: 'stats-page planner-page'}); raceHolder.innerHTML = race; content.append(raceHolder); }
     }
     // Playoffs: plan the alliances before they are made, or try other ones afterwards.
     const seeds = section !== 'bracket' || !board ? [] : standings.length || !roster ? standings : solarMatchday.guessedRanking(event, roster, board), guessed = seeds !== standings;
