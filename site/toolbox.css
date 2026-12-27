@@ -474,3 +474,26 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 @media(max-width:760px){.call-sides{gap:0 20px}.call-team p{display:block;font-size:21px}.call-team small{display:block}.call-team dl{grid-template-columns:1fr 1fr;gap:12px 10px}.call-team dd{font-size:16.5px}.call-last{gap:4px}}
 .call-side dd{color:var(--s-ink)}
 .call-side dd .lost{color:var(--s-muted)}
+
+/* Head to head (grid.js). */
+.grid-wrap{overflow-x:auto;margin:0 calc(-1*var(--s-gutter));padding:0 var(--s-gutter) 6px}
+.team-grid{width:100%;border-spacing:3px;border-collapse:separate;font-variant-numeric:tabular-nums}
+.team-grid th{padding:0;font-weight:600;text-align:left;white-space:nowrap}
+.team-grid thead th{padding:0 0 8px;color:var(--s-muted);font-size:13px;font-weight:500;text-align:center}
+.team-grid tbody th{position:sticky;left:0;z-index:1;padding-right:14px;background:var(--s-bg);font-size:15.5px}
+.team-grid tbody th small{margin-left:8px;color:var(--s-muted);font-size:12.5px;font-weight:400}
+.team-grid tbody th button{margin-left:4px;padding:2px 7px;border:0;border-radius:999px;background:none;color:var(--s-muted);font-size:16px;cursor:pointer}
+.team-grid tbody th button:hover{background:var(--s-chip);color:var(--s-ink)}
+.team-grid td{min-width:50px;height:44px;padding:0;border-radius:8px;background:color-mix(in srgb,var(--s-chip) 45%,transparent);font-size:14px;text-align:center}
+.team-grid td.self{background:none}
+.team-grid td.all{padding-left:8px;background:none;font-weight:600}
+.team-grid td a{display:grid;place-items:center;height:100%;border-radius:8px;color:inherit;text-decoration:none;transition:box-shadow .15s}
+.team-grid td a:is(:hover,:focus-visible){outline:0;box-shadow:inset 0 0 0 2px var(--s-ink)}
+.team-grid :is(th,td){border:0}
+.team-grid td.up{background:color-mix(in srgb,var(--s-ink) calc(100%*var(--much)),var(--s-bg));color:var(--s-ink)}
+.team-grid td.up.strong,[data-theme=dark] .team-grid td.up.middle{color:var(--s-bg)}
+.pair-tools .team-field input{box-sizing:border-box;height:38px;padding-block:0;font-size:15px}
+.team-grid td.even{background:var(--s-chip)}
+.team-grid td.down{color:var(--s-muted)}
+.team-grid tr.own th a{color:var(--s-sun)}
+@media(max-width:760px){.team-grid tbody th small{display:none}}
