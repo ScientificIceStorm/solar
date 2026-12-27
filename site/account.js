@@ -23,16 +23,24 @@
     return found.id;
   }
 
-  async function render(team) {
+  // Whether live results say more than Solar's own files did.
+  const newer = (live, shown) => { const done = (profile) => (profile.matches || []).filter((match) => match.completed).length; return !live.partial && Boolean(live.team) && done(live) !== done(shown); };
+  async function render(team, latest) {
     const id = ++request, current = () => id === request && !root.hidden;
     if (!root.querySelector('.my-page')) root.innerHTML = '<div class="account-head"><h1 id="accountTitle">' + escape(team) + '</h1></div>' + waiting(6);
     const {seasons, ...others} = await api('seasons'), season = others[document.getElementById('season').dataset.league]?.[0]?.id ?? currentSeason(seasons);
-    const [profile, board, extras, progress, trends] = await Promise.all([api('team', {seasonId: season, number: team}), C.seasonBoard(season), C.seasonTeams(season), C.seasonProgress(season), C.seasonFile('trends', season)]);
+    // Live results can take seconds: the page starts from Solar's own files then.
+    const asked = latest ? Promise.resolve(latest) : api('team', {seasonId: season, number: team});
+    const quick = latest ? asked : new Promise((done) => setTimeout(done, 500)).then(() => savedTeam(team, season)).catch(() => null).then((found) => found ? {...found, early: true} : asked);
+    const [profile, board, extras, progress, trends] = await Promise.all([Promise.race([asked, quick]), C.seasonBoard(season), C.seasonTeams(season), C.seasonProgress(season), C.seasonFile('trends', season)]);
     if (id !== request) return;
     C.markChances(profile.matches || [], season);
     const matches = profile.matches || [], top = new Set([...(board || [])].filter(([, row]) => row.rank <= 100).map(([number]) => number));
     const mine = {team, season, board, extras, progress, trends, matches, info: profile.team || {number: team}, events: profile.events || [], row: board?.get(team), extra: extras?.get(team),
       own: S.teamSeason(matches, team, {ratings: C.ratingsOf(board || new Map()), top}), details: new Map()};
+    mine.early = profile.early === true;
+    mine.full = asked.then((live) => live.team || mine.info, () => mine.info);
+    if (mine.early) asked.then((live) => { if (current() && newer(live, profile)) render(team, live).catch(() => {}); }, () => {});
     mine.upcoming = L.nextEvents(season, team);
     mine.calendar = recentApi('events', {seasonId: season}, 10).catch(() => []);
     mine.history = api('team', {seasonId: season, number: team, history: 1}, {quick: true}).catch(() => null);
@@ -81,7 +89,7 @@
   // ---- Overview ----
   function overview(panel, mine, still) {
     part(panel, still, () => nextEvent(mine), 5);
-    if (mine.events.some((event) => Date.parse(event.start) > Date.now())) part(panel, still, () => laterEvents(mine), 4);
+    if (mine.early || mine.events.some((event) => Date.parse(event.start) > Date.now())) part(panel, still, () => laterEvents(mine), 4);
     const now = document.createElement('div');
     now.innerHTML = tiles(mine);
     panel.append(now);
@@ -199,7 +207,7 @@
     const home = row.eventRegion || row.region || info.location?.region || info.location?.country, kind = row.eventRegion ? 'eventRegion' : row.region ? 'region' : 'country';
     const all = [...board.values()].filter((entry) => entry.rank > 0).sort((a, b) => a.rank - b.rank), local = home ? all.filter((entry) => entry[kind] === home) : [], country = all.filter((entry) => row.country && entry.country === row.country);
     const list = local.length > 4 ? local : all, at = list.indexOf(row), from = Math.max(0, Math.min(at - 3, list.length - 7)), near = list.slice(from, from + 7).map((entry) => ({number: entry.teamNumber, row: entry, extra: extras?.get(entry.teamNumber), place: list.indexOf(entry) + 1}));
-    const grade = info.grade === 'Middle School' ? 'Middle School' : 'High School', skills = await recentApi('skills', {seasonId: season, gradeLevel: grade}, 10).catch(() => []);
+    const grade = (await mine.full).grade === 'Middle School' ? 'Middle School' : 'High School', skills = await recentApi('skills', {seasonId: season, gradeLevel: grade}, 10).catch(() => []);
     const score = skills.find((entry) => entry.teamNumber === team)?.combinedScore, rankAt = (points) => 1 + skills.filter((entry) => entry.combinedScore > points).length, now = score ? rankAt(score) : 0;
     const goal = [1, 3, 5, 10, 25, 50, 100, 250, 500, 1000].filter((mark) => mark < now).at(-1), needed = goal ? skills.map((entry) => entry.combinedScore).sort((a, b) => b - a)[goal - 1] - score + 1 : 0;
     const above = near.find((entry) => entry.place === at), gap = above ? above.row.score - row.score : 0;
@@ -232,8 +240,8 @@
   }
 
   // Events near home that you have not signed up for.
-  async function close({info, season, team, board, ...mine}) {
-    const [calendar, planned] = await Promise.all([mine.calendar, mine.upcoming]), going = new Set((planned || []).map((event) => event.sku));
+  async function close({season, team, board, ...mine}) {
+    const [calendar, planned, info] = await Promise.all([mine.calendar, mine.upcoming, mine.full]), going = new Set((planned || []).map((event) => event.sku));
     const events = A.nearby(calendar, info.location, {grade: info.grade}).filter((event) => !going.has(event.sku) && Date.parse(event.start) > Date.now()).slice(0, 8);
     if (!events.length) return '';
     // Who has signed up so far, and how it would go if this team did too.
