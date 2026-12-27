@@ -39,17 +39,30 @@ function spotRows(wins) {
   return [...rows.values()];
 }
 
+// The season's wins, read once.
+const seasons = new Map();
+const seasonOf = (season) => { if (!seasons.has(season)) seasons.set(season, globalThis.solarScouting.seasonFile('awards', season).then((file) => { const data = open(file, season); if (!data) { seasons.delete(season); return null; } data.teams = new Map(byTeam(data.wins).map((row) => [row.number, row])); data.spots = new Map(); for (const row of spotRows(data.wins)) data.spots.set(row.number, [...data.spots.get(row.number) || [], row]); return data; })); return seasons.get(season); };
+const dayText = (value) => new Date(value + 'T00:00:00Z').toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+// On a team's page: the championships it has a spot at, then every award.
+function teamBlock(number, season, data, events) {
+  const wins = data.wins.filter((win) => win.teams.includes(number)).sort((a, b) => a.day < b.day ? 1 : -1), spots = data.spots.get(number) || [];
+  if (!wins.length) return '';
+  const names = new Map([...events.values()].map((event) => [event.sku, event.name])), line = (win) => '<li><b>' + escape(win.title) + '</b><span>' + eventLink(win.sku, shortEvent(names.get(win.sku) || win.sku), season) + '</span><small>' + dayText(win.day) + '</small></li>', list = wins.map(line);
+  return globalThis.solarScouting.block('Awards', '', (spots.length ? '<p class="team-spots">Qualified for ' + spots.map((row) => '<b>' + escape(row.spot) + '</b>').join(', ') + '</p>' : '') + '<ol class="award-lines">' + list.slice(0, 3).join('') + '</ol>' +
+    (list.length > 3 ? '<details class="record-more"><summary>Show ' + (list.length - 3) + ' more</summary><ol class="award-lines">' + list.slice(3).join('') + '</ol></details>' : ''));
+}
+
 const chosen = {title: '', region: '', season: 0};
 function tab(root, state) {
   const {season, board, calendar} = state, C = globalThis.solarScouting;
   if (chosen.season !== season) Object.assign(chosen, {title: '', region: '', season});
-  if (state.awards === undefined) state.awards = null, C.seasonFile('awards', season).then((file) => { state.awards = open(file, season) || false; if (root.isConnected && state.tab === 'awards') tab(root, state); });
+  if (state.awards === undefined) state.awards = null, seasonOf(season).then((data) => { state.awards = data || false; if (root.isConnected && state.tab === 'awards') tab(root, state); });
   if (!state.awards || board === undefined || calendar === undefined) {
     root.innerHTML = state.awards === false ? '<p class="status">No awards have been collected for this season.</p>' : skeletonTable(['', '', '', ''], 8);
     return;
   }
   const names = new Map((calendar || []).map((event) => [event.sku, event.name])), row = (number) => board?.get(number), home = (number) => row(number)?.eventRegion || row(number)?.region || row(number)?.country || '';
-  const day = (value) => new Date(value + 'T00:00:00Z').toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'}), where = (win) => eventLink(win.sku, names.get(win.sku) || win.sku, season);
+  const day = dayText, where = (win) => eventLink(win.sku, names.get(win.sku) || win.sku, season);
   const all = state.awards.wins, titles = new Map(), regions = new Set();
   for (const win of all) { titles.set(win.title, (titles.get(win.title) || 0) + 1); for (const number of win.teams) if (home(number)) regions.add(home(number)); }
   const wins = all.filter((win) => !chosen.title || win.title === chosen.title), inRegion = (entry) => !chosen.region || home(entry.number) === chosen.region, teams = byTeam(wins).filter(inRegion), spots = spotRows(wins).filter(inRegion);
@@ -73,5 +86,5 @@ function tab(root, state) {
       {key: 'score', label: 'Middle Solar score', title: 'Half of its winners are stronger than this, half weaker', format: (entry) => C.one(entry.score)}, {key: 'first', label: 'Won by the top 100', title: 'Teams in the Solar top 100 that have won it', format: (entry) => count(entry.first)}], {id: 'award-strength-' + season, sort: 'score', down: true})));
   root.onchange = (change) => { const key = change.target.dataset.award; if (!key) return; chosen[key] = change.target.value; tab(root, state); };
 }
-return {tab, open, byTeam, spotRows, kindOf};
+return {tab, season: seasonOf, teamBlock, open, byTeam, spotRows, kindOf};
 })();

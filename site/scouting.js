@@ -82,6 +82,24 @@ function seasonTeams(season) {
   }
   return teamRows.get(season);
 }
+// Everyone registered for an event, with their season so far: who is good, who has won what, who already has a spot.
+function rosterTable(event, roster, {board, teams, awards, here}) {
+  const season = event.seasonId, rows = roster.map((team) => { const row = board?.get(team.number); return {number: team.number, team, row, extra: teams?.get(team.number), won: awards?.teams.get(team.number), spots: awards?.spots.get(team.number), at: here.get(team.number)}; });
+  const some = (test) => rows.some(test), value = (key, label, title, read, format, more = {}) => ({key, label, title, sort: (entry) => read(entry) ?? null, format: (entry) => read(entry) == null ? '—' : format(read(entry)), ...more});
+  const from = (entry) => locationText(entry.team.location) || entry.row?.eventRegion || entry.row?.region || '', games = (entry) => entry.row?.skill?.matches ? entry.row.skill : null;
+  return S.table(rows, [
+    {...teamColumn(season), format: (entry) => teamLink(entry.number, season) + '<small>' + escape(entry.team.teamName || entry.row?.teamName || '') + '</small>'},
+    ...(some((entry) => entry.at?.rank > 0) ? [value('here', 'Rank here', '', (entry) => entry.at?.rank > 0 ? entry.at.rank : null, String, {low: true})] : []),
+    value('solar', 'Solar rank', 'Rank in the season', (entry) => entry.row?.rank || null, (rank) => '#' + rank.toLocaleString('en-US'), {low: true}),
+    {key: 'record', label: 'Record', sort: (entry) => { const own = games(entry); return own ? (own.wins + (own.draws || 0) / 2) / own.matches : null; }, format: (entry) => { const own = games(entry); return own ? own.wins + '–' + own.losses + (own.draws ? '–' + own.draws : '') : '—'; }},
+    value('average', 'Avg', 'Average alliance score this season', (entry) => entry.row?.averagePoints ?? null, one), value('high', 'High', 'Best alliance score this season', (entry) => entry.extra?.high ?? null, whole),
+    value('adds', 'Adds', 'Points it is likely to add to its alliance', (entry) => entry.extra?.adds ?? null, one),
+    ...(some((entry) => entry.row?.combinedScore) ? [value('skills', isRecf(season) ? 'Solo' : 'Skills', '', (entry) => entry.row?.combinedScore || null, whole)] : []),
+    ...(some((entry) => entry.won) ? [value('won', 'Awards', 'Awards won this season', (entry) => entry.won?.all ?? null, String)] : []),
+    ...(some((entry) => entry.spots) ? [{key: 'spots', label: 'Qualified for', text: true, className: 'stat-home', sort: (entry) => entry.spots ? 0 : 1, format: (entry) => entry.spots ? entry.spots.map((spot) => escape(spot.spot)).join('<br>') : '—'}] : []),
+    {key: 'home', label: 'From', text: true, className: 'stat-home', sort: from, format: (entry) => escape(from(entry) || '—') + (entry.team.organization ? '<small>' + escape(entry.team.organization) + '</small>' : '')},
+  ], {id: 'roster-' + event.sku, sort: board?.size ? 'solar' : 'number'});
+}
 function seasonEvents(trends) {
   return new Map(Object.entries(trends?.events || {}).map(([sku, values]) =>
     [sku, Object.fromEntries(trends.eventColumns.map((column, index) => [column, values[index]]))]));
@@ -543,6 +561,6 @@ function teamPeople({team, season, matches, board}) {
     block('Opponents', '', S.table(own.rivalList, columns(['Met', 'Record']), {id: 'rivals-' + team.number, sort: 'rating', down: true, limit: 12}));
 }
 
-globalThis.solarScouting = {scheduleLuck, growth, lateness, teamAtEvent, ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
+globalThis.solarScouting = {rosterTable, scheduleLuck, growth, lateness, teamAtEvent, ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
   matchLine, skillsTotals, eventLines, ratingsOf, record, one, whole, share, signed, tile, block, autoText, teamColumn, monthDay, place};
 })();

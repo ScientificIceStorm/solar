@@ -1778,8 +1778,6 @@ function renderEvent(data, loadExtras) {
   let roster;
   let rosterError = '';
   let rosterLoading = false;
-  let rosterOrder = 'number';
-  let seasonRatings;
   let awards;
   let awardsError = false;
   let awardsLoading = false;
@@ -1790,12 +1788,14 @@ function renderEvent(data, loadExtras) {
   let trends;
   let seasonTeams;
   let breakdowns;
+  let seasonAwards;
   let comparisonAsked = false;
   // Everything the pick list weighs up, drawn again only when nobody is typing a note in it.
   const loadComparison = () => {
     if (comparisonAsked || !event.seasonId) return;
     comparisonAsked = true;
-    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket', 'scout'].includes(section)) renderSoon(); };
+    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket', 'scout', 'roster'].includes(section)) renderSoon(); };
+    solarAwards.season(event.seasonId).then((data) => { seasonAwards = data; if (data) redraw(); });
     solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
     solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
     solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
@@ -1863,20 +1863,9 @@ function renderEvent(data, loadExtras) {
   disconnectEventIndicator = indicator.disconnect;
   showOpenTab(tabs, false);
   const renderRoster = () => {
-    loadSeasonRatings();
-    const ratings = new Map(standings.filter((row) => row.skill?.matches).map((row) => [row.team.number, row.skill.rating]));
-    const rating = (team) => ratings.get(team.number) ?? seasonRatings?.get(team.number);
-    const alphabetical = (a, b) => a.number.localeCompare(b.number, undefined, {numeric:true});
-    const sorted = [...(roster || [])].sort((a,b) => (rosterOrder === 'rating'
-      ? (rating(b) ?? -Infinity) - (rating(a) ?? -Infinity) : 0) || alphabetical(a,b));
-    return roster?.length ? '<div class="event-webcasts"><label>Sort <select id="rosterOrder">' +
-      '<option value="number">Team number (A–Z)</option><option value="rating"' +
-      (rosterOrder === 'rating' ? ' selected' : '') + '>OpenSkill</option></select></label></div>' + table(
-    [['Team'], ['Name'], ['Organization'], ['Location'], ['OpenSkill', 'numeric']],
-    sorted.map((team) => '<tr data-row-link><td>' + teamLink(team.number, event.seasonId) + '</td><td>' +
-      escape(team.teamName) + '</td><td>' + escape(team.organization) + '</td><td>' +
-      escape(locationText(team.location)) + '</td>' + decimalCell(rating(team)) + '</tr>'),
-  ) : '<p class="status" role="status">' + (rosterError
+    loadComparison();
+    const here = new Map(standings.map((row) => [row.team.number, row]));
+    return roster?.length ? solarScouting.rosterTable(event, roster, {board, teams: seasonTeams, awards: seasonAwards, here}) : '<p class="status" role="status">' + (rosterError
     ? escape(rosterError) + ' <button type="button" id="retryRoster">Retry</button> ' +
       (ftc ? externalLink('https://ftcscout.org/events/' + event.sku.slice(3, 7) + '/' + encodeURIComponent(event.sku.slice(7)), 'Open on FTCScout') : recf ? externalLink('https://recfevents.org/Events/Details/' + event.id, 'Open on RECF Events') : externalLink('https://events.vex.com/robot-competitions/vex-robotics-competition/' +
         encodeURIComponent(event.sku) + '.html', 'Open on VEX Events'))
@@ -2076,22 +2065,6 @@ function renderEvent(data, loadExtras) {
         rosterLoading = false;
         if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam', 'scout'].includes(section)) renderSoon();
       });
-  };
-  content.addEventListener('change', (change) => {
-    if (change.target.id !== 'rosterOrder') return;
-    rosterOrder = change.target.value;
-    renderSection();
-    $('rosterOrder')?.focus();
-  });
-  let ratingsAsked = false;
-  const loadSeasonRatings = () => {
-    if (ratingsAsked || !event.seasonId) return;
-    ratingsAsked = true;
-    api('openskill', {seasonId:event.seasonId, gradeLevel:'All'}).then(({rows}) => {
-      seasonRatings = new Map(rows.filter((row) => Number.isFinite(row.skill?.rating))
-        .map((row) => [row.teamNumber, row.skill.rating]));
-      if (content.isConnected && section === 'roster') renderSoon();
-    }).catch(() => { ratingsAsked = false; });
   };
   content.addEventListener('click', (event) => {
     const item = event.target.closest('[data-info-section]');
@@ -2502,6 +2475,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     '<details class="more-stats"><summary>More stats</summary><div class="stats">' + ratings +
     '<span data-season-awp' + (isVex(season) ? '' : ' hidden') + ' title="Autonomous Win Points"><small><abbr title="Autonomous Win Points">AWP</abbr></small><b>—</b></span>' +
     '</div></details></section>' +
+    '<div class="stats-page" id="teamAwards"></div>' +
     (partial && matches.length && !isNewestSeason(season) ? '<p class="stat-note late-note">Some events are missing from this season.</p>' : '') +
     '<section class="panel upcoming-panel"' + (isNewestSeason(season) ? '' : ' hidden') + '><div class="detail-toolbar"><h2>Upcoming events</h2></div>' +
     '<div id="teamUpcomingList" aria-live="polite"></div></section>' +
@@ -2518,6 +2492,8 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
         'Season results are temporarily unavailable. <button type="button" id="retryTeamResults">Retry</button>' :
         isNewestSeason(season) ? 'No match history for this season yet.' : 'No matches found for this season.') + '</p></section>'));
   renderTeamUpcoming($('teamUpcomingList'), events, false, true);
+  const honors = $('teamAwards');
+  solarAwards.season(season).then((data) => { if (data && honors.isConnected) honors.innerHTML = solarAwards.teamBlock(team.number, season, data, allEvents); });
   if (eventCards.length) wireTeamTabs({team, season, matches, events: eventRows, byEvent, partial});
   populateTeamSeasons($('teamSeason'), season);
   $('retryTeamResults')?.addEventListener('click', () => loadDetail('team', team.number));

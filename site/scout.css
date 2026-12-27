@@ -71,3 +71,16 @@
 .part-bands .most{font-weight:600}
 .part-bands td:last-child{color:var(--s-muted)}
 .part-bands tbody tr:last-child>*{border:0}
+.own-notes dl{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:8px 0 0}
+.own-notes dt{font-weight:600}
+.own-notes dd{margin:0}
+.team-spots{margin:0 0 10px}
+.award-lines{margin:0;padding:0;list-style:none}
+.award-lines li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:4px 24px;padding:11px 0;border-bottom:1px solid var(--s-line)}
+.award-lines b{font-weight:600}
+.award-lines small{margin:0;color:var(--s-muted);font-size:13.5px}
+.stat-table .stat-home{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.stat-home small{overflow:hidden;text-overflow:ellipsis}
+@media(max-width:600px){.award-lines li{grid-template-columns:minmax(0,1fr) auto}.award-lines b{grid-column:1/-1}}
+#teamAwards{margin-bottom:34px}
+#teamAwards:empty{margin:0}

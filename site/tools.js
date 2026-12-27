@@ -451,6 +451,11 @@ function breakdownTable(rows, scores) {
 // Fills [summary] with the score, how it was made and who was expected to win, and [more] with the
 // teams. [standings] are the event's, when known. [open] says whether anyone is still looking, and
 // [jump] shows a second of a video.
+// What you wrote about the robots of a match while scouting its event.
+function ownNotes(rows, event, season) {
+  const seen = event?.sku ? globalThis.solarScout?.teamsAt(event.sku, season) : null, noted = rows.filter((row) => seen?.get(row.number)?.notes.length);
+  return noted.length ? '<section class="own-notes"><h3>Your notes</h3><dl>' + noted.map((row) => '<dt class="' + row.color + '">' + escape(row.number) + '</dt><dd>' + seen.get(row.number).notes.slice(-3).reverse().map(escape).join('<br>') + '</dd>').join('') + '</dl></section>' : '';
+}
 async function matchReport({summary, more, open, jump}, match, {season, event, standings}) {
   const red = S.side(match, 'red'), blue = S.side(match, 'blue');
   if (!red || !blue) return;
@@ -480,7 +485,7 @@ async function matchReport({summary, more, open, jump}, match, {season, event, s
         {key: 'solar', label: 'Solar rank', low: true, sort: (row) => row.row?.rank ?? null, format: (row) => row.row?.rank ? '#' + count(row.row.rank) : '—'}, {key: 'rating', label: 'Solar score', sort: (row) => row.row?.score ?? null, format: (row) => one(row.row?.score)},
         {key: 'opr', label: 'OPR', sort: (row) => rate(row)?.opr ?? null, format: (row) => one(rate(row)?.opr)}, {key: 'dpr', label: 'DPR', low: true, sort: (row) => rate(row)?.dpr ?? null, format: (row) => one(rate(row)?.dpr)},
         {key: 'auto', label: 'Auto', title: 'Share of autonomous periods won this season', sort: (row) => row.extra?.autoPoints ?? null, format: (row) => autoText(row.extra?.autoPoints, season)},
-      ], {sort: 'index'}) + '<div class="match-links">' + (!match.replay && match.webcast ? externalLink(match.webcast, 'Event webcast') : '') +
+      ], {sort: 'index'}) + ownNotes(rows, event, season) + '<div class="match-links">' + (!match.replay && match.webcast ? externalLink(match.webcast, 'Event webcast') : '') +
         (analysisLinks.get(Number(match.id)) ? '<a href="/scoutvision/replay/?match=' + encodeURIComponent(analysisLinks.get(Number(match.id))) + '">Open 3D analysis</a>' : '') +
         '<a href="/#insights/predict/' + [...red.teams, ...blue.teams].map((team) => encodeURIComponent(team.number)).join('/') + '">Try other line-ups</a></div>';
   };
