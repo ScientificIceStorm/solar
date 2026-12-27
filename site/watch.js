@@ -126,14 +126,18 @@ globalThis.solarWatch = (() => {
     let same = 0;
     while (titles.every((words) => words[same] && words[same] === mine[same])) same++;
     const rest = mine.slice(same).join(' ').replace(/^[\s\-–—|:•]+|[\s\-–—|:•]+$/g, '');
-    return same > 1 && rest.length > 2 && rest.length < 34 ? rest : '';
+    return same > 1 && rest.length > 2 && rest.length < 34 && /\p{L}{2}/u.test(rest) ? rest : '';
   }
   // What a recording is called in its row of buttons: the part that tells it from the others.
   function nameOf(video, index, all) {
+    const name = baseName(video, index, all), before = all.slice(0, index).filter((other, at) => baseName(other, at, all) === name).length;
+    return before ? name + ' (' + (before + 1) + ')' : name;
+  }
+  function baseName(video, index, all) {
     if (video.name) return video.name;
     if (video.twitch) return 'Twitch';
     const title = String(video.title || ''), day = /\bday\s*-?\s*0*(\d)\b/i.exec(title)?.[1], division = /\b(?:division|div\.?)\s*-?\s*([\w']+)|([\w']+)\s+division\b/i.exec(title), meet = /\b(?:meet|session|part|finals?)\s*#?\s*(\d)\b/i.exec(title);
-    const words = [day && 'Day ' + day, meet && !day && meet[0].replace(/^\w/, (letter) => letter.toUpperCase()), division && ((division[1] && /^\d+$/.test(division[1])) ? 'Division ' + division[1] : (division[1] || division[2]) && !/^(vex|v5|school|high|middle|the|and)$/i.test(division[1] || division[2]) ? (division[1] || division[2]) + ' division' : '')].filter(Boolean).join(', ');
+    const words = [day && 'Day ' + day, meet && !day && meet[0].toLowerCase().replace(/\s*#\s*/, ' ').replace(/^\w/, (letter) => letter.toUpperCase()), division && ((division[1] && /^\d+$/.test(division[1])) ? 'Division ' + division[1] : (division[1] || division[2]) && !/^(vex|v5|school|high|middle|the|and)$/i.test(division[1] || division[2]) ? (division[1] || division[2]) + ' division' : '')].filter(Boolean).join(', ');
     const name = words || ownPart(title, all) || (all.length > 1 ? 'Video ' + (index + 1) : 'Full event');
     return name;
   }

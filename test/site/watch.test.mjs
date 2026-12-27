@@ -69,4 +69,8 @@ test('a stream that begins during an event shows up with its matches placed', as
 test('videos are named by what sets their titles apart', () => {
   const all = ['The Open 2026 Alliance Selection', 'The Open 2026 - Awards Ceremony', 'The Open 2026'].map((title) => ({title}));
   assert.deepEqual(all.map((video, index) => W.nameOf(video, index, all)), ['Alliance Selection', 'Awards Ceremony', 'Video 3']);
+  const year = ['The Open', 'The Open 2026'].map((title) => ({title}));
+  assert.deepEqual(year.map((video, index) => W.nameOf(video, index, year)), ['Video 1', 'Video 2']);
+  const meets = ['Rio Meet 1', 'Rio MEET 3', 'Rio Meet #3'].map((title) => ({title}));
+  assert.deepEqual(meets.map((video, index) => W.nameOf(video, index, meets)), ['Meet 1', 'Meet 3', 'Meet 3 (2)']);
 });
