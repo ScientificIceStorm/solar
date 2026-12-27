@@ -30,6 +30,13 @@ test('winning your own match always helps, and rooting picks the side that helps
   assert.equal(stakes(played, standings, '1A', 204).length, 0);
   assert.equal(stakes([...played, ...left], standings, 'ZZ', 204).length, 0);
 });
+test('what if: winning everything beats the prediction, losing everything is worse', () => {
+  const all = [...played, ...left], own = left.filter((match) => match.alliances.some((side) => side.teams.some((entry) => entry.number === '1A')));
+  const place = (set) => page.solarTools.simulate(all, standings, {season: 204, set}).find((entry) => entry.number === '1A');
+  const usual = place(), win = place(new Map(own.map((match) => [String(match.id), 'red']))), lose = place(new Map(own.map((match) => [String(match.id), 'blue'])));
+  assert.ok(win.place < usual.place && usual.place < lose.place);
+  assert.ok(Math.abs(usual.shares.reduce((sum, value) => sum + value, 0) - 1) < 1e-9);
+});
 test('own matches go in the calendar with their time, field and a reminder', () => {
   const rows = teamMatches(left, '1A', null), file = matchesFile({sku: 'RE-1', location: {venue: 'North, Gym', city: 'Troy'}}, rows, '1A', 'https://skyloft.tech/event/RE-1#myteam'), whole = file.replaceAll('\r\n ', '');
   assert.equal(whole.match(/BEGIN:VEVENT/g).length, 2);

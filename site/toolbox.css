@@ -557,3 +557,30 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 @keyframes lap-in{from{transform:scaleY(0)}}
 @media(max-width:860px){.cycles-top{grid-template-columns:minmax(0,1fr)}.cycle-pad{min-height:240px}}
 @media(prefers-reduced-motion:reduce){.cycle-pad.beat,.lap-bars i{animation:none!important}}
+
+/* What if (whatif.js). */
+.what-if{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(28px,5vw,88px);align-items:start}
+.what-if ol{margin:0;padding:0;list-style:none}
+.what-if h3{margin:26px 0 4px;font-size:17px;font-weight:500}
+.what-if li{display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-items:center;gap:6px 18px;padding:11px 0;border-bottom:1px solid var(--s-line)}
+.what-if li:last-child{border-bottom:0}
+.what-if li small{display:block;color:var(--s-muted);font-size:13px}
+.what-if li p{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0;font-size:15.5px}
+.what-if .picks{flex-wrap:nowrap}
+.what-if-all{display:flex;gap:4px;margin:0 0 6px -14px}
+.what-if-all button:disabled{opacity:.35;pointer-events:none}
+.what-if-out{position:sticky;top:96px;display:grid;gap:20px}
+.what-if-place{margin:0}
+.what-if-place b{display:block;font-size:clamp(40px,4.6vw,64px);font-weight:500;line-height:1.05;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.what-if-place small,.what-if-out dt{color:var(--s-muted);font-size:14px}
+.what-if-out dl{display:flex;flex-wrap:wrap;gap:12px 36px;margin:0}
+.what-if-out dd{margin:0;font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
+.what-if-out dd i{font-size:14px;font-style:normal;color:var(--s-muted)}
+.what-if-out dd i.up{color:var(--s-ink)}
+.finish-bars{display:flex;align-items:stretch;gap:3px;height:150px;margin-bottom:22px;border-bottom:1px solid var(--s-line)}
+.finish-bars span{position:relative;flex:1 1 0;min-width:2px;max-width:34px}
+.finish-bars i{position:absolute;right:0;bottom:0;left:0;border-radius:4px 4px 0 0;background:var(--s-chip-hover);transition:height .35s var(--s-ease)}
+.finish-bars .in i{background:var(--s-ink)}
+.finish-bars u{position:absolute;right:0;left:0;height:2px;background:var(--s-sun)}
+.finish-bars small{position:absolute;top:calc(100% + 6px);left:50%;color:var(--s-muted);font-size:12.5px;transform:translateX(-50%)}
+@media(max-width:860px){.what-if{grid-template-columns:minmax(0,1fr)}.what-if-out{position:static;order:-1}.what-if li{grid-template-columns:minmax(0,1fr) auto}.what-if li p{grid-row:2;grid-column:1/-1}}

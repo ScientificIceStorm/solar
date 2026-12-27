@@ -205,7 +205,7 @@ function predict(body, state, animate) {
 // always gives the same answer, because the random numbers start from a fixed seed.
 // FTC gives 3 Ranking Points for a win, 1 for a tie and up to 3 more for what an alliance scores; then
 // come average scores.
-function simulate(matches, standings, {runs = 2000, season, follow, collect} = {}) {
+function simulate(matches, standings, {runs = 2000, season, follow, collect, set} = {}) {
   const ftc = isFtc(season), win = ftc ? 3 : 2;
   const left = (matches || []).filter((match) => match.round === 'qualification' && !match.completed && S.side(match, 'red')?.teams.length && S.side(match, 'blue')?.teams.length);
   const rows = (standings || []).filter((row) => row.team?.number);
@@ -216,7 +216,8 @@ function simulate(matches, standings, {runs = 2000, season, follow, collect} = {
   // A team's own rate, pulled toward the event's until it has played enough to tell.
   const awpRate = awps.map((value, at) => (value + 4 * usual) / (played[at] + 4)), apRate = rows.map((row, at) => (Math.max(0, row.ap) + 3 * perMatch) / (played[at] + 3));
   const games = left.map((match) => ({red: S.side(match, 'red').teams.map((team) => index.get(team.number)).filter((at) => at !== undefined), blue: S.side(match, 'blue').teams.map((team) => index.get(team.number)).filter((at) => at !== undefined),
-    chance: S.redChance(match) ?? .5, match, sums: [0, 0], squares: [0, 0], times: [0, 0], won: 0}));
+    // [set] says who wins some of them: match id → 'red' or 'blue'.
+    chance: set?.has(String(match.id)) ? Number(set.get(String(match.id)) === 'red') : S.redChance(match) ?? .5, match, sums: [0, 0], squares: [0, 0], times: [0, 0], won: 0}));
   for (const game of games) { game.all = [...game.red, ...game.blue]; game.reds = game.red.length; }
   const followed = index.get(follow), extras = ftc ? 3 : 1, extraRate = awpRate.map((rate) => rate / extras);
   const remaining = Array(size).fill(0);
@@ -261,7 +262,7 @@ function simulate(matches, standings, {runs = 2000, season, follow, collect} = {
     const counts = places[team];
     let sum = 0, eight = 0;
     for (let place = 1; place <= size; place++) { sum += place * counts[place]; if (place <= 8) eight += counts[place]; }
-    return {number: row.team.number, rank: row.rank, wp: Math.max(0, row.wp), left: remaining[team], place: sum / runs, best: at(counts, .1), worst: at(counts, .9), eight: eight / runs, first: counts[1] / runs};
+    return {number: row.team.number, rank: row.rank, wp: Math.max(0, row.wp), left: remaining[team], place: sum / runs, best: at(counts, .1), worst: at(counts, .9), eight: eight / runs, first: counts[1] / runs, shares: Array.from(counts, (count) => count / runs)};
   }).sort((a, b) => a.place - b.place).map((row, spot) => ({...row, projected: spot + 1}));
 }
 // What each match left does to one team's likely finish: its average place when red wins and when blue wins,

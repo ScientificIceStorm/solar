@@ -171,7 +171,8 @@ function open(holder, data) {
         {key: 'chance', label: 'Chance', title: 'Chance to win before the match', format: (entry) => entry.chance === null ? '—' : percent(entry.chance)},
         ...(stake.size ? [{key: 'ifs', label: 'Win / lose', title: 'Your likely finish if you win this match, and if you lose it', low: true, sort: ifs, format: ifText}] : []),
         {key: 'score', label: 'Score', sort: (entry) => entry.done ? entry.own - entry.other : null, format: (entry) => entry.done ? '<b>' + entry.own + '</b>–' + entry.other + ' <i class="result ' + results(entry) + '">' + results(entry) + '</i>' : '—'},
-      ], {id: 'matchday-' + event.sku + mine, sort: 'index'})) : !matches.length && !over ? homework() : '<p class="status">The match schedule has not been posted yet.</p>') + rooting(others) + upcoming();
+      ], {id: 'matchday-' + event.sku + mine, sort: 'index'})) : !matches.length && !over ? homework() : '<p class="status">The match schedule has not been posted yet.</p>') + '<div class="what-if-slot"></div>' + rooting(others) + upcoming();
+    if (projection && row) globalThis.solarWhatIf.open(holder.querySelector('.what-if-slot'), {event, matches, standings, team: mine, own: left, others: others.slice(0, 5), clock});
     const files = holder.querySelector('.matchday-files'), timed = toPlay.filter((entry) => entry.time > Date.now() - 6e5);
     if (files) files.innerHTML = (timed.length ? '<button type="button" class="quiet-button" data-own-calendar>Add to calendar</button>' : '') + (toPlay.length ? '<button type="button" class="quiet-button" data-sheets>Print match sheets</button>' : '') + (done.length ? '<button type="button" class="quiet-button" data-event-paper title="Every match, a graph and room to write, for your notebook">Print event report</button>' : '');
     // Before the schedule is out: your chances, the day, and the teams here you already know.
