@@ -34,6 +34,12 @@ function eventFacts({event, matches, standings, skills, awards}, own, team) {
   return [row?.rank > 0 && ['Qualification rank', nth(row.rank) + ' of ' + ranked], row && ['Record', record(row)], playoffs && ['Playoffs', playoffs], scores.length && ['Average score', one(S.mean(scores)) + ' (event ' + one(S.mean(everyone)) + ')'], scores.length && ['Best score', String(Math.max(...scores))],
     Number.isFinite(row?.opr) && ['OPR', one(row.opr) + ' (' + nth(1 + oprs.filter((value) => value > row.opr).length) + ')'], runs.length && [isRecf(event.seasonId) ? 'Solo' : 'Skills', best('driver') + best('programming') + ' (driver ' + best('driver') + ', autonomous ' + best('programming') + ')'], won.length && ['Awards', won.join(', ')]].filter(Boolean);
 }
+// The matches still to play, one to a line, to paste in a team's chat. [left]: teamMatches still open.
+function scheduleText(event, left, team, link) {
+  const days = new Set(left.filter((entry) => entry.time).map((entry) => new Date(entry.time).toDateString())).size;
+  const at = (time) => time ? new Date(time).toLocaleString([], {...(days > 1 ? {weekday: 'short'} : {}), hour: 'numeric', minute: '2-digit'}) : '';
+  return [team + ' at ' + shortEvent(event.name), ...left.map((entry) => [entry.match.name, at(entry.time), entry.color + (entry.partners.length ? ' with ' + entry.partners.join(' ') : ''), 'against ' + entry.rivals.join(' '), entry.chance === null ? '' : Math.round(entry.chance * 100) + '% to win'].filter(Boolean).join(', ')), link].join('\n');
+}
 // The same as a short text for a chat: one line for each fact.
 function eventText(data, own, team, link) {
   const name = data.board?.get(team)?.teamName, done = own.filter((game) => game.done), mates = [...new Set(done.filter((game) => S.isElimination(game.match)).flatMap((game) => game.partners))];
@@ -156,5 +162,5 @@ async function savePicture(canvas, title) {
   link.href = URL.createObjectURL(blob); link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 4000);
 }
-return {eventHtml, eventText, teamHtml, playoffText, print, printTeam, picture, teamPicture, saveMatch, saveTeam};
+return {eventHtml, scheduleText, eventText, teamHtml, playoffText, print, printTeam, picture, teamPicture, saveMatch, saveTeam};
 })();

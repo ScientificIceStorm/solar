@@ -36,3 +36,7 @@ test('the summary for a chat', () => {
   const text = R.eventText({event: {name: 'Fall Open', seasonId: 204}, matches, standings, board: new Map([['1A', {teamName: 'Gulls'}]]), skills: [{team: team('1A'), type: 'driver', score: 60}], awards: [{title: 'Design Award', recipients: ['1A']}]}, own, '1A', 'https://skyloft.tech/x');
   assert.deepEqual(text.split('\n'), ['1A Gulls at Fall Open, Nov 1', 'Qualification rank: 1st of 4', 'Record: 1–1', 'Playoffs: Champion, alliance 1, with 2B', 'Average score: 73.3 (event 65.0)', 'Best score: 90', 'Skills: 60 (driver 60, autonomous 0)', 'Awards: Design Award', 'https://skyloft.tech/x']);
 });
+test('the matches still to play as text for a chat', () => {
+  const left = [{match: {name: 'Q7'}, color: 'red', partners: ['2B'], rivals: ['3C', '4D'], chance: .614, time: null}, {match: {name: 'Q19'}, color: 'blue', partners: [], rivals: ['5E'], chance: null, time: null}];
+  assert.equal(R.scheduleText({name: 'Fall Open'}, left, '1A', 'https://solar.test/x'), '1A at Fall Open\nQ7, red with 2B, against 3C 4D, 61% to win\nQ19, blue, against 5E\nhttps://solar.test/x');
+});

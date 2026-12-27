@@ -25,7 +25,7 @@ function html({event, skills, board, roster, mine, over}) {
   const team = {...C.teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + escape(name(row.number)) + '</small>'};
   if (!rows.length) {
     const coming = over || !board ? [] : (roster || []).map(({number}) => ({number, row: board.get(number)})).filter(({number}) => best(number));
-    return '<p class="status" role="status">' + (over ? 'No skills runs have been posted.' : 'Skills runs are posted once the event starts.') + '</p>' + (coming.length < 2 ? '' : C.block('Season bests of the teams coming', '', S.table(coming, [team,
+    return '<p class="status" role="status">' + (over ? 'No skills runs have been posted.' : Date.parse(event.start) > Date.now() ? 'Skills runs are posted once the event starts.' : 'No skills runs posted yet.') + '</p>' + (coming.length < 2 ? '' : C.block('Season bests of the teams coming', '', S.table(coming, [team,
       {key: 'score', label: 'Score', sort: ({row}) => row.combinedScore, format: ({row}) => '<b>' + whole(row.combinedScore) + '</b>'}, {key: 'driver', label: 'Driver', sort: ({row}) => row.driverScore ?? null, format: ({row}) => whole(row.driverScore)},
       {key: 'auto', label: auto, sort: ({row}) => row.programmingScore ?? null, format: ({row}) => whole(row.programmingScore)}], {id: 'skills-coming-' + event.sku, sort: 'score', down: true, limit: 25})));
   }
