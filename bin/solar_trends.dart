@@ -370,7 +370,7 @@ Map<String, Map<String, Object?>> solarTrends({
 
 class _Played {
   _Played._(this.id, this.event, this.name, this.round, this.division, this.at, this.red,
-      this.blue, this.redScore, this.blueScore);
+      this.blue, this.redScore, this.blueScore, this.redOut, this.blueOut);
 
   static _Played? from(Map<String, Object?> row, Map<int, EventSummary> events) {
     final match = MatchSummary.fromJson(row);
@@ -386,8 +386,11 @@ class _Played {
       for (final team in alliance.teams)
         if (team.number.isNotEmpty) team.number.toUpperCase(),
     ];
+    bool out(MatchAlliance alliance) =>
+        alliance.teams.isNotEmpty &&
+        alliance.teams.every((team) => alliance.disqualifiedTeamIds.contains(team.id));
     return _Played._(match.id, event, match.name, match.round.label, match.division.id, at,
-        numbers(red), numbers(blue), red.score, blue.score);
+        numbers(red), numbers(blue), red.score, blue.score, out(red), out(blue));
   }
 
   final int id;
@@ -400,6 +403,9 @@ class _Played {
   final List<String> blue;
   final int redScore;
   final int blueScore;
+
+  /// Whether every team of the side was disqualified, which loses a playoff match whatever the score.
+  final bool redOut, blueOut;
 
   /// Red's chance of winning before the match (see [SolarForm]), when any of its teams had played.
   double? redChance;
@@ -547,6 +553,7 @@ List<String> _champions(List<_Played> played) {
   if (division == null) return const [];
   final wins = <String, int>{};
   String key(List<String> teams) => ([...teams]..sort()).join(' ');
+  if (played.any((match) => match.name.startsWith('Playoff'))) return _doubleEliminationChampions(played, key);
   for (final match in finals.where((match) => match.division == division)) {
     if (match.margin == 0) continue;
     final winner = key(match.redScore > match.blueScore ? match.red : match.blue);
@@ -558,6 +565,23 @@ List<String> _champions(List<_Played> played) {
   final most = wins.values.reduce(math.max);
   final leaders = [for (final entry in wins.entries) if (entry.value == most) entry.key];
   return leaders.length == 1 ? leaders.single.split(' ') : const [];
+}
+
+/// FTC's playoffs are double elimination: an alliance is out after its second loss, so the final may
+/// need a second match and its wins alone do not tell who won.
+List<String> _doubleEliminationChampions(List<_Played> played, String Function(List<String>) key) {
+  final losses = <String, int>{}, finalists = <String>{};
+  for (final match in played.where((match) => match.round == 'semifinals' || match.round == 'finals')) {
+    final red = key(match.red), blue = key(match.blue);
+    if (red.isEmpty || blue.isEmpty) return const [];
+    if (match.round == 'finals') finalists.addAll([red, blue]);
+    final uneven = match.redOut != match.blueOut;
+    if (match.margin == 0 && !uneven) continue;
+    final loser = (uneven ? match.blueOut : match.redScore > match.blueScore) ? blue : red;
+    losses[loser] = (losses[loser] ?? 0) + 1;
+  }
+  final left = finalists.where((alliance) => (losses[alliance] ?? 0) < 2).toList();
+  return left.length == 1 ? left.single.split(' ') : const [];
 }
 
 DateTime _dayAfter(DateTime day) => day.add(const Duration(days: 1));

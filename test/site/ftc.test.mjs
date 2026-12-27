@@ -49,6 +49,17 @@ test('the final of a double elimination follows from the number of alliances', (
   }
   assert.equal(playoffRound('Finals', 1, 2, 2).name, 'Final #1-2');
 });
+test('an FTC final goes to the alliance that lost less, and a disqualified alliance loses', () => {
+  const {alliances, played, winnerOf} = globalThis.solarStats, champions = (matches) => alliances(played(readEvent(listed, {...detail, matches}, Date.UTC(2026, 11, 20)).divisions[0].matches)).filter((row) => row.champion).map((row) => row.teams.join());
+  const a = [11, 22], b = [33, 44], c = [55, 66], win = [side(50, 10), side(40, 10)], lose = [win[1], win[0]];
+  const road = [game(21001, 'DoubleElim', 1, 1, b, c, win), game(22001, 'DoubleElim', 2, 1, a, [77, 88], win), game(23001, 'DoubleElim', 3, 1, c, [77, 88], win), game(24001, 'DoubleElim', 4, 1, a, b, win), game(25001, 'DoubleElim', 5, 1, b, c, win)];
+  const first = game(26001, 'DoubleElim', 6, 1, a, b, lose), second = game(27001, 'DoubleElim', 7, 1, a, b, win);
+  assert.deepEqual(champions([...road, first]), []);
+  assert.deepEqual(champions([...road, first, second]), ['11,22']);
+  assert.deepEqual(champions([...road, first, {...second, teams: second.teams.map((team) => ({...team, dq: a.includes(team.teamNumber)}))}]), ['33,44']);
+  const sides = (dq) => ({completed: true, round: 'finals', alliances: [{color: 'red', score: 9, teams: [{id: 1}, {id: 2}], disqualifiedTeamIds: dq}, {color: 'blue', score: 5, teams: [{id: 3}]}]});
+  assert.deepEqual([winnerOf(sides([])).color, winnerOf(sides([1])).color, winnerOf(sides([1, 2])).color], ['red', 'red', 'blue']);
+});
 test('places, codes and award names', () => {
   assert.deepEqual([place({city: 'Oslo', state: '03', country: 'Norway'}).region, place({city: 'Perth', state: 'WA', country: 'Australia'}).region, place({city: 'Perth', state: 'ON', country: 'Canada'}).region], ['', '', 'Ontario']);
   assert.equal(placeKey({city: ' Harbor ', state: 'TX', country: 'USA'}), 'harbor|tx|usa');

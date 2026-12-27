@@ -14,7 +14,7 @@ const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
 const isRecf = (season) => /^90\d{4}$/.test(season), isFtc = (season) => /^70\d{4}$/.test(season), isVex = (season) => !isRecf(season) && !isFtc(season);
 // What the RECF calls the autonomous half of a Skills score.
 const autoWord = (season) => isRecf(season) ? 'Coding' : 'Autonomous';
-const locationText = (item = {}) => [item.city, item.region, item.country].map((part) => String(part || '').trim()).filter(Boolean).join(', ');
+const locationText = (item = {}) => [item.city, item.region, item.country].map((part) => String(part || '').trim()).filter((part, at, all) => part && part !== all[at - 1]).join(', ');
 // World Skills shows 100 teams a page, team rankings 50.
 const pageSizeFor = () => view === 'skills' ? 100 : 50;
 let skillsEvents = new Map();
@@ -1334,8 +1334,7 @@ function matchTable(matches, season, showOdds = true, focusTeam, {fold, longitud
         (ownBlue && blue.disqualifiedTeamIds?.includes(focusTeam));
       const outcome = dq ? 'dq' : match.completed && (ownRed || ownBlue) ?
         (difference > 0 ? 'win' : difference < 0 ? 'loss' : 'tie') : '';
-      const redWon = match.completed && red?.score > blue?.score;
-      const blueWon = match.completed && blue?.score > red?.score;
+      const winner = solarStats.winnerOf(match), redWon = Boolean(winner) && winner === red, blueWon = Boolean(winner) && winner === blue;
       return '<tr data-match="' + escape(match.id) + '" data-open-match="' + rememberMatch(match, season) + '" class="match-row ' + outcome + '"><td class="match-cell">' + matchLabel(match) + '<span class="match-actions">' + replayButton(match) + '</span></td>' +
         (showOdds ? '<td class="match-odds">' + odds(match) + (match.field ? '<small>' + escape(match.field) + '</small>' : '') + '</td>' : '') +
         '<td class="red alliance-cell' + (blueWon ? ' lost' : '') + '">' + allianceTeams(red, season, focusTeam) +
@@ -1404,7 +1403,8 @@ function doubleElimination(matches) {
     const at = again ? Math.max(...names.map((name) => reached.get(name) || 1)) : 1 + Math.max(...names.map((name) => reached.get(name) || 0));
     place('Round ' + at, at, match, names.some((name) => lost.has(name)));
     for (const name of names) reached.set(name, at);
-    if (match.completed && sides[0]?.score !== sides[1]?.score) lost.add(names[sides[0].score > sides[1].score ? 1 : 0]);
+    const winner = solarStats.winnerOf(match);
+    if (winner) lost.add(names[winner === sides[0] ? 1 : 0]);
   }
   const finals = matches.filter((row) => row.round === 'finals');
   if (finals.length) columns.set(99, ['Finals', finals, []]);
@@ -1429,15 +1429,16 @@ function bracket(matches, season) {
       const keys = [teamKey(red), teamKey(blue)];
       const wins = [0, 0];
       for (const game of games.filter((row) => row.completed)) {
-        const a = alliance(game, 'red');
-        const b = alliance(game, 'blue');
-        if (a && b && a.score !== b.score) {
-          const index = keys.indexOf(teamKey(a.score > b.score ? a : b));
+        const won = solarStats.winnerOf(game);
+        if (won) {
+          const index = keys.indexOf(teamKey(won));
           if (index >= 0) wins[index]++;
         }
       }
+      // FTC plays a second final only when the first did not settle it, so the last one does.
+      const last = isFtc(season) && games.filter((row) => row.completed).map(solarStats.winnerOf).filter(Boolean).at(-1);
       return {games, first, red, blue, keys, wins,
-        winner: wins[0] === wins[1] ? null : keys[wins[0] > wins[1] ? 0 : 1]};
+        winner: last ? teamKey(last) : wins[0] === wins[1] ? null : keys[wins[0] > wins[1] ? 0 : 1]};
     })};
   }).filter((round) => round.series.length);
   if (!columns.length) return '<p class="status">No playoff matches yet.</p>';

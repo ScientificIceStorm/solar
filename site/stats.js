@@ -38,19 +38,27 @@ function histogram(values, step) {
 const side = (match, color) => match.alliances?.find((entry) => entry.color?.toLowerCase() === color);
 const ELIMINATIONS = ['round128', 'round64', 'round32', 'round16', 'quarterfinals', 'semifinals', 'finals'];
 const isElimination = (match) => ELIMINATIONS.includes(match.round);
+// The side that won, or null. In playoffs an alliance that is disqualified whole loses, whatever the score.
+const isOut = (own) => own.teams.length > 0 && own.teams.every((team) => own.disqualifiedTeamIds?.includes(team.id));
+function winnerOf(match) {
+  const red = side(match, 'red'), blue = side(match, 'blue');
+  if (!match.completed || !red || !blue) return null;
+  if (isElimination(match) && isOut(red) !== isOut(blue)) return isOut(red) ? blue : red;
+  return red.score > blue.score ? red : blue.score > red.score ? blue : null;
+}
 // One plain record per scored match, oldest first. A 0–0 result is an unplayed match in this data.
 function played(matches) {
   return (matches || []).flatMap((match) => {
     const red = side(match, 'red'), blue = side(match, 'blue');
     if (!match.completed || !red || !blue || !(red.score >= 0) || !(blue.score >= 0) ||
         (!red.score && !blue.score) || !(match.round === 'qualification' || isElimination(match))) return [];
-    const chance = redChance(match);
-    const known = chance !== null && chance !== .5 && red.score !== blue.score;
+    const chance = redChance(match), winner = winnerOf(match);
+    const known = chance !== null && chance !== .5 && winner;
     return [{match, red, blue, high: Math.max(red.score, blue.score), low: Math.min(red.score, blue.score),
-      margin: Math.abs(red.score - blue.score), winner: red.score > blue.score ? red : blue.score > red.score ? blue : null,
+      margin: Math.abs(red.score - blue.score), winner,
       redChance: chance,
       favorite: chance === null ? null : Math.max(chance, 1 - chance),
-      favoriteWon: known ? (chance > .5) === (red.score > blue.score) : null}];
+      favoriteWon: known ? (chance > .5) === (winner === red) : null}];
   }).sort((a, b) => timeOf(a.match) - timeOf(b.match) ||
     ELIMINATIONS.indexOf(a.match.round) - ELIMINATIONS.indexOf(b.match.round) ||
     (a.match.instance ?? 0) - (b.match.instance ?? 0) || (a.match.matchNumber ?? 0) - (b.match.matchNumber ?? 0));
@@ -267,9 +275,11 @@ function alliances(games, standings = []) {
   }
   const last = Math.max(-1, ...[...found.values()].map((row) => row.stage));
   const finals = ELIMINATIONS.length - 1;
+  // In double elimination an alliance is out after its second loss, whoever won more of the finals.
+  const doubled = [...found.values()].some((row) => row.playoffs), left = [...found.values()].filter((row) => row.stage === finals && row.losses < 2).length;
   return [...found.values()].sort((a, b) => (rank.get(a.teams[0]) ?? Infinity) - (rank.get(b.teams[0]) ?? Infinity))
     .map((row, index) => {
-      const [won, lost] = row.rounds.get(row.stage) || [0, 0];
+      const [won, lost] = !doubled || row.stage !== finals ? row.rounds.get(row.stage) || [0, 0] : left !== 1 ? [0, 0] : row.losses < 2 ? [1, 0] : [0, 1];
       return {seed: rank.has(row.teams[0]) ? index + 1 : null, teams: row.teams, ranks: row.teams.map((team) => rank.get(team) ?? null),
         wins: row.wins, losses: row.losses, average: mean(row.scores), high: Math.max(...row.scores),
         champion: last === finals && row.stage === finals && won > lost, stage: row.stage,
@@ -668,7 +678,7 @@ function wire(document) {
   addEventListener('scroll', hide, {passive: true, capture: true});
 }
 
-globalThis.solarStats = {sum, mean, median, inOrder, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
+globalThis.solarStats = {winnerOf, sum, mean, median, inOrder, quantile, deviation, histogram, played, summary, winningScore, disqualifications, autoWinPoints,
   autoShare, teamLines, alliances, teamSeason, winChance, redChance, teamOf, powerOf, openForm, formOf, openOdds, setChances, pointsAdded, openProgress, expectedScore, percentile, eventLevel, eventGrade, isElimination, side,
   table, wire, rowPlaces, glideRows, csv, sheet, download, saveFile};
 if (globalThis.document) wire(document);
