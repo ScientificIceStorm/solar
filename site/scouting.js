@@ -537,7 +537,7 @@ function teamAtEvent({team, event, matches, divisions, supplements, failed, pend
     (finish ? tile('Playoffs', finish.champion ? 'Champions' : escape(finish.finish), '', own.elims.matches ? record(own.elims) : '') : over && row && everyone.some(S.isElimination) ? tile('Playoffs', 'Not picked') : '') +
     tile('Average score', one(own.average), 'Average score of its alliances') + tile('Average against', one(own.conceded), 'Average score of the other alliances') + tile('High score', whole(own.high ?? row?.highScore)) + (own.matches > 1 ? tile('Low score', whole(own.low)) : '') +
     (luck !== null ? tile('Wins vs predicted', signed(luck), 'Won ' + own.actual + ' of ' + own.forecast + '. The predictions expected ' + one(own.expected)) : '') +
-    (own.close.matches ? tile('Close matches', record(own.close), 'Decided by 10 points or fewer') : '') + (outs ? tile('Disqualified', outs, 'Counts as a loss, even when its alliance scored more') : '') + '</div>';
+    (own.close.matches ? tile('Close matches', record(own.close), 'Decided by 10 points or fewer') : '') + (outs ? tile('Disqualified', outs, isFtc(season) ? 'Earned no ranking points there' : 'Counts as a loss, even when its alliance scored more') : '') + '</div>';
   // Every number next to the same number of all the other teams in the division.
   const field = (label, note, read, format = one, low = false) => {
     const value = row && read(row), all = rows.map(read).filter(Number.isFinite);

@@ -295,6 +295,8 @@ function alliances(games, standings = []) {
 }
 
 // ---- One team's season ----
+// FTC's teams are numbered from here in Solar's data.
+const FTC_TEAMS = 2e10;
 function teamSeason(matches, number, {ratings = new Map(), top = new Set()} = {}) {
   const games = played(matches).map((game) => {
     const own = game.red.teams.some((team) => team.number === number) ? game.red :
@@ -302,11 +304,13 @@ function teamSeason(matches, number, {ratings = new Map(), top = new Set()} = {}
     if (!own) return null;
     const other = own === game.red ? game.blue : game.red;
     const chance = game.redChance === null ? null : own === game.red ? game.redChance : 1 - game.redChance;
+    // In FTC the score decides the match for every team; a disqualified one only earns no ranking points.
+    const scored = own.teams.some((team) => team.id >= FTC_TEAMS);
     // A disqualified team loses the match for itself, whatever the score says.
     const dq = Boolean(own.disqualifiedTeamIds?.includes(own.teams.find((team) => team.number === number)?.id));
     // In qualifications an alliance with a disqualified team that did not lose gives its opponents the win.
-    const given = game.match.round === 'qualification' && game.winner !== own && other.disqualifiedTeamIds?.length > 0;
-    return {...game, own, other, chance, dq, given, result: dq ? 'L' : given ? 'W' : game.winner === own ? 'W' : game.winner ? 'L' : 'T',
+    const given = !scored && game.match.round === 'qualification' && game.winner !== own && other.disqualifiedTeamIds?.length > 0;
+    return {...game, own, other, chance, dq, given, result: dq && !scored ? 'L' : given ? 'W' : game.winner === own ? 'W' : game.winner ? 'L' : 'T',
       partners: own.teams.map((team) => team.number).filter((name) => name !== number), rivals: other.teams.map((team) => team.number)};
   }).filter(Boolean);
   const record = (list) => ({wins: list.filter((game) => game.result === 'W').length,

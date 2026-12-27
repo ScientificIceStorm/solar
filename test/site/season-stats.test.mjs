@@ -315,3 +315,10 @@ test('an alliance stays one when a robot sits out or another stands in', () => {
   const rows = S.alliances(S.played(matches), ['1A', '2B', '3C', '4D', '5E', '6F', '7G', '8H'].map((number, at) => ({rank: at + 1, team: {number}})));
   assert.deepEqual(Array.from(rows, (row) => [row.seed, row.teams.join(' '), row.wins + '-' + row.losses, row.finish].join(', ')), ['1, 1A 4D, 3-0, Champions', '2, 2B 5E, 1-2, Finalists', '3, 3C 6F, 0-1, Semifinals', '4, 7G 8H, 0-1, Semifinals']);
 });
+test('a disqualified FTC team keeps the result of the score; a VEX team loses', () => {
+  const S = page.solarStats, make = (base) => [{id: 1, name: 'Q1', round: 'qualification', completed: true, event: {id: 1}, alliances: [
+    {color: 'red', score: 90, teams: [{id: base + 1, number: '1'}, {id: base + 2, number: '2'}], disqualifiedTeamIds: [base + 1]}, {color: 'blue', score: 20, teams: [{id: base + 3, number: '3'}, {id: base + 4, number: '4'}]}]}];
+  const records = (base) => ['1', '2', '3'].map((number) => { const own = S.teamSeason(make(base), number); return own.wins + '-' + own.losses; });
+  assert.deepEqual(records(2e10), ['1-0', '1-0', '0-1']);
+  assert.deepEqual(records(100), ['0-1', '1-0', '1-0']);
+});
