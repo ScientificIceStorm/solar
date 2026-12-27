@@ -107,6 +107,8 @@ const eventFilter = {level: ''};
 const levels = (season) => isFtc(season) ? ['Championship', 'Qualifier', 'League', 'Scrimmage'] : ['Signature', 'Championship', 'Tournament', 'League', 'Worlds', 'Scrimmage', 'Skills only'];
 // An FTC event says what it is; a VEX event only in its name.
 const levelOf = (event) => !isFtc(event.seasonId) ? S.eventLevel(event.name) : /^league/i.test(event.kind || '') ? 'League' : /world/i.test(event.kind || '') ? 'Worlds' : /championship|premier/i.test(event.kind || '') ? 'Championship' : /qualifier/i.test(event.kind || '') ? 'Qualifier' : /scrimmage|season/i.test(event.kind || '') ? 'Scrimmage' : S.eventLevel(event.name);
+// The grade of an event for one grade only, when its name does not say it.
+const gradeNote = (event) => !event.grades || /\b[HM]S\b|high|middle/i.test(event.name) || /middle/i.test(event.grades) === /high/i.test(event.grades) ? '' : /middle/i.test(event.grades) ? 'Middle School' : 'High School';
 const regionOf = (event) => event.location?.region || event.location?.country || '';
 function keepEvent(event, {grade, region}) {
   // An RECF event says its grades and kind itself; a VEX event only in its name.
@@ -154,7 +156,7 @@ function bigEvents(events) {
   return '<ul class="big-events">' + events.map((event) => {
     const start = new Date(event.start), part = (options) => escape(start.toLocaleDateString(undefined, {...options, timeZone: 'UTC'}));
     return '<li data-row-link><span class="event-day"><small>' + part({month: 'short'}) + '</small><b>' + part({day: 'numeric'}) + '</b></span><span>' + eventLink(event.sku, event.name, event.seasonId) +
-      '<small>' + escape([levelOf(event), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small></span><span class="big-when"><b>' + whenSaid(event) + '</b><small data-field-of="' + escape(event.sku) + '"></small></span></li>';
+      '<small>' + escape([levelOf(event), gradeNote(event), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small></span><span class="big-when"><b>' + whenSaid(event) + '</b><small data-field-of="' + escape(event.sku) + '"></small></span></li>';
   }).join('') + '</ul>';
 }
 // Who is registered for each of them, one event at a time.
@@ -231,7 +233,7 @@ async function home(root, season) {
   const t = trends?.totals;
   const totals = t ? {say: '', facts: [[t.matches, 'matches'], [t.events, 'events'], [t.teams, 'teams'], [t.average, 'average score', 1], [Math.max(...(trends.records.high[0]?.score || [0])), 'highest score']]} : null;
   lists.innerHTML = (t ? '<p class="home-facts"></p>' : '') + '<div class="live-now"></div><div class="home-lists event-section-enter">' +
-    section('Coming up', coming.length ? '<ol class="team-list events">' + coming.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small><b>' + (Date.parse(event.start) < now && Date.parse(event.end || event.start) + 864e5 / 2 > now ? solarAgenda.mark(event) : I.day(event.start)) + '</b></li>').join('') + '</ol>' : '', '/#events', 'All events') +
+    section('Coming up', coming.length ? '<ol class="team-list events">' + coming.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), gradeNote(event), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small><b>' + (Date.parse(event.start) < now && Date.parse(event.end || event.start) + 864e5 / 2 > now ? solarAgenda.mark(event) : I.day(event.start)) + '</b></li>').join('') + '</ol>' : '', '/#events', 'All events') +
     section('Top teams', best.length ? I.teamList(best.map((row) => ({number: row.teamNumber, row})), season, ({row}) => one(row.score), ({row}) => escape(row.teamName || '')) : '', '/#teams', 'All teams') +
     section('Beating the predictions', form.length ? I.teamList(form, season, (row) => row.recentWins + '–' + row.recentLosses, (row) => escape(row.name || '')) : '', '/#insights', 'Season trends') + '</div>';
   Object.assign(live, {board, teams, season: totals, calendar: new Map(calendar.map((event) => [event.sku, event]))});
@@ -341,5 +343,5 @@ async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5
 }
 const resultList = (items) => items.map(({href, label, name, note, kind}) => '<a href="' + escape(href) + '"' + (label ? ' data-title="' + escape(label) + '"' : kind === 'event' ? ' data-title="' + escape(name) + '"' : '') + '><strong>' + escape(label) + '</strong><span>' + escape(name) + '</span><small>' + escape(note || kind) + '</small></a>').join('');
 
-globalThis.solarLists = {nextEvents, whenSaid, choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, levels, levelOf, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList, biggest, bigEvents, fillBigEvents, daysAway};
+globalThis.solarLists = {gradeNote, nextEvents, whenSaid, choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, levels, levelOf, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList, biggest, bigEvents, fillBigEvents, daysAway};
 })();

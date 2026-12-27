@@ -516,7 +516,7 @@ function eventRow(event) {
   const part = (options) => escape(start.toLocaleDateString(undefined, {...options, timeZone: 'UTC'}));
   return '<tr data-row-link><td class="event-day">' + (known ? '<small>' + part({month: 'short'}) + '</small><b>' +
     part({day: 'numeric'}) + '</b>' : '<small>TBD</small>') + '</td><td class="event-name">' + tag + link +
-    '<small>' + escape(locationText(event.location)) + '</small></td><td class="event-facts hide-small">' + solarLists.eventFacts(event.sku, eventStats, event.seasonId) +
+    '<small>' + escape([solarLists.gradeNote(event), locationText(event.location)].filter(Boolean).join(' · ')) + '</small></td><td class="event-facts hide-small">' + solarLists.eventFacts(event.sku, eventStats, event.seasonId) +
     '</td><td class="event-dates numeric"><span data-webcast-sku="' +
     escape(event.sku) + '"></span><span class="event-range">' + escape(dateRange(event)) + '</span></td></tr>';
 }
