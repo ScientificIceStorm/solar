@@ -743,3 +743,7 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 
 /* Many winners of one award take several lines on a phone. */
 @media(max-width:700px){.award-winners{display:block;min-width:120px;white-space:normal;line-height:1.5}}
+.seed-columns .stat-block+.stat-block{margin-top:0}
+.record-table td:last-child{width:auto}
+.record-table td:nth-child(2),.record-table th:nth-child(2){width:46%;padding-right:clamp(16px,4vw,72px)}
+@media(max-width:700px){.seed-columns{row-gap:40px}.record-table :is(td,th):last-child{display:none}.record-table td:nth-child(2),.record-table th:nth-child(2){width:38%;padding-right:8px}.record-table td:last-child,.record-table th:last-child{padding-left:12px}.record-table .seed-won b{width:40px}}

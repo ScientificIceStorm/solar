@@ -50,19 +50,48 @@ function byNumber(all, count) {
   return {events: own.length, rows: Array.from({length: count}, (_, at) => { const sides = own.map((one) => one.sides.find((side) => side.seed === at + 1)); return {seed: at + 1, semis: sides.filter((side) => side.reached <= 4).length, final: sides.filter((side) => side.reached === 2).length, won: sides.filter((side) => side.won).length}; }),
     pairs: [...own.flatMap((one) => one.pairs).reduce((found, pair) => { const key = pair.seeds.join(), row = found.get(key) || found.set(key, {seeds: pair.seeds, played: 0, won: 0}).get(key); row.played++; row.won += pair.won; return found; }, new Map()).values()].sort((a, b) => a.seeds[0] - b.seeds[0])};
 }
+// Every team's qualifying record where playoffs followed, and how far it came. One row per team and event.
+function runs(list) {
+  const groups = new Map(), rows = [];
+  for (const game of list) { const key = game.sku + ' ' + game.division; (groups.get(key) || groups.set(key, []).get(key)).push(game); }
+  for (const games of groups.values()) {
+    const teams = new Map(), finals = new Map(), in_ = new Set(), final = new Set();
+    for (const game of games) {
+      const sides = [game.red, game.blue];
+      if (game.playoff) {
+        sides.flat().forEach((team) => in_.add(team));
+        if (/^Final/.test(game.name)) sides.forEach((side, at) => side.forEach((team) => { final.add(team); finals.set(team, (finals.get(team) || 0) + (game.scores[at] > game.scores[1 - at] ? 1 : game.scores[at] < game.scores[1 - at] ? -1 : 0)); }));
+        continue;
+      }
+      sides.forEach((side, at) => side.forEach((team) => { const row = teams.get(team) || teams.set(team, {wins: 0, losses: 0, ties: 0}).get(team); row[game.scores[at] > game.scores[1 - at] ? 'wins' : game.scores[at] < game.scores[1 - at] ? 'losses' : 'ties']++; }));
+    }
+    // Without a final it is still being played, or its playoffs are not here.
+    if (!final.size || teams.size < 8) continue;
+    for (const [team, row] of teams) rows.push({...row, played: row.wins + row.losses + row.ties, field: teams.size, in: in_.has(team), final: final.has(team), won: (finals.get(team) || 0) > 0});
+  }
+  return rows;
+}
+const FIELDS = {'': ['Any size', () => true], s: ['Up to 24 teams', (field) => field <= 24], m: ['25 to 40 teams', (field) => field > 24 && field <= 40], l: ['41 to 60 teams', (field) => field > 40 && field <= 60], x: ['More than 60 teams', (field) => field > 60]};
+// By record, best first, for teams that played [played] qualifiers in a field of the chosen size.
+function byRecord(all, played, field = '') {
+  const found = new Map();
+  for (const run of all) if (run.played === played && !run.ties && FIELDS[field][1](run.field)) { const row = found.get(run.wins) || found.set(run.wins, {wins: run.wins, losses: run.losses, teams: 0, in: 0, final: 0, won: 0}).get(run.wins); row.teams++; row.in += run.in; row.final += run.final; row.won += run.won; }
+  return [...found.values()].filter((row) => row.teams >= 5).sort((a, b) => b.wins - a.wins);
+}
 const kept = new Map();
-let size;
+let size, matches, field = '';
 async function tab(body, state) {
   const {season} = state;
   if (!kept.has(season)) {
     body.innerHTML = skeletonTable(['', '', '', '', ''], 8);
     const found = await globalThis.solarResearch.games(season);
-    if (found) kept.set(season, brackets(found.list));
+    if (found) kept.set(season, Object.assign(brackets(found.list), {runs: runs(found.list)}));
     if (!body.isConnected || state.tab !== 'playoffs') return;
   }
   const all = kept.get(season);
   if (!all?.length) { body.innerHTML = '<p class="status">' + (all ? 'No playoffs have been played yet.' : 'Playoff statistics are available from the 2026–2027 season on.') + '</p>'; return; }
   const sizes = [...all.reduce((counts, one) => counts.set(one.count, (counts.get(one.count) || 0) + 1), new Map())].filter(([count, events]) => count >= 4 && events >= 5).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const lengths = [...all.runs.reduce((counts, run) => counts.set(run.played, (counts.get(run.played) || 0) + 1), new Map())].filter(([played, teams]) => played >= 4 && teams >= 200).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([played]) => played);
   const draw = () => {
     const chosen = sizes.some(([count]) => count === size) ? size : sizes[0]?.[0] ?? all[0].count, {events, rows, pairs} = byNumber(all, chosen), most = Math.max(1, ...rows.map((row) => row.won)), double = all.find((one) => one.count === chosen)?.double, top = (last) => all.filter((one) => one.sides.some((side) => side.won && side.seed <= last)).length;
     const bar = (value, full) => '<span class="seed-bar"><i style="width:' + (100 * value / full).toFixed(1) + '%"></i></span>';
@@ -70,10 +99,19 @@ async function tab(body, state) {
       (sizes.length > 1 ? '<span class="picks" role="group" aria-label="Alliances in the playoffs">' + [...sizes].sort((a, b) => b[0] - a[0]).map(([count]) => '<button type="button" data-bracket="' + count + '" aria-pressed="' + (count === chosen) + '">' + count + ' alliances</button>').join('') + '</span>' : '') +
       '<div class="seed-columns">' + C.block('How far each alliance gets', '', '<div class="table-wrap"><table class="seed-table"><thead><tr><th scope="col">Alliance</th>' + (double || chosen <= 4 ? '' : '<th scope="col" class="numeric">Semifinals</th>') + '<th scope="col" class="numeric">Final</th><th scope="col">Won it all</th></tr></thead><tbody>' +
         rows.map((row) => '<tr><th scope="row">' + row.seed + '</th>' + (double || chosen <= 4 ? '' : '<td class="numeric">' + percent(row.semis, events) + '</td>') + '<td class="numeric">' + percent(row.final, events) + '</td><td><div class="seed-won">' + bar(row.won, most) + '<b>' + percent(row.won, events) + '</b></div></td></tr>').join('') + '</tbody></table></div><p class="stat-note">' + events.toLocaleString('en-US') + ' playoffs with ' + chosen + ' alliances</p>') +
-      (pairs.length ? C.block('First matches', '', '<div class="table-wrap"><table class="seed-table"><thead><tr><th scope="col">Alliances</th><th scope="col">Lower number won</th></tr></thead><tbody>' + pairs.map((pair) => '<tr><th scope="row">' + pair.seeds.join(' <small>vs</small> ') + '</th><td><div class="seed-won">' + bar(pair.won, pair.played) + '<b>' + percent(pair.won, pair.played) + '</b></div></td></tr>').join('') + '</tbody></table></div>') : '') + '</div>';
+      (pairs.length ? C.block('First matches', '', '<div class="table-wrap"><table class="seed-table"><thead><tr><th scope="col">Alliances</th><th scope="col">Lower number won</th></tr></thead><tbody>' + pairs.map((pair) => '<tr><th scope="row">' + pair.seeds.join(' <small>vs</small> ') + '</th><td><div class="seed-won">' + bar(pair.won, pair.played) + '<b>' + percent(pair.won, pair.played) + '</b></div></td></tr>').join('') + '</tbody></table></div>') : '') + '</div>' + (lengths.length ? recordBlock(bar) : '');
   };
-  body.onclick = (event) => { const button = event.target.closest('[data-bracket]'); if (button) { size = Number(button.dataset.bracket); draw(); } };
+  // What a record in the qualifiers was worth.
+  function recordBlock(bar) {
+    if (!lengths.includes(matches)) matches = lengths[0];
+    const rows = byRecord(all.runs, matches, field), cell = (value, row, full = row.teams) => '<td><div class="seed-won">' + bar(value, full) + '<b>' + percent(value, row.teams) + '</b></div></td>';
+    return C.block('What a record is worth', '', '<div class="toolbar"><span class="picks" role="group" aria-label="Qualifiers per team">' + [...lengths].sort((a, b) => a - b).map((played) => '<button type="button" data-played="' + played + '" aria-pressed="' + (played === matches) + '">' + played + ' qualifiers</button>').join('') + '</span><select data-field aria-label="Teams at the event">' +
+      Object.entries(FIELDS).map(([key, [name]]) => '<option value="' + key + '"' + (key === field ? ' selected' : '') + '>' + name + '</option>').join('') + '</select></div>' + (rows.length ? '<div class="table-wrap"><table class="seed-table record-table"><thead><tr><th scope="col">Record</th><th scope="col">Made the playoffs</th><th scope="col" class="numeric">Final</th><th scope="col" class="numeric">Won it all</th><th scope="col" class="numeric">Teams</th></tr></thead><tbody>' +
+      rows.map((row) => '<tr><th scope="row">' + row.wins + '–' + row.losses + '</th>' + cell(row.in, row) + '<td class="numeric">' + percent(row.final, row.teams) + '</td><td class="numeric">' + percent(row.won, row.teams) + '</td><td class="numeric">' + row.teams.toLocaleString('en-US') + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="status">Not enough events like that yet.</p>'));
+  }
+  body.onchange = (event) => { if (event.target.matches('[data-field]')) { field = event.target.value; draw(); } };
+  body.onclick = (event) => { const button = event.target.closest('[data-bracket],[data-played]'); if (!button) return; if (button.dataset.bracket) size = Number(button.dataset.bracket); else matches = Number(button.dataset.played); draw(); };
   draw();
 }
-return {tab, brackets, bracket, byNumber, parse};
+return {tab, runs, byRecord, brackets, bracket, byNumber, parse};
 })();

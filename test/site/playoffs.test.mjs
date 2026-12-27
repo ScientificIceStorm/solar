@@ -27,6 +27,16 @@ test('double elimination with six alliances', () => {
   const {events, rows} = P.byNumber([one, one], 6);
   assert.deepEqual([events, rows[1].won, rows[0].final, rows[5].final], [2, 2, 2, 0]);
 });
+test('what a qualifying record was worth', () => {
+  const qual = (red, blue) => ({sku: 'A', division: 1, playoff: false, name: 'Q1', red, blue, scores: [9, 1]});
+  const teams = 'abcdefgh'.split(''), quals = [qual(['a', 'b'], ['c', 'd']), qual(['e', 'f'], ['g', 'h']), qual(['a', 'c'], ['e', 'g'])];
+  const final = {sku: 'A', division: 1, playoff: true, name: 'Final #1-1', red: ['a', 'e'], blue: ['b', 'f'], scores: [1, 9]};
+  const all = P.runs([...quals, final]);
+  assert.deepEqual(plain(all.map((run) => [run.wins, run.losses, run.in, run.won])), [[2, 0, true, false], [1, 0, true, true], [1, 1, false, false], [0, 1, false, false], [1, 1, true, false], [1, 0, true, true], [0, 2, false, false], [0, 1, false, false]]);
+  assert.equal(teams.length, all[0].field);
+  assert.equal(P.runs(quals).length, 0);
+  assert.deepEqual(plain(P.byRecord(Array.from({length: 6}, (_, at) => ({wins: 5, losses: 1, ties: 0, played: 6, field: 30, in: at > 0, final: at > 3, won: at > 4})), 6, 'm')), [{wins: 5, losses: 1, teams: 6, in: 5, final: 2, won: 1}]);
+});
 test('unfinished and odd brackets are left out', () => {
   assert.equal(P.brackets([game('SF #1-1', 'one', 'four', true), game('SF #2-1', 'two', 'three', true)]).length, 0);
   assert.equal(P.brackets([game('SF #2-1', 'two', 'three', true), game('Final #1-1', 'two', 'nine', true)]).length, 0);
