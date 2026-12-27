@@ -328,7 +328,7 @@ th.rank{font-size:13px;letter-spacing:0}
 .alliance-cell>span:last-child{margin-right:0}
 .alliance-cell .team-link{color:inherit;font-weight:500}
 .alliance-cell .focus-team .team-link{font-weight:700}
-.alliance-cell.lost,.final-score .lost{opacity:.5}
+.alliance-cell.lost,.final-score .lost{opacity:.68}
 .final-score{white-space:nowrap}
 .final-score>span:not(.score-separator){font-weight:600}
 .score-separator{margin:0 5px;color:var(--s-muted)}
@@ -353,7 +353,7 @@ th.rank{font-size:13px;letter-spacing:0}
 .bracket-side{display:flex;align-items:center;justify-content:space-between;gap:6px;height:25px;padding:0 12px}
 .bracket-side .team-link{color:inherit;font-weight:500}
 .bracket-side b{font-weight:600;font-variant-numeric:tabular-nums}
-.bracket-node:has(.won-alliance) .bracket-side:not(.won-alliance){opacity:.5}
+.bracket-node:has(.won-alliance) .bracket-side:not(.won-alliance){opacity:.68}
 
 /* ---- Dialogs ---- */
 dialog{border:0;border-radius:28px;background:var(--s-bg);color:var(--s-ink);box-shadow:var(--s-shadow)}
