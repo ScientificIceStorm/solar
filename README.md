@@ -184,6 +184,7 @@ Keys are never committed. `solar.local.json` and `.dev.vars` are git-ignored.
 ```sh
 flutter analyze --no-fatal-infos --no-fatal-warnings
 flutter test
+npm run stamp   # after editing any .css or .js file in site/
 npm run check
 npm test
 python -m pytest tools/stream_marks

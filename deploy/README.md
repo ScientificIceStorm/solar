@@ -5,7 +5,7 @@ Pages serves the website from `site/` and forwards its public data routes to the
 1. Build the API image from the repository root with `docker build -f deploy/origin/Dockerfile -t solar-api .`. Run it on a host that gives it a public HTTPS URL and forwards requests to port 8787.
 2. Set `ROBOEVENTS_API_KEY` and a random `SOLAR_ORIGIN_TOKEN` as secrets on the API host. Mount a writable persistent volume at `/var/cache/solar` for the service user (UID 10001). If the host requires a separate health check, use the root path.
 3. Sign in with `wrangler login`. Create a project with `wrangler pages project create solarscout --production-branch main`.
-4. In the Pages production settings, set `SOLAR_API_ORIGIN` to the HTTPS origin URL. Set the same `SOLAR_ORIGIN_TOKEN` as a Pages secret. Deploy from the repository root with `wrangler pages deploy site --project-name solarscout --branch main`.
+4. In the Pages production settings, set `SOLAR_API_ORIGIN` to the HTTPS origin URL. Set the same `SOLAR_ORIGIN_TOKEN` as a Pages secret. Run `npm run stamp`, then deploy from the repository root with `wrangler pages deploy site --project-name solarscout --branch main`.
 5. Use the `pages.dev` URL printed by Wrangler. Verify World Skills, the event map, an event replay, and a team page. Add a custom domain from the project's **Custom domains** tab when ready.
 
 ## Event map token

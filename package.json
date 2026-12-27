@@ -8,6 +8,7 @@
   },
   "scripts": {
     "check": "node scripts/check-site.mjs",
+    "stamp": "node scripts/stamp-site.mjs",
     "test": "node --test \"test/site/*.test.mjs\""
   }
 }
