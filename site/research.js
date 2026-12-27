@@ -602,5 +602,5 @@ function take(data) {
 
 const tabs = [['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['events', 'Event finder'], ['notebook', 'Notebook']];
 const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, teams: teamList, ranking, events: chooser, notebook})[tab](body, season, args);
-return {tabs, open, games, unfold, search, pairs, numbersIn, seenBy, faced, facedBlock, pastBlock, pastSummary, shared, sharedBlock, weigh, readWeights, packWeights, written, take, copy, STATS, PRESETS};
+return {tabs, open, asMatch, games, unfold, search, pairs, numbersIn, seenBy, faced, facedBlock, pastBlock, pastSummary, shared, sharedBlock, weigh, readWeights, packWeights, written, take, copy, STATS, PRESETS};
 })();

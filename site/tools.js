@@ -73,7 +73,17 @@ function teamData(season, number, done) {
   }
   return seasons.get(key);
 }
+// Opened without teams, a page starts with your own.
+function startWithOwn(state, animate) {
+  if (animate) state.helped = false;
+  if (!state.board || state.helped) return;
+  const own = globalThis.solarProfile?.team;
+  state.helped = true;
+  if (!state.args?.length && own && state.board.has(own)) state.args = [own];
+}
+const bestTeams = (board, most) => [...board.values()].filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).slice(0, most).map((row) => row.teamNumber);
 function compare(body, state, animate) {
+  startWithOwn(state, animate);
   const {board, teams, season} = state;
   const chosen = [...new Set((state.args || []).map(tidy).filter(Boolean))].slice(0, 4);
   const redraw = () => { if (state.tab === 'compare' && body.isConnected && !body.contains(document.activeElement?.closest?.('.team-field'))) compare(body, state); };
@@ -95,7 +105,7 @@ function compare(body, state, animate) {
   if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
   const choose = (teamsNow) => { state.args = teamsNow; address('compare', teamsNow); compare(body, state); };
   wireFields(body, board, (slot, value) => { const next = [...chosen]; if (value) next[slot] = value; else next.splice(slot, 1); document.activeElement?.blur(); choose(next.filter(Boolean)); });
-  body.querySelector('[data-try]')?.addEventListener('click', (event) => { event.preventDefault(); choose([...board.values()].filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).slice(0, 2).map((row) => row.teamNumber)); });
+  body.querySelector('[data-try]')?.addEventListener('click', (event) => { event.preventDefault(); choose(bestTeams(board, 2)); });
 }
 // With the same unknown partner on both sides, only the two teams' own ratings decide the odds.
 function headline([a, b], board) {
@@ -142,6 +152,7 @@ function meetings(rows, season) {
 
 // ---- Match predictor ----
 function predict(body, state, animate) {
+  startWithOwn(state, animate);
   const {board, season} = state;
   const slots = Array.from({length: 4}, (_, index) => tidy((state.args || [])[index] === '-' ? '' : (state.args || [])[index]));
   const chosen = slots.filter(Boolean), ready = chosen.length === 4 && chosen.every((number) => skillOf(board, number));
@@ -164,7 +175,8 @@ function predict(body, state, animate) {
       ], {sort: 'index'}));
   } else if (chosen.length === 4 && board) result = none('Every team needs at least one scored match this season.');
   body.innerHTML = '<div class="predict-fields"><div><h3 class="red">Red alliance</h3>' + [0, 1].map((index) => field(index, slots[index], board, 'Red team ' + (index + 1))).join('') + '</div><div><h3 class="blue">Blue alliance</h3>' +
-    [2, 3].map((index) => field(index, slots[index], board, 'Blue team ' + (index - 1))).join('') + '</div></div>' + (result || none('Choose two teams on each side.'));
+    [2, 3].map((index) => field(index, slots[index], board, 'Blue team ' + (index - 1))).join('') + '</div></div>' + (result || none('Choose two teams on each side.') + (board ? '<p class="stat-note">Try <a class="text-link" data-try href="/#insights/predict">the four best teams of the season</a>.</p>' : ''));
+  body.querySelector('[data-try]')?.addEventListener('click', (event) => { event.preventDefault(); const [one, two, three, four] = bestTeams(board, 4); state.args = [one, four, two, three]; address('predict', state.args); predict(body, state, true); });
   if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
   wireFields(body, board, (slot, value) => {
     const next = [...slots];

@@ -11,7 +11,7 @@ const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 const groupsOf = (league) => [
   ['Calculators', [['score', 'Match calculator'], league === 'ftc' ? ['advance', 'Advancement points'] : ['skills', league === 'recf' ? 'Solo calculator' : 'Skills calculator'], ['points', 'Points and times'], ['gears', 'Gear ratios']]],
   ['Event day', [['timer', 'Timer'], ['board', 'Field notes'], ['checklist', 'Checklists'], ['batteries', 'Batteries']]],
-  ['Practice', [['path', 'Autonomous planner'], ['practice', 'Practice log'], ['scrimmage', 'Scrimmage'], ['interview', 'Interview'], ['count', 'Quick score']]],
+  ['Practice', [['path', 'Autonomous planner'], ['practice', 'Practice log'], ['scrimmage', 'Scrimmage'], ['interview', 'Interview'], ['count', 'Quick score'], ['calls', 'Who wins?']]],
   ['Research', globalThis.solarResearch?.tabs || []],
 ];
 const tabsOf = (league) => groupsOf(league).flatMap(([, tools]) => tools);
@@ -591,6 +591,7 @@ function open(root, {season, tab, args = []}) {
   else if (known === 'checklist') globalThis.solarPit.open(body, league);
   else if (known === 'points') globalThis.solarPoints.open(body, league);
   else if (known === 'count') globalThis.solarQuickScore.open(body, league);
+  else if (known === 'calls') globalThis.solarWhoWins.open(body, league, season);
   else if (known === 'batteries') globalThis.solarBatteries.open(body, league);
   else if (known === 'path') globalThis.solarPaths.open(body, league);
   else if (known === 'practice') globalThis.solarPractice.open(body, season);

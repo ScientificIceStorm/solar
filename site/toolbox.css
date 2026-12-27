@@ -444,3 +444,33 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 .points-needs li{padding:4px 0;color:var(--s-muted);font-size:16px}
 .points-links{display:flex;flex-wrap:wrap;gap:8px 24px;margin:28px 0 0}
 @media(max-width:760px){.points-columns{grid-template-columns:minmax(0,1fr)}.points-clock span{grid-column:1/-1;overflow:visible;font-size:12.5px;letter-spacing:-.02em;line-height:1.3;white-space:normal}.points-clock>div{align-content:start;gap:6px 0;min-width:72px}.points-clock b{font-size:22px}.points-list li{grid-template-columns:46px minmax(0,1fr) auto;gap:12px;font-size:17px}}
+
+/* Who wins? (whowins.js). */
+.call-where{margin:0 0 18px;color:var(--s-muted);font-size:16px}
+.call-sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(28px,5vw,90px)}
+.call-side h3{margin:0 0 4px;font-size:20px;font-weight:600}
+.call-side h3.red{color:var(--s-red)}
+.call-side h3.blue{color:var(--s-blue)}
+.call-team{padding:16px 0 18px;border-bottom:1px solid var(--s-line)}
+.call-team:last-child{border:0}
+.call-team p{display:flex;align-items:baseline;gap:10px;min-width:0;margin:0 0 12px;font-size:24px;letter-spacing:-.02em}
+.call-team p :is(b,.team-link){font-weight:600}
+.call-team small{overflow:hidden;color:var(--s-muted);font-size:14.5px;letter-spacing:0;text-overflow:ellipsis;white-space:nowrap}
+.call-team dl{display:grid;grid-template-columns:repeat(4,minmax(0,auto));justify-content:space-between;gap:8px 16px;margin:0}
+.call-team dt{color:var(--s-muted);font-size:13px}
+.call-team dd{margin:2px 0 0;font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.call-last{display:flex;gap:7px}
+.call-last i{font-style:normal}
+.call-last .lost{color:var(--s-muted);font-weight:400}
+.call-last .tied{font-weight:400}
+.call-ask,.call-answer{max-width:560px;margin:26px auto 0;text-align:center}
+.call-ask h2{margin:0 0 16px;font-size:28px}
+.quick-answers.two{grid-template-columns:1fr 1fr}
+.call-answer .tool-score{justify-content:center;margin:0}
+.call-answer .quick-said{margin:0 0 18px}
+.call-solar{margin:12px 0 20px;color:var(--s-muted)}
+.call-next{display:flex;align-items:center;justify-content:center;gap:14px;margin:0}
+.who-wins+.stats{margin-top:34px}
+@media(max-width:760px){.call-sides{gap:0 20px}.call-team p{display:block;font-size:21px}.call-team small{display:block}.call-team dl{grid-template-columns:1fr 1fr;gap:12px 10px}.call-team dd{font-size:16.5px}.call-last{gap:4px}}
+.call-side dd{color:var(--s-ink)}
+.call-side dd .lost{color:var(--s-muted)}
