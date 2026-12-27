@@ -720,3 +720,23 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 .rival-lists strong{font-weight:600}
 .rival-lists span{overflow:hidden;color:var(--s-muted);font-size:14px;text-overflow:ellipsis;white-space:nowrap}
 .rival-lists small{color:var(--s-muted);font-size:14px;font-variant-numeric:tabular-nums}
+
+/* Several events at once (wall.js). */
+.watch-status+.watch-status{margin-left:8px}
+.wall-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;margin-bottom:22px}
+.wall-tools a.quiet-button{text-decoration:none}
+.wall{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 24px}
+.wall[data-size="6"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.wall article{min-width:0;animation:page-in .32s var(--s-ease) backwards}
+.wall-screen{display:grid;place-items:center;overflow:hidden;aspect-ratio:16/9;border-radius:22px;background:#000;color:#fff}
+.wall-screen iframe{display:block;width:100%;height:100%;border:0}
+.wall-screen .status{color:#c5cad3}
+.wall-bar{margin-top:12px}
+.wall-bar .select-wrap{max-width:100%}
+.wall-now{min-height:72px;margin-top:6px}
+.wall-now .live-matches li{grid-template-columns:42px max-content 70px max-content minmax(0,1fr);font-size:14px;white-space:nowrap}
+.wall-now .live-matches li>span:nth-child(2){text-align:left}
+.wall:fullscreen{align-content:center;overflow:auto;padding:24px;background:var(--s-bg)}
+@media(max-width:1100px){.wall[data-size="6"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.wall,.wall[data-size]{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.wall article{animation:none}}

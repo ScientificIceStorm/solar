@@ -212,6 +212,8 @@ function switchView() {
   $('insightsView').hidden = !insights;
   const watching = !detail && route === 'watch';
   $('watchView').hidden = !watching;
+  // Screens left behind would keep playing.
+  if (!watching && $('watchRoot').querySelector('.wall')) $('watchRoot').textContent = '';
   const tools = !detail && route === 'tools';
   $('toolsView').hidden = !tools;
   ui.home.hidden = Boolean(detail) || map || account || insights || watching || tools || Object.hasOwn(views, route);
@@ -275,7 +277,7 @@ function switchView() {
     populateTeamSeasons($('watchSeason'), ui.season.value);
     const root = $('watchRoot'), season = ui.season.value;
     if (!root.firstElementChild) root.innerHTML = skeletonTable(['', '', '', ''], 6);
-    recentApi('events', {seasonId: season}, 10).then((events) => solarWatch.all(root, season, events), () => { root.innerHTML = '<p class="status" role="status">The videos could not load. Reload to try again.</p>'; });
+    recentApi('events', {seasonId: season}, 10).then((events) => routeParts[0] === 'wall' ? solarWall.open(root, season, events, routeParts.slice(1)) : solarWatch.all(root, season, events), () => { root.innerHTML = '<p class="status" role="status">The videos could not load. Reload to try again.</p>'; });
     return;
   }
   if (!ui.home.hidden) {

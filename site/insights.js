@@ -225,9 +225,22 @@ function skills({season}, redraw) {
       block('Score distribution', '', P.figure({height: 330, label: 'Spread of combined Skills scores', x: {min: 0, max: counts.length * step, title: 'Combined score'}, y: {min: 0, max: P.axisEnd(Math.max(...counts), 5), unit: 'teams'},
         layers: [{type: 'bars', data: counts.map((value, index) => ({x0: index * step, x1: (index + 1) * step, to: value, tip: index * step + '–' + ((index + 1) * step - 1) + '\n' + count(value) + ' teams'}))}, {type: 'rule', x: S.median(totals), label: 'Middle ' + P.plain(S.median(totals))}],
         note: count(totals.length) + ' teams with a score'})) + '</div>' +
+    block('Newest top runs', '', S.table(newestRuns(rows), [
+      {key: 'when', label: 'Date', text: true, sort: (row) => row.when, format: (row) => new Date(row.when).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}, {...C.teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + escape(row.name || '') + '</small>'},
+      {key: 'driver', label: 'Driver', format: (row) => whole(row.driver)}, {key: 'auto', label: autoWord(season), format: (row) => whole(row.auto)}, {key: 'total', label: 'Combined now', format: (row) => '<b>' + whole(row.total) + '</b>'}, {key: 'rank', label: 'World rank', low: true, format: (row) => '#' + count(row.rank)},
+    ], {id: 'newest-runs-' + key + skillsRegion, sort: 'when', down: true, limit: 12})) +
     block('Driver and autonomous scores', '', skillsScatter(rows)) +
     '<div class="insight-columns">' + [['Best drivers', 'driverScore'], ['Best ' + autoWord(season).toLowerCase(), 'programmingScore'], ['Best combined', 'combinedScore']].map(([title, field]) =>
       block(title, '', teamList(best(field), season, (row) => whole(row.value)))).join('') + '</div>';
+}
+// The runs behind today's best scores, newest first. [rows]: from the first place on.
+function newestRuns(rows, most = 500) {
+  const at = (text) => Date.parse(String(text || '').replace(' ', 'T') + 'Z') || 0;
+  return rows.slice(0, most).map((row) => {
+    const driver = at(row.driverScoredAt), auto = at(row.programmingScoredAt), when = Math.max(driver, auto), day = 432e5;
+    // Runs of one day were made together.
+    return {number: row.teamNumber, name: row.teamName, rank: row.rank, total: row.combinedScore, when, sku: row.eventSku, driver: when && when - driver < day ? row.driverScore : null, auto: when && when - auto < day ? row.programmingScore : null};
+  }).filter((row) => row.when).sort((a, b) => b.when - a.when);
 }
 function skillsScatter(rows) {
   const top = P.axisEnd(Math.max(...rows.map((row) => Math.max(row.driverScore, row.programmingScore))), 5);
@@ -392,5 +405,5 @@ document.addEventListener('change', (event) => {
   else if (target.matches('[data-region-by]')) { regionBy = target.value; draw(true); }
 });
 
-globalThis.solarInsights = {open, tabs, scoreFacts, eventRows, teamList, recordList, day, count, chanceOf};
+globalThis.solarInsights = {open, tabs, scoreFacts, eventRows, teamList, recordList, day, count, chanceOf, newestRuns};
 })();

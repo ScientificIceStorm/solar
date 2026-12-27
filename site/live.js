@@ -79,6 +79,11 @@ async function open(root, season, calendar) {
   };
   look();
 }
+// The newest result of an event and the match after it, for a screen on the wall (wall.js).
+function lines(matches, season) {
+  const list = matches.filter((match) => match.round !== 'practice').sort(inOrder), done = list.filter((match) => match.completed && match.alliances.every((side) => side.score >= 0)), last = done.at(-1), next = last ? list.slice(list.indexOf(last) + 1).find((match) => !match.completed) : list[0];
+  return last || next ? '<ol class="live-matches">' + (last ? result(last, season) : '') + (next && !next.completed ? ahead(next, season) : '') + '</ol>' : '';
+}
 const close = () => { turn++; clearTimeout(again); };
-return {open, close, candidates, standing};
+return {open, close, candidates, standing, lines};
 })();
