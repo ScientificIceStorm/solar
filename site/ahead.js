@@ -27,15 +27,15 @@ function going(rows, board) {
 const rosters = new Map();
 const rosterOf = (sku) => { if (!rosters.has(sku)) rosters.set(sku, recentApi('event', {sku, roster: 1}, 30).then((rows) => Array.isArray(rows) ? rows.map((team) => team.number).filter(Boolean) : null, () => null).then((found) => { if (!found) rosters.delete(sku); return found; })); return rosters.get(sku); };
 let run = 0;
-async function draw(slot, {season, key, calendar, board}) {
+async function draw(slot, {season, key, calendar, board, started = false}) {
   const mine = ++run, M = globalThis.solarMatchday, own = globalThis.solarProfile?.team, all = during(calendar, key, Date.now()).map((event) => ({event}));
   let most = STEP;
   const day = (event) => new Date(startOf(event)).toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC'}), alive = () => run === mine && slot.isConnected;
   S.forget('ahead-' + key);
   function show(busy) {
     const rows = all.slice(0, most), known = rows.filter((row) => row.numbers), teams = going(known, board), top = teams.slice(0, 15);
-    slot.innerHTML = '<div class="stats stat-tiles">' + C.tile('Events', count(all.length)) + (known.length ? C.tile('Teams signed up', count(new Set(known.flatMap((row) => row.numbers)).size), known.length < all.length ? 'At the ' + known.length + ' events listed' : '') + C.tile('From the top 100', count(teams.filter((team) => team.rank <= 100).length)) : '') + '</div><div class="ahead">' +
-      C.block('Events', '', S.table(rows, [
+    slot.innerHTML = (started ? '' : '<div class="stats stat-tiles">' + C.tile('Events', count(all.length)) + (known.length ? C.tile('Teams signed up', count(new Set(known.flatMap((row) => row.numbers)).size), known.length < all.length ? 'At the ' + known.length + ' events listed' : '') + C.tile('From the top 100', count(teams.filter((team) => team.rank <= 100).length)) : '') + '</div>') + '<div class="ahead">' +
+      C.block(started ? 'Still to come' : 'Events', '', S.table(rows, [
         {key: 'event', label: 'Event', text: true, sort: (row) => all.indexOf(row), low: true, format: ({event}) => eventLink(event.sku, shortEvent(event.name), season) + '<small>' + escape([globalThis.solarLists.levelOf(event), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small>'},
         {key: 'day', label: 'Starts', text: true, low: true, sort: ({event}) => startOf(event), format: ({event}) => escape(day(event))},
         {key: 'teams', label: 'Teams', sort: (row) => row.numbers?.length || null, format: (row) => row.numbers ? row.numbers.length ? String(row.numbers.length) : '—' : row.done ? '—' : '<span class="muted">…</span>'},
@@ -65,7 +65,7 @@ async function draw(slot, {season, key, calendar, board}) {
     if (alive()) { S.forget('ahead-' + key); show(false); }
   }
   slot.onclick = (event) => { if (event.target.closest('[data-ahead-more]')) { most += STEP; load(); } };
-  if (!all.length) { slot.innerHTML = '<p class="status">No events this week.</p>'; return; }
+  if (!all.length) { slot.innerHTML = started ? '' : '<p class="status">No events this week.</p>'; return; }
   await load();
 }
 return {draw, weeks, during, strength, going};

@@ -70,7 +70,8 @@ async function tab(body, state, helpers) {
     '</select></label><button type="button" class="round-button" data-week="' + (keys[at + 1] || '') + '" aria-label="Week after"' + (at < keys.length - 1 ? '' : ' disabled') + '>›</button>' + kinds('') + '</div>';
   function draw(moved) {
     const asked = Date.parse(state.args[0] || ''), day = state.args[0] === 'next' ? coming[0] : Number.isFinite(asked) ? mondayOf(asked + WEST) : '', key = keys.includes(day) ? day : latest(weeks), at = keys.indexOf(key);
-    if (coming.includes(key)) { body.innerHTML = head(key, at) + '<div class="week-body stats-page' + (moved ? ' event-section-enter' : '') + '"></div>'; globalThis.solarAhead.draw(body.querySelector('.week-body'), {season, key, calendar: state.calendar || [], board}); return; }
+    const ahead = (started) => globalThis.solarAhead.draw(body.querySelector(started ? '.week-ahead' : '.week-body'), {season, key, calendar: state.calendar || [], board, started});
+    if (coming.includes(key) && !weeks.has(key)) { body.innerHTML = head(key, at) + '<div class="week-body stats-page' + (moved ? ' event-section-enter' : '') + '"></div>'; ahead(false); return; }
     const games = weeks.get(key), now = sums(games), before = at > 0 && weeks.get(keys[at - 1]).length >= 100 ? sums(weeks.get(keys[at - 1])) : null;
     const entry = (game) => ({...game, score: game.scores, event: names.get(game.sku) || game.sku, match: game.name.replace(/^Q(?=\d)/, 'Qualifier #')}), all = [...now.teams.values()];
     // An event counts in the week that holds its last match.
@@ -87,7 +88,8 @@ async function tab(body, state, helpers) {
       (best.length ? C.block('Best weeks', 'Wins more than expected', teamList(best.map((row) => ({...row, name: nameOf(row.number)})), season, (row) => C.signed(row.above), (row) => C.record(row) + (row.name ? ' · ' + escape(row.name) : ''))) : '') +
       (clean.length ? C.block('Unbeaten', '', teamList(clean, season, (row) => C.record(row), (row) => escape(nameOf(row.number)) + (rankOf(row.number) < Infinity ? ' · #' + count(rankOf(row.number)) : ''))) : '') + '</div><div class="insight-columns">' +
       C.block('Highest scores', '', recordList(high, season, (game) => Math.max(...game.scores))) + (shocks.length ? C.block('Biggest upsets', 'The winner’s chance before the match', recordList(shocks, season, (game) => Math.max(1, Math.round(100 * game.odds)) + '%')) : '') +
-      (finals.length ? C.block('Closest finals', '', recordList(finals, season, (game) => { const gap = Math.abs(game.scores[0] - game.scores[1]); return gap ? 'by ' + gap : 'Tie'; })) : '') + '</div></div>';
+      (finals.length ? C.block('Closest finals', '', recordList(finals, season, (game) => { const gap = Math.abs(game.scores[0] - game.scores[1]); return gap ? 'by ' + gap : 'Tie'; })) : '') + '</div><div class="week-ahead"></div></div>';
+    if (coming.includes(key)) ahead(true);
   }
   const go = (week) => { state.args = [week]; history.replaceState(history.state, '', '/#insights/weeks/' + week); routed = location.href; draw(true); };
   body.onchange = (event) => { if (event.target.matches('[data-week-pick]')) go(event.target.value); };
