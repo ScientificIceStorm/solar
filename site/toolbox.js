@@ -466,7 +466,7 @@ function runChart(scores, wide) {
 // ---- Every tool on one page ----
 const ABOUT = {score: 'Count a match', advance: 'Points toward a championship', skills: 'Count a run', points: 'What scores what', gears: 'Speed and torque', timer: 'Match clock with sounds', board: 'Draw and write each match', checklist: 'Pit and match', batteries: 'Which one is next', ports: 'What is plugged in where',
   path: 'Draw it, get the code', practice: 'Every run and driver', cycles: 'Time each part', run: 'What fits in the time', scrimmage: 'Teams, schedule, ranking', interview: 'Judges’ questions', count: 'How fast can you score it?', calls: 'Call real matches', draft: 'Pick at real events',
-  find: 'Teams that fit your rules', matches: 'Any match this season', pairs: 'Teams that play together', grid: 'Who beats whom', chain: 'From one team to any other', teams: 'Your list, compared', ranking: 'Weigh what matters to you', numbers: 'What counts as good', seasons: 'Who rose, who fell', events: 'By place, date and field', versus: 'Which one to enter', notebook: 'All your notes', data: 'Tables for a spreadsheet'};
+  find: 'Teams that fit your rules', matches: 'Any match this season', pairs: 'Who plays with and against whom', grid: 'Who beats whom', chain: 'From one team to any other', teams: 'Your list, compared', ranking: 'Weigh what matters to you', numbers: 'What counts as good', seasons: 'Who rose, who fell', events: 'By place, date and field', versus: 'Which one to enter', notebook: 'All your notes', data: 'Tables for a spreadsheet'};
 const RECENT = 'solar-tools-recent';
 function recent(tabs, used) {
   const list = (Array.isArray(kept(RECENT)) ? kept(RECENT) : []).filter((key) => tabs.some(([name]) => name === key && name !== 'all'));

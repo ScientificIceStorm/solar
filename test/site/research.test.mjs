@@ -116,3 +116,13 @@ test('the newest event of a team, and how far it got there', () => {
   assert.deepEqual(plain(at('4D')), ['B', 1, 0, 0, 'Not picked']);
   assert.equal(at('9Z'), null);
 });
+test('rivals are the teams on the other side, the one ahead first', () => {
+  const found = R.unfold(file), rows = R.pairs(found, {against: true}), total = found.list.reduce((sum, game) => sum + game.red.length * game.blue.length, 0);
+  assert.equal(rows.reduce((sum, row) => sum + row.played, 0), total);
+  for (const row of rows) {
+    const [a, b] = row.teams, met = R.search(found, {team: a, rival: b}).map((game) => R.seenBy(game, a));
+    assert.ok(row.wins >= row.losses);
+    assert.deepEqual([row.played, row.wins, row.losses], [met.length, met.filter((game) => game.result === 'W').length, met.filter((game) => game.result === 'L').length]);
+    assert.ok(Math.abs(row.average - met.reduce((sum, game) => sum + game.own, 0) / met.length) < 1e-9);
+  }
+});

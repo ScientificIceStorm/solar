@@ -140,13 +140,15 @@ function finder(body, season, args) {
 
 // ---- Teams that play together ----
 // Every two teams that were on one side, with how that went.
-function pairs(found, {round = '', least = 1, team = ''} = {}) {
+// With [against], every two teams that met on opposite sides, the one ahead first.
+function pairs(found, {round = '', least = 1, team = '', against = false} = {}) {
   const rows = new Map();
   for (const game of team ? found.byTeam.get(team) || [] : found.list) {
     if (round && (round === 'playoffs') !== game.playoff) continue;
-    for (const side of [game.red, game.blue]) for (let one = 0; one < side.length; one++) for (let two = one + 1; two < side.length; two++) {
-      if (team && side[one] !== team && side[two] !== team) continue;
-      const names = team ? [team, side[one] === team ? side[two] : side[one]] : [side[one], side[two]].sort((a, b) => a.localeCompare(b, 'en', {numeric: true})), key = names.join(' ');
+    const together = (side) => side.flatMap((one, at) => side.slice(at + 1).map((two) => [one, two]));
+    for (const [one, two] of against ? game.red.flatMap((one) => game.blue.map((two) => [one, two])) : [game.red, game.blue].flatMap(together)) {
+      if (team && one !== team && two !== team) continue;
+      const names = team ? [team, one === team ? two : one] : [one, two].sort((a, b) => a.localeCompare(b, 'en', {numeric: true})), key = names.join(' ');
       const row = rows.get(key) || rows.set(key, {key, teams: names, wins: 0, losses: 0, ties: 0, scored: 0, against: 0, best: 0, expected: 0, forecast: 0, forecastWins: 0, playoffs: {wins: 0, losses: 0, ties: 0}, events: new Set()}).get(key);
       const seen = seenBy(game, names[0]), result = {W: 'wins', L: 'losses', T: 'ties'}[seen.result];
       row[result]++; row.scored += seen.own; row.against += seen.other; row.best = Math.max(row.best, seen.own); row.events.add(game.sku);
@@ -154,34 +156,39 @@ function pairs(found, {round = '', least = 1, team = ''} = {}) {
       if (seen.chance !== null) { row.expected += seen.chance; row.forecast++; row.forecastWins += seen.result === 'W' ? 1 : seen.result === 'T' ? .5 : 0; }
     }
   }
+  if (against && !team) for (const row of rows.values()) if (row.losses > row.wins) {
+    const {wins, losses, scored, playoffs} = row;
+    Object.assign(row, {teams: [row.teams[1], row.teams[0]], wins: losses, losses: wins, scored: row.against, against: scored, expected: row.forecast - row.expected, forecastWins: row.forecast - row.forecastWins, playoffs: {...playoffs, wins: playoffs.losses, losses: playoffs.wins}});
+  }
   return [...rows.values()].filter((row) => row.wins + row.losses + row.ties >= least).map((row) => { const played = row.wins + row.losses + row.ties; return {...row, played, share: (row.wins + row.ties / 2) / played, average: row.scored / played, margin: (row.scored - row.against) / played, above: row.forecast ? row.forecastWins - row.expected : null}; });
 }
-const pairing = {team: '', round: '', least: '5'};
+const pairing = {team: '', round: '', least: '5', against: false};
 function pairFinder(body, season, args) {
   const T = globalThis.solarTools;
-  if (args.length) pairing.team = tidy(args[0]);
+  if (args.length) { pairing.team = args[0] === '-' ? '' : tidy(args[0]); pairing.against = args[1] === 'against'; if (pairing.team) pairing.least = '1'; }
+  const goTo = () => place('pairs', ...(pairing.team || pairing.against ? [pairing.team || '-'] : []), ...(pairing.against ? ['against'] : []));
   let found, board;
   body.innerHTML = '<div class="research"><div class="explore-tools pair-tools"></div><div class="research-found"></div></div>';
   const [tools, out] = ['.explore-tools', '.research-found'].map((name) => body.querySelector(name));
   function controls() {
-    tools.innerHTML = '<div class="named-field"><small>Team</small>' + T.field('team', pairing.team, board, 'Team') + '</div>' + pick('round', 'Round', [['', 'Every round'], ['qualification', 'Qualifications'], ['playoffs', 'Playoffs']], pairing.round) + pick('least', 'Matches together', [['1', 'Any'], ['3', '3 or more'], ['5', '5 or more'], ['10', '10 or more'], ['20', '20 or more']], pairing.least);
-    T.wireFields(tools, board, (slot, value) => { pairing.team = value; pairing.least = value ? '1' : '5'; S.forget('pairs'); document.activeElement?.blur(); place('pairs', ...(value ? [value] : [])); controls(); show(); });
+    tools.innerHTML = '<div class="named-field"><small>Team</small>' + T.field('team', pairing.team, board, 'Team') + '</div>' + pick('against', 'Show', [['', 'Same alliance'], ['yes', 'Against each other']], pairing.against ? 'yes' : '') + pick('round', 'Round', [['', 'Every round'], ['qualification', 'Qualifications'], ['playoffs', 'Playoffs']], pairing.round) + pick('least', 'Matches', [['1', 'Any'], ['3', '3 or more'], ['5', '5 or more'], ['10', '10 or more'], ['20', '20 or more']], pairing.least);
+    T.wireFields(tools, board, (slot, value) => { pairing.team = value; pairing.least = value ? '1' : '5'; S.forget('pairs'); document.activeElement?.blur(); goTo(); controls(); show(); });
   }
   function show() {
     if (!found) { out.innerHTML = found === undefined ? skeletonTable(['', '', '', '', ''], 8) : status('Every match is available from the 2026–2027 season on.'); return; }
-    const rows = pairs(found, {...pairing, least: Number(pairing.least)}).sort((a, b) => b.wins - a.wins || b.share - a.share || b.margin - a.margin);
+    const rows = pairs(found, {...pairing, least: Number(pairing.least)}).sort((a, b) => pairing.against && !pairing.team ? b.played - a.played || a.share - b.share : b.wins - a.wins || b.share - a.share || b.margin - a.margin);
     const names = (row) => pairing.team ? row.teams.slice(1) : row.teams;
     out.innerHTML = rows.length ? S.table(rows, [
-      {key: 'teams', label: pairing.team ? 'Partner' : 'Teams', text: true, className: 'pair-names', sort: (row) => names(row)[0], file: (row) => names(row).join(' '), format: (row) => names(row).map((number) => '<span>' + teamLink(number, season) + '<small>' + escape(board?.get(number)?.teamName || '') + '</small></span>').join('')},
+      {key: 'teams', label: pairing.team ? pairing.against ? 'Opponent' : 'Partner' : 'Teams', text: true, className: 'pair-names', sort: (row) => names(row)[0], file: (row) => names(row).join(' '), format: (row) => names(row).map((number) => '<span>' + teamLink(number, season) + '<small>' + escape(board?.get(number)?.teamName || '') + '</small></span>').join('')},
       {key: 'wins', label: 'Record', sort: (row) => row.wins, format: (row) => record(row)}, {key: 'share', label: 'Win %', format: (row) => percent(row.share)},
-      {key: 'average', label: 'Avg score', format: (row) => one(row.average)}, {key: 'margin', label: 'Avg margin', format: (row) => signed(row.margin)}, {key: 'best', label: 'Best score', format: (row) => whole(row.best)},
+      {key: 'average', label: 'Avg score', format: (row) => one(row.average)}, {key: 'margin', label: 'Avg margin', format: (row) => signed(row.margin)}, ...(pairing.against ? [] : [{key: 'best', label: 'Best score', format: (row) => whole(row.best)}]),
       {key: 'above', label: 'Above expected', title: 'Wins more or fewer than the predictions gave them', format: (row) => row.above === null ? '—' : signed(row.above)},
       {key: 'playoffs', label: 'Playoffs', sort: (row) => row.playoffs.wins, format: (row) => row.playoffs.wins + row.playoffs.losses + row.playoffs.ties ? record(row.playoffs) : '—'},
       {key: 'events', label: 'Events', sort: (row) => row.events.size, format: (row) => count(row.events.size)},
-      {key: 'played', label: 'Matches', format: (row) => '<a class="event-link" href="/#tools/matches/' + row.teams.map(encodeURIComponent).join('/') + '">' + count(row.played) + '</a>'},
-    ], {id: 'pairs', sort: 'wins', down: true, limit: 50}) : status(pairing.team && !found.byTeam.has(pairing.team) ? escape(pairing.team) + ' has not played this season.' : 'No pairs fit.');
+      {key: 'played', label: 'Matches', format: (row) => '<a class="event-link" href="/#tools/matches/' + row.teams.map(encodeURIComponent).join(pairing.against ? '/-/' : '/') + '">' + count(row.played) + '</a>'},
+    ], {id: 'pairs', sort: pairing.against && !pairing.team ? 'played' : 'wins', down: true, limit: 50}) : status(pairing.team && !found.byTeam.has(pairing.team) ? escape(pairing.team) + ' has not played this season.' : 'No pairs fit.');
   }
-  body.onchange = (event) => { const key = event.target.dataset?.choose; if (key) { pairing[key] = event.target.value; S.forget('pairs'); show(); } };
+  body.onchange = (event) => { const key = event.target.dataset?.choose; if (key) { pairing[key] = key === 'against' ? event.target.value === 'yes' : event.target.value; if (key === 'against') goTo(); S.forget('pairs'); show(); } };
   S.forget('pairs');
   controls();
   show();
@@ -652,7 +659,7 @@ function take(data) {
   return changed.size;
 }
 
-const tabs = [['find', 'Team finder'], ['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['grid', 'Head to head'], ['chain', 'Win chain'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['numbers', 'Numbers'], ['events', 'Event finder'], ['versus', 'Compare events'], ['notebook', 'Notebook'], ['data', 'Downloads']];
+const tabs = [['find', 'Team finder'], ['matches', 'Match finder'], ['pairs', 'Pairs and rivals'], ['grid', 'Head to head'], ['chain', 'Win chain'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['numbers', 'Numbers'], ['events', 'Event finder'], ['versus', 'Compare events'], ['notebook', 'Notebook'], ['data', 'Downloads']];
 const open = (body, tab, season, args = []) => ({find: (...all) => globalThis.solarTeamFind.open(...all), matches: finder, pairs: pairFinder, grid: (...all) => globalThis.solarGrid.open(...all), versus: (...all) => globalThis.solarEventCompare.open(...all), seasons: (...all) => globalThis.solarSeasons.open(...all), chain: (...all) => globalThis.solarChain.open(...all), teams: teamList, ranking, numbers: (...all) => globalThis.solarNumbers.open(...all), events: chooser, notebook, data: (...all) => globalThis.solarDownloads.open(...all)})[tab](body, season, args);
 // The newest event of a team: its record there and how far it got ('' when no playoffs were played).
 function lastEvent(found, number) {
