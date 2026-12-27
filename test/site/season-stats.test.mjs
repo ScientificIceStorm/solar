@@ -233,6 +233,11 @@ test('playoff odds add up, and the bracket keeps the top seeds apart', () => {
   assert.equal(plan({}), 'AC,BF,DE');
   assert.equal(plan({A: 'B'}), 'AB,CF,DE');
   assert.equal(plan({A: 'B', B: 'C', C: 'D'}), 'AB,CD,EF');
+  // Whoever could pick a team, and at which seed: C is gone before it could lead.
+  const hosts = (team, picks) => page.solarMatchday.captainsFor(['A', 'B', 'C', 'D', 'E', 'F'], 3, picks, strength, team).map((row) => row.captain + row.seat).join();
+  assert.equal(hosts('C', {}), 'A0,B1');
+  assert.equal(hosts('F', {A: 'F'}), 'A0,B1,D2');
+  assert.equal(hosts('A', {}), '');
 });
 
 test('a shared pick list survives the trip, and anything odd in a link is dropped', () => {
