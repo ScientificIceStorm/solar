@@ -99,3 +99,11 @@ test('team numbers are found in whatever was pasted', () => {
   assert.deepEqual(plain(R.numbersIn('', known)), []);
   assert.equal(R.numbersIn(Array.from({length: 300}, (_, at) => 1000 + at).join()).length, 120);
 });
+
+test('when a team is taken, the free teams most like it come first', () => {
+  const row = (number, overallShare, scoringShare, mark = '') => ({number, overallShare, scoringShare, defenseShare: null, autoShare: null, steadyShare: null, skillsShare: null, mark});
+  const rows = [row('1A', .9, .9, 'taken'), row('2B', .85, .9), row('3C', .5, .5), row('4D', .9, .9, 'no'), row('5E', .9, .9), row('6F', .9, null)];
+  const saved = {mine: '5E', wants: {overall: 2, scoring: 2, defense: 1, auto: 0, steady: 0, skills: 0}};
+  assert.deepEqual(Array.from(page.solarTools.standIns(rows, '1A', saved), (entry) => entry.number), ['2B', '3C']);
+  assert.equal(page.solarTools.standIns(rows, '9Z', saved).length, 0);
+});

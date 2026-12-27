@@ -278,6 +278,9 @@ button.switch:hover{background:none}
 .switch[aria-checked=true] i::after{transform:translateX(18px);background:var(--s-on-ink)}
 .switch[aria-checked=true]:active i::after{transform:translateX(14px)}
 .switch small{display:block;margin:1px 0 0;color:var(--s-muted);font-size:12.5px;font-weight:400}
+.stand-ins{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;margin:18px 0 0;font-size:16px}
+.stand-ins>span:first-child{color:var(--s-muted)}
+.stand-ins>span:not(:first-child){display:inline-flex;align-items:center;gap:6px;font-weight:600}
 .pick-actions+.stat-table{margin-top:14px!important}
 input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--s-on)}
 .marks{display:inline-flex;gap:4px}

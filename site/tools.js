@@ -313,7 +313,18 @@ function pickRows({event, roster, lines, board, teams, skills, saved}) {
   }
   return {rows, here, deep: strongest.length};
 }
+// The free teams whose strengths look the most like [number]'s, by how far apart they stand in each part
+// that matters to you.
+function standIns(rows, number, saved, most = 4) {
+  const gone = rows.find((row) => row.number === number), keys = WANTS.filter(([, key]) => saved.wants[key] > 0).map(([, key]) => key);
+  if (!gone) return [];
+  return rows.filter((row) => row !== gone && row.number !== saved.mine && !['taken', 'no'].includes(row.mark)).map((row) => {
+    const both = keys.filter((key) => Number.isFinite(row[key + 'Share']) && Number.isFinite(gone[key + 'Share'])), weight = S.sum(both.map((key) => saved.wants[key]));
+    return both.length < 2 ? null : {row, gap: S.sum(both.map((key) => saved.wants[key] * Math.abs(row[key + 'Share'] - gone[key + 'Share']))) / weight};
+  }).filter(Boolean).sort((a, b) => a.gap - b.gap).slice(0, most).map((entry) => entry.row);
+}
 function pickList(holder, data) {
+  let gone = '';
   const {event, board} = data, saved = savedPicks(event), sent = /^#picklist\/([\w-]{8,60000})$/.exec(location.hash), shared = sent && unpackPicks(sent[1]);
   const store = () => { try { localStorage.setItem(listKey(event), JSON.stringify(saved)); } catch {} };
   const season = event.seasonId;
@@ -326,13 +337,14 @@ function pickList(holder, data) {
     const marked = rows.filter((row) => row.number !== saved.mine && ['taken', 'no'].includes(row.mark)).length;
     const hiding = !marked ? 'None marked yet. Tap No or Taken on a team.' : saved.hide ? marked + ' hidden' : marked + ' to hide';
     const button = (row, mark, label, title) => '<button type="button" class="mark-button" data-mark="' + mark + '" data-number="' + escape(row.number) + '" aria-pressed="' + (row.mark === mark) + '" title="' + title + '">' + label + '</button>';
+    const close = gone && saved.marks[gone] === 'taken' ? standIns(rows, gone, saved) : [];
     const offered = shared && location.hash.startsWith('#picklist/') ? [Object.keys(shared.marks).length, Object.keys(shared.notes).length] : null;
     holder.innerHTML = (offered ? '<div class="shared-list" role="status"><p><b>Someone shared a pick list with you.</b> It has ' + offered[0] + (offered[0] === 1 ? ' mark' : ' marks') + ' and ' + offered[1] + (offered[1] === 1 ? ' note.' : ' notes.') + (Object.keys(saved.marks).length + Object.keys(saved.notes).length ? ' Using it replaces your own list for this event.' : '') + '</p><button type="button" data-use-shared>Use this list</button><button type="button" class="quiet-button" data-skip-shared>No thanks</button></div>' : '') +
       '<div class="pick-setup"><label>Your team <select data-mine><option value="">Choose…</option>' + rows.map((row) => row.number).sort((a, b) => a.localeCompare(b, undefined, {numeric: true})).map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
       WANTS.filter(([, key]) => !isFtc(event.seasonId) || !['skills', 'auto'].includes(key)).map(([label, key]) => '<div class="want"><span>' + label + '</span><div role="group" aria-label="How much ' + label.toLowerCase() + ' matters">' + LEVELS.map((name, level) => '<button type="button" data-want="' + key + '" data-level="' + level + '" aria-pressed="' + (saved.wants[key] === level) + '" title="' + name + '" aria-label="' + name + '"></button>').join('') + '</div></div>').join('') + '</div>' +
       '<p class="stat-note">' + (here ? 'Results from this event' : 'Results from this season') + '</p>' +
       '<div class="pick-actions"><button type="button" class="switch" role="switch" data-hide aria-checked="' + Boolean(saved.hide) + '"><i aria-hidden="true"></i><span>Hide No and Taken teams<small>' + hiding + '</small></span></button><button type="button" data-copy>Copy my list</button><button type="button" data-share-list title="A link that opens your marks and notes on a teammate’s device">Share with team</button><button type="button" data-code title="Your list as a code for a teammate’s camera">Show code</button>' + (Object.keys(saved.marks).length || Object.keys(saved.notes).length ? '<button type="button" data-reset>Clear marks</button>' : '') +
-        '<span class="muted">' + wanted.length + ' wanted, ' + taken + ' taken</span></div>' +
+        '<span class="muted">' + wanted.length + ' wanted, ' + taken + ' taken</span></div>' + (close.length ? '<p class="stand-ins"><span>Closest to ' + escape(gone) + '</span>' + close.map((row) => '<span>' + teamLink(row.number, season) + button(row, 'want', '★', 'Want') + '</span>').join('') + '</p>' : '') +
       S.table(visible, [
         {key: 'fit', label: 'Fit', title: 'How well the team matches what you chose above, 0 to 100, compared with everyone here', format: (row) => '<b>' + whole(row.fit) + '</b>'},
         {...C.teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + escape(row.name) + '</small>'},
@@ -377,7 +389,7 @@ function pickList(holder, data) {
       shareLink(click.target, location.origin + location.pathname + location.search + '#picklist/' + packPicks(saved), shortEvent(event.name) + ' pick list');
       return;
     } else if (want) saved.wants[want.dataset.want] = Number(want.dataset.level);
-    else if (mark) { const {number} = mark.dataset; if (saved.marks[number] === mark.dataset.mark) delete saved.marks[number]; else saved.marks[number] = mark.dataset.mark; }
+    else if (mark) { const {number} = mark.dataset; if (saved.marks[number] === mark.dataset.mark) delete saved.marks[number]; else saved.marks[number] = mark.dataset.mark; if (mark.dataset.mark === 'taken') gone = number; }
     else if (click.target.closest('[data-reset]')) {
       if (!confirm('Clear every mark and note for this event?')) return;
       saved.marks = {}; saved.notes = {};
@@ -515,5 +527,5 @@ function matchCard(match, about) {
   return matchReport({summary: $('matchSummary'), more: $('matchMore'), open: () => dialog.open}, match, about);
 }
 
-globalThis.solarTools = {compare, predict, simulate, stakes, forecastTable, pickList, pickRows, savedPicks, packPicks, unpackPicks, matchCard, matchReport, matchTitle, breakdownRows, breakdownFile, field, wireFields, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
+globalThis.solarTools = {compare, predict, simulate, stakes, forecastTable, pickList, pickRows, standIns, savedPicks, packPicks, unpackPicks, matchCard, matchReport, matchTitle, breakdownRows, breakdownFile, field, wireFields, likelyScores, chanceBar, findTeams: found, skillsTotals: C.skillsTotals};
 })();
