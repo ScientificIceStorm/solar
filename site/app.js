@@ -1787,7 +1787,7 @@ function renderEvent(data, loadExtras) {
   const recf = isRecf(event.seasonId), ftc = isFtc(event.seasonId);
   const sections = [
     ...(upcoming ? [['roster', 'Teams'], ['stats', 'Preview']] : []),
-    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ...(isVex(event.seasonId) ? [['watch', 'Watch']] : []), ['myteam', 'My team'], ['picklist', 'Pick list'], ['scout', 'Scout'], ...(ftc ? [] : [['skills', recf ? 'Solo' : 'Skills']]),
+    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ['watch', 'Watch'], ['myteam', 'My team'], ['picklist', 'Pick list'], ['scout', 'Scout'], ...(ftc ? [] : [['skills', recf ? 'Solo' : 'Skills']]),
     ...(!upcoming ? [['roster', 'Teams']] : []),
     ['bracket', '<span class="hide-narrow">Alliance bracket</span><span class="show-small">Bracket</span>'], ['awards', 'Awards'], ['information', 'Information'],
   ];
@@ -2002,7 +2002,7 @@ function renderEvent(data, loadExtras) {
       solarWatch.open(holder, {event, matches, videos: streams?.get(event.sku) || [], posted: ids, links, read: replays.read, relined: () => { loadExtras?.('streams'); solarWatch.load(event.seasonId).then((found) => { streams = found; }); }, loading: !streams || informationPending || (!extrasIn.has('streams') && matches.length > 0), over: Date.parse(event.end || event.start) + 864e5 < Date.now()});
       return;
     }
-    const webcastLinks = section === 'matches' && !isVex(event.seasonId) ? eventWebcastLinks(event, information) : [];
+    const webcastLinks = section === 'matches' && !isVex(event.seasonId) && !streams?.get(event.sku)?.length ? eventWebcastLinks(event, information) : [];
     const matchRows = section === 'matches' && information?.webcasts?.length ?
       matches.map((match) => ({...match, webcast: match.completed ? information.webcasts[0] : null})) : matches;
     const html = section === 'information' ? eventInformation(event, information, informationPending, infoSelection) :
@@ -2435,7 +2435,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   const {team, events = [], skill, matches = []} = data;
   solarScouting.markChances(matches, season, () => fillOdds(ui.detail, matches));
   // The videos are matched to VEX events only.
-  teamTabs = allTeamTabs.filter(([key]) => key !== 'watch' || isVex(season));
+  teamTabs = allTeamTabs;
   teamTab = sectionFromAddress(teamTabs.map(([key]) => key)) || (teamTabs.some(([key]) => key === teamTab) ? teamTab : 'stats');
   const stat = metric;
   document.title = [team.number, team.teamName, 'solarscout.'].filter(Boolean).join(' · ');

@@ -74,9 +74,10 @@ function eventBlock(event, games, file) {
   // Leaving and parking are posted for each robot, so those are plain counts.
   const robots = league === 'ftc' ? robotShares(known.flatMap(({game, parts}) => ['red', 'blue'].map((color) => [game[color].teams.map((team) => team.number), parts[color].robots]))) : null;
   const rows = [...played].filter(([, matches]) => matches >= 3).map(([own, matches]) => ({number: own, matches, ...Object.fromEntries(found.map(([key, values]) => [key, values.get(own) ?? null])), ...robots?.get(own)}));
+  const used = columns.filter(({key}) => rows.some((row) => Math.abs(row[key]) >= .1));
   const each = robots ? [['left', 'Leaves', 'Left the start in autonomous'], ['autoPark', 'Auto park', 'Parked in autonomous'], ['parked', 'Parks', 'Parked at the end']].map(([key, label, title]) => ({key, label, title, format: (row) => Number.isFinite(row[key]) ? share(row[key]) : '—'})) : [];
   const came = won.length >= 8 ? C.block('Where the points came from', '', versus(won, lost, ['Winners', 'Losers'], league) + (known.length < games.length ? '<p class="stat-note">' + known.length + ' of ' + games.length + ' matches</p>' : '')) : '';
-  const adds = rows.length >= 6 ? C.block('What each team adds', '', S.table(rows, [C.teamColumn(season), {key: 'matches', label: 'Matches', format: (row) => String(row.matches)}, ...columns.map(({by, ...column}) => column), ...each], {id: 'parts-' + event.sku, sort: league === 'vex' ? 'pins' : 'hive', down: true, limit: league === 'vex' ? 8 : 12})) : '';
+  const adds = rows.length >= 6 ? C.block('What each team adds', '', S.table(rows, [C.teamColumn(season), {key: 'matches', label: 'Matches', format: (row) => String(row.matches)}, ...used.map(({by, ...column}) => column), ...each], {id: 'parts-' + event.sku, sort: league === 'vex' ? 'pins' : 'hive', down: true, limit: league === 'vex' ? 8 : 12})) : '';
   // Two columns of numbers do not need a whole page.
   return league === 'vex' && came && adds ? '<div class="stat-pair">' + came + adds + '</div>' : came + adds;
 }

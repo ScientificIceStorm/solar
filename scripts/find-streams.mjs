@@ -180,7 +180,7 @@ export function youtubeApi(key, ask = fetch) {
 
 // The key from the environment, or on a developer's PC from the settings file that stays off GitHub
 // (assets/config/solar.local.json, "youtubeApiKey"), looked for here and in the folders above.
-async function youtubeKey() {
+export async function youtubeKey() {
   if (process.env.YOUTUBE_API_KEY) return process.env.YOUTUBE_API_KEY;
   for (let folder = dirname(fileURLToPath(import.meta.url)); folder !== dirname(folder); folder = dirname(folder)) {
     const settings = await readFile(join(folder, 'assets/config/solar.local.json'), 'utf8').then(JSON.parse).catch(() => null);

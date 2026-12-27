@@ -82,6 +82,17 @@ jobs:
           mkdir -p "$RUNNER_TEMP/solar-public/streams"
           [ -f "$RUNNER_TEMP/solar-public/streams/$season.json" ] || cp "site/data/streams/$season.json" "$RUNNER_TEMP/solar-public/streams/" || true
           node scripts/find-streams.mjs "$season" "$RUNNER_TEMP/solar-public/streams/$season.json"
+      # The streams FTC and RECF events link to, with every match placed by its start time.
+      - name: Find the livestreams of FTC and RECF events
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: |
+          for season in 702026 902026; do
+            [ -f "$RUNNER_TEMP/solar-public/streams/$season.json" ] || cp "site/data/streams/$season.json" "$RUNNER_TEMP/solar-public/streams/" || true
+            node scripts/find-linked-streams.mjs "$RUNNER_TEMP/solar-public" "$season" "$RUNNER_TEMP/solar-public/streams/$season.json"
+          done
       - uses: actions/cache/save@v4
         if: always() && steps.calculate.outcome != 'skipped'
         with:

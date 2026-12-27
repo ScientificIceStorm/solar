@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import vm from 'node:vm';
 
 const kept = {};
-const page = {console, URL, URLSearchParams, solarStats: {}, localStorage: {getItem: (key) => kept[key] ?? null, setItem: (key, value) => { kept[key] = value; }}};
+const page = {console, URL, URLSearchParams, solarStats: {}, isFtc: (season) => season === 702026, isRecf: (season) => season === 902026, localStorage: {getItem: (key) => kept[key] ?? null, setItem: (key, value) => { kept[key] = value; }}};
 page.globalThis = page;
 vm.createContext(page);
 vm.runInContext(readFileSync(new URL('../../site/watch.js', import.meta.url), 'utf8'), page);

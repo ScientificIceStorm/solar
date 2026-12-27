@@ -12,6 +12,8 @@ globalThis.solarWatch = (() => {
   // moment of a stream playing right now, which its player knows: it says how long the stream has run.
   const arrived = new Map(), running = new Map();
   const during = (event) => Date.parse(event.start) - DAY / 2 < Date.now() && Date.parse(event.end || event.start) + DAY > Date.now();
+  // Another program's stream: by game, as many clubs film more than one.
+  const others = {ftc: /\b(vex|v5rc|viqrc|vex\s?iq|frc|fll|first lego)\b/i, recf: /\b(ftc|frc|fll|vex\s?iq|viqrc|vex\s?go)\b/i};
   const elsewise = /\b((?:vex\s?)?iq|viqrc|viqc|vex\s?go|vex\s?123|level up|mix (?:&|and) match|ftc|frc|vex\s?u|vurc|push back|high stakes)\b/i;
   const school = (text) => { const ms = /\b(ms|middle school)\b/i.test(text), hs = /\b(hs|high school)\b/i.test(text); return ms === hs ? '' : ms ? 'ms' : 'hs'; };
   // Asks for new streams of an event that is on. True when there is something new.
@@ -22,7 +24,7 @@ globalThis.solarWatch = (() => {
     for (const video of found?.videos || []) {
       const start = Date.parse(video.start || '') / 1000, end = Date.parse(video.end || '') / 1000 || null;
       // A stream made for today: not another game or school level, and not from before the event.
-      if (elsewise.test(video.title) || school(video.title) && school(event.name) && school(video.title) !== school(event.name)) continue;
+      if ((isFtc(event.seasonId) ? others.ftc : isRecf(event.seasonId) ? others.recf : elsewise).test(video.title) || school(video.title) && school(event.name) && school(video.title) !== school(event.name)) continue;
       if (Math.max(Date.parse(video.at), (end || start || 0) * 1000) < Math.max(Date.parse(event.start) - (start ? .5 : 10) * DAY, Date.now() - 10 * DAY) || video.start === null) continue;
       const known = list.find((entry) => entry.id === video.id);
       if (known && Boolean(known.clock?.[2]) === Boolean(end) && Boolean(known.clock) === Boolean(start)) continue;

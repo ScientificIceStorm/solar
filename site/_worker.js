@@ -421,7 +421,7 @@ async function matches(request, env, url, ctx) {
 const unescaped = (text) => text.replace(/&(amp|lt|gt|quot|#39|apos);/g, (all, name) => ({amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'"})[name]);
 async function liveVideos(request, env, ctx, url) {
   const sku = (url.searchParams.get('sku') || '').toUpperCase(), season = url.searchParams.get('seasonId') || '';
-  if (!/^(RE|VE)-[A-Z0-9-]{4,30}$/.test(sku) || !/^[1-9][0-9]{0,5}$/.test(season)) return error('Invalid event.', 400);
+  if (!/^(?:(?:RE|VE)-[A-Z0-9-]{4,30}|(?:ACH|FTC)\d{4}[A-Z0-9_-]{2,30})$/.test(sku) || !/^[1-9][0-9]{0,5}$/.test(season)) return error('Invalid event.', 400);
   const cache = globalThis.caches?.default, key = new Request(new URL('/solar-live-v1/' + season + '/' + sku, url.origin));
   const saved = cache ? await cache.match(key).catch(() => null) : null;
   if (saved) return saved;
