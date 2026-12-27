@@ -199,7 +199,7 @@ function winCurve(winning, losing, step, {width = 10, least = 5, height} = {}) {
     y: {min: 0, max: 1, ticks: [0, .25, .5, .75, 1].map((at) => [at, 100 * at + '%'])},
     layers: [{type: 'band', points: points.map((point) => [point.x, point.low, point.high])}, {type: 'rule', y: .5, tone: 'faint'}, ...(even ? [{type: 'rule', x: even, label: 'Even odds at ' + Math.round(even)}] : []),
       {type: 'line', points: points.map((point) => [point.x, point.y])}, {type: 'dots', size: 2.6, data: points}],
-    note: 'Shaded: 95% confidence range. Groups with fewer than ' + least + ' scores are left out.'});
+    note: 'Shaded: 95% confidence range'});
 }
 
 // Every alliance score in the order it was played, with a running average of qualifications.
@@ -244,7 +244,7 @@ function teamTimeline(games, name, eventName) {
           (game.chance === null ? '' : '\nPredicted chance ' + Math.round(100 * game.chance) + '%')}))},
       {type: 'rule', y: average, tone: 'dash'},
     ],
-    note: games.length + ' matches. Each line runs from the opponents’ score to this team’s.'});
+    note: games.length + ' matches'});
 }
 
 // Skill estimate after each event, spaced by date, with the 95% range around it.
@@ -263,7 +263,7 @@ function ratingTimeline(entries, monthDay, eventName) {
       {type: 'dots', size: 3.6, tone: 'sun', data: points.map((entry) => ({x: entry.at, y: entry.mean, tip: eventName(entry) + '\nEstimate ' + plain(entry.mean) + ' ± ' + plain(1.96 * entry.uncertainty) + '\nOpenSkill ' + plain(entry.rating) +
         (entry.rank ? ', #' + entry.rank.toLocaleString('en-US') + ' of ' + entry.rated.toLocaleString('en-US') : '') + '\n' + entry.wins + '–' + entry.losses + (entry.draws ? '–' + entry.draws : '') + ' so far'}))},
     ],
-    note: 'The range narrows as a team plays more. OpenSkill is the estimate minus three times its uncertainty.'});
+    note: 'Shaded: 95% range'});
 }
 
 // Points one to four teams add after each of their events: [{number, steps, tone}], with an average

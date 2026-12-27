@@ -115,22 +115,22 @@
     <section class="hero" aria-labelledby="vision-title">
       <div class="hero-inner" id="heroInner">
         <h1 id="vision-title">Vision UI</h1>
-        <p>A revolutionary new interface for the VEX V5 brain. Pick a route, watch it run on the field map and step through it move by move, built for VEX Override.</p>
-        <div class="hero-cta"><a class="button" href="/vision-ui/Vision-UI.zip" download>Download</a><a class="button ghost" href="/vision-ui/docs/">Setup guide</a></div>
+        <p>A new screen for the VEX V5 brain.</p>
+        <div class="hero-cta"><a class="button" href="/vision-ui/Vision-UI.zip" download>Download</a><a class="button ghost" href="/vision-ui/docs/">Setup guide</a><a class="button ghost" href="https://vision-ui.readthedocs.io/en/latest/" target="_blank" rel="noopener noreferrer">Full docs</a></div>
       </div>
     </section>
 
     <section class="stage" id="stage" aria-label="The Vision UI brain screen">
       <div>
         <div class="device" id="tiltDevice"><img src="/vision-ui/auto.png?v=4" width="480" height="272" alt="Vision UI on the V5 brain: the autonomous screen running Far side 2, step 11 of 13, driving to waypoint 7 on the field map, with route choices, position, speed and step controls."></div>
-        <p class="stage-caption reveal">Autonomous, stats and PID: everything a match needs, one tap from the brain's home screen.</p>
+        <p class="stage-caption reveal">Autonomous, stats and PID.</p>
       </div>
     </section>
 
     <section class="screen" aria-labelledby="stats-title">
       <div class="reveal">
-        <h2 class="section-title" id="stats-title">Know your robot before it breaks.</h2>
-        <p>The <b>Stats</b> tab checks drive, lift, odometry, IMU and battery, and flags whatever needs a look.</p>
+        <h2 class="section-title" id="stats-title">Robot stats</h2>
+        <p>Checks drive, lift, odometry, IMU and battery.</p>
       </div>
       <div class="device reveal"><img src="/vision-ui/stats-battery.png?v=4" width="480" height="272" loading="lazy" alt="Battery stats warning that the robot battery is low: robot charge 19%, 12.8 V, battery 21°C, controller online at 100%."></div>
     </section>
@@ -139,8 +139,8 @@
       <div class="play-sticky">
         <div class="play-main">
           <div class="play-copy reveal">
-            <h2>Tune it between runs.</h2>
-            <p>The <b>PID</b> tab runs a test move, plots it against the target and the previous run, and scores it. Change kP, kI or kD from the controller and go again, without re-uploading.</p>
+            <h2>PID tuning</h2>
+            <p>Run a test move, see the graph, and change kP, kI or kD from the controller. No re-uploading.</p>
           </div>
           <div class="device stats-device" id="pidDevice">
             <img src="/vision-ui/pid-turn-before.png?v=4" width="480" height="272" class="on" loading="lazy" alt="PID turn test with kP 12.8, kI 0, kD 41: the response overshoots the 90° target by 22%, settles in 0.88 s with 0.18° final error.">
@@ -155,20 +155,20 @@
     </section>
 
     <section class="features" aria-labelledby="features-title">
-      <h2 class="section-title reveal" id="features-title">Made for the pits, not a laptop.</h2>
+      <h2 class="section-title reveal" id="features-title">Features</h2>
       <dl class="spec">
-        <div class="reveal"><dt>Route picker</dt><dd>Every saved autonomous route as a button. The brain shows which one is armed and when it's ready to run.</dd></div>
-        <div class="reveal"><dt>Live field map</dt><dd>The route drawn on the Override field, numbered waypoint by waypoint, with forward, reverse and turn moves in their own colours.</dd></div>
-        <div class="reveal"><dt>Step through it</dt><dd>Play, pause, restart or jump to the next step to walk through the route, with each step's target, position and speed on screen.</dd></div>
-        <div class="reveal"><dt>Stats</dt><dd>Drive and lift motor heat, current and speed, odometry, IMU and battery, with a red badge on any tab that needs a look.</dd></div>
-        <div class="reveal"><dt>PID tuning</dt><dd>Tune drive and turn with the controller between runs, without re-uploading code. Copy the values you like into your code to keep them.</dd></div>
-        <div class="reveal"><dt>Lightweight</dt><dd>Built on PROS and LVGL, it runs right on the V5 brain next to your robot code, light on CPU and memory, and it won’t leak memory however long the brain stays on.</dd></div>
+        <div class="reveal"><dt>Route picker</dt><dd>A button for every autonomous route.</dd></div>
+        <div class="reveal"><dt>Live field map</dt><dd>The route drawn on the Override field.</dd></div>
+        <div class="reveal"><dt>Playback</dt><dd>Play, pause or step through a route.</dd></div>
+        <div class="reveal"><dt>Stats</dt><dd>Motors, odometry, IMU and battery.</dd></div>
+        <div class="reveal"><dt>PID tuning</dt><dd>Tune drive and turn from the controller.</dd></div>
+        <div class="reveal"><dt>Lightweight</dt><dd>Built on PROS and LVGL.</dd></div>
       </dl>
     </section>
 
     <section class="outro" aria-labelledby="outro-title">
       <h2 class="reveal" id="outro-title">Vision UI</h2>
-      <p class="reveal">Out now. Download it and follow the guide to put it on your brain.</p>
+      <p class="reveal">Out now.</p>
       <div class="outro-cta reveal"><a class="button" href="/vision-ui/docs/">Download and setup guide</a></div>
     </section>
   </main>
@@ -176,7 +176,7 @@
     <div class="footer-news">
       <div>
         <h2>Sign up for updates</h2>
-        <p>Get an email when Vision UI ships something new.</p>
+        <p>Vision UI updates by email.</p>
       </div>
       <div>
         <form class="newsletter-form" data-source="vision-ui" novalidate>

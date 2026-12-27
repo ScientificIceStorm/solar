@@ -294,7 +294,7 @@
     <section class="hero" aria-labelledby="appTitle">
       <span class="eyebrow">SolarScout for iPhone and iPad · Out now</span>
       <h1 class="title" id="appTitle"><span>SolarScout.</span></h1>
-      <p class="lede">Your whole VEX season, calm and quick. The next match, its win chance, your standing and the tools you need in the pits, with the same numbers as Solar.</p>
+      <p class="lede">VEX matches, rankings and pit tools on your phone.</p>
       <div class="hero-cta"><a class="pill" href="https://apps.apple.com/app/solarscout/id6762175806">Get it on the App Store</a><a class="pill ghost" href="#film">Watch the video ›</a></div>
       <div class="hero-stage" id="heroStage" aria-hidden="true">
         <div class="phone" id="heroPhone">
@@ -323,7 +323,7 @@
     <!-- The app video. Without JavaScript it is a normal player; solar-app.js swaps in the tall cut on
          phones, plays it (muted) while it is on screen and adds the pause button. -->
     <section class="film" id="film" aria-labelledby="filmTitle">
-      <h2 class="title reveal" id="filmTitle">See it in action.</h2>
+      <h2 class="title reveal" id="filmTitle">Demo</h2>
       <div class="film-frame reveal">
         <video id="filmVideo" src="/app/film-wide.mp4" poster="/app/film-wide.webp" data-tall="/app/film-tall" controls muted loop playsinline preload="none"
           aria-label="A 30 second tour of SolarScout: switching teams, tournament mode, win chances, Live Activities, widgets, match video, the 3D score calculator, the game manual and pick lists."></video>
@@ -335,12 +335,12 @@
     <section class="tour" id="tour" aria-label="A tour of the app">
       <div class="sticky">
         <div class="tour-copy" id="tourCopy">
-          <article class="on"><span class="eyebrow">Home</span><h2>Your next match, first.</h2><p>Open the app and the next match is right there: the field, the time, your alliance partners and a <b>win chance</b>. Your standing and every match of the day sit just below.</p></article>
-          <article><span class="eyebrow">Match</span><h2>Every match has a number.</h2><p>Win chances come straight from Solar, built from earlier matches only, so they match <b>skyloft.tech</b> exactly. Each team's rank, record, WP, AP and SP are one glance away.</p></article>
-          <article><span class="eyebrow">Event</span><h2>The whole event, one page.</h2><p>Matches, standings, skills and awards for every Override event, with <b>OPR, DPR and CCWM</b> from Solar when you want to go deeper.</p></article>
-          <article><span class="eyebrow">Rankings</span><h2>Every team, ranked.</h2><p>World Skills and <b>Solar score</b> side by side, with your team pinned at the top so you never have to scroll for it.</p></article>
-          <article><span class="eyebrow">Events</span><h2>The season, at a glance.</h2><p>Your events, this week's events and signature events for the <b>Override</b> season, with where you're registered marked.</p></article>
-          <article><span class="eyebrow">Tools</span><h2>Made for the pits.</h2><p>A <b>skills timer</b> with your recent runs, a <b>score calculator</b> on the real Override field, and field notes you can jot between matches.</p></article>
+          <article class="on"><span class="eyebrow">Home</span><h2>Next match</h2><p>Field, time, partners and win chance.</p></article>
+          <article><span class="eyebrow">Match</span><h2>Win chances</h2><p>With each team's rank, record, WP, AP and SP.</p></article>
+          <article><span class="eyebrow">Event</span><h2>Event pages</h2><p>Matches, standings, skills, awards, OPR, DPR and CCWM.</p></article>
+          <article><span class="eyebrow">Rankings</span><h2>Team rankings</h2><p>World Skills and Solar score, with your team on top.</p></article>
+          <article><span class="eyebrow">Events</span><h2>Season calendar</h2><p>Your events, this week's events and signature events.</p></article>
+          <article><span class="eyebrow">Tools</span><h2>Pit tools</h2><p>Skills timer, score calculator and field notes.</p></article>
           <div class="dots" id="tourDots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="phone" id="tourPhone" aria-hidden="true">
@@ -363,8 +363,7 @@
     <!-- Light and dark: scroll sweeps the page and the phone from light to dark. -->
     <section class="looks" id="looks" aria-labelledby="looksTitle">
       <div class="sticky">
-        <div class="center"><span class="eyebrow">Light and dark</span><h2 class="title" id="looksTitle">Day games. Night games.</h2>
-          <p class="lede">Light, dark, or follow your iPhone. Every screen, widget and Live Activity is designed for both, and switches with a smooth fade.</p></div>
+        <div class="center"><h2 class="title" id="looksTitle">Light and dark</h2></div>
         <div class="switch" aria-hidden="true"><i></i><span class="on" id="lookLight">Light</span><span id="lookDark">Dark</span></div>
         <div class="duo" aria-hidden="true">
           <div class="phone" data-look="light">
@@ -381,8 +380,7 @@
     <!-- Widgets fly in from all sides and land on a home screen. -->
     <section class="wfly" id="widgets" aria-labelledby="widgetsTitle">
       <div class="sticky">
-        <div class="center"><span class="eyebrow">Widgets</span><h2 class="title" id="widgetsTitle">The day, on your Home Screen.</h2>
-          <p class="lede">Small for the next match. Medium for your standing. Large for the whole day at the event. No app to open.</p></div>
+        <div class="center"><h2 class="title" id="widgetsTitle">Home Screen widgets</h2></div>
         <div class="homescreen" aria-hidden="true">
           <span class="appicon" style="left:6%;top:6%"></span><span class="appicon" style="left:17.5%;top:6%"></span><span class="appicon" style="left:6%;top:24%"></span><span class="appicon" style="left:17.5%;top:24%"></span>
           <span class="appicon" style="left:6%;top:76%"></span><span class="appicon" style="left:17.5%;top:76%"></span><span class="appicon" style="left:29%;top:76%"></span><span class="appicon" style="left:40.5%;top:76%"></span>
@@ -437,8 +435,8 @@
         </div>
         <div class="live-copy">
           <span class="eyebrow">Live Activities</span>
-          <h2 class="title" id="liveTitle">Match day, on your Lock Screen.</h2>
-          <p class="lede">A countdown to your next match lives in the Dynamic Island. Press it for the field, your partners and the win chance. When the match ends, the final score and your new rank show up on their own.</p>
+          <h2 class="title" id="liveTitle">Live on your Lock Screen</h2>
+          <p class="lede">Match countdown, final score and your new rank.</p>
           <ol class="live-steps" id="liveSteps">
             <li>Countdown in the Dynamic Island</li>
             <li>Press for the full match</li>
@@ -450,7 +448,7 @@
     </section>
 
     <section class="features" aria-labelledby="featuresTitle">
-      <h2 class="title reveal" id="featuresTitle">What’s in it.</h2>
+      <h2 class="title reveal" id="featuresTitle">Features</h2>
       <dl class="specs reveal">
         <div><dt>Win chances</dt><dd>Every match, from skyloft.tech. Before the site has one, it comes from the teams’ Solar scores.</dd></div>
         <div><dt>OPR, DPR, CCWM</dt><dd>The same numbers the site shows.</dd></div>
@@ -473,7 +471,7 @@
     <div class="footer-news">
       <div>
         <h2>Sign up for updates</h2>
-        <p>Want to know when there's something new? Leave your email.</p>
+        <p>App updates by email.</p>
       </div>
       <div>
         <form class="newsletter-form" data-source="app" novalidate>

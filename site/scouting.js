@@ -201,8 +201,6 @@ function event({event, standings, matches, skills, board, trends}) {
     (total.forecast >= 10 ? tile('Favorite won', share(total.favorites, total.forecast), total.favorites + ' of ' + total.forecast + ' matches went the way Solar predicted beforehand') : '') +
     tile('Red won', share(total.red, total.matches), total.red + ' red, ' + total.blue + ' blue, ' + total.ties + ' tied') + '</div>';
 
-  const steps = [[.5, 'half'], [.75, '75%'], [.9, '90%']].map(([chance, name]) => [S.winningScore(total.winning, total.losing, chance), name]).filter(([score]) => score);
-  const sentence = steps.length ? 'Alliances that scored ' + steps.map(([score, name]) => '<b>' + score + '+</b> won ' + name).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' of the time.' : '';
   const scores = games.flatMap((game) => [game.red.score, game.blue.score]);
   const step = scores.length >= 240 ? 5 : 10;
   const won = S.histogram(total.winning, step), lost = S.histogram(total.losing, step);
@@ -215,14 +213,14 @@ function event({event, standings, matches, skills, board, trends}) {
 
   return tiles +
     solarTools.forecastTable(event, matches, standings) +
-    (games.length >= 8 ? block('Every score', 'Each match has two marks, one per alliance.', S.plots.scoreTimeline(games, shortMatch)) + '<div class="stat-pair">' +
+    (games.length >= 8 ? block('Every score', '', S.plots.scoreTimeline(games, shortMatch)) + '<div class="stat-pair">' +
       block('Score distribution', '', S.plots.scoreDistribution(won, lost, step, {mean: total.average, median: total.median, deviation: S.deviation(scores)})) +
-      block('Chance of winning by score', sentence, S.plots.winCurve(won, lost, step)) + '</div>' : '') +
+      block('Chance of winning by score', '', S.plots.winCurve(won, lost, step)) + '</div>' : '') +
     block('Leaders', '', leaders(lines, season, skillsTotals(skills))) +
-    block('Matches to know', '', '<div class="standout-grid">' + standout.map(([title, rows, note]) => '<div><h3>' + title + '</h3><ul class="match-lines">' +
+    block('Notable matches', '', '<div class="standout-grid">' + standout.map(([title, rows, note]) => '<div><h3>' + title + '</h3><ul class="match-lines">' +
       rows.slice(0, 5).map((game) => matchLine(game, season, note(game))).join('') + '</ul></div>').join('') + '</div>') +
     neededBlock(lines, ranks) + luckBlock(games, standings, season) + growthBlock(games, season) + paceBlock(matches) +
-    (picks.length ? block('Playoff alliances', 'Who picked whom, and how far each alliance went.', S.table(picks, [
+    (picks.length ? block('Playoff alliances', '', S.table(picks, [
       {key: 'seed', label: 'Seed', low: true, format: (row) => shown(row.seed ?? -1)},
       {key: 'teams', label: 'Alliance', text: true, className: 'stat-team', sort: (row) => row.teams[0], format: (row) => row.teams.map((team, index) => teamLink(team, season) +
         (row.ranks[index] ? ' <small class="inline">#' + row.ranks[index] + '</small>' : '')).join(' <span class="muted">+</span> ')},
@@ -230,7 +228,7 @@ function event({event, standings, matches, skills, board, trends}) {
       {key: 'wins', label: 'Record', sort: (row) => row.wins - row.losses / 100, format: (row) => record(row)},
       {key: 'average', label: 'Avg', format: (row) => one(row.average)}, {key: 'high', label: 'High', format: (row) => whole(row.high)},
     ], {id: 'alliances-' + event.sku, sort: 'seed', limit: 16})) : '') +
-    block('Every team', 'Qualification matches, with official records, averages and highs. Choose a heading to sort, or hold the pointer on one to see what it means.',
+    block('Every team', '',
       S.table(lines.map((row) => ({...row, rank: row.rank ?? ranks.get(row.number) ?? null})), statColumns(season, total.forecast > 0, lines.some((row) => row.dqs)),
         {id: 'event-teams-' + event.sku, sort: 'rank', limit: 25}));
 }
@@ -254,15 +252,15 @@ function preview({event, roster, board, teams, trends}) {
     tile('Top 100 teams', rated.filter((team) => team.row.rank <= 100).length, 'In the season’s top 100 by Solar score') +
     tile('Won an event', rated.filter((team) => team.extra?.titles > 0).length, 'Teams that have already won a tournament this season') +
     (best ? tile('Best Skills', best.row.combinedScore, 'Best Skills score of any registered team', best.number) : '') +
-    (Number.isFinite(average) ? tile('Expected score', Math.round(average), 'The average alliance score to expect. On 143 past events it was 5 points off on average') + tile('Expected high', Math.round(2.98 * average - 29) + '–' + Math.round(2.98 * average + 50), 'The best score of the event. Set on 68 early events, and 83% of the 149 after them landed inside') : '') + '</div>' +
+    (Number.isFinite(average) ? tile('Expected score', Math.round(average), 'Average alliance score') + tile('Expected high', Math.round(2.98 * average - 29) + '–' + Math.round(2.98 * average + 50), 'Best score of the event') : '') + '</div>' +
     (outlook ? M.ownOutlook(event, outlook, board, mine, own === mine ? globalThis.solarMine?.matches : null) + M.favoritesBlock(event, chance, board, mine) + M.outlookBlock(event, outlook, board, mine) : '') +
-    block('Teams to watch', 'Everyone registered, strongest first by this season’s results.', S.table(rows, [
+    block('Registered teams', '', S.table(rows, [
       {key: 'solar', label: 'Solar rank', low: true, sort: value('rank'), format: (team) => team.row ? '#' + team.row.rank.toLocaleString('en-US') : '—'},
       {...teamColumn(season), format: (team) => teamLink(team.number, season) + '<small>' + escape(team.name) + '</small>'},
       {key: 'rating', label: 'OpenSkill', sort: (team) => team.row?.skill?.rating ?? null, format: (team) => one(team.row?.skill?.rating)},
       {key: 'record', label: 'Record', sort: (team) => team.row?.skill ? team.row.skill.wins - team.row.skill.losses : null, format: (team) => team.row?.skill ? record({wins: team.row.skill.wins, losses: team.row.skill.losses, ties: team.row.skill.draws}) : '—'},
       {key: 'averagePoints', label: 'Avg', title: 'Average alliance score', sort: value('averagePoints'), format: (team) => one(team.row?.averagePoints)},
-      {key: 'adds', label: 'Adds', title: 'Points it is likely to add to its alliance’s next score. Updated after every match, and new matches count most', sort: value('adds', 'extra'), format: (team) => one(team.extra?.adds)},
+      {key: 'adds', label: 'Adds', title: 'Points it is likely to add to its alliance’s next score', sort: value('adds', 'extra'), format: (team) => one(team.extra?.adds)},
       {key: 'high', label: 'High', title: 'Highest alliance score', sort: value('high', 'extra'), format: (team) => whole(team.extra?.high)},
       {key: 'opr', label: 'OPR', title: 'Points the team adds to its alliance each match', sort: value('opr'), format: (team) => one(team.row?.opr)},
       {key: 'dpr', label: 'DPR', title: 'Points opponents score against the team. Lower is better', low: true, sort: value('dpr'), format: (team) => one(team.row?.dpr)},
@@ -326,26 +324,16 @@ function teamStats({team, season, matches, board, teams, history, awp, progress}
   const ratings = ratingsOf(board);
   const top = new Set([...(board || [])].filter(([, row]) => row.rank <= 100).map(([number]) => number));
   const own = S.teamSeason(matches, team.number, {ratings, top});
-  if (!own.matches) return '<p class="status">Stats appear after the team’s first scored match this season.</p>';
+  if (!own.matches) return '<p class="status">No scored matches this season.</p>';
   const row = board?.get(team.number), extra = teams?.get(team.number);
   const parts = ratedParts(team.number, board, teams, season);
-  const strong = parts.filter((part) => part.share >= .9 && part.label !== 'Schedule').sort((a, b) => b.share - a.share).slice(0, 4);
-  const weak = parts.filter((part) => part.share < .5 && !['Schedule', 'Overall'].includes(part.label)).sort((a, b) => a.share - b.share).slice(0, 3);
   const luck = own.expected === null ? null : own.actual - own.expected;
-  const listed = (list) => list.map((part) => part.label.toLowerCase() + ' (' + place(part.share).toLowerCase() + ')').join(', ');
-  const read = [
-    strong.length ? '<b>Strong at</b> ' + listed(strong) + '.' : '',
-    weak.length ? '<b>Weaker at</b> ' + listed(weak) + '.' : '',
-    own.streak?.result === 'W' && own.streak.length >= 4 ? 'On a ' + own.streak.length + '-match winning streak.' : '',
-    luck !== null && own.forecast >= 10 && Math.abs(luck) >= 2 ? 'Won ' + one(Math.abs(luck)) + (luck > 0 ? ' more' : ' fewer') + ' matches than predicted.' : '',
-  ].filter(Boolean).join(' ');
   const steps = progress?.path(team.number) || [], names = new Map(matches.map((match) => [match.event?.id, match.event?.name]));
   const rated = (history?.events || []).filter((entry) => Number.isFinite(entry.rating) && Number.isFinite(entry.mean));
 
-  return (read ? '<p class="stat-read">' + read + '</p>' : '') +
-    '<div class="stats stat-tiles">' + tile('Win rate', share(own.wins, own.matches), record(own) + ' in ' + own.matches + ' matches') +
+  return '<div class="stats stat-tiles">' + tile('Win rate', share(own.wins, own.matches), record(own) + ' in ' + own.matches + ' matches') +
     tile('Average score', one(own.average), 'Average alliance score, playoffs included') + tile('Median score', one(own.median), 'Half of its matches were higher, half lower') +
-    (Number.isFinite(extra?.adds) ? tile('Adds now', one(extra.adds), 'Points it is likely to add to its alliance’s next score. Updated after every match, and new matches count most') : '') +
+    (Number.isFinite(extra?.adds) ? tile('Adds now', one(extra.adds), 'Points it is likely to add to its alliance’s next score') : '') +
     tile('High score', whole(own.high)) + tile('Average margin', signed(own.average - own.conceded), 'Average score minus average opponent score') +
     tile('Score spread', '±' + one(own.spread), 'How far its scores usually land from the average. Lower is steadier') +
     (row ? tile('OPR', one(row.opr), 'Points it adds to its alliance each match, averaged over its events') + tile('DPR', one(row.dpr), 'Points opponents score against it. Lower is better') +
@@ -358,20 +346,20 @@ function teamStats({team, season, matches, board, teams, history, awp, progress}
     (own.opponents !== null ? tile('Opponents', one(own.opponents), 'Average OpenSkill rating of the teams it faced') : '') +
     (own.partners !== null ? tile('Partners', one(own.partners), 'Average OpenSkill rating of its alliance partners') : '') + '</div>' +
     block('Every match', '', S.plots.teamTimeline(own.games, shortMatch, (match) => shortEvent(match.event?.name))) +
-    (parts.length ? block('Compared with every team', 'Gray shows every team with at least 5 matches this season, better toward the right. The thin line is the middle team, the yellow line is ' + escape(team.number) + '.',
+    (parts.length ? block('Compared with every team', 'Yellow is ' + escape(team.number) + '.',
       '<div class="strip-list">' + parts.map((part) => '<div data-tip="' + escape(part.note) + '"><span>' + part.label + '</span>' + S.plots.strip(part.raw, part.field) + '<b>' + part.text + '</b><small>' +
         '#' + part.rank.toLocaleString('en-US') + ' of ' + part.field.length.toLocaleString('en-US') + '</small><small>' + place(part.share) + '</small></div>').join('') + '</div>') : '') +
-    (steps.length > 1 ? block('Points added, event by event', 'How many points ' + escape(team.number) + ' was likely to add to a score after each event.', S.plots.addedTimeline([{number: team.number, steps, tone: 'sun'}], monthDay, (id) => shortEvent(names.get(id)))) : '') +
+    (steps.length > 1 ? block('Points added by event', '', S.plots.addedTimeline([{number: team.number, steps, tone: 'sun'}], monthDay, (id) => shortEvent(names.get(id)))) : '') +
     (rated.length > 1 ? block('Skill over the season', '', S.plots.ratingTimeline(rated, monthDay, (entry) => shortEvent(entry.name))) : '') +
     alikeBlock(team.number, season, board, teams) +
-    block('Season splits', 'Counted by match score. Official records can differ when a robot is disqualified.', splits(own));
+    block('Season splits', '', splits(own));
 }
 // Teams whose numbers look the most like this one's, for scouting ideas and fair comparisons.
 function alikeBlock(number, season, board, teams) {
   const near = globalThis.solarExplore?.alike(number, board, teams) || [];
   if (!near.length) return '';
   const rows = [{number, row: board.get(number), extra: teams?.get(number), own: true}, ...near];
-  return block('Teams like this one', 'The closest matches in scoring, defense, steadiness, winning and Skills.', S.table(rows, [
+  return block('Similar teams', '', S.table(rows, [
     {...teamColumn(season), format: (row) => (row.own ? '<b>' : '') + teamLink(row.number, season) + (row.own ? '</b>' : '') + '<small>' + escape(row.row.teamName || '') + '</small>'},
     {key: 'rank', label: 'Solar rank', low: true, sort: (row) => row.row.rank, format: (row) => '#' + row.row.rank.toLocaleString('en-US')}, {key: 'adds', label: 'Adds', title: 'Points it is likely to add to its alliance’s next score', sort: (row) => row.extra?.adds ?? null, format: (row) => one(row.extra?.adds)},
     {key: 'average', label: 'Avg score', sort: (row) => row.row.averagePoints, format: (row) => one(row.row.averagePoints)}, {key: 'spread', label: 'Spread', title: 'How far its scores usually land from the average', sort: (row) => row.extra?.spread ?? null, format: (row) => Number.isFinite(row.extra?.spread) ? '±' + one(row.extra.spread) : '—'},
@@ -397,7 +385,7 @@ function luckBlock(games, standings, season) {
   const rows = scheduleLuck(games, standings), ranks = new Map(standings.map((row) => [row.team.number, row.rank]));
   if (rows.length < 12) return '';
   const own = globalThis.solarProfile?.team, mine = rows.findIndex((row) => row.number === own), list = (part) => '<ol class="team-list">' + part.map((row) => '<li>' + teamLink(row.number, season) + '<small>partners ' + signed(row.partners) + ', opponents ' + signed(row.opponents) + (ranks.get(row.number) > 0 ? ', finished #' + ranks.get(row.number) : '') + '</small><b>' + signed(row.luck) + '</b></li>').join('') + '</ol>';
-  return block('Luck of the schedule', 'Points a match each team gained or lost from who it was put with and against.' + (mine >= 0 ? ' Yours: <b>' + signed(rows[mine].luck) + '</b>, the ' + (mine < rows.length / 2 ? 'luckiest #' + (mine + 1) : 'hardest #' + (rows.length - mine)) + ' of ' + rows.length + '.' : ''), '<div class="insight-columns two">' + '<div><h3>Kindest</h3>' + list(rows.slice(0, 6)) + '</div><div><h3>Hardest</h3>' + list(rows.slice(-6).reverse()) + '</div></div>');
+  return block('Schedule luck', 'Points per match.' + (mine >= 0 ? ' Yours: <b>' + signed(rows[mine].luck) + '</b>, the ' + (mine < rows.length / 2 ? 'luckiest #' + (mine + 1) : 'hardest #' + (rows.length - mine)) + ' of ' + rows.length + '.' : ''), '<div class="insight-columns two">' + '<div><h3>Easiest</h3>' + list(rows.slice(0, 6)) + '</div><div><h3>Hardest</h3>' + list(rows.slice(-6).reverse()) + '</div></div>');
 }
 // What teams had to do to finish where they did: the usual numbers of each group of final ranks.
 function neededBlock(lines, ranks) {
@@ -406,7 +394,7 @@ function neededBlock(lines, ranks) {
   const groups = [[1, 4], [5, 8], [9, 16], [17, 32], [33, 9999]].map(([from, to]) => ({from, to, rows: rows.filter((row) => row.place >= from && row.place <= to)})).filter((group) => group.rows.length > 1);
   const middle = (group, read) => { const found = group.rows.map(read).filter(Number.isFinite); return found.length ? S.median(found) : null; };
   const table = groups.map((group) => ({...group, won: 100 * S.sum(group.rows.map((row) => row.wins + row.ties / 2)) / S.sum(group.rows.map((row) => row.wins + row.losses + row.ties)), average: middle(group, (row) => row.average), opr: middle(group, (row) => row.opr), awp: middle(group, (row) => Number.isFinite(row.awp) ? row.awp : NaN)}));
-  return block('What each rank took', 'How each group of ranks did in qualifications. Wins are for the whole group, the rest is its middle team.', S.table(table, [
+  return block('Numbers by rank', '', S.table(table, [
     {key: 'from', label: 'Final rank', low: true, format: (row) => row.to > 999 ? row.from + ' and below' : row.from + '–' + Math.min(row.to, rows.length)},
     {key: 'won', label: 'Won', format: (row) => Math.round(row.won) + '%'}, {key: 'average', label: 'Avg score', format: (row) => one(row.average)},
     {key: 'opr', label: 'OPR', title: 'Points a team adds to its alliance, worked out from every score', format: (row) => one(row.opr)}, ...(table.some((row) => row.awp !== null) ? [{key: 'awp', label: 'AWPs', title: 'Autonomous Win Points', format: (row) => row.awp === null ? '—' : one(row.awp)}] : []),
@@ -424,10 +412,10 @@ function growth(games) {
   return {drift, rows: rows.map((row) => ({...row, gain: row.after - row.before - drift})).sort((a, b) => b.gain - a.gain)};
 }
 function growthBlock(games, season) {
-  const {drift, rows} = growth(games);
+  const {rows} = growth(games);
   if (rows.length < 16) return '';
   const list = (part) => '<ol class="team-list">' + part.map((row) => '<li>' + teamLink(row.number, season) + '<small>average ' + whole(row.before) + ', then ' + whole(row.after) + '</small><b>' + signed(row.gain) + '</b></li>').join('') + '</ol>';
-  return block('Better as the event went on', 'Second half of its qualifications against the first. The whole event changed by <b>' + signed(drift) + '</b>, which is already taken off. Partners change too, so read it as a hint.', '<div class="insight-columns two"><div><h3>Went up</h3>' + list(rows.slice(0, 6)) + '</div><div><h3>Went down</h3>' + list(rows.slice(-6).reverse()) + '</div></div>');
+  return block('First half to second half', 'Average score in qualifications, next to the whole event.', '<div class="insight-columns two"><div><h3>Went up</h3>' + list(rows.slice(0, 6)) + '</div><div><h3>Went down</h3>' + list(rows.slice(-6).reverse()) + '</div></div>');
 }
 // Minutes each match started after its planned time, in the order played.
 function lateness(matches) {
@@ -437,7 +425,7 @@ function paceBlock(matches) {
   const rows = lateness(matches);
   if (rows.length < 10) return '';
   const gaps = rows.slice(1).map((row, index) => (row.at - rows[index].at) / 6e4).filter((gap) => gap > .2 && gap < 60), lates = rows.map((row) => row.late), say = (late) => Math.abs(late) < 1 ? 'on time' : Math.round(Math.abs(late)) + ' min ' + (late > 0 ? 'late' : 'early'), low = Math.min(0, ...lates), high = Math.max(5, ...lates), step = S.plots.ticks(low, high, 4).step;
-  return block('On schedule?', 'A new match starts every <b>' + one(S.median(gaps)) + ' minutes</b> here. The latest one ran <b>' + say(rows.at(-1).late) + '</b>, the worst <b>' + say(high === 5 ? Math.max(...lates) : high) + '</b>.',
+  return block('Schedule', 'A match every <b>' + one(S.median(gaps)) + ' min</b>. Latest: <b>' + say(rows.at(-1).late) + '</b>. Worst: <b>' + say(high === 5 ? Math.max(...lates) : high) + '</b>.',
     S.plots.figure({height: 230, label: 'Minutes behind schedule, match by match', x: {min: 0, max: rows.length + 1, title: 'Matches in the order played'}, y: {min: step * Math.floor(low / step), max: step * Math.ceil(high / step), unit: 'minutes late'},
       layers: [{type: 'line', tone: 'main', points: rows.map((row, index) => [index + 1, row.late])}, {type: 'dots', size: 2.2, data: rows.map((row, index) => ({x: index + 1, y: row.late, tip: shortMatch(row.match) + '\n' + say(row.late).replace(/^./, (letter) => letter.toUpperCase())}))}]}));
 }
@@ -511,7 +499,7 @@ function teamAtEvent({team, event, matches, divisions, supplements, failed, pend
   const skillsHtml = skills ? '<div class="stats stat-tiles">' + tile('Skills', skills.score, 'Best driver run plus best autonomous run', skills.rank > 0 && Number.isFinite(skills.rank) ? '#' + skills.rank : '') + tile('Driver', skills.driver) + tile('Autonomous', skills.programming) + '</div>' : '<p class="status">' + (supplements ? 'No Skills runs here.' : failed ? 'Skills could not load.' : 'Loading Skills…') + '</p>';
   return '<div class="stats-page team-at-event"><p class="scout-links">' + teamLink(number, season) + ' <a href="/event/' + encodeURIComponent(event.sku) + '?season=' + encodeURIComponent(season) + '#watch">Watch</a> ' + eventLink(event.sku, 'Open event', season) + '</p>' + main +
     (awards.length ? '<p class="stat-read"><b>Won:</b> ' + awards.map((award) => escape(String(award.title || 'Award').replace(/\s*\((?:[A-Z0-9]+\/)*[A-Z0-9]+\)\s*$/, ''))).join(', ') + '</p>' : '') +
-    (strips ? block('Next to everyone here', 'Each bar is a group of teams. The yellow line is ' + escape(number) + '.', '<div class="strip-list">' + strips + '</div>') : pending ? skeletonTable(['', '', '', ''], 4) : standingsPending ? '<p class="status">Standings are still on their way. <button type="button" id="retryTeamStandings">Retry</button></p>' : '') +
+    (strips ? block('Compared with the field', 'Yellow is ' + escape(number) + '.', '<div class="strip-list">' + strips + '</div>') : pending ? skeletonTable(['', '', '', ''], 4) : standingsPending ? '<p class="status">Standings are not posted yet. <button type="button" id="retryTeamStandings">Retry</button></p>' : '') +
     (row ? block('Ranking points', '', '<div class="stats stat-tiles">' + tile('Win Points (WP)', posted(row.wp), 'What teams are ranked by', played ? one(row.wp / played) + ' a match' : '') + tile('Autonomous Points (AP)', posted(row.ap), 'First tie-break', played ? one(row.ap / played) + ' a match' : '') + tile('Schedule Points (SP)', posted(row.sp), 'Second tie-break', played ? one(row.sp / played) + ' a match' : '') + (Number.isFinite(extra) ? tile('Autonomous Win Points', extra, 'Extra Win Points earned in autonomous') : '') + '</div>') : '') +
     (own.matches > 2 ? block('Every match', '', S.plots.teamTimeline(own.games, shortMatch, () => '')) : '') + block('Skills', '', skillsHtml) +
     block('Matches', '', matchTable(matches, season, true, team.id)) + '</div>';
@@ -536,7 +524,7 @@ async function teamEventDetail(team, event, divisions) {
 
 function teamPeople({team, season, matches, board}) {
   const own = S.teamSeason(matches, team.number, {ratings: ratingsOf(board)});
-  if (!own.matches) return '<p class="status">Partners and opponents appear after the first scored match.</p>';
+  if (!own.matches) return '<p class="status">No scored matches yet.</p>';
   const columns = (words) => [
     {...teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + escape(board?.get(row.number)?.teamName || '') + '</small>'},
     {key: 'rating', label: 'OpenSkill', format: (row) => one(row.rating)},
@@ -549,8 +537,8 @@ function teamPeople({team, season, matches, board}) {
   const beaten = own.rivalList.filter((row) => row.wins).sort((a, b) => (b.rating ?? -99) - (a.rating ?? -99)).slice(0, 5);
   return (beaten.length ? '<p class="stat-read"><b>Best teams beaten:</b> ' + beaten.map((row) => teamLink(row.number, season) + (board?.get(row.number)?.rank ? ' <span class="muted">#' +
     board.get(row.number).rank.toLocaleString('en-US') + '</span>' : '')).join(', ') + '</p>' : '') +
-    block('Partners', 'Who it played with, and how those matches went.', S.table(own.partnerList, columns(['Together', 'Record']), {id: 'partners-' + team.number, sort: 'rating', down: true, limit: 12})) +
-    block('Opponents', 'Records are this team’s, against each opponent.', S.table(own.rivalList, columns(['Met', 'Record']), {id: 'rivals-' + team.number, sort: 'rating', down: true, limit: 12}));
+    block('Partners', '', S.table(own.partnerList, columns(['Together', 'Record']), {id: 'partners-' + team.number, sort: 'rating', down: true, limit: 12})) +
+    block('Opponents', '', S.table(own.rivalList, columns(['Met', 'Record']), {id: 'rivals-' + team.number, sort: 'rating', down: true, limit: 12}));
 }
 
 globalThis.solarScouting = {scheduleLuck, growth, lateness, teamAtEvent, ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,

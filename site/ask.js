@@ -293,7 +293,7 @@ function reply(asked, data) {
     if (known.length === 2 && teams.length === 2) {
       const partner = {mean: 25, uncertainty: 25 / 3, value: 0, doubt: .05}, chance = S.winChance([S.teamOf(board, teams[0]), partner], [S.teamOf(board, teams[1]), partner]), better = chance >= .5 ? 0 : 1;
       title = Math.abs(chance - .5) < .02 ? escape(teams[0]) + ' and ' + escape(teams[1]) + ' are about even' : escape(teams[better]) + ' is stronger than ' + escape(teams[1 - better]);
-      odds = T.chanceBar(chance, teams[0], teams[1], 'neutral') + '<p class="answer-note">Who would win if both had an equally good partner.</p>';
+      odds = T.chanceBar(chance, teams[0], teams[1], 'neutral') + '';
     }
     const missing = teams.filter((number) => !board.has(number));
     return {link, html: card(title, odds + table + (missing.length ? '<p class="answer-note">' + missing.map(escape).join(', ') + (missing.length === 1 ? ' has' : ' have') + ' no results this season.</p>' : '') + '<p class="answer-note" data-later></p>', link, 'Full comparison'),
@@ -308,7 +308,7 @@ function reply(asked, data) {
   if (asked.kind === 'match' || asked.kind === 'together') {
     const red = asked.red || asked.teams, sides = [red, asked.blue || []].map((side) => side.map((number) => S.teamOf(board, number)));
     const missing = [...red, ...(asked.blue || [])].filter((number) => !S.teamOf(board, number)), link = '/#insights/predict/' + [...red, ...(asked.blue || [])].map(encodeURIComponent).join('/');
-    if (missing.length) return {link, html: card('Not enough results yet', '<p>' + missing.map(escape).join(', ') + (missing.length === 1 ? ' has' : ' have') + ' not played a match this season, so there is nothing to predict from.</p>', link, 'Open the predictor')};
+    if (missing.length) return {link, html: card('Not enough results yet', '<p>' + missing.map(escape).join(', ') + (missing.length === 1 ? ' has' : ' have') + ' not played this season.</p>', link, 'Open the predictor')};
     const [mine, theirs] = T.likelyScores(...(asked.blue ? sides : [sides[0], sides[0]]), board).map((score) => Number.isFinite(score) ? Math.round(score) : null);
     if (!asked.blue) {
       const average = {mean: 25, uncertainty: 25 / 3, value: 0, doubt: .05}, chance = S.winChance(sides[0], [average, average]);
@@ -341,7 +341,7 @@ function reply(asked, data) {
       C.markChances(matches, season);
       const own = S.teamSeason(matches, number, {ratings: C.ratingsOf(board)});
       if (!own.matches) return show('<p>No scored matches yet this season.</p>');
-      if (asked.topic === 'partners') return show('<ol class="team-list">' + own.partnerList.sort((a, b) => b.wins - b.losses - a.wins + a.losses || b.average - a.average).slice(0, 6).map((other) => '<li>' + teamLink(other.number, season) + '<small>' + teamName(board, other.number) + '</small><b>' + other.wins + '–' + other.losses + '</b></li>').join('') + '</ol><p class="answer-note">Its best partners this season, by matches won together.</p>');
+      if (asked.topic === 'partners') return show('<ol class="team-list">' + own.partnerList.sort((a, b) => b.wins - b.losses - a.wins + a.losses || b.average - a.average).slice(0, 6).map((other) => '<li>' + teamLink(other.number, season) + '<small>' + teamName(board, other.number) + '</small><b>' + other.wins + '–' + other.losses + '</b></li>').join('') + '</ol>');
       show('<ul class="match-lines">' + own.games.slice(-6).reverse().map((game) => C.matchLine(game, season, game.result === 'W' ? 'Won' : game.result === 'L' ? 'Lost' : 'Tied')).join('') + '</ul>');
     }};
     return {link, html: card(title, general, link, 'Team page')};
@@ -358,12 +358,12 @@ function reply(asked, data) {
   if (asked.kind === 'winner' || asked.kind === 'outlook') {
     const {event} = asked, link = eventPage(event, over(event) ? '' : '#stats'), title = eventLink(event.sku, event.name, season) + ' <small>' + escape(dateRange(event)) + '</small>';
     if (over(event)) { const past = L.eventFacts(event.sku, C.seasonEvents(trends), season); return {link, html: card(title, past ? '<p class="answer-past">' + past + '</p>' : '<p>This event is over.</p>', link, 'Results')}; }
-    return {link, html: card(title, '<div data-later><p class="answer-note">Playing the event out 2,000 times…</p></div>', link, 'Full preview'), more: async (show) => {
+    return {link, html: card(title, '<div data-later><p class="answer-note">Loading…</p></div>', link, 'Full preview'), more: async (show) => {
       const numbers = await rosterOf(event.sku), outlook = M.outlook(event, numbers, board);
       if (asked.kind === 'outlook' && numbers.length && !numbers.includes(asked.team)) return show('<p>' + escape(asked.team) + ' is not registered here.</p>');
-      if (!outlook) return show('<p>' + (numbers.length ? count(numbers.length) + ' teams are registered, but too few have results for a fair prediction.' : 'The teams have not been posted yet.') + '</p>');
+      if (!outlook) return show('<p>' + (numbers.length ? count(numbers.length) + ' teams registered. Not enough results for a prediction.' : 'The teams have not been posted yet.') + '</p>');
       if (asked.kind === 'outlook') return show('<p><b>' + escape(asked.team) + '</b> wins it ' + M.likely(outlook.get(asked.team).title) + ' of the time.</p>' + steps(outlook.get(asked.team)));
-      show('<ol class="team-list">' + [...outlook].sort((a, b) => b[1].title - a[1].title).slice(0, 6).map(([number, row]) => '<li>' + teamLink(number, season) + '<small>' + teamName(board, number) + '</small><b>' + M.likely(row.title) + '</b></li>').join('') + '</ol><p class="answer-note">Chance to win. Two teams win together. On 143 past events a winner was among the first five at 84%.</p>');
+      show('<ol class="team-list">' + [...outlook].sort((a, b) => b[1].title - a[1].title).slice(0, 6).map(([number, row]) => '<li>' + teamLink(number, season) + '<small>' + teamName(board, number) + '</small><b>' + M.likely(row.title) + '</b></li>').join('') + '</ol><p class="answer-note">Chance to win</p>');
     }};
   }
   if (asked.kind === 'ranking') {
@@ -371,14 +371,14 @@ function reply(asked, data) {
     const link = SKILLS.slice(0, 3).includes(key) ? '/#skills' : '/#teams', where = (asked.place ? ' in ' + escape(asked.place.name) : '') + (asked.grade ? ', ' + asked.grade.toLowerCase() : '');
     if (!rows.length) return {link, html: card(BEST[key] + where, '<p>No teams found.</p>', link, 'All teams')};
     return {link, html: card(BEST[key] + where, '<ol class="team-list numbered">' + rows.map((entry) => '<li>' + teamLink(entry.number, season) + '<small>' + teamName(board, entry.number) + (asked.place ? '' : entry.row.region ? ' · ' + escape(entry.row.region) : '') + '</small><b>' + said(key, entry.row, entry.x) + '</b></li>').join('') + '</ol>' +
-      '<p class="answer-note">' + [key === 'auto' ? 'Share of autonomous periods won.' : key === 'dpr' ? 'Points opponents score against the team. Lower is better.' : key === 'gain' ? 'How many more points it adds than four weeks ago.' : '', SKILLS.includes(key) ? '' : 'Teams with 10 or more matches.', asked.place ? 'A team’s region is known once it has a Skills score.' : ''].filter(Boolean).join(' ') + '</p>', link, 'All teams')};
+      '<p class="answer-note">' + [key === 'auto' ? 'Share of autonomous periods won.' : key === 'dpr' ? 'Points opponents score against the team. Lower is better.' : key === 'gain' ? 'How many more points it adds than four weeks ago.' : '', SKILLS.includes(key) ? '' : 'Teams with 10 or more matches.', ''].filter(Boolean).join(' ') + '</p>', link, 'All teams')};
   }
   if (asked.kind === 'events') {
     const {when, place, level} = asked, title = (level === 'Tournament' || !level ? 'Events' : level === 'Championship' ? 'Championships' : level + ' events') + (place ? ' in ' + escape(place.name) : '') + (when ? ' ' + when.name : '');
     const kept = calendar.filter((event) => (when ? startDay(event) <= when.to && endDay(event) >= when.from : !over(event)) && inPlace(event, place) && (!level || S.eventLevel(event.name) === level) && !/cancell?ed/i.test(event.name)).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     const list = (events, note = '') => (events.length ? eventRows(events.slice(0, 10), season) : '<p>None found.</p>') + '<p class="answer-note">' + (events.length > 10 ? 'The first 10 of ' + count(events.length) + '. ' : '') + note + '</p>';
     if (!asked.near) return {link: '/#events', html: card(title, list(kept), '/#events', 'All events')};
-    if (!data.own) return {link: '/#map', html: card(title + ' near you', '<p>Sign in and choose your team, and Solar will know what is near you. The map shows every event.</p>', '/#map', 'Open the map')};
+    if (!data.own) return {link: '/#map', html: card(title + ' near you', '<p>Sign in and choose your team first.</p>', '/#map', 'Open the map')};
     return {link: '/#map', html: card(title + ' near ' + escape(data.own), '<div data-later><p class="answer-note">Looking it up…</p></div>', '/#map', 'Open the map'), more: async (show) => {
       const home = (await recentApi('team', {seasonId: season, number: data.own}).catch(() => null))?.team;
       show(list(nearby(kept, home?.location, {grade: home?.grade}), 'Distances are from ' + escape(home?.location?.city || 'your team’s town') + ' in a straight line.'));

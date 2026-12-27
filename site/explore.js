@@ -22,7 +22,7 @@ globalThis.solarExplore = (() => {
     gain: ['Improvement', 'Points it adds now, next to its first events', ({extra}) => extra?.gain, signed],
     played: ['Matches played', 'Scored matches this season', ({row}) => row.skill?.matches, whole],
   };
-  const PRESETS = [['Skills and winning', 'skills', 'wins'], ['Driving and match points', 'driver', 'adds'], ['Autonomous and match points', 'auto', 'adds'], ['Steady or streaky', 'average', 'spread'], ['Who had it hard', 'opponents', 'wins'], ['Practice', 'played', 'adds']];
+  const PRESETS = [['Skills and winning', 'skills', 'wins'], ['Driving and match points', 'driver', 'adds'], ['Autonomous and match points', 'auto', 'adds'], ['Consistency', 'average', 'spread'], ['Schedule strength', 'opponents', 'wins'], ['Matches played', 'played', 'adds']];
   const choice = {x: 'skills', y: 'adds', region: '', top: '1000', find: ''};
   const count = (value) => value.toLocaleString('en-US');
   // Straight line through the points and how closely they follow it (−1 to 1).
@@ -31,7 +31,6 @@ globalThis.solarExplore = (() => {
     if (!xx || !yy) return null;
     return {slope: xy / xx, at: (x) => my + xy / xx * (x - mx), r: xy / Math.sqrt(xx * yy), off: Math.sqrt(Math.max(0, yy - xy * xy / xx) / Math.max(1, points.length - 2))};
   }
-  const strength = (r) => { const size = Math.abs(r); return size < .1 ? 'have almost nothing to do with each other' : (size < .3 ? 'are loosely' : size < .55 ? 'are clearly' : 'are closely') + ' connected: teams with more of one usually have ' + (r > 0 ? 'more' : 'less') + ' of the other'; };
   function points(state) {
     const [, , readX] = NUMBERS[choice.x], [, , readY] = NUMBERS[choice.y], limit = Number(choice.top) || Infinity, out = [];
     for (const [number, row] of state.board) {
@@ -48,7 +47,7 @@ globalThis.solarExplore = (() => {
     const all = points(state), [nameX, , , formatX] = NUMBERS[choice.x], [nameY, , , formatY] = NUMBERS[choice.y], season = state.season;
     if (all.length < 8) {
       const gone = [choice.x, choice.y].filter((key) => ![...state.board].some(([number, row]) => Number.isFinite(NUMBERS[key][2]({row, extra: state.teams?.get(number)}))));
-      return '<p class="status">' + (gone.length ? 'This season has no numbers for ' + gone.map((key) => escape(NUMBERS[key][0])).join(' or ') + '. Choose something else, or a newer season.' : 'Too few teams have both numbers here. Choose more teams or another region.') + '</p>';
+      return '<p class="status">' + (gone.length ? 'This season has no numbers for ' + gone.map((key) => escape(NUMBERS[key][0])).join(' or ') + '. Choose something else, or a newer season.' : 'Not enough teams have both numbers.') + '</p>';
     }
     const line = fit(all), x = span(all.map((point) => point.x)), y = span(all.map((point) => point.y)), own = globalThis.solarProfile?.team, wanted = choice.find.trim().toUpperCase(), found = wanted ? all.filter((point) => point.number.startsWith(wanted)) : [];
     const special = new Set([own, ...found.slice(0, 12).map((point) => point.number)].filter(Boolean)), tip = (point) => point.number + (point.name ? ' · ' + point.name : '') + '\n' + nameX + ' ' + formatX(point.x) + '\n' + nameY + ' ' + formatY(point.y) + '\nSolar rank #' + count(point.rank);
@@ -56,12 +55,11 @@ globalThis.solarExplore = (() => {
     const plot = P.figure({height: 440, label: nameY + ' against ' + nameX, x: {...x, title: nameX, format: axis(formatX)}, y: {...y, unit: nameY.toLowerCase(), format: axis(formatY)},
       layers: [{type: 'dots', size: 2.2, data: all.filter((point) => !special.has(point.number)).map((point) => dot(point, 'main', all.length > 600 ? 2 : 2.8))}, ...(line && choice.x !== choice.y ? [{type: 'line', tone: 'dotted', points: edge}] : []),
         ...(special.size ? [{type: 'dots', size: 5, data: all.filter((point) => special.has(point.number)).map((point) => dot(point, 'sun', 5.5))}] : [])],
-      key: [['dot', 'One team'], ...(line ? [['stroke dotted-key', 'The usual pattern']] : []), ...(special.size && all.some((point) => special.has(point.number)) ? [['dot sun', found.length ? found.length > 1 ? 'Teams you searched' : found[0].number : own]] : [])], note: count(all.length) + ' teams.'});
+      key: [['dot', 'One team'], ...(line ? [['stroke dotted-key', 'Trend']] : []), ...(special.size && all.some((point) => special.has(point.number)) ? [['dot sun', found.length ? found.length > 1 ? 'Teams you searched' : found[0].number : own]] : [])], note: count(all.length) + ' teams.'});
     const gaps = line ? all.map((point) => ({...point, gap: point.y - line.at(point.x)})).sort((a, b) => b.gap - a.gap) : [];
     const list = (rows) => '<ol class="team-list">' + rows.map((point) => '<li>' + teamLink(point.number, season) + '<small>' + escape(nameX + ' ' + formatX(point.x)) + '</small><b>' + formatY(point.y) + '</b></li>').join('') + '</ol>';
-    const me = gaps.find((point) => point.number === (found[0]?.number || own));
-    return '<p class="stat-read">' + (choice.x === choice.y ? 'Choose two different numbers.' : '<b>' + escape(nameX) + '</b> and <b>' + escape(nameY.toLowerCase()) + '</b> ' + strength(line?.r || 0) + '.' + (me && line.off ? ' <b>' + teamLink(me.number, season) + '</b> is ' + (Math.abs(me.gap) < .25 * line.off ? 'right where the pattern puts it' : (me.gap > 0 ? 'above' : 'below') + ' the pattern: ' + formatY(me.y) + ' when ' + formatY(line.at(me.x)) + ' is usual') + '.' : '')) + '</p>' + plot +
-      (line && gaps.length > 20 && choice.x !== choice.y ? '<div class="insight-columns">' + block('Furthest above the pattern', 'More ' + escape(nameY.toLowerCase()) + ' than teams with the same ' + escape(nameX.toLowerCase()) + '.', list(gaps.slice(0, 8))) + block('Furthest below it', 'Less than teams like them.', list(gaps.slice(-8).reverse())) + '</div>' : '');
+    return '<p class="stat-read">' + (choice.x === choice.y ? 'Choose two different numbers.' : 'Correlation <b>' + (line?.r || 0).toFixed(2) + '</b>') + '</p>' + plot +
+      (line && gaps.length > 20 && choice.x !== choice.y ? '<div class="insight-columns">' + block('Furthest above the line', '', list(gaps.slice(0, 8))) + block('Furthest below the line', '', list(gaps.slice(-8).reverse())) + '</div>' : '');
   }
   function open(body, state) {
     if (!state.board || state.teams === undefined) { body.innerHTML = state.board === null ? '<p class="status">The rankings could not load. Reload to try again.</p>' : skeletonTable(['', '', '', ''], 8); return; }

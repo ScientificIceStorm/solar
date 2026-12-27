@@ -53,25 +53,23 @@ function overview({trends, board, teams, calendar, season}) {
   const winners = eventRows(trends, calendar).filter((row) => row.champions.length).sort((a, b) => b.ended - a.ended || b.strength - a.strength).slice(0, 8);
   const strongest = eventRows(trends, calendar).filter((row) => row.teams >= 16 && row.level !== 'Scrimmage' && Number.isFinite(row.strength)).sort((a, b) => b.strength - a.strength).slice(0, 8);
   const upsets = records.upsets.filter((entry) => Date.parse(entry.at) >= recent).slice(0, 5);
-  return '<p class="stat-read">A typical alliance scores <b>' + whole(t.median) + '</b>. Winners usually score <b>' + whole(t.winningMedian) + '</b>, losers <b>' + whole(t.losingMedian) + '</b>. ' +
-    'Reaching <b>' + whole(spread.score[75]) + '</b> beats three quarters of all qualification scores, and <b>' + whole(spread.score[90]) + '</b> beats nine in ten.</p>' +
-    '<div class="stats stat-tiles">' + tile('Matches', count(t.matches)) + tile('Events', count(t.events)) + tile('Teams that played', count(t.teams)) +
-    tile('Average score', one(t.average), 'Average alliance score, every match') + tile('Highest score', whole(records.high[0]?.high ?? Math.max(...(records.high[0]?.score || [0])))) +
+  return '<div class="stats stat-tiles">' + tile('Matches', count(t.matches)) + tile('Events', count(t.events)) + tile('Teams that played', count(t.teams)) +
+    tile('Average score', one(t.average), 'Average alliance score, every match') + tile('Typical winning score', whole(t.winningMedian), 'Median') + tile('Typical losing score', whole(t.losingMedian), 'Median') + tile('Highest score', whole(records.high[0]?.high ?? Math.max(...(records.high[0]?.score || [0])))) +
     tile('Usual margin', whole(t.marginMedian), 'Half of all matches were closer than this') + tile('Close matches', share(t.close, t.matches), 'Decided by 10 points or fewer') +
     tile('Won by 100 or more', share(t.blowouts, t.matches)) + tile('Red won', share(t.red, t.matches), 'In playoffs the higher seed is red') +
     tile('Favorite won', share(t.favorites, t.forecast), 'How often the favorite in Solar’s predictions won') + '</div>' +
-    block('Scoring through the season', 'Alliance scores each week. The top line is the score only one in ten beat.', weekly(weeks)) +
+    block('Scoring through the season', '', weekly(weeks)) +
     '<div class="insight-columns">' +
       block('Top teams', '', teamList(top.map((row) => ({number: row.teamNumber, name: row.teamName, row})), season, (entry) => one(entry.row.score), (entry) => escape(entry.name || '') + ' · ' + record({wins: entry.row.skill?.wins, losses: entry.row.skill?.losses, ties: entry.row.skill?.draws})) +
         '<a class="more-link" href="/#teams">All team rankings</a>') +
-      (hot.length ? block('In form', 'Won more of their last 10 matches than predicted. Top 1,500 teams.', teamList(hot, season, (row) => signed(row.recentEdge), (row) => row.recentWins + '–' + row.recentLosses + ' lately' + (Number.isFinite(row.rank) ? ' · #' + count(row.rank) : ''))) : '') +
-      (streaks.length ? block('Winning streaks', 'Matches won in a row, still going.', teamList(streaks, season, (row) => String(row.streak), (row) => escape(row.name || '') + (Number.isFinite(row.rank) ? ' · #' + count(row.rank) : ''))) : '') +
+      (hot.length ? block('Hot right now', '', teamList(hot, season, (row) => signed(row.recentEdge), (row) => row.recentWins + '–' + row.recentLosses + ' lately' + (Number.isFinite(row.rank) ? ' · #' + count(row.rank) : ''))) : '') +
+      (streaks.length ? block('Winning streaks', '', teamList(streaks, season, (row) => String(row.streak), (row) => escape(row.name || '') + (Number.isFinite(row.rank) ? ' · #' + count(row.rank) : ''))) : '') +
     '</div><div class="insight-columns">' +
-      (better.length ? block('Most improved', 'How many more points they add to a score than four weeks ago.', teamList(better, season, (row) => signed(row.gain), (row) => escape(row.name || '') + ' · now adds ' + one(row.adds))) : '') +
+      (better.length ? block('Most improved', 'Points added, last four weeks', teamList(better, season, (row) => signed(row.gain), (row) => escape(row.name || '') + ' · now adds ' + one(row.adds))) : '') +
       block('Latest champions', '', '<ol class="team-list events">' + winners.map((row) => '<li><span>' + row.champions.map((team) => teamLink(team, season)).join(' ') + '</span><small>' + eventLink(row.sku, row.name, season) + '</small><b>' + day(row.ended) + '</b></li>').join('') + '</ol>') +
-      block('Toughest events', 'By the average Solar score of the teams there.', '<ol class="team-list events">' + strongest.map((row) => '<li><span>' + eventLink(row.sku, row.name, season) + '</span><small>' + row.teams + ' teams · ' + row.top100 + ' from the top 100</small><b>' + one(row.strength) + '</b></li>').join('') + '</ol><a class="more-link" href="/#insights/events">Every event</a>') +
+      block('Toughest events', 'Average Solar score', '<ol class="team-list events">' + strongest.map((row) => '<li><span>' + eventLink(row.sku, row.name, season) + '</span><small>' + row.teams + ' teams · ' + row.top100 + ' from the top 100</small><b>' + one(row.strength) + '</b></li>').join('') + '</ol><a class="more-link" href="/#insights/events">Every event</a>') +
     '</div>' +
-    (upsets.length ? block('Upsets of the last three weeks', 'The chance is what Solar gave the winners beforehand.', recordList(upsets, season, (entry) => chanceOf(entry))) : '');
+    (upsets.length ? block('Recent upsets', '', recordList(upsets, season, (entry) => chanceOf(entry))) : '');
 }
 function weekly(weeks) {
   const rows = weeks.filter((week) => week.matches >= 20).map((week) => ({...week, at: Date.parse(week.week)}));
@@ -85,21 +83,21 @@ function weekly(weeks) {
     layers: [{type: 'line', points: rows.map((row) => [row.at, row.p90])}, {type: 'line', tone: 'dotted', points: rows.map((row) => [row.at, row.median])}, {type: 'line', tone: 'sun', points: rows.map((row) => [row.at, row.average])},
       {type: 'dots', size: 3, tone: 'sun', data: rows.map((row) => ({x: row.at, y: row.average, tip: 'Week of ' + day(row.week) + '\n' + count(row.matches) + ' matches at ' + row.events + (row.events === 1 ? ' event' : ' events') +
         '\nAverage ' + one(row.average) + ', middle ' + one(row.median) + '\nOne in ten beat ' + one(row.p90) + ', best ' + row.high}))}],
-    note: 'Weeks with at least 20 matches. Hold the pointer on a mark for that week’s numbers.'});
+    note: ''});
 }
 
 // ---- Scoring ----
 function scoring({trends}) {
   const {histogram: h, totals: t, spread, rounds, calibration} = trends;
   const lookup = '<form class="calculator" data-calculator="score"><label>Alliance score <input type="number" name="score" min="0" max="999" step="1" inputmode="numeric" placeholder="' + whole(spread.score[75]) + '"></label>' +
-    '<output>Type a score to see how good it is this season.</output></form>';
+    '<output>Type a score.</output></form>';
   const good = [[50, 'Beats half'], [75, 'Beats 3 in 4'], [90, 'Beats 9 in 10'], [99, 'Beats 99 in 100']];
-  return block('How good is a score?', '', lookup + '<div class="stats stat-tiles">' + good.map(([key, name]) => tile(name, whole(spread.score[key]) + '+', 'Qualification scores this season')).join('') + '</div>') +
+  return block('Score check', '', lookup + '<div class="stats stat-tiles">' + good.map(([key, name]) => tile(name, whole(spread.score[key]) + '+', 'Qualification scores this season')).join('') + '</div>') +
     '<div class="stat-pair">' + block('Every alliance score', '', P.scoreDistribution(h.winning, h.losing, h.step, {mean: t.average, median: t.median})) +
       block('Chance of winning by score', '', P.winCurve(h.winning, h.losing, h.step, {width: h.step, least: 20})) + '</div>' +
-    '<div class="stat-pair">' + block('How close matches are', '', margins(h.margin, h.step, t.marginMedian)) +
-      block('Are the predictions any good?', 'Matches grouped by the favorite’s predicted chance. On the dotted line, a 70% favorite wins 70% of the time.', reliability(calibration)) + '</div>' +
-    block('Round by round', 'In playoffs the higher seed plays red.', S.table(rounds.map((row, index) => ({...row, index})), [
+    '<div class="stat-pair">' + block('Winning margins', '', margins(h.margin, h.step, t.marginMedian)) +
+      block('Prediction accuracy', '', reliability(calibration)) + '</div>' +
+    block('By round', '', S.table(rounds.map((row, index) => ({...row, index})), [
       {key: 'index', label: 'Round', text: true, sort: (row) => row.index, format: (row) => roundNames[row.round] || escape(row.round)},
       {key: 'matches', label: 'Matches', format: (row) => count(row.matches)}, {key: 'average', label: 'Avg score', format: (row) => one(row.average)},
       {key: 'winning', label: 'Avg winner', format: (row) => one(row.winning)}, {key: 'margin', label: 'Avg margin', format: (row) => one(row.margin)},
@@ -125,7 +123,7 @@ function reliability(buckets) {
   return P.figure({height: 250, label: 'Predicted chance against how often the favorite won', x: {min: 50, max: 100, title: 'Predicted chance for the favorite', format: (value) => value + '%'},
     y: {min: low, max: 100, format: (value) => value + '%', unit: 'really won'},
     layers: [{type: 'line', tone: 'dotted', points: [[50, 50], [100, 100]]}, {type: 'errors', data: rows}, {type: 'line', tone: 'sun', points: rows.map((row) => [row.x, row.y])}, {type: 'dots', size: 4, tone: 'sun', data: rows}],
-    note: count(S.sum(buckets.map((row) => row.matches))) + ' predictions, each made before its match'});
+    note: count(S.sum(buckets.map((row) => row.matches))) + ' predictions'});
 }
 // What share of the season's scores a score beats, and how often it wins, from the counts per 10 points.
 function scoreFacts(score, h) {
@@ -148,8 +146,8 @@ function events({trends, calendar, season}) {
     const own = rows.filter((row) => row.level === level), weighted = (key) => { const known = own.filter((row) => Number.isFinite(row[key])); const all = S.sum(known.map((row) => row.matches)); return all ? S.sum(known.map((row) => row[key] * row.matches)) / all : null; };
     return {level, events: own.length, teams: S.mean(own.map((row) => row.teams)), average: weighted('average'), margin: weighted('margin'), strength: S.mean(own.map((row) => row.strength).filter(Number.isFinite)), high: Math.max(...own.map((row) => row.high)), favorites: weighted('favorites')};
   });
-  return block('Stronger fields score more', 'Each mark is one event. Choose one to open it.', eventScatter(strong)) +
-    block('By kind of event', '', S.table(byLevel, [
+  return block('Field strength and scores', '', eventScatter(strong)) +
+    block('By event type', '', S.table(byLevel, [
       {key: 'level', label: 'Kind', text: true, format: (row) => row.level}, {key: 'events', label: 'Events', format: (row) => count(row.events)}, {key: 'teams', label: 'Avg teams', format: (row) => one(row.teams)},
       {key: 'strength', label: 'Field strength', title: 'Average Solar score of the teams there', format: (row) => one(row.strength)}, {key: 'average', label: 'Avg score', format: (row) => one(row.average)},
       {key: 'margin', label: 'Avg margin', format: (row) => one(row.margin)}, {key: 'high', label: 'High', format: (row) => whole(row.high)},
@@ -190,7 +188,7 @@ function eventScatter(rows) {
     y: {min: 0, max: P.axisEnd(Math.max(...rows.map((row) => row.average)), 5), unit: 'points'}, key: [['dot sun', 'Signature events'], ['dot quiet', 'Other events'], ['stroke', 'Overall trend']],
     layers: [{type: 'dots', size: 3.4, data: [...rows].sort((a, b) => special(a) - special(b)).map((row) => ({x: row.strength, y: row.average, tone: special(row) ? 'sun' : 'quiet', href: '/event/' + encodeURIComponent(row.sku), title: shortEvent(row.name),
       tip: shortEvent(row.name) + '\nStrength ' + one(row.strength) + ', average score ' + one(row.average) + '\n' + row.teams + ' teams, ' + row.matches + ' matches'}))}, {type: 'line', points: line}],
-    note: rows.length + ' events with at least 8 teams and 10 matches · each point of strength adds about ' + slope.toFixed(1) + ' to the average score · correlation ' + fit.toFixed(2)});
+    note: rows.length + ' events · correlation ' + fit.toFixed(2)});
 }
 
 // ---- Skills ----
@@ -210,15 +208,15 @@ function skills({season}, redraw) {
   const marks = [1, 10, 25, 50, 100, 250, 500, 1000, 2000].filter((rank) => rank <= totals.length);
   const best = (field) => [...rows].sort((a, b) => b[field] - a[field]).slice(0, 8).map((row) => ({number: row.teamNumber, name: row.teamName, value: row[field]}));
   const counts = S.histogram(totals, step);
-  return picker + block('Where would a score rank?', 'Best driver run plus best autonomous run, against every ' + skillsGrade.toLowerCase() + ' team.', '<form class="calculator" data-calculator="skills"><label>Driver <input type="number" name="driver" min="0" max="999" inputmode="numeric" placeholder="0"></label>' +
+  return picker + block('Skills rank check', '', '<form class="calculator" data-calculator="skills"><label>Driver <input type="number" name="driver" min="0" max="999" inputmode="numeric" placeholder="0"></label>' +
       '<label>Autonomous <input type="number" name="auto" min="0" max="999" inputmode="numeric" placeholder="0"></label><output>Type both scores.</output></form>') +
     '<div class="stat-pair">' + block('Score needed for each rank', '', S.table(marks.map((rank) => ({rank, score: totals[rank - 1]})), [
       {key: 'rank', label: 'World rank', text: true, low: true, sort: (row) => row.rank, format: (row) => row.rank === 1 ? 'First' : 'Top ' + count(row.rank)}, {key: 'score', label: 'Score needed', format: (row) => whole(row.score)},
       {key: 'share', label: 'Teams at or above', sort: (row) => row.rank, format: (row) => row.rank === 1 ? '—' : (100 * row.rank / totals.length).toFixed(1) + '%'}], {id: 'insight-skills-' + key, sort: 'rank'})) +
-      block('How scores spread out', '', P.figure({height: 330, label: 'Spread of combined Skills scores', x: {min: 0, max: counts.length * step, title: 'Combined score'}, y: {min: 0, max: P.axisEnd(Math.max(...counts), 5), unit: 'teams'},
+      block('Score distribution', '', P.figure({height: 330, label: 'Spread of combined Skills scores', x: {min: 0, max: counts.length * step, title: 'Combined score'}, y: {min: 0, max: P.axisEnd(Math.max(...counts), 5), unit: 'teams'},
         layers: [{type: 'bars', data: counts.map((value, index) => ({x0: index * step, x1: (index + 1) * step, to: value, tip: index * step + '–' + ((index + 1) * step - 1) + '\n' + count(value) + ' teams'}))}, {type: 'rule', x: S.median(totals), label: 'Middle ' + P.plain(S.median(totals))}],
         note: count(totals.length) + ' teams with a score'})) + '</div>' +
-    block('Driving against autonomous', 'Each mark is a pair of scores, larger when more teams share it. Above the dotted line, autonomous beat driving.', skillsScatter(rows)) +
+    block('Driver and autonomous scores', '', skillsScatter(rows)) +
     '<div class="insight-columns">' + [['Best drivers', 'driverScore'], ['Best autonomous', 'programmingScore'], ['Best combined', 'combinedScore']].map(([title, field]) =>
       block(title, '', teamList(best(field), season, (row) => whole(row.value)))).join('') + '</div>';
 }
@@ -251,10 +249,10 @@ function regions({board, teams, season}) {
   });
   const strongest = [...rows].filter((row) => row.teams >= 20).sort((a, b) => b.spread[2] - a.spread[2]).slice(0, 14);
   return '<div class="toolbar"><select data-region-by aria-label="Group by"><option value="region"' + (regionBy === 'region' ? ' selected' : '') + '>By region</option><option value="country"' + (regionBy === 'country' ? ' selected' : '') + '>By country</option></select></div>' +
-    (strongest.length > 3 ? block('Strongest on average', 'Solar scores of each region’s teams. The block holds the middle half, the lines reach from the lowest to the highest tenth, and the yellow mark is the middle team.', '<div class="range-list">' + strongest.map((row) =>
+    (strongest.length > 3 ? block('Strongest on average', 'Solar score. Yellow is the median team.', '<div class="range-list">' + strongest.map((row) =>
       '<div data-tip="' + escape(row.name + '\n' + row.teams + ' teams\nMiddle team ' + one(row.spread[2]) + '\nMiddle half ' + one(row.spread[1]) + ' to ' + one(row.spread[3])) + '"><span>' + escape(row.name) + '</span><i style="--a:' + row.spread[0].toFixed(1) + ';--b:' + row.spread[1].toFixed(1) + ';--c:' + row.spread[2].toFixed(1) + ';--d:' + row.spread[3].toFixed(1) + ';--e:' + row.spread[4].toFixed(1) + '"><u></u><s></s><b></b></i><small>' + one(row.spread[2]) + '</small></div>').join('') +
       '<div class="range-axis" aria-hidden="true"><span></span><i>' + [0, 25, 50, 75, 100].map((at) => '<em style="left:' + at + '%">' + at + '</em>').join('') + '</i><small></small></div></div>') : '') +
-    block(regionBy === 'country' ? 'Every country' : 'Every region', 'Places with at least 5 teams that have played.', S.table(rows, [
+    block(regionBy === 'country' ? 'Every country' : 'Every region', '', S.table(rows, [
       {key: 'name', label: regionBy === 'country' ? 'Country' : 'Region', text: true, format: (row) => '<b>' + escape(row.name) + '</b>'}, {key: 'teams', label: 'Teams', format: (row) => count(row.teams)},
       {key: 'score', label: 'Avg Solar score', format: (row) => one(row.score)}, {key: 'five', label: 'Best five', title: 'Average Solar score of its five best teams', format: (row) => one(row.five)},
       {key: 'top100', label: 'In top 100', format: (row) => count(row.top100)}, {key: 'top500', label: 'In top 500', format: (row) => count(row.top500)}, {key: 'average', label: 'Avg match score', format: (row) => one(row.average)},
@@ -271,16 +269,16 @@ function recordsTab({trends, season}) {
   const points = steps.flatMap((step, index) => index ? [[step.at, steps[index - 1].score], [step.at, step.score]] : [[step.at, step.score]]).concat([[end, steps.at(-1)?.score]]);
   const months = [];
   if (steps.length) for (const date = new Date(steps[0].at); date <= end; date.setUTCDate(date.getUTCDate() + 1)) if (date.getUTCDate() === 1) months.push([date.getTime(), date.toLocaleDateString('en-US', {month: 'short', timeZone: 'UTC'})]);
-  return (steps.length > 2 ? block('How the record score has grown', '', P.figure({height: 280, label: 'Highest score of the season so far', x: {min: steps[0].at, max: end, ticks: months}, y: {min: 0, max: P.axisEnd(steps.at(-1).score, 5), unit: 'points'},
+  return (steps.length > 2 ? block('Record score', '', P.figure({height: 280, label: 'Highest score of the season so far', x: {min: steps[0].at, max: end, ticks: months}, y: {min: 0, max: P.axisEnd(steps.at(-1).score, 5), unit: 'points'},
       layers: [{type: 'line', points}, {type: 'dots', size: 4, tone: 'sun', data: steps.map((step) => ({x: step.at, y: step.score, href: '/event/' + encodeURIComponent(step.entry.sku), title: shortEvent(step.entry.event),
         tip: step.score + ' points, ' + day(step.at) + '\n' + (step.entry.score[0] > step.entry.score[1] ? step.entry.red : step.entry.blue).join(' + ') + '\n' + shortEvent(step.entry.event)}))}],
-      note: 'Each mark is the match that set a new season high.'})) : '') +
+      note: ''})) : '') +
     '<div class="record-grid">' +
-      block('Highest scores', '', recordList(r.high, season, high)) + block('Most points in one match', 'Both alliances together.', recordList(r.combined, season, (entry) => entry.score[0] + entry.score[1])) +
+      block('Highest scores', '', recordList(r.high, season, high)) + block('Most points in one match', 'Both alliances', recordList(r.combined, season, (entry) => entry.score[0] + entry.score[1])) +
       block('Biggest wins', '', recordList(r.margin, season, (entry) => Math.abs(entry.score[0] - entry.score[1]))) + block('Highest scores that still lost', '', recordList(r.losing, season, (entry) => Math.min(...entry.score))) +
-      block('Biggest upsets', 'The chance is what Solar gave the winners beforehand.', recordList(r.upsets, season, (entry) => chanceOf(entry))) +
+      block('Biggest upsets', '', recordList(r.upsets, season, (entry) => chanceOf(entry))) +
       block('Longest winning streaks', '', '<ol class="team-list">' + r.streaks.slice(0, 12).map((row) => '<li>' + teamLink(row.team, season) + '<small>' + day(row.from) + ' to ' + day(row.to) + (row.active ? ' · still going' : '') + '</small><b>' + row.wins + '</b></li>').join('') + '</ol>') +
-      (r.duos?.length ? block('Best duos', 'Pairs with the best record together, at least 5 matches.', '<ol class="team-list">' + r.duos.slice(0, 12).map((row) => '<li><span>' + row.teams.map((team) => teamLink(team, season)).join(' ') + '</span><small>average ' + one(row.average) + ', high ' + row.high + '</small><b>' + record(row) + '</b></li>').join('') + '</ol>') : '') +
+      (r.duos?.length ? block('Best duos', 'At least 5 matches together', '<ol class="team-list">' + r.duos.slice(0, 12).map((row) => '<li><span>' + row.teams.map((team) => teamLink(team, season)).join(' ') + '</span><small>average ' + one(row.average) + ', high ' + row.high + '</small><b>' + record(row) + '</b></li>').join('') + '</ol>') : '') +
     '</div>';
 }
 
@@ -349,7 +347,7 @@ document.addEventListener('input', (event) => {
   const output = form.querySelector('output');
   if (form.dataset.calculator === 'score') {
     const score = value('score');
-    if (score === null || !(score >= 0) || !state.trends) { output.textContent = 'Type a score to see how good it is this season.'; return; }
+    if (score === null || !(score >= 0) || !state.trends) { output.textContent = 'Type a score.'; return; }
     const {beats, wins, games} = scoreFacts(score, state.trends.histogram);
     output.innerHTML = 'Better than <b>' + Math.round(100 * beats) + '%</b> of alliance scores' + (wins === null ? '.' : ', and scores around it win <b>' + Math.round(100 * wins) + '%</b> of the time <span class="muted">(' + count(games) + ' matches)</span>.');
   } else if (form.dataset.calculator === 'skills') {

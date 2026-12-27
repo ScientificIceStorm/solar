@@ -87,9 +87,9 @@ function compare(body, state, animate) {
     return '<tr><th scope="row">' + label + '</th>' + values.map((value) => '<td class="numeric' + (clear && value === best ? ' best' : '') + '">' + (Number.isFinite(value) ? format ? format(value) : autoText(value, season) : '—') + '</td>').join('') + '</tr>';
   };
   body.innerHTML = '<div class="field-row">' + Array.from({length: Math.min(4, Math.max(2, chosen.length + 1))}, (_, index) => field(index, chosen[index], board, 'Team ' + (index + 1))).join('') + '</div>' +
-    (chosen.length < 2 ? none('Choose two to four teams to see them side by side.') + (board ? '<p class="stat-note">Try <a class="text-link" data-try href="/#insights/compare">the two best teams of the season</a>.</p>' : '') : (board ? '' : skeletonTable(['', '', ''], 8)) +
+    (chosen.length < 2 ? none('Choose two to four teams.') + (board ? '<p class="stat-note">Try <a class="text-link" data-try href="/#insights/compare">the two best teams of the season</a>.</p>' : '') : (board ? '' : skeletonTable(['', '', ''], 8)) +
       (known.length === 2 && known.every((team) => skillOf(board, team.number)) ? headline(known, board) : '') +
-      (known.length ? block('Side by side', 'The best of each row is marked. Season numbers, all events together.', '<div class="stat-table compare-table"><div class="table-wrap"><table><thead><tr><th scope="col"></th>' + rows.map((team) => '<th scope="col" class="numeric">' + teamLink(team.number, season) + '</th>').join('') + '</tr></thead><tbody>' + MEASURES.map(cells).join('') + '</tbody></table></div></div>') : '') +
+      (known.length ? block('Side by side', '', '<div class="stat-table compare-table"><div class="table-wrap"><table><thead><tr><th scope="col"></th>' + rows.map((team) => '<th scope="col" class="numeric">' + teamLink(team.number, season) + '</th>').join('') + '</tr></thead><tbody>' + MEASURES.map(cells).join('') + '</tbody></table></div></div>') : '') +
       growth(rows, state.progress) + overlay(rows) + meetings(rows, season));
   if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
   const choose = (teamsNow) => { state.args = teamsNow; address('compare', teamsNow); compare(body, state); };
@@ -101,19 +101,19 @@ function headline([a, b], board) {
   const partner = {mean: 25, uncertainty: 25 / 3, value: 0, doubt: .05};
   const chance = S.winChance([skillOf(board, a.number), partner], [skillOf(board, b.number), partner]);
   const [better, worse, value] = chance >= .5 ? [a, b, chance] : [b, a, 1 - chance];
-  return '<div class="versus"><p class="stat-read"><b>' + escape(better.number) + '</b> would beat <b>' + escape(worse.number) + '</b> about <b>' + Math.round(100 * value) + '%</b> of the time if both had an equally good partner.</p>' + chanceBar(chance, a.number, b.number, 'neutral') + '</div>';
+  return '<div class="versus"><p class="stat-read"><b>' + escape(better.number) + '</b> beats <b>' + escape(worse.number) + '</b> <b>' + Math.round(100 * value) + '%</b> of the time</p>' + chanceBar(chance, a.number, b.number, 'neutral') + '</div>';
 }
 const chanceBar = (chance, left, right, className = '') => '<div class="chance ' + className + '" role="img" aria-label="' + escape(left + ' ' + Math.round(100 * chance) + '%, ' + right + ' ' + Math.round(100 - 100 * chance) + '%') + '"><b>' + Math.round(100 * chance) + '%</b><i><u style="width:' + (100 * chance).toFixed(1) + '%"></u></i><b>' + (100 - Math.round(100 * chance)) + '%</b></div>';
 function growth(rows, progress) {
   const names = new Map(rows.flatMap((team) => team.matches || []).map((match) => [match.event?.id, match.event?.name]));
   const lines = rows.map((team, index) => ({number: team.number, tone: lineTones[index], steps: progress?.path(team.number) || []})).filter((line) => line.steps.length > 1);
-  return lines.length ? block('Points added, event by event', 'How many points each team was likely to add to a score after each event.', P.addedTimeline(lines, C.monthDay, (id) => names.has(id) ? shortEvent(names.get(id)) : '')) : '';
+  return lines.length ? block('Points added by event', '', P.addedTimeline(lines, C.monthDay, (id) => names.has(id) ? shortEvent(names.get(id)) : '')) : '';
 }
 const lineTones = ['sun', 'main', 'quiet', 'dotted'];
 function overlay(rows) {
   const lines = rows.map((team, index) => ({number: team.number, tone: lineTones[index], points: (team.history || []).filter((entry) => Number.isFinite(entry.rating) && Number.isFinite(Date.parse(entry.date))).map((entry) => ({...entry, at: Date.parse(entry.date)}))})).filter((line) => line.points.length > 1);
   const waiting = rows.filter((team) => !team.history).map((team) => team.number), missing = rows.filter((team) => team.failed).map((team) => team.number);
-  const note = waiting.length ? 'Still working out ' + escape(waiting.join(' and ')) + '. This can take half a minute.' : missing.length ? 'Not available for ' + escape(missing.join(' and ')) + ' right now.' : '';
+  const note = waiting.length ? 'Loading ' + escape(waiting.join(' and ')) + '…' : missing.length ? 'Not available for ' + escape(missing.join(' and ')) + ' right now.' : '';
   if (!lines.length) return note ? block('Rating after each event', note, '') : '';
   const all = lines.flatMap((line) => line.points), first = Math.min(...all.map((point) => point.at)), last = Math.max(...all.map((point) => point.at)), pad = Math.max(864e5, (last - first) * .02);
   const low = Math.min(0, ...all.map((point) => point.rating)), high = Math.max(...all.map((point) => point.rating)), {step} = P.ticks(low, high, 5);
@@ -135,7 +135,7 @@ function meetings(rows, season) {
   if (!list.length) return block('Matches together', '', none('These teams have not been in the same match this season.'));
   const against = list.filter(({sides}) => sides[0].length && sides[1].length), wins = new Map(rows.map((team) => [team.number, 0]));
   for (const {game, sides} of against) for (const number of game.winner === game.red ? sides[0] : game.winner === game.blue ? sides[1] : []) wins.set(number, wins.get(number) + 1);
-  return block('Matches together', rows.length === 2 && against.length ? 'Against each other: ' + rows.map((team) => escape(team.number) + ' won ' + wins.get(team.number)).join(', ') + '.' : 'On the same side or against each other.',
+  return block('Matches together', rows.length === 2 && against.length ? 'Against each other: ' + rows.map((team) => escape(team.number) + ' won ' + wins.get(team.number)).join(', ') + '.' : '',
     '<ul class="match-lines wide">' + list.slice(0, 20).map(({game, sides}) => C.matchLine(game, season, sides[0].length && sides[1].length ? shortEvent(game.match.event?.name) : 'Together · ' + shortEvent(game.match.event?.name))).join('') + '</ul>');
 }
 
@@ -150,20 +150,20 @@ function predict(body, state, animate) {
     const [red, blue] = [slots.slice(0, 2), slots.slice(2)].map((side) => side.map((number) => skillOf(board, number)));
     const chance = S.winChance(red, blue), scores = likelyScores(red, blue, board);
     // Trades worth knowing: how the chance moves if red had one of the others instead.
-    result = '<div class="versus">' + chanceBar(chance, 'Red', 'Blue') + (scores.every(Number.isFinite) ? '<p class="stat-read">Likely score around <b class="red">' + Math.round(scores[0]) + '</b> to <b class="blue">' + Math.round(scores[1]) + '</b>. Half the time a score lands within 23 points of this.</p>' : '') + '</div>' +
-      block('What each team brings', '', S.table(slots.map((number, index) => ({number, side: index < 2 ? 'Red' : 'Blue', index, row: board.get(number), extra: state.teams?.get(number)})), [
+    result = '<div class="versus">' + chanceBar(chance, 'Red', 'Blue') + (scores.every(Number.isFinite) ? '<p class="stat-read">Likely score <b class="red">' + Math.round(scores[0]) + '</b> to <b class="blue">' + Math.round(scores[1]) + '</b></p>' : '') + '</div>' +
+      block('Team numbers', '', S.table(slots.map((number, index) => ({number, side: index < 2 ? 'Red' : 'Blue', index, row: board.get(number), extra: state.teams?.get(number)})), [
         {key: 'index', label: 'Side', text: true, format: (team) => '<span class="' + team.side.toLowerCase() + '">' + team.side + '</span>'},
         {key: 'number', label: 'Team', text: true, className: 'stat-team', format: (team) => teamLink(team.number, season) + '<small>' + escape(team.row.teamName || '') + '</small>'},
         {key: 'rating', label: 'OpenSkill', sort: (team) => team.row.skill.rating, format: (team) => one(team.row.skill.rating)},
         {key: 'record', label: 'Record', sort: (team) => team.row.skill.wins / team.row.skill.matches, format: (team) => record({wins: team.row.skill.wins, losses: team.row.skill.losses, ties: team.row.skill.draws})},
-        {key: 'adds', label: 'Adds', title: 'Points it is likely to add to its alliance’s next score. Updated after every match, and new matches count most', sort: (team) => team.extra?.adds ?? null, format: (team) => one(team.extra?.adds)},
+        {key: 'adds', label: 'Adds', title: 'Points it is likely to add to its alliance’s next score', sort: (team) => team.extra?.adds ?? null, format: (team) => one(team.extra?.adds)},
         {key: 'opr', label: 'OPR', sort: (team) => team.row.opr, format: (team) => one(team.row.opr)}, {key: 'dpr', label: 'DPR', low: true, sort: (team) => team.row.dpr, format: (team) => one(team.row.dpr)},
         {key: 'average', label: 'Avg', sort: (team) => team.row.averagePoints, format: (team) => one(team.row.averagePoints)}, {key: 'auto', label: 'Auto', sort: (team) => team.extra?.autoPoints ?? null, format: (team) => autoText(team.extra?.autoPoints, season)},
         {key: 'skills', label: 'Skills', sort: (team) => team.row.combinedScore, format: (team) => team.row.combinedScore > 0 ? whole(team.row.combinedScore) : '—'},
       ], {sort: 'index'}));
   } else if (chosen.length === 4 && board) result = none('Every team needs at least one scored match this season.');
   body.innerHTML = '<div class="predict-fields"><div><h3 class="red">Red alliance</h3>' + [0, 1].map((index) => field(index, slots[index], board, 'Red team ' + (index + 1))).join('') + '</div><div><h3 class="blue">Blue alliance</h3>' +
-    [2, 3].map((index) => field(index, slots[index], board, 'Blue team ' + (index - 1))).join('') + '</div></div>' + (result || none('Choose two teams on each side to see the odds.'));
+    [2, 3].map((index) => field(index, slots[index], board, 'Blue team ' + (index - 1))).join('') + '</div></div>' + (result || none('Choose two teams on each side.'));
   if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
   wireFields(body, board, (slot, value) => {
     const next = [...slots];
@@ -223,7 +223,7 @@ function forecastTable(event, matches, standings) {
   const rows = Date.parse(event.end || '') + 864e5 < Date.now() ? [] : simulate(matches, standings);
   if (!rows.length) return '';
   const chance = (value) => value > .995 ? '>99%' : value < .005 ? value ? '<1%' : '—' : Math.round(100 * value) + '%';
-  return block('Where the ranking is heading', 'The matches still to play, simulated 2,000 times with Solar’s odds. Tested halfway through 44 events, 80% of teams ended in their likely range.', S.table(rows, [
+  return block('Projected ranking', '', S.table(rows, [
     {key: 'projected', label: 'Predicted', low: true, format: (row) => String(row.projected)}, C.teamColumn(event.seasonId),
     {key: 'rank', label: 'Now', low: true, format: (row) => shown(row.rank)}, {key: 'wp', label: 'WP now', format: (row) => shown(row.wp)}, {key: 'left', label: 'Matches left', format: (row) => String(row.left)},
     {key: 'place', label: 'Likely finish', low: true, title: 'Eight times out of ten it finishes in this range', format: (row) => row.best === row.worst ? String(row.best) : row.best + ' to ' + row.worst},
@@ -299,7 +299,7 @@ function pickList(holder, data) {
     holder.innerHTML = (offered ? '<div class="shared-list" role="status"><p><b>Someone shared a pick list with you.</b> It has ' + offered[0] + (offered[0] === 1 ? ' mark' : ' marks') + ' and ' + offered[1] + (offered[1] === 1 ? ' note.' : ' notes.') + (Object.keys(saved.marks).length + Object.keys(saved.notes).length ? ' Using it replaces your own list for this event.' : '') + '</p><button type="button" data-use-shared>Use this list</button><button type="button" class="quiet-button" data-skip-shared>No thanks</button></div>' : '') +
       '<div class="pick-setup"><label>Your team <select data-mine><option value="">Choose…</option>' + rows.map((row) => row.number).sort((a, b) => a.localeCompare(b, undefined, {numeric: true})).map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
       WANTS.map(([label, key]) => '<div class="want"><span>' + label + '</span><div role="group" aria-label="How much ' + label.toLowerCase() + ' matters">' + LEVELS.map((name, level) => '<button type="button" data-want="' + key + '" data-level="' + level + '" aria-pressed="' + (saved.wants[key] === level) + '" title="' + name + '" aria-label="' + name + '"></button>').join('') + '</div></div>').join('') + '</div>' +
-      '<p class="stat-note">' + (here ? 'Uses results from this event, plus each team’s season rating and best Skills runs.' : 'Uses this season’s results. It switches to this event’s once most teams have played three matches.') + ' Your marks and notes stay in this browser unless you share them.</p>' +
+      '<p class="stat-note">' + (here ? 'Results from this event' : 'Results from this season') + '</p>' +
       '<div class="pick-actions"><button type="button" class="switch" role="switch" data-hide aria-checked="' + Boolean(saved.hide) + '"><i aria-hidden="true"></i><span>Hide No and Taken teams<small>' + hiding + '</small></span></button><button type="button" data-copy>Copy my list</button><button type="button" data-share-list title="A link that opens your marks and notes on a teammate’s device">Share with team</button>' + (Object.keys(saved.marks).length || Object.keys(saved.notes).length ? '<button type="button" data-reset>Clear marks</button>' : '') +
         '<span class="muted">' + wanted.length + ' wanted, ' + taken + ' taken</span></div>' +
       S.table(visible, [
@@ -431,9 +431,9 @@ async function matchReport({summary, more, open, jump}, match, {season, event, s
     const jumps = parts && jump ? second(found.end, 'Field at 0:00') + second(found.shown, 'Results screen') : '';
     summary.innerHTML = '<div class="match-score-line"><span class="red' + (winner === 'Blue' ? ' lost' : '') + '">' + red.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span><b>' + (played ? '<span class="red">' + red.score + '</span><i>–</i><span class="blue">' + blue.score + '</span>' : '<i>vs</i>') + '</b><span class="blue' + (winner === 'Red' ? ' lost' : '') + '">' + blue.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span></div>' +
       '<p class="stat-note">' + escape(about) + '</p>' +
-      (Number.isFinite(chance) ? '<section><h3>' + (played ? 'Prediction before the match' : 'Prediction') + '</h3>' + chanceBar(chance, 'Red', 'Blue') + '<p class="stat-note">' + said + (expected.length && expected.every(Number.isFinite) ? ' Likely score around ' + Math.round(expected[0]) + ' to ' + Math.round(expected[1]) + '.' : '') + '</p></section>' : board && jump ? '<p class="stat-note">No prediction: none of these teams had played this season yet.</p>' : '') +
-      (parts ? '<section><h3>How the score was made</h3>' + breakdownTable(parts, [red.score, blue.score]) + '<p class="stat-note">Read off the results screen in the video. It adds up to the official score.</p>' + (jumps ? '<div class="match-jumps">' + jumps + '</div>' : '') + '</section>' :
-        jump && played ? '<p class="stat-note">' + (looked ? 'The results screen of this match has not been read yet.' : 'Looking for the score breakdown…') + '</p>' : '');
+      (Number.isFinite(chance) ? '<section><h3>' + (played ? 'Prediction' : 'Prediction') + '</h3>' + chanceBar(chance, 'Red', 'Blue') + '<p class="stat-note">' + said + (expected.length && expected.every(Number.isFinite) ? ' Likely score ' + Math.round(expected[0]) + ' to ' + Math.round(expected[1]) + '.' : '') + '</p></section>' : board && jump ? '<p class="stat-note">No prediction for this match.</p>' : '') +
+      (parts ? '<section><h3>Score breakdown</h3>' + breakdownTable(parts, [red.score, blue.score]) + '' + (jumps ? '<div class="match-jumps">' + jumps + '</div>' : '') + '</section>' :
+        jump && played ? '<p class="stat-note">' + (looked ? 'No score breakdown yet.' : 'Loading…') + '</p>' : '');
     more.innerHTML = S.table(rows.map((row, index) => ({...row, index})), [
         {key: 'index', label: 'Team', text: true, className: 'stat-team', format: (row) => '<span class="' + row.color + '">' + teamLink(row.number, season) + '</span>' + (row.dq ? ' <span class="dq-tag" title="Disqualified">DQ</span>' : '') + '<small>' + escape(row.row?.teamName || '') + '</small>'},
         ...(standings?.length ? [{key: 'rank', label: 'Rank here', low: true, sort: (row) => row.here?.rank ?? null, format: (row) => shown(row.here?.rank ?? -1)}, {key: 'record', label: 'Record here', sort: (row) => row.here ? row.here.wins - row.here.losses : null, format: (row) => row.here ? record(row.here) : '—'}] : []),

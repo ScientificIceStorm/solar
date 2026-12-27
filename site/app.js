@@ -1549,7 +1549,7 @@ async function loadTeamDetail(code, season, id) {
         ? value.awp + (missing ? '+' : '') : '—';
       awp.querySelector('b').textContent = count;
       awp.title = !value ? 'Qualification standings are temporarily unavailable.' : missing
-        ? 'Confirmed subtotal. Some division standings did not report enough information.'
+        ? 'Some division standings are missing.'
         : 'Autonomous Win Points from official qualification standings.';
     });
     rankingRequest ||= recentApi('openskill', {seasonId:season, gradeLevel:'All'}, 10).catch(() => null);
@@ -2370,7 +2370,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     '<details class="more-stats"><summary>More stats</summary><div class="stats">' + ratings +
     '<span data-season-awp title="Autonomous Win Points"><small><abbr title="Autonomous Win Points">AWP</abbr></small><b>—</b></span>' +
     '</div></details></section>' +
-    (partial && matches.length && !isNewestSeason(season) ? '<p class="stat-note late-note">Only some of this season’s events have been collected so far, so these numbers leave matches out.</p>' : '') +
+    (partial && matches.length && !isNewestSeason(season) ? '<p class="stat-note late-note">Some events are missing from this season.</p>' : '') +
     '<section class="panel upcoming-panel"' + (isNewestSeason(season) ? '' : ' hidden') + '><div class="detail-toolbar"><h2>Upcoming events</h2></div>' +
     '<div id="teamUpcomingList" aria-live="polite"></div></section>' +
     (eventCards.length ? '<div class="detail-toolbar"><div class="detail-tabs" id="teamTabs" role="group" aria-label="Team sections">' +

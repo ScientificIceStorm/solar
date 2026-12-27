@@ -192,7 +192,7 @@ globalThis.solarWatch = (() => {
       player = undefined;
       const gone = code === 100;
       screen.innerHTML = '<a class="watch-poster" target="_blank" rel="noopener" href="' + escape(youtubeUrl(id, at)) + '"><img alt="" src="https://i.ytimg.com/vi/' + encodeURIComponent(id) + '/hqdefault.jpg"><span><b>' + (gone ? 'Look on YouTube' : 'Watch on YouTube') + '</b>' + (at ? '<small>from ' + clock(at) + '</small>' : '') + '</span></a>';
-      about.dataset.note = gone ? 'This video was taken down.' : code && ![101, 150].includes(code) ? 'This video did not play here, so it opens on YouTube.' : 'The owner of this video only lets it play on YouTube. Every match on the right opens there at the right second.';
+      about.dataset.note = gone ? 'This video was taken down.' : code && ![101, 150].includes(code) ? 'This video opens on YouTube.' : 'This video only plays on YouTube.';
       describe();
     }
     function describe() {
@@ -205,7 +205,7 @@ globalThis.solarWatch = (() => {
     function drawLine() {
       const video = now?.video, timed = state.matches.filter((match) => Number.isFinite(began(match))).sort((a, b) => began(a) - began(b)), sure = state.matches.some((match) => state.read?.[match.id]?.video === now?.key), own = linedUp(now?.key), can = Boolean(player?.time) && !video?.twitch && !video?.vimeo && !state.team && !video?.match && timed.length > 1 && !sure, placed = state.matches.some((match) => placeOf(match.replay)?.id === now?.key);
       const html = !can ? '' : !lineOpen ? '<button type="button" data-line="open">' + (own !== null ? 'You lined this up. Do it again' : placed ? 'Matches start too early or late?' : 'Find every match in this video') + '</button>' + (own !== null ? '<button type="button" data-line="undo">Undo</button>' : '') :
-        '<p><b>Watch one match begin.</b> Pick it here, then press the button the moment its autonomous starts. Solar places all the others from their official times.</p><div><select aria-label="Match">' + timed.map((match) => '<option value="' + escape(match.id) + '">' + escape(shortMatch(match)) + '</option>').join('') + '</select><button type="button" class="line-go" data-line="now">It starts now</button><button type="button" data-line="close">Cancel</button></div>';
+        '<p><b>Watch one match begin.</b> Press the button when autonomous starts.</p><div><select aria-label="Match">' + timed.map((match) => '<option value="' + escape(match.id) + '">' + escape(shortMatch(match)) + '</option>').join('') + '</select><button type="button" class="line-go" data-line="now">It starts now</button><button type="button" data-line="close">Cancel</button></div>';
       if (html === drawnLine) return;
       lining.innerHTML = drawnLine = html;
       lining.hidden = !html;
@@ -237,7 +237,7 @@ globalThis.solarWatch = (() => {
       let last;
       const heading = (match) => { if (!state.team || match.event?.id === last) return ''; last = match.event?.id; return '<h3>' + escape(shortEvent(match.event?.name || '')) + '</h3>'; };
       const next = shown.map(({match, place}) => heading(match) + '<button type="button" data-match="' + escape(match.id) + '"' + (place ? '' : ' disabled title="Not found in a video yet"') + '><b>' + escape(shortMatch(match)) + '</b><span class="red">' + side(match, 'red') + '</span><strong>' + (match.completed ? shown0(points(match, 'red')) + '–' + shown0(points(match, 'blue')) : '') + '</strong><span class="blue">' + side(match, 'blue') + '</span></button>').join('') ||
-        '<p class="status">' + (wanted && found.length ? 'No match like that here.' : state.loading ? 'Finding the matches…' : 'Matches show up here once they are played.') + '</p>';
+        '<p class="status">' + (wanted && found.length ? 'No match like that here.' : state.loading ? 'Finding the matches…' : 'No matches yet.') + '</p>';
       if (next !== drawnList) { const top = list.scrollTop; list.innerHTML = drawnList = next; list.scrollTop = top; playing = ''; }
       holder.classList.toggle('no-matches', !found.length && !state.loading);
       drawLine();
@@ -318,7 +318,7 @@ globalThis.solarWatch = (() => {
         screen.innerHTML = '';
         holder.classList.add('nothing');
         picks.innerHTML = '';
-        about.innerHTML = state.loading ? '<span>Looking for videos…</span>' : state.team ? '<b>No video of its matches yet</b><span>Matches show up here when their event has a recording.</span>' : '<b>No livestream found for this event' + (state.over ? '' : ' yet') + '</b><span>' + (state.over ? 'Not every event is filmed.' : 'If the organizer posts one, it plays here.') + '</span>' + (state.links || []).map((link) => '<a href="' + escape(link.href) + '" target="_blank" rel="noopener noreferrer">' + escape(link.name) + ' ↗</a>').join('') +
+        about.innerHTML = state.loading ? '<span>Looking for videos…</span>' : state.team ? '<b>No videos yet</b>' : '<b>No livestream found for this event' + (state.over ? '' : ' yet') + '</b>' + (state.links || []).map((link) => '<a href="' + escape(link.href) + '" target="_blank" rel="noopener noreferrer">' + escape(link.name) + ' ↗</a>').join('') +
           '<a href="https://www.youtube.com/results?search_query=' + encodeURIComponent(state.event.name.replace(/:.*$/, '') + ' vex livestream') + '" target="_blank" rel="noopener">Search YouTube ↗</a>';
         return;
       }

@@ -92,7 +92,6 @@
       work.innerHTML = workOn(mine);
       panel.append(work);
     }
-    goals(panel.appendChild(document.createElement('div')), mine);
     if (mine.own.matches) { const kept = document.createElement('div'); kept.innerHTML = remembered(mine); panel.append(kept); }
     part(panel, still, () => close(mine), 5);
     part(panel, still, () => analyses(mine), 1);
@@ -105,7 +104,7 @@
   async function nextEvent(mine) {
     const {team, season, board} = mine, planned = await mine.upcoming;
     const list = [...new Map([...mine.events.filter(isOn), ...(planned || [])].map((event) => [event.sku, event])).values()].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-    if (!list.length) return block('Next event', '', '<p class="status">' + (planned ? 'No event planned yet. Once ' + escape(team) + ' is registered, its chances show up here.' : 'The list of coming events could not load right now.') + '</p>');
+    if (!list.length) return block('Next event', '', '<p class="status">' + (planned ? 'No event planned yet.' : 'Events could not load.') + '</p>');
     const [first, ...later] = list, heading = (note) => '<section class="my-next"><div><h2>' + eventLink(first.sku, first.name, season) + '</h2><p>' + escape(eventLine(first)) + '</p></div><p class="my-days"><b>' + escape(L.daysAway(first)) + '</b>' + (note ? '<span>' + note + '</span>' : '') + '</p></section>';
     let body = '';
     if (isOn(first)) {
@@ -115,7 +114,7 @@
       const own = M.teamMatches(found, team, board), next = own.length ? M.nextMatch(own) : null, row = data?.standings?.find((entry) => entry.team.number === team), left = own.filter((entry) => !entry.done).length;
       const names = (numbers) => numbers.map((number) => teamLink(number, season)).join(' ');
       body = heading(row?.rank > 0 ? '#' + row.rank + ' of ' + data.standings.length + ', ' + C.record(row) : '') +
-        (next ? '<div class="stats stat-tiles">' + tile('Next match', escape(next.match.name), '', M.until(next.time)) + (next.chance === null ? '' : tile('Chance to win', percent(next.chance))) + tile('With', names(next.partners) || '—') + tile('Against', names(next.rivals) || '—') + tile('Still to play', left) + '</div>' : own.length ? '<p class="stat-read">Every match so far is played.</p>' : '');
+        (next ? '<div class="stats stat-tiles">' + tile('Next match', escape(next.match.name), '', M.until(next.time)) + (next.chance === null ? '' : tile('Chance to win', percent(next.chance))) + tile('With', names(next.partners) || '—') + tile('Against', names(next.rivals) || '—') + tile('Still to play', left) + '</div>' : own.length ? '<p class="stat-read">All matches played.</p>' : '');
       if (own.length) body += '<p class="my-links"><a class="more-link" href="/event/' + encodeURIComponent(first.sku) + '?season=' + season + '#myteam">Your day at this event</a> <a class="more-link" href="/event/' + encodeURIComponent(first.sku) + '?season=' + season + '#watch">Watch</a></p>';
     }
     if (!body || !/stat-tiles|stat-read/.test(body)) {
@@ -123,9 +122,9 @@
       const known = numbers.map((number) => ({number, adds: mine.extras?.get(number)?.adds})).filter((entry) => Number.isFinite(entry.adds)).sort((a, b) => b.adds - a.adds), place = known.findIndex((entry) => entry.number === team) + 1;
       const average = rows ? M.expectedAverage(first, numbers, board) : null, strong = numbers.filter((number) => board?.get(number)?.rank <= 100).length;
       body = heading(numbers.length ? count(numbers.length) + ' teams' : '') + (rows?.has(team) ? M.ownOutlook(first, rows, board, team, mine.matches, 'What to expect') :
-        '<p class="stat-read">' + (numbers.length ? numbers.includes(team) ? 'Too few of these teams have results for a fair prediction.' : escape(team) + ' is not on the list of teams yet.' : 'The teams have not been posted yet.') + '</p>') +
+        '<p class="stat-read">' + (numbers.length ? numbers.includes(team) ? 'Not enough results for a prediction.' : escape(team) + ' is not on the list of teams yet.' : 'The teams have not been posted yet.') + '</p>') +
         (known.length > 3 ? '<div class="stats stat-tiles">' + (place ? tile('Your strength here', '#' + place, 'By how many points each team adds to a score', 'of ' + known.length) : '') + tile('Top 100 teams', strong, 'Teams in the season’s top 100 by Solar score') +
-          (Number.isFinite(average) ? tile('Expected score', Math.round(average), 'The average alliance score to expect. On 143 past events it was 5 points off on average') : '') + (mine.extra ? tile('You add', one(mine.extra.adds), 'Points you are likely to add to your alliance’s next score') : '') + '</div>' : '') +
+          (Number.isFinite(average) ? tile('Expected score', Math.round(average), 'Average alliance score') : '') + (mine.extra ? tile('You add', one(mine.extra.adds), 'Points you are likely to add to your alliance’s next score') : '') + '</div>' : '') +
         '<p class="my-links"><a class="more-link" href="/event/' + encodeURIComponent(first.sku) + '?season=' + season + '#stats">Full preview</a></p>';
     }
     if (!later.length) return body;
@@ -181,7 +180,7 @@
     }
     if (!found.length) return '';
     const line = (match) => { const own = match.alliances.find((side) => side.teams.some((entry) => entry.number === team)), rival = match.alliances.find((side) => side !== own); return '<li>' + replayButton(match) + '<b>' + escape(shortMatch(match)) + '</b><span>' + escape(own.score) + '–' + escape(rival?.score ?? '') + '</span><small>' + (own.score > rival?.score ? 'Won' : own.score < rival?.score ? 'Lost' : 'Tied') + ' with ' + escape(own.teams.map((entry) => entry.number).filter((number) => number !== team).join(', ')) + '</small></li>'; };
-    return block('Watch your matches', 'Each one starts right as the match does.', found.map(({event, own}, index) => '<details class="my-videos"' + (index ? '' : ' open') + '><summary><b>' + escape(shortEvent(event.name)) + '</b><span>' + own.length + (own.length === 1 ? ' match' : ' matches') + '</span></summary><ol>' + own.map(line).join('') + '</ol></details>').join(''));
+    return block('Match videos', '', found.map(({event, own}, index) => '<details class="my-videos"' + (index ? '' : ' open') + '><summary><b>' + escape(shortEvent(event.name)) + '</b><span>' + own.length + (own.length === 1 ? ' match' : ' matches') + '</span></summary><ol>' + own.map(line).join('') + '</ol></details>').join(''));
   }
 
   // Your place in the world and at home, and the teams just above and below you.
@@ -197,9 +196,9 @@
     const score = skills.find((entry) => entry.teamNumber === team)?.combinedScore, rankAt = (points) => 1 + skills.filter((entry) => entry.combinedScore > points).length, now = score ? rankAt(score) : 0;
     const goal = [1, 3, 5, 10, 25, 50, 100, 250, 500, 1000].filter((mark) => mark < now).at(-1), needed = goal ? skills.map((entry) => entry.combinedScore).sort((a, b) => b - a)[goal - 1] - score + 1 : 0;
     const above = near.find((entry) => entry.place === at), gap = above ? above.row.score - row.score : 0;
-    return block('Where you stand', '', '<div class="stats stat-tiles">' + tile('World', '#' + count(row.rank), 'Solar rank', 'of ' + count(all.length)) + (country.length > 4 && country.length < all.length ? tile(escape(row.country), '#' + count(country.indexOf(row) + 1), '', 'of ' + count(country.length)) : '') + (local.length > 4 ? tile(escape(home), '#' + count(local.indexOf(row) + 1), '', 'of ' + count(local.length)) : '') +
+    return block('Rank', '', '<div class="stats stat-tiles">' + tile('World', '#' + count(row.rank), 'Solar rank', 'of ' + count(all.length)) + (country.length > 4 && country.length < all.length ? tile(escape(row.country), '#' + count(country.indexOf(row) + 1), '', 'of ' + count(country.length)) : '') + (local.length > 4 ? tile(escape(home), '#' + count(local.indexOf(row) + 1), '', 'of ' + count(local.length)) : '') +
       (now ? tile('Skills, ' + grade.toLowerCase(), '#' + count(now), 'World Skills rank', 'of ' + count(skills.length)) : '') + '</div>' +
-      '<p class="stat-read">' + [above ? '<b>' + teamLink(above.number, season) + '</b> is just ahead of you, by ' + one(Math.max(.1, gap)) + ' points of Solar score.' : 'Nobody here is ahead of you.', now && needed > 0 ? '<b>' + needed + ' more Skills ' + (needed === 1 ? 'point' : 'points') + '</b> would put you in the top ' + count(goal) + ' of the world.' : ''].filter(Boolean).join(' ') + '</p>' +
+      '<p class="stat-read">' + [above ? '<b>' + teamLink(above.number, season) + '</b> is ' + one(Math.max(.1, gap)) + ' ahead of you.' : '', now && needed > 0 ? '<b>' + needed + ' more Skills ' + (needed === 1 ? 'point' : 'points') + '</b> would put you in the top ' + count(goal) + ' of the world.' : ''].filter(Boolean).join(' ') + '</p>' +
       S.table(near, [{key: 'place', label: list === all ? 'World' : escape(home), low: true, format: (entry) => '#' + count(entry.place)}, {...C.teamColumn(season), format: (entry) => teamLink(entry.number, season) + '<small>' + escape(entry.row.teamName || '') + '</small>'},
         {key: 'score', label: 'Solar score', sort: (entry) => entry.row.score, format: (entry) => one(entry.row.score)}, {key: 'record', label: 'Record', sort: (entry) => { const own = recordOf(mine, entry); return own ? own.wins - own.losses : null; }, format: (entry) => { const own = recordOf(mine, entry); return own ? C.record(own) : '—'; }},
         {key: 'average', label: 'Avg', title: 'Average alliance score', sort: (entry) => entry.row.averagePoints ?? null, format: (entry) => one(entry.row.averagePoints)}, {key: 'adds', label: 'Adds', title: 'Points it is likely to add to its alliance’s next score', sort: (entry) => entry.extra?.adds ?? null, format: (entry) => one(entry.extra?.adds)},
@@ -212,41 +211,17 @@
     const parts = C.ratedParts(team, board, extras, season).filter((entry) => !['Schedule', 'Overall'].includes(entry.label)).sort((a, b) => a.share - b.share);
     if (parts.length < 3) return '';
     const best = parts.at(-1);
-    return block('What to work on', 'Your weakest parts first, next to every team with at least 5 matches. The yellow line is you.', '<div class="work-list">' + parts.map((entry) => {
+    return block('Weakest areas', 'Yellow is you.', '<div class="work-list">' + parts.map((entry) => {
       const next = [[.5, 'top half'], [.75, 'top 25%'], [.9, 'top 10%'], [.95, 'top 5%'], [.99, 'top 1%']].find(([share]) => share > entry.share + .005), at = next ? S.quantile(entry.field, next[0]) : null;
       return '<div data-tip="' + escape(entry.note) + '"><span>' + entry.label + '<small>' + C.place(entry.share) + '</small></span>' + S.plots.strip(entry.raw, entry.field) + '<b>' + entry.text + '</b><p>' + (next ? 'The ' + next[1] + ' starts at <b>' + entry.say(at) + '</b>' : 'Among the very best') + '</p></div>';
     }).join('') + '</div><p class="stat-note">Best part: ' + best.label.toLowerCase() + ', #' + count(best.rank) + ' of ' + count(best.field.length) + '.</p>');
-  }
-
-  // ---- Goals, kept on the account ----
-  const GOALS = [['rank', 'Solar rank', ({row}) => row?.rank, true, '#'], ['skills', 'Skills score', ({row}) => row?.combinedScore || 0], ['winRate', 'Win rate, %', ({own}) => own.matches ? Math.round(100 * own.wins / own.matches) : null], ['titles', 'Tournaments won', ({extra}) => extra?.titles ?? 0], ['adds', 'Points you add', ({extra}) => Number.isFinite(extra?.adds) ? Math.round(extra.adds) : null], ['high', 'High score', ({own}) => own.high]];
-  function goals(holder, mine) {
-    const rows = GOALS.map(([key, name, read, low, sign = '']) => ({key, name, low, sign, now: read(mine)})).filter((row) => Number.isFinite(row.now));
-    if (!rows.length) return;
-    const bar = (row, goal) => !goal ? '' : Math.max(0, Math.min(1, row.low ? goal / Math.max(1, row.now) : row.now / goal));
-    const line = (row) => { const goal = Number(saved().goals?.[row.key]) || 0, share = bar(row, goal), done = goal && (row.low ? row.now <= goal : row.now >= goal); return {goal, share, text: !goal ? 'No goal yet' : done ? 'Reached' : (row.low ? count(row.now - goal) + ' places to go' : count(goal - row.now) + ' to go')}; };
-    holder.innerHTML = block('Your goals', 'Kept on your account. Only you can see them.', '<div class="goal-list">' + rows.map((row) => { const {goal, share, text} = line(row); return '<label data-goal="' + row.key + '"><span>' + row.name + '</span><b>' + row.sign + count(row.now) + '</b><i><u style="width:' + (100 * (share || 0)).toFixed(1) + '%"></u></i><input type="number" inputmode="numeric" min="1" max="9999" value="' + (goal || '') + '" placeholder="Goal" aria-label="Goal for ' + row.name + '"><small>' + text + '</small></label>'; }).join('') + '</div><p class="stat-note" role="status" data-goal-status></p>');
-    holder.onchange = async (change) => {
-      const label = change.target.closest('[data-goal]'), row = rows.find((entry) => entry.key === label?.dataset.goal), value = Math.round(Number(change.target.value));
-      if (!row) return;
-      const next = {...saved().goals};
-      if (value > 0 && value <= 9999) next[row.key] = value; else delete next[row.key];
-      const status = holder.querySelector('[data-goal-status]');
-      status.textContent = 'Saving…';
-      const kept = await globalThis.solarProfile?.saveData({goals: next});
-      status.textContent = kept ? '' : 'That goal could not be saved. Try again.';
-      const {share, text, goal} = line(row);
-      label.querySelector('u').style.width = (100 * (share || 0)).toFixed(1) + '%';
-      label.querySelector('small').textContent = text;
-      change.target.value = goal || '';
-    };
   }
 
   // Wins against the odds, and the ones that got away.
   function remembered({own, season}) {
     const told = own.games.filter((game) => game.chance !== null), won = told.filter((game) => game.result === 'W' && game.chance < .5).sort((a, b) => a.chance - b.chance).slice(0, 4), lost = told.filter((game) => game.result === 'L' && game.chance > .5).sort((a, b) => b.chance - a.chance).slice(0, 4);
     const list = (title, games) => games.length ? '<section class="stat-block"><h2>' + title + '</h2><ul class="match-lines">' + games.map((game) => C.matchLine(game, season, percent(game.chance) + ' chance')).join('') + '</ul></section>' : '';
-    return won.length + lost.length ? '<div class="stat-pair">' + list('Your biggest surprises', won) + list('The ones that got away', lost) + '</div>' : '';
+    return won.length + lost.length ? '<div class="stat-pair">' + list('Biggest upsets', won) + list('Upset losses', lost) + '</div>' : '';
   }
 
   // Events near home that you have not signed up for.
@@ -254,7 +229,7 @@
     const [calendar, planned] = await Promise.all([mine.calendar, mine.upcoming]), going = new Set((planned || []).map((event) => event.sku));
     const events = A.nearby(calendar, info.location, {grade: info.grade}).filter((event) => !going.has(event.sku) && Date.parse(event.start) > Date.now()).slice(0, 8);
     if (!events.length) return '';
-    return block('More events near you', 'In the next 10 weeks, closest to ' + escape(info.location?.city || 'home') + ' first. Whether places are left is on the event’s own page.', '<ol class="team-list events my-near">' + events.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([event.away, S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region})].filter(Boolean).join(' · ')) + '</small><b>' + escape(dateRange(event).replace(/, \d{4}$/, '')) + '</b></li>').join('') + '</ol>');
+    return block('Events near you', 'Next 10 weeks', '<ol class="team-list events my-near">' + events.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([event.away, S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region})].filter(Boolean).join(' · ')) + '</small><b>' + escape(dateRange(event).replace(/, \d{4}$/, '')) + '</b></li>').join('') + '</ol>');
   }
   async function analyses({team}) {
     const response = await fetch('/api/scoutvision/matches?team=' + encodeURIComponent(team), {signal: AbortSignal.timeout(15000)}).catch(() => null), rows = response?.ok ? (await response.json()).matches || [] : [];
@@ -285,11 +260,11 @@
   // ---- The teams and events marked with a star, next to your own team ----
   function following(panel, mine, still) {
     const {team, season, board, extras, progress, own} = mine, favorites = globalThis.solarProfile?.favorites || {teams: [], events: []}, others = favorites.teams.filter((number) => number !== team);
-    if (!others.length && !favorites.events.length) { panel.innerHTML = '<p class="status">Nothing followed yet. Press ☆ Favorite on any team or event and it shows up here, next to ' + escape(team) + '.</p>'; return; }
+    if (!others.length && !favorites.events.length) { panel.innerHTML = '<p class="status">Nothing followed yet. Press ☆ Favorite on a team or event.</p>'; return; }
     const met = new Map(own.rivalList.map((row) => [row.number, row])), rows = [team, ...others].map((number) => ({number, row: board?.get(number), extra: extras?.get(number), met: met.get(number)}));
     const star = (number) => number === team ? '' : '<button type="button" class="favorite-button small" data-favorite-team="' + escape(number) + '" aria-label="Stop following ' + escape(number) + '">★</button> ';
     const lines = [team, ...others.slice(0, 3)].map((number, index) => ({number, tone: ['sun', 'main', 'quiet', 'dotted'][index], steps: progress?.path(number) || []})).filter((line) => line.steps.length > 1);
-    panel.innerHTML = (others.length ? block('Teams you follow', 'Your own team is marked in yellow.', S.table(rows, [
+    panel.innerHTML = (others.length ? block('Teams you follow', '', S.table(rows, [
       {key: 'rank', label: 'Solar rank', low: true, sort: (entry) => entry.row?.rank ?? null, format: (entry) => entry.row?.rank ? '#' + count(entry.row.rank) : '—'},
       {...C.teamColumn(season), format: (entry) => teamLink(entry.number, season) + star(entry.number) + '<small>' + escape(entry.row?.teamName || '') + '</small>'},
       {key: 'record', label: 'Record', sort: (entry) => { const own = recordOf(mine, entry); return own ? own.wins - own.losses : null; }, format: (entry) => { const own = recordOf(mine, entry); return own ? C.record(own) : '—'; }},
@@ -299,13 +274,13 @@
       {key: 'met', label: 'Against you', title: 'Your record when they were on the other side', sort: (entry) => entry.met?.matches ?? null, format: (entry) => entry.met ? C.record(entry.met) : '—'},
       {key: 'chance', label: 'You win', title: 'Your chance against them if both had an equally good partner', sort: (entry) => duel(board, team, entry.number), format: (entry) => { const chance = duel(board, team, entry.number); return chance === null ? '—' : percent(chance); }},
     ], {id: 'my-following', sort: 'rank', rowAttributes: (entry) => entry.number === team ? 'class="own"' : ''})) : '') +
-      (lines.length > 1 ? block('Points added, side by side', 'How many points each team was likely to add to a score after each event.', S.plots.addedTimeline(lines, C.monthDay, () => '')) : '');
+      (lines.length > 1 ? block('Points added by event', '', S.plots.addedTimeline(lines, C.monthDay, () => '')) : '');
     globalThis.solarProfile?.syncFavorites();
     if (others.length) part(panel, still, async () => {
       const plans = [];
       for (const number of others.slice(0, 10)) { const found = await recentApi('team', {seasonId: season, number, upcoming: 1}, 30).catch(() => null), next = (found?.events || []).filter((event) => Date.parse(event.end || event.start) + DAY > Date.now()).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0]; if (next) plans.push({number, next}); if (!still()) return ''; }
       const going = new Set(((await mine.upcoming) || []).map((event) => event.sku));
-      return plans.length ? block('Where they play next', '', '<ol class="team-list">' + plans.sort((a, b) => Date.parse(a.next.start) - Date.parse(b.next.start)).map(({number, next}) => '<li>' + teamLink(number, season) + '<small>' + eventLink(next.sku, next.name, season) + (going.has(next.sku) ? ' · you are there too' : '') + '</small><b>' + escape(L.daysAway(next)) + '</b></li>').join('') + '</ol>') : '';
+      return plans.length ? block('Next events', '', '<ol class="team-list">' + plans.sort((a, b) => Date.parse(a.next.start) - Date.parse(b.next.start)).map(({number, next}) => '<li>' + teamLink(number, season) + '<small>' + eventLink(next.sku, next.name, season) + (going.has(next.sku) ? ' · you are there too' : '') + '</small><b>' + escape(L.daysAway(next)) + '</b></li>').join('') + '</ol>') : '';
     });
     if (favorites.events.length) part(panel, still, async () => {
       const calendar = new Map((await mine.calendar).map((event) => [event.sku, event]));
@@ -322,7 +297,7 @@
   async function pickTeam(cancel) {
     const id = ++request;
     drawnFor = undefined;
-    root.innerHTML = '<div class="account-welcome my-pick"><h1 id="accountTitle">Pick your team</h1><p>Your dashboard follows it: the next event played out in advance, what to work on, your goals and more.</p>' +
+    root.innerHTML = '<div class="account-welcome my-pick"><h1 id="accountTitle">Pick your team</h1>' +
       '<form class="team-picker"><input type="search" placeholder="Team number or name" aria-label="Your team" autocomplete="off" spellcheck="false"></form><div class="search-results team-picks"></div><p class="account-muted" role="status"></p>' + (cancel ? '<button type="button" class="quiet-button" data-cancel>Cancel</button>' : '') + '</div>';
     const input = root.querySelector('input'), list = root.querySelector('.team-picks'), note = root.querySelector('[role=status]');
     const choose = async (number) => {
@@ -349,7 +324,7 @@
   }
   function signedOut(message) {
     request++;
-    root.innerHTML = '<div class="account-welcome"><h1 id="accountTitle">Your team’s own page</h1><p>' + escape(message) + '</p><ul class="my-reasons"><li>Your next event played out 2,000 times before it starts</li><li>What changed since your last event, and what to work on</li><li>Your place at home and in the world, and who is just ahead</li><li>Goals you set, and the teams you follow</li></ul><button type="button" class="account-button">Sign in</button></div>';
+    root.innerHTML = '<div class="account-welcome"><h1 id="accountTitle">My team</h1><p>' + escape(message) + '</p><button type="button" class="account-button">Sign in</button></div>';
     root.querySelector('.account-button').onclick = (event) => { event.stopPropagation(); globalThis.solarProfile?.open(true); };
   }
   function failed(message) {
@@ -376,7 +351,7 @@
         dispatchEvent(new HashChangeEvent('hashchange'));
         return;
       }
-      return signedOut('Sign in and pick your team. It is free.');
+      return signedOut('Sign in and pick your team.');
     }
     const team = String(session.user.user_metadata?.team || '').toUpperCase();
     if (!team) return pickTeam();
