@@ -50,3 +50,9 @@ test('your own questions and their answers travel with the notes', () => {
   assert.equal(T.join(odd, {asks: {q1: {t: 'x', k: 'tick'}, qaaaa1: {t: ' ', k: 'tick'}, qaaaa2: {t: 'x', k: 'toString'}, qaaaa3: 5}}, 'vex'), 0);
   assert.deepEqual(plain(odd), empty());
 });
+test('notes on a whole alliance are checked against the official score', () => {
+  const match = {id: 1, completed: true, alliances: [{color: 'red', score: 60, teams: [{number: '1A'}, {number: '2A'}]}, {color: 'blue', score: 20, teams: [{number: '3A'}, {number: '4A'}]}]};
+  const book = {entries: {'1:1A': entry(1, {p: 4, k: 1}), '1:2A': entry(1, {y: 1}), '1:3A': entry(1, {p: 4})}, robots: {}}, rows = T.checks(book, [match, {...match, id: 2, completed: false}], 'vex');
+  assert.deepEqual(plain(rows.map(({color, noted, score, gap}) => ({color, noted, score, gap}))), [{color: 'red', noted: 38, score: 60, gap: -22}]);
+  assert.equal(T.checks(book, [match], 'recf').length, 0);
+});

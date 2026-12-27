@@ -107,6 +107,16 @@ function summary(book, league) {
   }
   return teams;
 }
+// Alliances with every robot noted: the points in the notes next to the official score, the furthest apart first.
+function checks(book, matches, league) {
+  if (league === 'recf') return [];
+  return matches.filter((match) => match.completed).flatMap((match) => ['red', 'blue'].map((color) => {
+    const side = S.side(match, color), notes = (side?.teams || []).map((team) => book.entries[match.id + ':' + team.number]);
+    if (!notes.length || !(side.score >= 0) || !notes.every((entry) => entry && Object.keys(entry.v || {}).length)) return null;
+    const noted = S.sum(notes.map((entry) => worth(entry, league)));
+    return {match, color, teams: side.teams.map((team) => team.number), noted, score: side.score, gap: noted - side.score};
+  })).filter(Boolean).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
+}
 const teamsAt = (sku, season) => summary(load(sku), leagueOf(season));
 const troubleText = (list) => [...new Set(list)].map((at) => { const times = list.filter((other) => other === at).length; return TROUBLE[at] + (times > 1 ? ' ×' + times : ''); }).join(', ');
 // Every event with notes on one team, newest first.
@@ -258,6 +268,13 @@ function build(holder, first) {
       {key: 'can', label: 'Can do', text: true, sort: (row) => -(row.robot?.can.length || 0), file: (row) => ableText(row, league), format: (row) => ableText(row, league) || '—'},
       {key: 'note', label: 'Notes', text: true, sort: (row) => -row.notes.length, file: (row) => row.notes.join(' / '), format: notesOf},
     ], {id: 'scout-' + event.sku, sort: league === 'recf' ? 'matches' : 'points', down: true, limit: 40})) : '';
+    const checked = checks(book, games(), league);
+    if (checked.length) sum.insertAdjacentHTML('beforeend', C.block('Your notes and the real score', '', S.table(checked, [
+      {key: 'match', label: 'Match', text: true, sort: (row) => games().indexOf(row.match), low: true, file: (row) => shortMatch(row.match), format: (row) => '<button type="button" class="match-label match-name" data-check="' + escape(row.match.id) + '" data-of="' + escape(row.teams[0]) + '">' + escape(shortMatch(row.match)) + '</button>'},
+      {key: 'teams', label: 'Alliance', text: true, sort: (row) => row.teams[0], file: (row) => row.teams.join(' '), format: (row) => '<span class="' + row.color + '">' + row.teams.map((number) => teamLink(number, event.seasonId)).join(' ') + '</span>'},
+      {key: 'noted', label: 'Noted', title: 'Points in your notes on both robots', format: (row) => C.whole(row.noted)}, {key: 'score', label: 'Real', format: (row) => C.whole(row.score)},
+      {key: 'gap', label: 'Off by', title: league === 'vex' ? 'The real score also holds the autonomous bonus' : 'The real score also holds fouls', sort: (row) => Math.abs(row.gap), format: (row) => '<b>' + C.signed(row.gap).replace('.0', '') + '</b>'},
+    ], {id: 'checks-' + event.sku, sort: 'gap', down: true, limit: 12})));
     holder.querySelector('[data-send]').disabled = holder.querySelector('[data-codes]').disabled = holder.querySelector('[data-clear]').disabled = !rows.length;
   }
   // One change to the note on the chosen robot; a note with nothing in it goes away again.
@@ -277,6 +294,7 @@ function build(holder, first) {
   const flip = (list, value) => list.includes(value) ? list.filter((other) => other !== value) : [...list, value].sort((a, b) => a - b);
   holder.addEventListener('click', (click) => {
     const button = click.target.closest('button');
+    if (button?.dataset.check) { mode = 'match'; at = button.dataset.check; robot = button.dataset.of; told = ''; draw(); holder.scrollIntoView({behavior: 'smooth', block: 'start'}); return; }
     if (!button || !holder.contains(button) || button.closest('.stat-table, .select-wrap, .scout-shifts, [data-pictures]')) return;
     const data = button.dataset, {list, match} = current();
     told = '';
@@ -351,5 +369,5 @@ function sheetOf(season, sku) {
   const league = leagueOf(season), book = sku ? load(sku) : {}, asks = book.asks || usualAsks(league);
   return {sheet: [...SHEETS[league], ...askRows(asks, false)], able: ABLE[league], asked: askRows(asks, true)};
 }
-return {open, sheetOf, ABLE, troubleText, store, load, join, pack, pieces, unpack, summary, teamsAt, teamBlock, eventsWith, columnsOf, notesOf, SHEETS};
+return {open, sheetOf, ABLE, troubleText, store, load, join, pack, pieces, unpack, summary, checks, teamsAt, teamBlock, eventsWith, columnsOf, notesOf, SHEETS};
 })();

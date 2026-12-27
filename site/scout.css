@@ -32,7 +32,7 @@
 .scout-note{box-sizing:border-box;display:block;width:100%;margin:0 0 14px;padding:14px 18px;border:0;border-radius:18px;background:var(--s-field,var(--s-chip));color:var(--s-ink);font:inherit;font-size:15px;line-height:1.45;resize:vertical}
 .scout-form .solid-button{width:100%}
 .scout-form .solid-button:disabled{opacity:.4;cursor:default}
-.scout-sum{margin-top:36px}
+.scout-sum{display:grid;grid-template-columns:minmax(0,1fr);gap:44px;margin-top:36px}
 .ask-drop{margin-left:6px;padding:4px 8px;border:0;border-radius:50%;background:none;color:var(--s-muted);font:400 17px/1 var(--s-font);cursor:pointer;transition:color .15s,background-color .15s}
 .ask-drop:hover{background:var(--s-chip);color:var(--s-ink)}
 .ask-open{margin:8px 0 0 -14px}
