@@ -52,3 +52,11 @@ test('the home screen files exist', () => {
   const manifest = JSON.parse(read('manifest.webmanifest'));
   for (const icon of manifest.icons) assert.ok(existsSync(new URL('.' + icon.src, site)), icon.src);
 });
+
+test('the season files the research tools use are kept as well', async () => {
+  let online = true;
+  const {ask} = worker(async () => { if (!online) throw new TypeError('offline'); return new Response('{}'); });
+  for (const file of ['matches', 'progress', 'form', 'odds', 'team-stats']) await ask('/api/' + file + '?seasonId=204');
+  online = false;
+  for (const file of ['matches', 'progress', 'form', 'odds', 'team-stats']) assert.equal((await ask('/api/' + file + '?seasonId=204')).status, 200, file);
+});

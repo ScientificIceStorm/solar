@@ -3,7 +3,7 @@
 // network fails. ScoutVision, Vision UI and the app page are left alone.
 const PAGES = 'solar-pages-1', DATA = 'solar-data-1';
 const LIMITS = {[PAGES]: 80, [DATA]: 90};
-const API = /^\/api\/(seasons|openskill|ratings|trends|team-stats|form|odds|progress|streams|parts|awards|events|event|team|skills)$/;
+const API = /^\/api\/(seasons|openskill|ratings|trends|team-stats|matches|form|odds|progress|streams|parts|awards|events|event|team|skills)$/;
 const APART = /^\/(scoutvision|vision-ui|app|data|api|licenses)(\/|$)/;
 
 async function keep(name, key, response) {

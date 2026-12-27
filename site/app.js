@@ -122,7 +122,8 @@ function stored(key) {
 }
 async function fetchApi(path, query, quick) {
   const key = path + query;
-  const retryDelays = quick ? [] : API_RETRY_DELAYS;
+  // Asking again is no use while this device knows that it has no connection.
+  const retryDelays = quick || navigator.onLine === false ? [] : API_RETRY_DELAYS;
   let lastError;
   for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
     let status = 0;
@@ -1762,7 +1763,14 @@ async function loadTeamDetail(code, season, id) {
     if (identity) show(identity, true);
     else {
       await loadSummary();
-      if (!identity) throw error;
+      if (!identity) {
+        // A team never opened here can still be in the season's saved ratings, with its statistics.
+        const row = (await solarScouting.seasonBoard(season))?.get(code.toUpperCase());
+        if (id !== detailId) return;
+        if (!row) throw error;
+        identity = {team: {id: row.teamId, number: row.teamNumber, teamName: row.teamName, organization: row.organization, location: {city: row.city, region: row.region, country: row.country}}, events: [], matches: []};
+        show(identity, true);
+      }
     }
   }
 }
@@ -3056,7 +3064,7 @@ async function saveOffline(button, event, query) {
   const season = event.seasonId;
   const wanted = [api('event', query), ...['history', 'streams'].map((kind) => api('event', {...query, [kind]: 1})),
     ...['roster', 'information', 'scouting'].map((kind) => api('event', {sku: event.sku, [kind]: 1})),
-    api('openskill', {seasonId: season, gradeLevel: 'All'}), api('trends', {seasonId: season}), api('team-stats', {seasonId: season}), api('events', {seasonId: season}), api('seasons'), api('form', {seasonId: season}), api('odds', {seasonId: season})];
+    api('openskill', {seasonId: season, gradeLevel: 'All'}), api('trends', {seasonId: season}), api('team-stats', {seasonId: season}), api('events', {seasonId: season}), api('seasons'), api('form', {seasonId: season}), api('odds', {seasonId: season}), ...['matches', 'progress'].map((file) => api(file, {seasonId: season}).catch(() => null))];
   const answers = await Promise.allSettled(wanted);
   // The event itself, its teams and the season's ratings matter; replays and the rest are extra.
   const done = saved && [0, 3, 6].every((at) => answers[at].status === 'fulfilled');
