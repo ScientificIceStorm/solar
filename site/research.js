@@ -205,7 +205,7 @@ function teamList(body, season, args) {
   function show() {
     const numbers = numbersIn(text, board);
     body.querySelector('.tool-actions').hidden = !numbers.length;
-    if (!numbers.length) { out.innerHTML = ''; return; }
+    if (!numbers.length) { if (!out.querySelector('.list-starts')) out.innerHTML = ''; starts(); return; }
     if (!board) { out.innerHTML = skeletonTable(['', '', '', '', ''], Math.min(12, numbers.length)); return; }
     const rows = numbers.filter((number) => board.has(number)).map((number) => ({number, row: board.get(number), extra: teams?.get(number)})), missing = numbers.filter((number) => !board.has(number));
     const recent = ({extra}) => extra && extra.recentWins + extra.recentLosses ? extra.recentWins / (extra.recentWins + extra.recentLosses) : null, usual = (read) => S.median(rows.map(read).filter(Number.isFinite));
@@ -224,9 +224,26 @@ function teamList(body, season, args) {
       ], {id: 'team-list', sort: 'rank', limit: MOST}) : '') + (missing.length ? '<p class="stat-note">No results this season: ' + missing.map(escape).join(', ') + '</p>' : '') +
       (rows.length > 1 && rows.length < 5 ? '<p><a class="text-link" href="/#insights/compare/' + rows.map(({number}) => encodeURIComponent(number)).join('/') + '">Compare these teams in detail</a></p>' : '');
   }
+  // An empty list offers a few to start from.
+  let coming;
+  async function starts() {
+    if (!board) return;
+    const own = globalThis.solarProfile?.team, row = board.get(own), home = row?.eventRegion || row?.region, follows = globalThis.solarProfile?.favorites?.teams || [], club = (number) => String(number || '').replace(/[A-Z]+$/, '');
+    const ranked = [...board.values()].filter((entry) => entry.rank > 0).sort((a, b) => a.rank - b.rank), top = (rows) => rows.slice(0, 20).map((entry) => entry.teamNumber);
+    const lists = [['Teams you follow', follows], ['Club ' + club(own), row && club(own) !== own ? ranked.filter((entry) => club(entry.teamNumber) === club(own)).map((entry) => entry.teamNumber) : []], ['Best of ' + home, home ? top(ranked.filter((entry) => (entry.eventRegion || entry.region) === home)) : []], ['Best of the season', top(ranked)]].filter(([, numbers]) => numbers.length > 1);
+    const draw = () => { if (!body.isConnected || numbersIn(text, board).length) return; const all = coming?.numbers.length > 1 ? [[coming.name, coming.numbers], ...lists] : lists; out.innerHTML = '<div class="list-starts"><small>Start from</small><span class="picks">' + all.map(([name, numbers]) => '<button type="button" data-start="' + escape(numbers.join(' ')) + '">' + escape(name) + '</button>').join('') + '</span></div>'; };
+    draw();
+    if (own && coming === undefined) {
+      coming = null;
+      const event = (await globalThis.solarLists.nextEvents(season, own))?.[0], roster = event && await recentApi('event', {sku: event.sku, roster: 1}, 30).catch(() => null);
+      if (roster) { coming = {name: shortEvent(event.name), numbers: (Array.isArray(roster) ? roster : []).map((team) => team.number).slice(0, MOST)}; draw(); }
+    }
+  }
   area.oninput = () => { clearTimeout(waiting); waiting = setTimeout(() => { text = area.value.slice(0, 8000); write(key, {text}); place('teams'); show(); }, 250); };
   body.onclick = (event) => {
-    if (event.target.closest('[data-list-clear]')) { text = area.value = ''; write(key, {text}); place('teams'); show(); area.focus(); }
+    const start = event.target.closest('[data-start]');
+    if (start) { text = area.value = start.dataset.start; write(key, {text}); place('teams'); S.forget('team-list'); show(); }
+    else if (event.target.closest('[data-list-clear]')) { text = area.value = ''; write(key, {text}); place('teams'); show(); area.focus(); }
     else if (event.target.closest('[data-list-link]')) shareLink(event.target, location.origin + '/#tools/teams/' + numbersIn(text, board).join('/'), 'Team list');
   };
   S.forget('team-list');
@@ -418,7 +435,7 @@ const FINDER = 'solar-event-finder', STEP = 10;
 const turn = Math.PI / 180, half = (x) => Math.sin(x * turn / 2) ** 2;
 const miles = (a, b) => 7918 * Math.asin(Math.sqrt(half(b.latitude - a.latitude) + Math.cos(a.latitude * turn) * Math.cos(b.latitude * turn) * half(b.longitude - a.longitude)));
 function chooser(body, season) {
-  const T = globalThis.solarTools, L = globalThis.solarLists, M = globalThis.solarMatchday, saved = read(FINDER, {team: '', region: '', level: '', weeks: '8', within: '', sort: 'date'});
+  const T = globalThis.solarTools, L = globalThis.solarLists, M = globalThis.solarMatchday, saved = read(FINDER, {team: '', region: '', level: '', weeks: '8', within: '300', sort: 'date'});
   if (!saved.team) saved.team = globalThis.solarProfile?.team || '';
   let board, calendar, homes, grade = '', most = STEP, run = 0;
   const fields = new Map();
@@ -434,6 +451,9 @@ function chooser(body, season) {
     tools.innerHTML = pick('weeks', 'When', [['2', 'Next 2 weeks'], ['4', 'Next 4 weeks'], ['8', 'Next 8 weeks'], ['52', 'Any time']], saved.weeks) + pick('region', 'Region', [['', 'Everywhere'], ...regions.map((name) => [name, name])], saved.region) + pick('level', 'Kind', [['', 'Every kind'], ...levels.map((name) => [name, name])], saved.level) +
       (homes ? pick('within', 'Distance', [['', 'Any distance'], ...[50, 150, 300, 1000].map((most) => [most, 'Within ' + away(most)])], saved.within) : '') + pick('sort', 'Sort by', [['date', 'Date'], ...(homes ? [['near', 'Closest']] : [])], homes || saved.sort !== 'near' ? saved.sort : 'date');
   }
+  // Until a distance is chosen: the nearest one with at least five events.
+  const picked = read(FINDER, {}).within !== undefined;
+  const widen = () => { if (!picked && homes && calendar) for (const far of ['300', '1000', '']) { saved.within = far; if (listed().length >= 5) break; } };
   // Where the team is from, for the distances.
   async function home() {
     homes = null;
@@ -451,6 +471,7 @@ function chooser(body, season) {
     }
     if (wanted !== saved.team || !body.isConnected || !known(spot)) return;
     homes = spot;
+    widen();
     if (!body.contains(document.activeElement)) controls();
     show();
   }
@@ -491,7 +512,7 @@ function chooser(body, season) {
   body.onclick = (event) => { if (event.target.closest('[data-further]')) { most += STEP; show(); } };
   controls();
   show();
-  Promise.all([C.seasonBoard(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]).then(([ranks, events]) => { if (!body.isConnected) return; board = ranks; calendar = events || []; if (!body.contains(document.activeElement)) controls(); show(); });
+  Promise.all([C.seasonBoard(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]).then(([ranks, events]) => { if (!body.isConnected) return; board = ranks; calendar = events || []; widen(); if (!body.contains(document.activeElement)) controls(); show(); });
   home();
 }
 
