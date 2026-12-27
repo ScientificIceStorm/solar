@@ -464,9 +464,10 @@ tr.picked-taken .team-link{text-decoration:line-through}
 }
 @media (max-width:760px){
   .planner :is(th,td):is(:nth-child(4),:nth-child(5)){display:none}
-  .planner .select-wrap{min-width:0;max-width:128px}
+  .planner .select-wrap{min-width:0;max-width:152px}
   .planner .select-button{padding-left:12px}
   .planner th:last-child,.planner .title-odds{width:auto;padding-left:12px}
+  .planner .title-odds i{display:none}
   .title-odds i{max-width:52px}
 }
 

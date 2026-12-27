@@ -482,14 +482,20 @@ function favoritesBlock(event, chance, board, mine) {
     '<ol class="favorites-list">' + shownRows.map(([number, value]) => '<li' + (number === mine ? ' class="mine"' : '') + '><span>' + teamLink(number, event.seasonId) + '<small>' + escape(board.get(number)?.teamName || '') + '</small></span><i><u style="width:' + (100 * value / most).toFixed(1) + '%"></u></i><b>' + likely(value) + '</b></li>').join('') +
     '</ol>');
 }
-function planner(holder, {event, standings, board, trends, actual = []}) {
+// Before the first match: the teams in the order Solar expects them to finish qualifications.
+function guessedRanking(event, roster, board) {
+  const rows = outlook(event, roster.map((team) => team.number), board);
+  return rows ? [...rows].sort(([, a], [, b]) => a.mid - b.mid || b.top - a.top || b.title - a.title).map(([number], index) => ({rank: index + 1, team: {number}})) : [];
+}
+function planner(holder, {event, standings, board, trends, guessed = false, actual = []}) {
   const saved = T.savedPicks(event), season = event.seasonId, ftc = isFtc(season);
   let ranked = standings.filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).map((row) => row.team.number);
   const rank = new Map(ranked.map((number, index) => [number, index + 1]));
   if (ranked.length < 4) { holder.innerHTML = '<p class="status">Playoff pairings have not been posted.</p>'; return; }
   const real = actual.length && actual.every((row) => row.teams.length === 2) ? {count: actual.length, picks: Object.fromEntries(actual.map((row) => row.teams))} : null;
   // A plan made before the playoffs is kept apart from changes to the real alliances.
-  const key = (real ? 'solar-what-if:' : 'solar-alliances:') + event.sku;
+  const key = (real ? 'solar-what-if:' : guessed ? 'solar-mock:' : 'solar-alliances:') + event.sku;
+  if (!rank.has(saved.mine) && rank.has(globalThis.solarProfile?.team)) saved.mine = globalThis.solarProfile.team;
   if (real) {
     const took = new Set(actual.flatMap((row) => row.teams));
     // Teams that left before the selection can still be tried as partners, but were never captains.
@@ -512,7 +518,7 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
     // What each partner still open at your turn would do for your chance to win it all.
     const ideas = leads ? alliances[mine].open.map((number) => { const plan = selection(ranked, state.count, {...state.picks, [saved.mine]: number}, strength).alliances; return {number, title: oddsOf(plan)[mine]?.title ?? 0}; }).sort((a, b) => b.title - a.title).slice(0, 8) : [];
     const best = Math.max(...odds.map((row) => row.title), .01), touched = Object.keys(state.picks).length && JSON.stringify(state) !== JSON.stringify(fresh());
-    holder.innerHTML = '<section class="stat-block"><h2>' + (real ? 'Try other alliances' : 'Alliance selection') + '</h2>' + (real ? '' : '<p class="stat-note">Partners are guesses until you choose them.</p>') +
+    holder.innerHTML = '<section class="stat-block"><h2>' + (real ? 'Try other alliances' : 'Alliance selection') + '</h2>' + (real ? '' : '<p class="stat-note">' + (guessed ? 'Solar’s guess of the ranking and the partners. Choose other partners to try them.' : 'Partners are guesses until you choose them.') + '</p>') +
       '<div class="pick-actions"><label>Alliances <select data-count>' + (ftc ? [2, 4, 6, 8].filter((value) => 2 * value <= ranked.length) : Array.from({length: Math.min(16, Math.floor(ranked.length / 2)) - 1}, (_, index) => index + 2)).map((value) => '<option' + (value === state.count ? ' selected' : '') + '>' + value + '</option>').join('') + '</select></label><label>Your team <select data-mine><option value="">Choose…</option>' + [...ranked].sort(byNumber).map((number) => '<option data-note="' + escape(board?.get(number)?.teamName || '') + '"' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' + (touched ? '<button type="button" data-start-over>Start over</button>' : '') + '</div>' +
       '<div class="table-wrap"><table class="planner"><thead><tr><th scope="col">Seed</th><th scope="col">Captain</th><th scope="col">Partner</th><th scope="col" class="numeric">' + (ftc ? 'Top 4' : 'Semifinals') + '</th><th scope="col" class="numeric">Final</th><th scope="col">Wins it all</th></tr></thead><tbody>' + alliances.map((row, index) =>
         '<tr' + (index === mine ? ' class="own"' : '') + '><td>' + (index + 1) + '</td><td>' + teamLink(row.captain, season) + '<small>#' + rank.get(row.captain) + '</small></td><td><select data-partner="' + escape(row.captain) + '" class="' + (row.chosen ? 'chosen' : '') + '" aria-label="Partner of ' + escape(row.captain) + '">' + row.open.map((number) => '<option value="' + escape(number) + '"' + (number === row.partner ? ' selected' : '') + '>' + escape(number) + ' (#' + rank.get(number) + ')</option>').join('') + '</select></td>' +
@@ -539,5 +545,5 @@ function planner(holder, {event, standings, board, trends, actual = []}) {
     draw();
   };
 }
-globalThis.solarMatchday = {calendarFile, matchesFile, sheetsHtml, restBefore, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, doubleOdds, playOut, RULES, selection, titleChances, favorites, outlook, outlookBlock, ownOutlook, expectedAverage, met, span, favoritesBlock, likely, planner};
+globalThis.solarMatchday = {guessedRanking, calendarFile, matchesFile, sheetsHtml, restBefore, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, doubleOdds, playOut, RULES, selection, titleChances, favorites, outlook, outlookBlock, ownOutlook, expectedAverage, met, span, favoritesBlock, likely, planner};
 })();

@@ -2057,16 +2057,17 @@ function renderEvent(data, loadExtras) {
     if (section === 'information') wireListGlide(content);
     markAnalyses(content);
     // Playoffs: plan the alliances before they are made, or try other ones afterwards.
-    if (section === 'bracket' && standings.length && board) {
+    const seeds = section !== 'bracket' || !board ? [] : standings.length || !roster ? standings : solarMatchday.guessedRanking(event, roster, board), guessed = seeds !== standings;
+    if (seeds.length) {
       const played = solarStats.played(matches), posted = matches.some(solarStats.isElimination);
       if (planHolder) content.append(planHolder);
-      const now = String(posted) + Boolean(trends) + standings.map((row) => row.team.number).join() + played.length;
+      const now = String(posted) + guessed + Boolean(trends) + seeds.map((row) => row.team.number).join() + played.length;
       if (!planHolder || planHolder.dataset.now !== now) {
         planHolder ??= Object.assign(document.createElement('div'), {className: 'stats-page planner-page'});
         planHolder.dataset.now = now;
         if (!posted) content.firstChild.replaceChildren();
         content.append(planHolder);
-        solarMatchday.planner(planHolder, {event, standings, trends, board: board.size ? board : null, actual: posted ? solarStats.alliances(played, standings) : []});
+        solarMatchday.planner(planHolder, {event, standings: seeds, guessed, trends, board: board.size ? board : null, actual: posted ? solarStats.alliances(played, standings) : []});
       } else if (!posted) content.firstChild.replaceChildren();
     }
   };
@@ -2079,7 +2080,7 @@ function renderEvent(data, loadExtras) {
         rosterError = error.status === 503 ? error.message : 'Could not load registered teams.';
       }).finally(() => {
         rosterLoading = false;
-        if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam', 'scout'].includes(section)) renderSoon();
+        if (content.isConnected && ['roster', 'stats', 'picklist', 'myteam', 'scout', 'bracket'].includes(section)) renderSoon();
       });
   };
   content.addEventListener('click', (event) => {

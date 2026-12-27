@@ -71,3 +71,16 @@ test('playing out an FTC event keeps its totals', () => {
   assert.deepEqual(['title', 'final', 'semis', 'picked'].map((key) => Math.round(total(key))), [2, 4, 8, 12]);
   assert.ok(rows[0].title > rows[12].title);
 });
+
+test('the expected ranking puts every team in once, and stays empty when there is too little to go on', () => {
+  const roster = Array.from({length: 16}, (_, at) => ({number: at + 1 + 'A'})), teams = new Map(roster.map(({number}, at) => [number, {value: 60 - 3 * at, doubt: 1, strength: (60 - 3 * at) / 10}]));
+  const board = new Map(roster.map(({number}) => [number, {skill: {matches: 20}}]));
+  board.form = {teams, usual: 60};
+  const found = page.solarMatchday.guessedRanking({seasonId: 204, name: 'A Tournament', start: '2027-01-09'}, roster, board);
+  if (found.length) {
+    assert.equal(new Set(found.map((row) => row.team.number)).size, 16);
+    assert.deepEqual(Array.from(found, (row) => row.rank), roster.map((_, at) => at + 1));
+  }
+  assert.equal(found.length, 16);
+  assert.equal(page.solarMatchday.guessedRanking({seasonId: 204, name: 'A Tournament', start: '2027-01-09'}, roster.slice(0, 6), board).length, 0);
+});
