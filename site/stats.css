@@ -375,7 +375,7 @@ tr.picked-taken .team-link{text-decoration:line-through}
   .match-lines li>b{grid-column:3;grid-row:1/3;text-align:right}
   .match-lines li:has(small)>b{grid-row:1}
   .match-lines li>:is(button:not(.match-label),.webcast-fallback){grid-column:4;grid-row:1/3}
-  .match-lines small{grid-column:3;grid-row:2;text-align:right}
+  .match-lines small{grid-column:3;grid-row:2;overflow:hidden;max-width:42vw;text-align:right;text-overflow:ellipsis}
   .all-columns .team-cell{position:sticky;left:0;z-index:1;background:var(--s-bg)}
   .all-columns .team-cell small{max-width:130px}
   .team-table:not(.all-columns) td.numeric{color:var(--s-ink);font-size:20px;letter-spacing:-.03em}
@@ -764,6 +764,8 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 
 /* The Skills tab of an event (skillsday.js). */
 .table-wrap+.stat-block{margin-top:44px}
+[data-regions-meet]:empty,[data-region-meets]:empty{display:none}
+[data-region-meets]>.stat-block+.stat-block{margin-top:38px}
 .skills-own p{margin:0 0 8px;font-size:17px}
 .skills-own p b{font-weight:600}
 .skills-own ul{display:flex;flex-wrap:wrap;gap:6px 32px;margin:0;padding:0;list-style:none;color:var(--s-muted)}

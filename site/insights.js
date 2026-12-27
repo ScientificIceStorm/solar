@@ -274,7 +274,7 @@ function regions({board, teams, season}) {
     (strongest.length > 3 ? block(regionBy === 'country' ? 'Strongest countries' : 'Strongest regions', 'Solar score of the middle team', '<div class="range-list">' + strongest.map((row) =>
       '<div data-tip="' + escape(row.name + '\n' + row.teams + ' teams\nMiddle team ' + one(row.spread[2]) + '\nMiddle half ' + one(row.spread[1]) + ' to ' + one(row.spread[3])) + '"><span>' + escape(row.name) + '</span><i style="--a:' + row.spread[0].toFixed(1) + ';--b:' + row.spread[1].toFixed(1) + ';--c:' + row.spread[2].toFixed(1) + ';--d:' + row.spread[3].toFixed(1) + ';--e:' + row.spread[4].toFixed(1) + '"><u></u><s></s><b></b></i><small>' + one(row.spread[2]) + '</small></div>').join('') +
       '<div class="range-axis" aria-hidden="true"><span></span><i>' + [0, 25, 50, 75, 100].map((at) => '<em style="left:' + at + '%">' + at + '</em>').join('') + '</i><small></small></div></div>') : '') +
-    block(regionBy === 'country' ? 'Every country' : 'Every region', '', S.table(rows, [
+    '<div data-regions-meet></div>' + block(regionBy === 'country' ? 'Every country' : 'Every region', '', S.table(rows, [
       {key: 'name', label: regionBy === 'country' ? 'Country' : 'Region', text: true, className: 'region-name', format: (row) => globalThis.solarClubs.regionLink(row.name)}, {key: 'teams', label: 'Teams', format: (row) => count(row.teams)},
       {key: 'score', label: 'Avg Solar score', format: (row) => one(row.score)}, {key: 'five', label: 'Best five', title: 'Average Solar score of its five best teams', format: (row) => one(row.five)},
       {key: 'top100', label: 'In top 100', format: (row) => count(row.top100)}, {key: 'top500', label: 'In top 500', format: (row) => count(row.top500)}, {key: 'average', label: 'Avg match score', format: (row) => one(row.average)},
@@ -363,6 +363,7 @@ function draw(animate = false) {
   body.innerHTML = waiting ? '<div class="stats">' + '<span><i class="sk"></i><i class="sk sk-big"></i></span>'.repeat(6) + '</div>' + skeletonTable(['', '', '', ''], 6) :
     needsTrends && !trends ? none('Season trends are available from the 2026–2027 season on. Team rankings, Skills and regions still work for this season.') :
     ({overview, scoring, events, skills: (data) => skills(data, () => { if (state.tab === 'skills') draw(); }), regions, records: recordsTab})[tab](state);
+  if (tab === 'regions' && state.board) globalThis.solarRegional.fill(body.querySelector('[data-regions-meet]'), state, regionBy);
   if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
 }
 
