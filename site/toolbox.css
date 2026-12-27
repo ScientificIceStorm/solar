@@ -547,6 +547,7 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 @media(prefers-reduced-motion:reduce){.runner :is(path,circle){animation:none}}
 
 .list-starts{display:grid;gap:10px;align-content:start}
+.list-starts+.list-starts{margin-top:4px}
 .list-starts small{color:var(--s-muted);font-size:13.5px}
 .list-starts .picks{flex-wrap:wrap}
 

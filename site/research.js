@@ -228,27 +228,44 @@ function teamList(body, season, args) {
       (odds ? M.outlookBlock(meeting, odds, board, globalThis.solarProfile?.team, 'If they played one event') : '');
   }
   // An empty list offers a few to start from.
-  let coming;
+  let coming, soon = [], bestOf = () => [];
   async function starts() {
     if (!board) return;
     const own = globalThis.solarProfile?.team, row = board.get(own), home = row?.eventRegion || row?.region, follows = globalThis.solarProfile?.favorites?.teams || [], club = (number) => String(number || '').replace(/[A-Z]+$/, '');
     const ranked = [...board.values()].filter((entry) => entry.rank > 0).sort((a, b) => a.rank - b.rank), top = (rows) => rows.slice(0, 20).map((entry) => entry.teamNumber);
     const lists = [['Teams you follow', follows], ['Club ' + club(own), row && club(own) !== own ? ranked.filter((entry) => club(entry.teamNumber) === club(own)).map((entry) => entry.teamNumber) : []], ['Best of ' + home, home ? top(ranked.filter((entry) => (entry.eventRegion || entry.region) === home)) : []], ['Best of the season', top(ranked)]].filter(([, numbers]) => numbers.length > 1);
-    const draw = () => { if (!body.isConnected || numbersIn(text, board).length) return; const all = coming?.numbers.length > 1 ? [[coming.name, coming.numbers], ...lists] : lists; out.innerHTML = '<div class="list-starts"><small>Start from</small><span class="picks">' + all.map(([name, numbers]) => '<button type="button" data-start="' + escape(numbers.join(' ')) + '">' + escape(name) + '</button>').join('') + '</span></div>'; };
+    const regions = [...new Set(ranked.map((entry) => entry.eventRegion || entry.region).filter(Boolean))].sort((a, b) => a.localeCompare(b)), chip = (name, numbers) => '<button type="button" data-start="' + escape(numbers.join(' ')) + '">' + escape(name) + '</button>';
+    const draw = () => {
+      if (!body.isConnected || numbersIn(text, board).length) return;
+      const next = soon.filter((event) => shortEvent(event.name) !== coming?.name);
+      out.innerHTML = '<div class="list-starts"><small>Start from</small><span class="picks">' + (coming?.numbers.length > 1 ? chip(coming.name, coming.numbers) : '') + lists.map(([name, numbers]) => chip(name, numbers)).join('') + '</span></div>' +
+        (next.length ? '<div class="list-starts"><small>Teams going to</small><span class="picks">' + next.map((event) => '<button type="button" data-going="' + escape(event.sku) + '" title="' + escape(event.name) + '">' + escape(shortEvent(event.name) + (globalThis.solarLists.gradeNote(event) ? ' ' + globalThis.solarLists.gradeNote(event) : '')) + '</button>').join('') + '</span></div>' : '') +
+        (regions.length > 1 ? '<div class="list-starts"><div class="explore-pick"><small>Best 20 of</small><select data-best aria-label="Best 20 of a region"><option value="">Region</option>' + regions.map((name) => '<option>' + escape(name) + '</option>').join('') + '</select></div></div>' : '');
+    };
+    bestOf = (region) => top(ranked.filter((entry) => (entry.eventRegion || entry.region) === region));
     draw();
+    if (!soon.length) recentApi('events', {seasonId: season}, 10).then((calendar) => { soon = globalThis.solarLists.biggest(calendar, 6); draw(); }, () => {});
     if (own && coming === undefined) {
       coming = null;
-      const event = (await globalThis.solarLists.nextEvents(season, own))?.[0], roster = event && await recentApi('event', {sku: event.sku, roster: 1}, 30).catch(() => null);
-      if (roster) { coming = {name: shortEvent(event.name), numbers: (Array.isArray(roster) ? roster : []).map((team) => team.number).slice(0, MOST)}; draw(); }
+      const event = (await globalThis.solarLists.nextEvents(season, own))?.[0], numbers = event && await goingTo(event.sku);
+      if (numbers) { coming = {name: shortEvent(event.name), numbers}; draw(); }
     }
   }
+  const goingTo = async (sku) => { const roster = await recentApi('event', {sku, roster: 1}, 30).catch(() => null); return Array.isArray(roster) && roster.length ? roster.map((team) => team.number).filter(Boolean).slice(0, MOST) : null; };
+  const begin = (numbers) => { text = area.value = numbers.join(' '); write(key, {text}); place('teams'); S.forget('team-list'); show(); };
   area.oninput = () => { clearTimeout(waiting); waiting = setTimeout(() => { text = area.value.slice(0, 8000); write(key, {text}); place('teams'); show(); }, 250); };
   body.onclick = (event) => {
     const start = event.target.closest('[data-start]');
-    if (start) { text = area.value = start.dataset.start; write(key, {text}); place('teams'); S.forget('team-list'); show(); }
+    const going = event.target.closest('[data-going]');
+    if (start) begin([start.dataset.start]);
+    else if (going) {
+      going.disabled = true;
+      goingTo(going.dataset.going).then((numbers) => { if (!going.isConnected) return; if (numbers) begin(numbers); else going.textContent = 'No teams posted yet'; });
+    }
     else if (event.target.closest('[data-list-clear]')) { text = area.value = ''; write(key, {text}); place('teams'); show(); area.focus(); }
     else if (event.target.closest('[data-list-link]')) shareLink(event.target, location.origin + '/#tools/teams/' + numbersIn(text, board).join('/'), 'Team list');
   };
+  out.onchange = (event) => { if (event.target.matches('[data-best]') && event.target.value) begin(bestOf(event.target.value)); };
   S.forget('team-list');
   show();
   Promise.all([C.seasonBoard(season), C.seasonTeams(season)]).then(([ranks, rest]) => { if (body.isConnected) { [board, teams] = [ranks, rest]; show(); } });
