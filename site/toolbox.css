@@ -231,3 +231,45 @@
 .check-add{display:flex;gap:10px;margin-top:20px}
 .check-add input{flex:1;min-width:0;padding:13px 20px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font:500 16px/1.2 var(--s-font)}
 @media(prefers-reduced-motion:reduce){.checklist *{transition:none!important}}
+
+/* A practice tournament (scrimmage.js). */
+.scrimmage-setup{display:grid;grid-template-columns:minmax(0,420px) repeat(3,auto) 1fr;align-items:start;justify-content:start;gap:18px 26px;margin-top:6px}
+.scrimmage-setup label{display:grid;gap:7px;color:var(--s-muted);font-size:13px}
+.scrimmage-setup textarea{box-sizing:border-box;width:100%;padding:14px 18px;border:0;border-radius:18px;background:var(--s-chip);color:var(--s-ink);font:500 15px/1.5 var(--s-font);resize:vertical}
+.scrimmage-setup input[type=time]{box-sizing:border-box;height:39px;padding:0 16px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font:600 15px/1 var(--s-font)}
+.scrimmage-make{grid-column:1/-1}
+.scrimmage-make small{color:var(--s-muted);font-size:14px}
+.scrimmage-make{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.scrimmage-make .solid-button:disabled{opacity:.4;cursor:default}
+.scrimmage-play{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px clamp(28px,4vw,72px);margin-top:40px}
+.scrimmage-play:empty{margin:0}
+.scrimmage-play h2{margin:0 0 10px;font-size:22px;font-weight:500;letter-spacing:-.03em}
+.scrimmage-head{display:flex;align-items:start;justify-content:space-between}
+.scrimmage-games{margin:0;padding:0;list-style:none}
+.scrimmage-games li{display:grid;grid-template-columns:74px minmax(0,1fr) auto minmax(0,1fr);gap:16px;align-items:center;min-height:66px;border-bottom:1px solid var(--s-line)}
+.scrimmage-games li>b{font-size:17px;font-weight:500}
+.scrimmage-games li>b small{display:block;margin-top:2px;color:var(--s-muted);font-size:12.5px;font-weight:400;white-space:nowrap}
+.scrimmage-games .side{display:grid;gap:2px;font-weight:600}
+.scrimmage-games .side span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scrimmage-games .side.red{color:var(--s-red);text-align:right}
+.scrimmage-games .side.blue{color:var(--s-blue)}
+.scrimmage-games .scores{display:flex;align-items:center;gap:7px}
+.scrimmage-games .scores i{color:var(--s-quiet);font-style:normal}
+.scrimmage-games input{box-sizing:border-box;width:66px;height:42px;padding:0;border:0;border-radius:14px;background:var(--s-chip);font:600 18px/1 var(--s-font);font-variant-numeric:tabular-nums;text-align:center;appearance:textfield;-moz-appearance:textfield}
+.scrimmage-games input::-webkit-inner-spin-button,.scrimmage-games input::-webkit-outer-spin-button{margin:0;appearance:none}
+.scrimmage-games input.red{color:var(--s-red)}
+.scrimmage-games input.blue{color:var(--s-blue)}
+.scrimmage-print table{width:100%;border-collapse:collapse;font-size:11pt}
+.scrimmage-print :is(th,td){padding:2mm 3mm;border-bottom:.2mm solid #bbb;text-align:left}
+.scrimmage-print .blank{min-width:28mm;text-align:center}
+.scrimmage-print tr{break-inside:avoid}
+@media(max-width:1000px){.scrimmage-play{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+  .scrimmage-setup{grid-template-columns:repeat(3,auto)}
+  .scrimmage-setup .wide{grid-column:1/-1}
+  .scrimmage-games li{grid-template-columns:44px minmax(0,1fr) auto minmax(0,1fr);gap:10px}
+  .scrimmage-games input{width:50px;font-size:16px}
+  .scrimmage-games .scores{gap:4px}
+  .scrimmage-games .side{font-size:14.5px}
+  .scrimmage-games li>b small{font-size:11px;white-space:normal}
+}
