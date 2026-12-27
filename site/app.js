@@ -1859,7 +1859,7 @@ function renderEvent(data, loadExtras) {
   const loadComparison = () => {
     if (comparisonAsked || !event.seasonId) return;
     comparisonAsked = true;
-    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket', 'scout', 'roster', 'watch', 'skills'].includes(section)) renderSoon(); };
+    const redraw = () => { if (content.isConnected && ['stats', 'picklist', 'myteam', 'bracket', 'scout', 'roster', 'watch', 'skills', 'awards'].includes(section)) renderSoon(); };
     solarAwards.season(event.seasonId).then((data) => { seasonAwards = data; if (data) redraw(); });
     solarScouting.seasonFile('trends', event.seasonId).then((data) => { trends = data; redraw(); });
     solarScouting.seasonBoard(event.seasonId).then((data) => { board = data || new Map(); redraw(); });
@@ -2067,7 +2067,7 @@ function renderEvent(data, loadExtras) {
     const matchRows = section === 'matches' && information?.webcasts?.length ?
       matches.map((match) => ({...match, webcast: match.completed ? information.webcasts[0] : null})) : matches;
     const html = section === 'information' ? eventInformation(event, information, informationPending, infoSelection) :
-      section === 'awards' ? renderAwards() :
+      section === 'awards' ? renderAwards() + (skills && !upcoming ? solarSkillsDay.excellenceHtml({event, standings, skills, awards, board: board?.size ? board : null, mine: globalThis.solarProfile?.team}) : '') :
       section === 'stats' ? renderStats() :
       section === 'advance' ? solarAdvance.table(event, {standings, matches, awards: awards || []}, board) :
       section === 'skills' ? renderSkills() :
@@ -2158,6 +2158,7 @@ function renderEvent(data, loadExtras) {
     if (['watch', 'matches', 'scout'].includes(section)) loadStreams();
     if (!looking && ['watch', 'matches'].includes(section) && solarWatch.during(event)) { looking = true; lookLive(); }
     if (section === 'roster') loadRoster();
+    if (section === 'awards') loadComparison();
     if (section === 'skills') { loadComparison(); if (upcoming) loadRoster(); }
     if (section === 'watch' && !over()) { loadComparison(); loadRoster(); }
     if (['stats', 'picklist', 'myteam', 'bracket', 'scout'].includes(section)) {

@@ -20,3 +20,13 @@ test('what it takes to pass the teams above', () => {
   assert.equal(toPass(rows, 'A').length, 0);
   assert.equal(toPass(rows, 'X').length, 0);
 });
+test('how teams stand for the Excellence Award', () => {
+  const standings = 'ABCDEFGHIJ'.split('').map((number, at) => ({team: {number}, rank: at + 1})), {excellence} = page.solarSkillsDay;
+  const skills = [run('A', 'driver', 50, 2), run('A', 'programming', 10, 2), run('B', 'driver', 60, 1), run('B', 'programming', 40, 1), run('C', 'driver', 55, 3), run('D', 'driver', 5, 4), run('D', 'programming', 0, 4)];
+  const rows = plain(excellence(standings, skills));
+  assert.deepEqual(rows.slice(0, 2).map((row) => [row.number, row.matches, row.skills, row.auto, row.weakest]), [['B', 2, 1, 1, .2], ['A', 1, 2, 2, .2]].sort((a, b) => a[1] - b[1]));
+  // No autonomous run, one worth nothing, and no run at all.
+  for (const number of ['C', 'D', 'E']) assert.equal(rows.find((row) => row.number === number).weakest, null);
+  assert.equal(excellence(standings.slice(0, 5), skills).length, 0);
+  assert.equal(excellence(standings, []).length, 0);
+});

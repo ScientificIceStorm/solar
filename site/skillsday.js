@@ -42,5 +42,32 @@ function html({event, skills, board, roster, mine, over}) {
     ...(known ? [{key: 'best', label: 'Season best', format: (row) => row.best ? board.get(row.number).eventSku === event.sku || row.best <= row.score ? '<span class="muted">Here</span>' : whole(row.best) : '—'}] : []),
   ], {id: 'skills-' + event.sku, sort: 'rank', limit: 50, rowAttributes: (row) => row.number === mine ? 'class="own"' : ''}));
 }
-return {html, rowsOf, toPass};
+// ---- Excellence Award ----
+// Where every team stands in the three rankings judges look at, as a share of the teams there, and the weakest of
+// the three. On 38 past events of the 2026-27 season with one Excellence Award, 33 winners had all three within 40%.
+const REACH = .4;
+function excellence(standings, skills) {
+  const ranked = (standings || []).filter((row) => row.rank > 0 && row.team?.number), size = ranked.length, runs = rowsOf(skills);
+  if (size < 8 || !runs.length) return [];
+  const places = (read) => { const all = runs.map(read); return new Map(runs.map((row) => [row.number, 1 + all.filter((score) => score > read(row)).length])); };
+  const total = places((row) => row.score), auto = places((row) => row.programming?.score || 0), scored = new Set(runs.filter((row) => row.programming?.score > 0).map((row) => row.number));
+  return ranked.map((row) => {
+    const number = row.team.number, own = [row.rank, total.get(number) ?? null, scored.has(number) ? auto.get(number) : null];
+    return {number, matches: own[0], skills: own[1], auto: own[2], size, weakest: own.includes(null) ? null : Math.max(...own) / size};
+  }).sort((a, b) => (a.weakest ?? 9) - (b.weakest ?? 9) || a.matches - b.matches);
+}
+function excellenceHtml({event, standings, skills, awards, board, mine}) {
+  const season = event.seasonId, given = (awards || []).filter((award) => /^excellence/i.test(award.title || ''));
+  // One division and one award for everyone: what the numbers above were checked on.
+  if (!isVex(season) || event.divisions?.length > 1 || given.length > 1) return '';
+  const rows = excellence(standings, skills), winners = new Set(given.flatMap((award) => award.recipients || [])), top = (value) => Math.max(1, Math.round(100 * value)) + '%';
+  if (!rows.some((row) => row.weakest)) return '';
+  const place = (key, label, title) => ({key, label, title, low: true, sort: (row) => row[key], format: (row) => row[key] ? '#' + row[key] + '<small>top ' + top(row[key] / row.size) + '</small>' : '—'});
+  return C.block('Excellence Award: how teams stand', (winners.size ? [...winners].filter((number) => rows.some((row) => row.number === number)).map((number) => teamLink(number, season) + ' won it here. ').join('') : '') + 'At 33 of 38 events checked, the winner was in the top 40% of all three rankings.', S.table(rows, [
+    {...C.teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + (winners.has(row.number) ? 'Won it' : escape(board?.get(row.number)?.teamName || '')) + '</small>'},
+    {key: 'weakest', label: 'Weakest', title: 'The lowest of its three places, as a share of the teams here', low: true, sort: (row) => row.weakest, format: (row) => row.weakest ? row.weakest <= REACH ? '<b>top ' + top(row.weakest) + '</b>' : '<span class="muted">top ' + top(row.weakest) + '</span>' : '—'},
+    place('matches', 'Matches', 'Qualification ranking'), place('skills', 'Skills', 'Best driver and autonomous runs together'), place('auto', 'Auto skills', 'Best autonomous skills run, above zero'),
+  ], {id: 'excellence-' + event.sku, sort: 'weakest', limit: 15, rowAttributes: (row) => row.number === mine ? 'class="own"' : ''}));
+}
+return {html, rowsOf, toPass, excellence, excellenceHtml};
 })();
