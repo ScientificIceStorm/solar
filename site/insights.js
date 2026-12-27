@@ -45,12 +45,12 @@ function eventRows(trends, calendar) {
 function overview({trends, board, teams, calendar, season}) {
   const {totals: t, spread, weeks, records} = trends;
   const list = [...(teams || [])].map(([number, row]) => ({number, name: board?.get(number)?.teamName, rank: board?.get(number)?.rank ?? Infinity, ...row}));
-  const recent = Date.parse(trends.through) - 21 * 864e5;
+  const recent = Date.parse(trends.through) - 21 * 864e5, over = Date.now() - Date.parse(trends.through) > 60 * 864e5;
   const hot = list.filter((row) => Number.isFinite(row.recentEdge) && row.rank <= 1500 && Date.parse(row.last) >= recent).sort((a, b) => b.recentEdge - a.recentEdge || a.rank - b.rank).slice(0, 8);
   const better = list.filter((row) => row.gain > 0 && row.qualWins + row.qualLosses + row.elimWins + row.elimLosses >= 15 && Date.parse(row.last) >= recent).sort((a, b) => b.gain - a.gain || a.rank - b.rank).slice(0, 8);
   const streaks = list.filter((row) => row.streak >= 5 && Date.parse(row.last) >= recent).sort((a, b) => b.streak - a.streak || a.rank - b.rank).slice(0, 8);
   const top = [...(board?.values() || [])].filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).slice(0, 8);
-  const winners = eventRows(trends, calendar).filter((row) => row.champions.length).sort((a, b) => b.ended - a.ended || b.strength - a.strength).slice(0, 8);
+  const winners = eventRows(trends, calendar).filter((row) => row.champions.length).sort((a, b) => over ? b.strength - a.strength : b.ended - a.ended || b.strength - a.strength).slice(0, 8);
   const strongest = eventRows(trends, calendar).filter((row) => row.teams >= 16 && row.level !== 'Scrimmage' && Number.isFinite(row.strength)).sort((a, b) => b.strength - a.strength).slice(0, 8);
   const upsets = records.upsets.filter((entry) => Date.parse(entry.at) >= recent).slice(0, 5);
   return '<div class="stats stat-tiles">' + tile('Matches', count(t.matches)) + tile('Events', count(t.events)) + tile('Teams that played', count(t.teams)) +
@@ -62,14 +62,14 @@ function overview({trends, board, teams, calendar, season}) {
     '<div class="insight-columns">' +
       block('Top teams', '', teamList(top.map((row) => ({number: row.teamNumber, name: row.teamName, row})), season, (entry) => one(entry.row.score), (entry) => escape(entry.name || '') + ' · ' + record({wins: entry.row.skill?.wins, losses: entry.row.skill?.losses, ties: entry.row.skill?.draws})) +
         '<a class="more-link" href="/#teams">All team rankings</a>') +
-      (hot.length ? block('Hot right now', '', teamList(hot, season, (row) => signed(row.recentEdge), (row) => row.recentWins + '–' + row.recentLosses + ' lately' + (Number.isFinite(row.rank) ? ' · #' + count(row.rank) : ''))) : '') +
-      (streaks.length ? block('Winning streaks', '', teamList(streaks, season, (row) => String(row.streak), (row) => escape(row.name || '') + (Number.isFinite(row.rank) ? ' · #' + count(row.rank) : ''))) : '') +
+      (hot.length ? block(over ? 'Strongest finish' : 'Hot right now', '', teamList(hot, season, (row) => signed(row.recentEdge), (row) => row.recentWins + '–' + row.recentLosses + (over ? ' at the end' : ' lately') + (Number.isFinite(row.rank) ? ' · #' + count(row.rank) : ''))) : '') +
+      (streaks.length ? block(over ? 'Finished on a streak' : 'Winning streaks', '', teamList(streaks, season, (row) => String(row.streak), (row) => escape(row.name || '') + (Number.isFinite(row.rank) ? ' · #' + count(row.rank) : ''))) : '') +
     '</div><div class="insight-columns">' +
       (better.length ? block('Most improved', 'Points added, last four weeks', teamList(better, season, (row) => signed(row.gain), (row) => escape(row.name || '') + ' · now adds ' + one(row.adds))) : '') +
-      block('Latest champions', '', '<ol class="team-list events">' + winners.map((row) => '<li><span>' + row.champions.map((team) => teamLink(team, season)).join(' ') + '</span><small>' + eventLink(row.sku, row.name, season) + '</small><b>' + day(row.ended) + '</b></li>').join('') + '</ol>') +
+      block(over ? 'Biggest titles' : 'Latest champions', '', '<ol class="team-list events">' + winners.map((row) => '<li><span>' + row.champions.map((team) => teamLink(team, season)).join(' ') + '</span><small>' + eventLink(row.sku, row.name, season) + '</small><b>' + day(row.ended) + '</b></li>').join('') + '</ol>') +
       block('Toughest events', 'Average Solar score', '<ol class="team-list events">' + strongest.map((row) => '<li><span>' + eventLink(row.sku, row.name, season) + '</span><small>' + row.teams + ' teams · ' + row.top100 + ' from the top 100</small><b>' + one(row.strength) + '</b></li>').join('') + '</ol><a class="more-link" href="/#insights/events">Every event</a>') +
     '</div>' +
-    (upsets.length ? block('Recent upsets', '', recordList(upsets, season, (entry) => chanceOf(entry))) : '');
+    (upsets.length ? block(over ? 'Upsets at the end' : 'Recent upsets', '', recordList(upsets, season, (entry) => chanceOf(entry))) : '');
 }
 function weekly(weeks) {
   const rows = weeks.filter((week) => week.matches >= 20).map((week) => ({...week, at: Date.parse(week.week)}));

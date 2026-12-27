@@ -11,7 +11,7 @@ const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 const groupsOf = (league) => [
   ['All', [['all', 'All tools']]],
   ['Calculators', [['score', 'Match calculator'], league === 'ftc' ? ['advance', 'Advancement points'] : ['skills', league === 'recf' ? 'Solo calculator' : 'Skills calculator'], ['points', 'Points and times'], ['gears', 'Gear ratios']]],
-  ['Event day', [['timer', 'Timer'], ['board', 'Match plans'], ['checklist', 'Checklists'], ['batteries', 'Batteries']]],
+  ['Event day', [['timer', 'Timer'], ['board', 'Match plans'], ['checklist', 'Checklists'], ['batteries', 'Batteries'], ['ports', 'Port map']]],
   ['Practice', [['path', 'Autonomous planner'], ['practice', 'Practice log'], ['cycles', 'Cycle timer'], ['run', 'Run planner'], ['scrimmage', 'Scrimmage'], ['interview', 'Interview'], ['count', 'Quick score'], ['calls', 'Who wins?'], ['draft', 'Alliance picks']]],
   ['Research', globalThis.solarResearch?.tabs || []],
 ];
@@ -463,9 +463,9 @@ function runChart(scores, wide) {
 }
 
 // ---- Every tool on one page ----
-const ABOUT = {score: 'Count a match', advance: 'Points toward a championship', skills: 'Count a run', points: 'What scores what', gears: 'Speed and torque', timer: 'Match clock with sounds', board: 'Draw and write each match', checklist: 'Pit and match', batteries: 'Which one is next',
+const ABOUT = {score: 'Count a match', advance: 'Points toward a championship', skills: 'Count a run', points: 'What scores what', gears: 'Speed and torque', timer: 'Match clock with sounds', board: 'Draw and write each match', checklist: 'Pit and match', batteries: 'Which one is next', ports: 'What is plugged in where',
   path: 'Draw it, get the code', practice: 'Every run and driver', cycles: 'Time each part', run: 'What fits in the time', scrimmage: 'Teams, schedule, ranking', interview: 'Judges’ questions', count: 'How fast can you score it?', calls: 'Call real matches', draft: 'Pick at real events',
-  matches: 'Any match this season', pairs: 'Teams that play together', grid: 'Who beats whom', chain: 'From one team to any other', teams: 'Your list, compared', ranking: 'Weigh what matters to you', numbers: 'What counts as good', events: 'By place, date and field', versus: 'Which one to enter', notebook: 'All your notes', data: 'Tables for a spreadsheet'};
+  matches: 'Any match this season', pairs: 'Teams that play together', grid: 'Who beats whom', chain: 'From one team to any other', teams: 'Your list, compared', ranking: 'Weigh what matters to you', numbers: 'What counts as good', seasons: 'Who rose, who fell', events: 'By place, date and field', versus: 'Which one to enter', notebook: 'All your notes', data: 'Tables for a spreadsheet'};
 const RECENT = 'solar-tools-recent';
 function recent(tabs, used) {
   const list = (Array.isArray(kept(RECENT)) ? kept(RECENT) : []).filter((key) => tabs.some(([name]) => name === key && name !== 'all'));
@@ -510,9 +510,10 @@ function open(root, {season, tab, args = []}) {
   else if (known === 'checklist') globalThis.solarPit.open(body, league);
   else if (known === 'points') globalThis.solarPoints.open(body, league);
   else if (known === 'count') globalThis.solarQuickScore.open(body, league);
-  else if (known === 'calls') globalThis.solarWhoWins.open(body, league, season);
+  else if (known === 'calls') globalThis.solarWhoWins.open(body, league, season, args);
   else if (known === 'draft') globalThis.solarDraft.open(body, league, season);
   else if (known === 'batteries') globalThis.solarBatteries.open(body, league);
+  else if (known === 'ports') globalThis.solarPorts.open(body, league);
   else if (known === 'path') globalThis.solarPaths.open(body, league, args);
   else if (known === 'practice') globalThis.solarPractice.open(body, season);
   else if (known === 'cycles') globalThis.solarCycles.open(body, league);

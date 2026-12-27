@@ -161,7 +161,7 @@ Map<String, Map<String, Object?>> _seasonTrends(
   _MatchIndex index,
   List board,
 ) {
-  final now = DateTime.now();
+  final now = _ratingNow();
   final analysis = SolarMatchAnalysis(
     index.values,
     now: now,

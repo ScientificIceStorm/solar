@@ -416,6 +416,7 @@ tr.picked-taken .team-link{text-decoration:line-through}
 .table-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:14px}
 .table-foot .show-more{margin-top:0}
 .table-foot>.quiet-button:first-child{margin-left:-14px}
+a.quiet-button{text-decoration:none}
 .table-footer>.quiet-button{margin-right:auto}
 
 /* ---- My team at an event ---- */

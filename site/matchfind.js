@@ -18,7 +18,7 @@ function upNext(matches) {
   return last < 0 ? null : order.slice(last + 1).find((match) => !match.completed) || null;
 }
 const bar = (event, next, order) => '<div class="match-bar"><div class="search-field"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" placeholder="Team or match" aria-label="Find a match by team or name" autocomplete="off" value="' + (asked.event === event ? escape(asked.text) : '') + '"></div>' +
-  (next ? '<button type="button" class="quiet-button" data-up-next="' + escape(next.id) + '">Up next: ' + escape(shortMatch(next)) + '</button>' : '') + order + '</div>';
+  (next ? '<button type="button" class="quiet-button" data-up-next="' + escape(next.id) + '">Up next: ' + escape(shortMatch(next)) + '</button><a class="quiet-button" href="/#tools/calls/' + encodeURIComponent(event) + '">Call winners</a>' : '') + order + '</div>';
 let now = null;
 function apply(root) {
   const tables = root.querySelector('.match-tables');

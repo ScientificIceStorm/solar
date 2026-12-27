@@ -33,13 +33,24 @@ function note(record, game, said) {
   return {asked: record.asked + 1, you: record.you + (good ? 1 : 0), solar: record.solar + (favorite(game) === winner(game) ? 1 : 0), run, best: Math.max(record.best, run)};
 }
 
-const MODES = [['close', 'Close calls'], ['any', 'Any match']];
+const MODES = [['close', 'Close calls'], ['any', 'Any match'], ['live', 'Live event']];
+const modeBar = (mode) => '<span class="picks" role="group" aria-label="Which matches">' + MODES.map(([key, name]) => '<button type="button" data-mode="' + key + '" aria-pressed="' + (key === mode) + '">' + name + '</button>').join('') + '</span>';
+const place = (path) => { history.replaceState(history.state, '', '/#tools/calls' + path); routed = location.href; };
 let chosen = 'close';
-async function open(body, league, season) {
+// Matches of an event that is on, in calls.js.
+function live(body, league, season, sku) {
+  chosen = 'live';
+  body.dataset.mode = 'live';
+  globalThis.solarCalls.open(body, (more) => '<div class="tool-bar">' + modeBar('live') + more + '</div>', season, sku && String(sku).toUpperCase(), (mode) => { chosen = mode; place(''); open(body, league, season); });
+}
+async function open(body, league, season, args = []) {
+  if (chosen === 'live' || args.length) { live(body, league, season, args[0]); return; }
+  body.dataset.mode = 'past';
   let mode = chosen, record = load(league + ':' + mode), now, said = null, videos;
+  body.onchange = null;
   body.innerHTML = skeletonTable(['', '', '', '', ''], 5);
   const [found, board, calendar] = await Promise.all([globalThis.solarResearch.games(season), C.seasonBoard(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]);
-  if (!body.isConnected || body.dataset.tool !== 'calls') return;
+  if (!body.isConnected || body.dataset.mode !== 'past') return;
   const events = new Map((calendar || []).map((event) => [event.sku, event]));
   if (league !== 'recf') globalThis.solarWatch.load(season).then((list) => { videos = list; }, () => {});
   const store = () => { try { localStorage.setItem(KEY + league + ':' + mode, JSON.stringify(record)); } catch {} };
@@ -47,7 +58,7 @@ async function open(body, league, season) {
   const share = (part) => record.asked ? Math.round(100 * part / record.asked) + '%' : '—';
   const table = (side) => '<section class="call-side ' + side + '"><h3 class="' + side + '">' + (side === 'red' ? 'Red' : 'Blue') + '</h3>' + now.teams[side].map((team) => '<div class="call-team"><p>' + (said ? teamLink(team.number, season) : '<b>' + escape(team.number) + '</b>') + '<small>' + escape(board?.get(team.number)?.teamName || '') + '</small></p><dl><div><dt>Record</dt><dd>' + C.record(team) + '</dd></div><div><dt>Average</dt><dd>' + C.one(team.average) + '</dd></div><div><dt>Against</dt><dd>' + C.one(team.against) + '</dd></div><div><dt>Last ' + team.last.length + '</dt><dd class="call-last" aria-label="' + team.last.join(' ') + '">' + team.last.map((result) => '<i class="' + ({W: 'won', L: 'lost', T: 'tied'})[result] + '">' + result + '</i>').join('') + '</dd></div></dl></div>').join('') + '</section>';
   function show() {
-    const bar = '<div class="tool-bar"><span class="picks" role="group" aria-label="Which matches">' + MODES.map(([key, name]) => '<button type="button" data-mode="' + key + '" aria-pressed="' + (key === mode) + '">' + name + '</button>').join('') + '</span><span class="tool-actions"><button type="button" class="quiet-button" data-fresh' + (record.asked ? '' : ' disabled') + '>Start over</button></span></div>';
+    const bar = '<div class="tool-bar">' + modeBar(mode) + '<span class="tool-actions"><button type="button" class="quiet-button" data-fresh' + (record.asked ? '' : ' disabled') + '>Start over</button></span></div>';
     if (!now) { body.innerHTML = bar + '<p class="status">' + (found ? 'Not enough matches yet this season.' : 'The season’s matches could not load.') + '</p>'; return; }
     const {game} = now, event = events.get(game.sku), won = winner(game), day = new Date(game.at).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}), name = event ? shortEvent(event.name) : '';
     const match = said && globalThis.solarResearch.asMatch(game, event || {name: game.sku}), list = said && videos?.get?.(game.sku);
@@ -62,7 +73,7 @@ async function open(body, league, season) {
     if (!button) return;
     if (button.dataset.say && !said) { said = button.dataset.say; record = note(record, now.game, said); store(); show(); body.querySelector('[data-next]').focus({preventScroll: true}); }
     else if (button.matches('[data-next]')) { next(); body.querySelector('[data-say]')?.focus({preventScroll: true}); }
-    else if (button.dataset.mode) { if (button.dataset.mode === mode) return; mode = chosen = button.dataset.mode; record = load(league + ':' + mode); next(); }
+    else if (button.dataset.mode) { if (button.dataset.mode === mode) return; if (button.dataset.mode === 'live') { live(body, league, season); return; } mode = chosen = button.dataset.mode; record = load(league + ':' + mode); next(); }
     else if (button.matches('[data-fresh]')) { record = blank(); store(); next(); }
   };
   next();

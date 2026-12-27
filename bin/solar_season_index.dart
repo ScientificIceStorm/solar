@@ -669,7 +669,7 @@ Future<Map<String, Object>> _openSkillLeaderboard(
   };
   final analysis = SolarMatchAnalysis(
     index.values,
-    now: DateTime.now(),
+    now: _ratingNow(),
     conservativeOdds: true,
     openSkill: true,
     eventWeights: {

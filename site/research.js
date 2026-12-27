@@ -318,16 +318,16 @@ async function showPast(holder) {
     const played = rows.filter((row) => row.found), missing = rows.filter((row) => !row.found);
     holder.innerHTML = (played.length ? S.table(played, [
       {key: 'name', label: 'Season', text: true, sort: (row) => rows.indexOf(row), file: (row) => row.name, format: (row) => '<a class="event-link" href="' + escape(teamPath(number, row.id)) + '">' + escape(row.name) + '</a>'},
-      {key: 'record', label: 'Record', sort: (row) => row.found.wins, format: (row) => record(row.found)}, {key: 'share', label: 'Win %', sort: (row) => row.found.share, format: (row) => percent(row.found.share)},
+      {key: 'record', label: 'Record', sort: (row) => row.found.wins, format: (row) => record(row.found)}, ...(played.some((row) => row.place) ? [{key: 'place', label: 'Solar rank', low: true, sort: (row) => row.place, format: (row) => row.place ? '#' + count(row.place) : '—'}] : []), {key: 'share', label: 'Win %', sort: (row) => row.found.share, format: (row) => percent(row.found.share)},
       {key: 'quals', label: 'Qualifications', sort: (row) => row.found.quals.wins, format: (row) => record(row.found.quals)}, {key: 'elims', label: 'Playoffs', sort: (row) => row.found.elims.wins, format: (row) => row.found.elims.matches ? record(row.found.elims) : '—'},
       {key: 'events', label: 'Events', sort: (row) => row.found.events, format: (row) => count(row.found.events)}, {key: 'titles', label: 'Titles', title: 'Tournaments won', sort: (row) => row.found.titles, format: (row) => count(row.found.titles)}, {key: 'streak', label: 'Best streak', sort: (row) => row.found.streak, format: (row) => count(row.found.streak)},
     ], {id: 'past-' + number, sort: 'name'}) : '') + (more ? '<p class="status">Loading ' + escape(more) + '…</p>' : [[missing.filter((row) => row.failed), 'could not load'], [missing.filter((row) => !row.failed), 'has no matches']].filter(([list]) => list.length).map(([list, says]) => '<p class="stat-note">' + list.map((row) => escape(row.name)).join(', ') + ': ' + (says === 'has no matches' ? 'no matches' : says) + '.</p>').join(''));
   };
   for (const season of seasons) {
     draw(season.name);
-    const data = await api('team', {seasonId: season.id, number}).catch(() => null);
+    const [data, ranks] = await Promise.all([api('team', {seasonId: season.id, number}).catch(() => null), C.seasonBoard(season.id)]);
     if (!holder.isConnected) return;
-    rows.push({...season, found: data && pastSummary(data, number), failed: !data});
+    rows.push({...season, found: data && pastSummary(data, number), place: ranks?.get(number)?.rank || null, failed: !data});
   }
   draw();
 }
@@ -653,7 +653,7 @@ function take(data) {
 }
 
 const tabs = [['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['grid', 'Head to head'], ['chain', 'Win chain'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['numbers', 'Numbers'], ['events', 'Event finder'], ['versus', 'Compare events'], ['notebook', 'Notebook'], ['data', 'Downloads']];
-const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, grid: (...all) => globalThis.solarGrid.open(...all), versus: (...all) => globalThis.solarEventCompare.open(...all), chain: (...all) => globalThis.solarChain.open(...all), teams: teamList, ranking, numbers: (...all) => globalThis.solarNumbers.open(...all), events: chooser, notebook, data: (...all) => globalThis.solarDownloads.open(...all)})[tab](body, season, args);
+const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, grid: (...all) => globalThis.solarGrid.open(...all), versus: (...all) => globalThis.solarEventCompare.open(...all), seasons: (...all) => globalThis.solarSeasons.open(...all), chain: (...all) => globalThis.solarChain.open(...all), teams: teamList, ranking, numbers: (...all) => globalThis.solarNumbers.open(...all), events: chooser, notebook, data: (...all) => globalThis.solarDownloads.open(...all)})[tab](body, season, args);
 // The newest event of a team: its record there and how far it got ('' when no playoffs were played).
 function lastEvent(found, number) {
   const all = found?.byTeam.get(number) || [], dated = all.filter((game) => game.at), last = dated.length ? dated.reduce((a, b) => b.at > a.at ? b : a) : null;

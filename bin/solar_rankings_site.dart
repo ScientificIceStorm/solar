@@ -18,6 +18,7 @@ import 'solar_trends.dart';
 part 'solar_season_index.dart';
 part 'solar_publish_data.dart';
 part 'solar_recf.dart';
+part 'solar_archive.dart';
 part 'solar_team_standings.dart';
 
 const _defaultPort = 8787;
@@ -541,6 +542,8 @@ Future<void> main(List<String> arguments) async {
     ..addOption('host', defaultsTo: '127.0.0.1')
     ..addOption('port', defaultsTo: '$_defaultPort')
     ..addOption('publish-dir', help: 'Build public data snapshots and exit')
+    ..addOption('archive-season', help: 'With --publish-dir: only this finished season, from --archive-from')
+    ..addOption('archive-from', help: 'Folder with the kept results of that season')
     ..addOption('refresh-minutes', defaultsTo: '18', help: 'Time budget for the season refresh')
     ..addFlag('help', abbr: 'h', negatable: false);
 
@@ -563,7 +566,11 @@ Future<void> main(List<String> arguments) async {
   if (results['publish-dir'] case final String path) {
     try {
       final minutes = int.parse(results['refresh-minutes'] as String);
-      await _publishSolarData(api, Directory(path), Duration(minutes: minutes));
+      if (results['archive-season'] case final String season) {
+        await _publishArchive(api, Directory(path), int.parse(season), Directory(results['archive-from'] as String));
+      } else {
+        await _publishSolarData(api, Directory(path), Duration(minutes: minutes));
+      }
     } finally {
       api.close();
     }
