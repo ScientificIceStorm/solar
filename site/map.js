@@ -260,9 +260,24 @@
     map.getCanvas().style.cursor = id === undefined ? '' : 'pointer';
   }
 
+  // The map follows the light and dark pages.
+  const isDark = () => document.documentElement.dataset.theme === 'dark';
+  const basemap = () => isDark() ? {theme: 'faded', lightPreset: 'night', colorWater: '#17253c', colorLand: '#7c8ba3', colorGreenspace: '#72879a'} :
+    {theme: 'faded', lightPreset: 'day', colorWater: '#bdd5ed', colorLand: '#f3f1ea', colorGreenspace: '#e0ebe2'};
+  const fog = () => ({...(isDark() ? {color: '#1a2536', 'high-color': '#22385c'} : {color: '#cfe0f6', 'high-color': '#8fb4e6'}), 'horizon-blend': .008, 'space-color': 'rgba(0,0,0,0)', 'star-intensity': 0});
+  const markerColor = () => isDark() ? '#4c86bd' : '#276390';
+  function follow(target) {
+    const apply = () => {
+      for (const [name, value] of Object.entries(basemap())) target.setConfigProperty('basemap', name, value);
+      target.setFog(fog());
+      for (const id of ['event-clusters', 'event-points']) target.setPaintProperty(id, 'circle-color', markerColor());
+    };
+    let shown = isDark();
+    new MutationObserver(() => { if (shown !== isDark()) { shown = isDark(); apply(); } }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  }
+
   function addLayers(target) {
-    target.setFog({color: '#cfe0f6', 'high-color': '#8fb4e6', 'horizon-blend': .008,
-      'space-color': 'rgba(0,0,0,0)', 'star-intensity': 0});
+    target.setFog(fog());
     target.addSource('terrain', {type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1',
       tileSize: 512, maxzoom: 14});
     target.setTerrain({source: 'terrain', exaggeration: 1.3});
@@ -271,7 +286,7 @@
     // No slot: the markers draw above the basemap, including its place names.
     const circle = (id, clustered, radius) => target.addLayer({id, type: 'circle', source: 'events',
       filter: clustered ? ['has', 'point_count'] : ['!', ['has', 'point_count']],
-      paint: {'circle-color': '#276390', 'circle-radius': radius, 'circle-stroke-width': 1.5,
+      paint: {'circle-color': markerColor(), 'circle-radius': radius, 'circle-stroke-width': 1.5,
         'circle-stroke-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#142643', '#ffffff'],
         'circle-emissive-strength': 1}});
     circle('event-clusters', true, ['step', ['get', 'point_count'], 13, 10, 17, 50, 21, 150, 26]);
@@ -297,8 +312,7 @@
       try {
         target = new window.mapboxgl.Map({
           accessToken: token, container, style: 'mapbox://styles/mapbox/standard', projection: 'globe',
-          config: {basemap: {theme: 'faded', lightPreset: 'day', showPointOfInterestLabels: false,
-            showTransitLabels: false, colorWater: '#bdd5ed', colorGreenspace: '#e0ebe2'}},
+          config: {basemap: {...basemap(), showPointOfInterestLabels: false, showTransitLabels: false}},
           center, zoom: startZoom(), minZoom: .5, maxZoom: 18, maxPitch: 70, attributionControl: false,
           // On touch screens one finger scrolls the page and two fingers move the map.
           cooperativeGestures: matchMedia('(pointer: coarse)').matches,
@@ -321,6 +335,7 @@
         ready = true;
         try {
           addLayers(target);
+          follow(target);
         } catch (error) {
           fail(error);
           return;
