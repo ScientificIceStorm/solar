@@ -13,7 +13,8 @@ const groupsOf = (league) => [
   ['Calculators', [['score', 'Match calculator'], league === 'ftc' ? ['advance', 'Advancement points'] : ['skills', league === 'recf' ? 'Solo calculator' : 'Skills calculator'], ['points', 'Points and times'], ['gears', 'Gear ratios']]],
   ['Event day', [['timer', 'Timer'], ['board', 'Match plans'], ['checklist', 'Checklists'], ['batteries', 'Batteries'], ['ports', 'Port map']]],
   ['Practice', [['path', 'Autonomous planner'], ['practice', 'Practice log'], ['cycles', 'Cycle timer'], ['run', 'Run planner'], ['scrimmage', 'Scrimmage'], ['interview', 'Interview'], ['count', 'Quick score'], ['calls', 'Who wins?'], ['draft', 'Alliance picks']]],
-  ['Research', globalThis.solarResearch?.tabs || []],
+  // Only VEX has seasons before this one.
+  ['Research', (globalThis.solarResearch?.tabs || []).filter(([key]) => key !== 'seasons' || league === 'vex')],
 ];
 const tabsOf = (league) => groupsOf(league).flatMap(([, tools]) => tools);
 const step = (key, value, most, label) => '<span class="stepper"><button type="button" data-step="' + key + '" data-by="-1" aria-label="Less: ' + escape(label) + '"' + (value > 0 ? '' : ' disabled') + '>−</button><output>' + value + '</output>' +

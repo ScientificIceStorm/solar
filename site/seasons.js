@@ -1,7 +1,7 @@
 // Tools, Research, Season to season: where last year's best teams are now, and who rose or fell the most. Only
 // seasons whose every match Solar has can be chosen.
 globalThis.solarSeasons = (() => {
-const S = globalThis.solarStats, C = globalThis.solarScouting, BANDS = [[1, 10], [11, 50], [51, 100], [101, 250], [251, 500], [501, 1000]], LEAST = 5;
+const S = globalThis.solarStats, P = S.plots, C = globalThis.solarScouting, BANDS = [[1, 10], [11, 50], [51, 100], [101, 250], [251, 500], [501, 1000]], LEAST = 5;
 const count = (value) => Number(value || 0).toLocaleString('en-US'), homeOf = (row) => row?.eventRegion || row?.region || '';
 const shortSeason = (name) => (/(\d{4})\D+\d{2}(\d{2})/.exec(name) || []).slice(1).join('–') || name, gameOf = (name) => shortSeason(name) + (/:\s*(.+)$/.exec(name)?.[1] ? ' ' + /:\s*(.+)$/.exec(name)[1].trim() : '');
 // Every team ranked in both seasons with at least a few matches in each: {number, now, then, change}, change being
@@ -18,6 +18,15 @@ function bands(rows) {
     const all = rows.filter((row) => row.then.rank >= from && row.then.rank <= to), still = all.filter((row) => row.now);
     return {from, to, teams: all.length, still: still.length, middle: still.length ? Math.round(S.median(still.map((row) => row.now.rank))) : null, top: still.filter((row) => row.now.rank <= 100).length};
   }).filter((row) => row.teams);
+}
+// Every team of both seasons as a dot: its Solar score then across, now up.
+function scatter(rows, year, own) {
+  const list = rows.filter((row) => row.now && Number.isFinite(row.now.score) && Number.isFinite(row.then.score)).sort((a, b) => Math.min(a.now.rank, a.then.rank) - Math.min(b.now.rank, b.then.rank)).slice(0, 2500);
+  if (list.length < 20) return '';
+  const dot = (row) => ({x: row.then.score, y: row.now.score, tip: row.number + (row.now.teamName ? ' · ' + row.now.teamName : '') + '\n' + year + ': ' + C.one(row.then.score) + ', #' + count(row.then.rank) + '\nNow: ' + C.one(row.now.score) + ', #' + count(row.now.rank)}), mine = list.filter((row) => row.number === own);
+  const axis = {min: 0, max: 100, ticks: [0, 25, 50, 75, 100].map((at) => [at, String(at)])};
+  return P.figure({height: 440, label: 'Solar score now against ' + year, x: {...axis, title: 'Solar score in ' + year}, y: {min: 0, max: 100, unit: 'Solar score now'}, key: [['dot', 'One team'], ['stroke dotted-key', 'Same score as then'], ...(mine.length ? [['dot sun', own]] : [])], note: count(list.length) + ' teams.',
+    layers: [{type: 'line', tone: 'dotted', points: [[0, 0], [100, 100]]}, {type: 'dots', size: list.length > 600 ? 2 : 2.8, data: list.filter((row) => row.number !== own).map((row) => ({...dot(row), tone: 'main'}))}, ...(mine.length ? [{type: 'dots', size: 5.5, data: mine.map((row) => ({...dot(row), tone: 'sun'}))}] : [])]});
 }
 const VIEWS = [['now', 'Best now'], ['then', 'Best then'], ['rose', 'Rose most'], ['fell', 'Fell most'], ['new', 'New this season']];
 const state = {than: '', region: '', view: 'now'};
@@ -56,6 +65,7 @@ async function open(body, season) {
         ...(state.view === 'new' ? [] : [{key: 'past', label: 'Record then', sort: (row) => row.then?.skill?.matches ? row.then.skill.wins / row.then.skill.matches : null, format: (row) => row.then?.skill?.matches ? C.record({wins: row.then.skill.wins, losses: row.then.skill.losses, ties: row.then.skill.draws}) : '—'}]),
         {key: 'region', label: 'Region', text: true, sort: (row) => homeOf(row.now || row.then) || null, format: (row) => escape(homeOf(row.now || row.then) || '—')},
       ], {id: 'season-pairs', sort, down, limit: 25, rowAttributes: (row) => row.number === own ? 'class="own"' : ''}) +
+      C.block('Then and now', '', scatter(both, year, own)) +
       (state.region ? '' : C.block('Where the best of ' + year + ' are now', 'A number stays with its club, so the students can be different.', S.table(bands(all), [
         {key: 'from', label: 'Place then', text: true, format: (row) => '#' + row.from + ' to ' + count(row.to)},
         {key: 'still', label: 'Still playing', sort: (row) => row.still / row.teams, format: (row) => Math.round(100 * row.still / row.teams) + '%'},

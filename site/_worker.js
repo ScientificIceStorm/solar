@@ -746,6 +746,33 @@ export default {
   },
 };
 
+// An event as a table a spreadsheet can read by itself: /api/sheet/standings.csv?sku=…&division=…, and matches.csv.
+// A text that begins like a formula gets a quote before it, so that no cell runs anything.
+const cell = (value) => { const text = typeof value === 'number' ? String(Math.round(value * 100) / 100) : String(value ?? '').replace(/^(?=[=@+\-\t\r])/, "'"); return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text; };
+const SHORT_ROUNDS = {qualification: 'Q', practice: 'P', round128: 'R128 ', round64: 'R64 ', round32: 'R32 ', round16: 'R16 ', quarterfinals: 'QF ', semifinals: 'SF ', finals: 'F '};
+function sheetRows(kind, data) {
+  if (kind === 'standings') return [['Rank', 'Team', 'Wins', 'Losses', 'Ties', 'WP', 'AP', 'SP', 'High score', 'Average score', 'OPR', 'DPR', 'CCWM', 'OpenSkill'],
+    ...(data.standings || []).filter((row) => row.team?.number).map((row) => [row.rank, row.team.number, row.wins, row.losses, row.ties, row.wp, row.ap, row.sp, row.highScore, row.averagePoints, row.opr, row.dpr, row.ccwm, row.skill?.rating])];
+  const matches = data.matches || [], side = (match, color) => match.alliances?.find((entry) => entry.color?.toLowerCase() === color), size = Math.max(2, ...matches.flatMap((match) => (match.alliances || []).map((entry) => entry.teams?.length || 0)));
+  const seats = (name) => Array.from({length: size}, (_, at) => name + ' ' + (at + 1));
+  return [['Match', 'Scheduled (UTC)', 'Field', ...seats('Red'), ...seats('Blue'), 'Red score', 'Blue score', 'Winner'], ...matches.map((match) => {
+    const red = side(match, 'red'), blue = side(match, 'blue'), teams = (entry) => Array.from({length: size}, (_, at) => entry?.teams?.[at]?.number), single = match.round === 'qualification' || match.round === 'practice';
+    return [(SHORT_ROUNDS[match.round] ?? 'M ') + (single ? '' : (match.instance || 1) + '-') + match.matchNumber, String(match.scheduled || '').slice(0, 16).replace('T', ' '), match.field, ...teams(red), ...teams(blue),
+      ...(match.completed ? [red?.score, blue?.score, red?.score === blue?.score ? 'tie' : red?.score > blue?.score ? 'red' : 'blue'] : ['', '', ''])];
+  })];
+}
+async function sheet(url, env, ctx) {
+  const kind = /^\/api\/sheet\/(standings|matches)\.csv$/.exec(url.pathname)?.[1], sku = url.searchParams.get('sku') || '', division = url.searchParams.get('division') || '';
+  if (!kind || !/^[A-Z0-9-]{5,40}$/i.test(sku) || !/^\d{0,6}$/.test(division)) return error('Unknown table.', 404);
+  const ask = new URL('/api/event', url);
+  ask.searchParams.set('sku', sku.toUpperCase());
+  if (division) ask.searchParams.set('division', division);
+  const answer = await route(new Request(ask), env, ctx);
+  if (!answer.ok) return answer;
+  const text = sheetRows(kind, await answer.json()).map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+  return new Response(text, {headers: {'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'public, max-age=60', 'Access-Control-Allow-Origin': '*'}});
+}
+
 async function route(request, env, ctx) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/')) {
@@ -780,6 +807,7 @@ async function route(request, env, ctx) {
       {headers: {'Cache-Control': 'no-store'}});
   }
   if (url.pathname === '/api/live') return liveVideos(request, env, ctx, url);
+  if (url.pathname.startsWith('/api/sheet/')) return sheet(url, env, ctx);
   const keys = routes[url.pathname];
   if (!keys) return error('Unknown API route.', 404);
   if (url.search.length > 300) return error('Invalid filters.', 400);

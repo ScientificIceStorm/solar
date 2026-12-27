@@ -855,3 +855,7 @@ dialog[open]::backdrop{opacity:1}
 .path-spots b{grid-column:1/-1;font-size:20px;font-weight:600}
 .path-spots span,.path-spots small{color:var(--s-muted);font-size:14.5px}
 @media(max-width:1000px){.my-next .my-days{text-align:left}}
+.sheet-links{display:grid;gap:14px;margin:20px 0 0;padding:0;list-style:none}
+.sheet-links li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px}
+.sheet-links b{grid-column:1/-1;font-weight:600}
+.sheet-links code{padding:12px 16px;border-radius:14px;background:var(--s-chip);font:500 13px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}

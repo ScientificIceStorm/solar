@@ -612,8 +612,9 @@ function weekName(start) {
 // Weeks run Monday to Sunday in UTC. Undated events count as upcoming.
 function groupEvents(events) {
   const now = weekStart(new Date());
-  const groups = {current: [], ongoing: [], upcoming: [], archived: []};
-  for (const event of events) {
+  const groups = {current: [], ongoing: [], upcoming: [], archived: []}, off = (event) => /cancell?ed/i.test(event.name);
+  // Canceled events go last in their week.
+  for (const event of [...events].sort((a, b) => off(a) - off(b))) {
     const start = weekStart(event.start);
     const key = start === null || start > now ? 'upcoming' : start === now ? 'current' :
       weekStart(event.end) >= now ? 'ongoing' : 'archived';
@@ -952,6 +953,10 @@ async function shareLink(button, url = location.href, title = document.title) {
   await navigator.clipboard.writeText(url).then(() => say('Link copied'), () => say('Could not copy'));
 }
 document.addEventListener('click', (event) => { const button = event.target.closest('[data-share]'); if (button) shareLink(button); });
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-copy-text]');
+  if (button) navigator.clipboard.writeText(button.dataset.copyText).then(() => { button.textContent = 'Copied'; }, () => { button.textContent = 'Could not copy'; }).then(() => setTimeout(() => { button.textContent = 'Copy'; }, 1800));
+});
 function rememberSection(key) {
   history.replaceState(history.state, '', location.pathname + location.search + '#' + key);
   routed = location.href;
@@ -2293,6 +2298,9 @@ function eventInformation(event, information, loading, selected) {
   if (webcasts.length && !sections.some(({title}) => title === 'Webcast')) {
     items.push({name:'Webcast', html:'<h2>Webcast</h2>' + webcasts.join(' · ')});
   }
+  const divisions = event.divisions?.length > 1 ? event.divisions : [null], tables = divisions.flatMap((division) => [['standings', 'Standings'], ['matches', 'Matches']].map(([key, name]) => ({name: name + (division ? ', ' + division.name : ''),
+    formula: '=IMPORTDATA("' + location.origin + '/api/sheet/' + key + '.csv?sku=' + event.sku + (division ? '&division=' + division.id : '') + '")'})));
+  items.push({name:'Live spreadsheet', html:'<h2>Live spreadsheet</h2><p>Paste one into a cell in Google Sheets. Google refreshes it about once an hour.</p><ul class="sheet-links">' + tables.map(({name, formula}) => '<li><b>' + escape(name) + '</b><code>' + escape(formula) + '</code><button type="button" class="quiet-button" data-copy-text="' + escape(formula) + '">Copy</button></li>').join('') + '</ul>'});
   const index = selected < items.length ? selected : 0;
   return '<div class="split-layout info-layout"><aside class="jump-list info-nav" aria-label="Event information sections"><div>' +
     items.map(({name}, i) => '<button type="button" data-info-section="' + i + '"' +
