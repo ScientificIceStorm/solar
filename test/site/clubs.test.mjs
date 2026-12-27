@@ -23,3 +23,9 @@ test('a club counts all its teams and is ranked by its two best', () => {
   // The name most of its teams carry; teams without one do not count.
   assert.equal(C.nameOf([{organization: 'Troy'}, {}, {organization: 'Troy'}, {organization: 'Troy High'}]), 'Troy');
 });
+test('the search knows clubs and regions', () => {
+  const board = new Map([team('98601A', 9, 80, {organization: 'Troy High', eventRegion: 'California - Region 4', country: 'United States'}), team('98601Y', 1, 96, {organization: 'Troy High', eventRegion: 'California - Region 4', country: 'United States'})].map((row) => [row.teamNumber, row]));
+  const found = (text) => [...C.find(text, board, 204)].map((row) => row.href);
+  assert.deepEqual(['98601', 'club 98601', 'troy', '986', 'united'].map((text) => found(text).join()), ['/#insights/clubs/98601', '/#insights/clubs/98601', '/#insights/clubs/98601', '', '/#insights/regions/United%20States']);
+  assert.deepEqual(found('california'), ['/#insights/regions/California%20-%20Region%204']);
+});

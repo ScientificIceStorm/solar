@@ -59,7 +59,7 @@ function tab(root, state) {
     root.querySelector('.count').textContent = count(rows.length) + ' clubs';
     root.querySelector('[data-clubs]').innerHTML = rows.length ? S.table(rows, [
       {key: 'place', label: '', className: 'rank', sort: (row) => order.get(row.club), format: (row) => String(order.get(row.club))},
-      {key: 'club', label: 'Club', text: true, format: (row) => link(row.club) + (row.name === row.club ? '' : '<small>' + escape(row.name) + '</small>')},
+      {key: 'club', label: 'Club', text: true, className: 'stat-team', format: (row) => link(row.club) + (row.name === row.club ? '' : '<small>' + escape(row.name) + '</small>')},
       {key: 'two', label: 'Best two', title: 'Average Solar score of its two best teams', format: (row) => C.one(row.two)}, {key: 'teams', label: 'Teams', format: (row) => count(row.teams)},
       {key: 'top', label: 'In top 500', format: (row) => row.top ? count(row.top) : '—'}, {key: 'record', label: 'Record', sort: (row) => row.wins + row.losses ? row.wins / (row.wins + row.losses) : null, format: recordOf},
       {key: 'titles', label: 'Titles', title: 'Tournament wins by its teams', format: (row) => row.titles ? count(row.titles) : '—'}, ...(all.some((row) => row.awards) ? [{key: 'awards', label: 'Awards', format: (row) => row.awards ? count(row.awards) : '—'}] : []),
@@ -130,5 +130,16 @@ function teamLine(number, season, board) {
   const others = [...board.values()].filter((row) => clubOf(row.teamNumber) === club && row.teamNumber !== number && row.skill?.matches > 0).sort(byRank);
   return others.length ? '<p class="club-line"><a class="text-link" href="/#insights/clubs/' + club + '">Club ' + club + '</a>' + others.slice(0, 8).map((row) => teamLink(row.teamNumber, season) + (row.rank ? ' <small>#' + count(row.rank) + '</small>' : '')).map((text) => '<span>' + text + '</span>').join('') + (others.length > 8 ? '<small>+' + (others.length - 8) + '</small>' : '') + '</p>' : '';
 }
-return {tab, region, teamLine, clubs, clubOf, totals, link, regionLink, nameOf};
+// In the search: a club by its number or school, a region by its name.
+function find(text, board, season) {
+  if (!board || text.length < 2) return [];
+  const word = text.replace(/^club\s+/, ''), club = isFtc(season) ? [] : [...clubs(board)].map(([number, list]) => ({number, name: nameOf(list), list}))
+    .filter((row) => row.number === word || word.length > 3 && !/^\d+$/.test(word) && row.name.toLowerCase().includes(word))
+    .sort((a, b) => (b.number === word) - (a.number === word) || (a.list[0].rank || Infinity) - (b.list[0].rank || Infinity)).slice(0, 2);
+  const regions = new Set();
+  if (text.length > 3) for (const row of board.values()) if (row.skill?.matches > 0) for (const name of [row.eventRegion || row.region, row.country]) if (name && name.toLowerCase().includes(text)) regions.add(name);
+  return [...club.map((row) => ({href: '/#insights/clubs/' + row.number, label: '', name: 'Club ' + row.number, note: row.name === row.number ? row.list.length + ' teams' : row.name, kind: 'page'})),
+    ...[...regions].sort((a, b) => a.toLowerCase().startsWith(text) === b.toLowerCase().startsWith(text) ? a.localeCompare(b) : a.toLowerCase().startsWith(text) ? -1 : 1).slice(0, 2).map((name) => ({href: '/#insights/regions/' + encodeURIComponent(name), label: '', name, note: 'Region', kind: 'page'}))];
+}
+return {tab, region, find, teamLine, clubs, clubOf, totals, link, regionLink, nameOf};
 })();
