@@ -1316,6 +1316,7 @@ document.addEventListener('click', (event) => {
     const fresh = holder.firstElementChild;
     list.replaceWith(fresh);
     markAnalyses(fresh);
+    if (fresh.parentElement) solarMatchFind.apply(fresh.parentElement);
     if (calm.matches) return;
     // Every row on the screen glides to its new place.
     fresh.querySelectorAll('tr[data-match], .match-round > summary').forEach((row) => {
@@ -2093,7 +2094,7 @@ function renderEvent(data, loadExtras) {
       section === 'roster' ? renderRoster() :
       section === 'standings' ? standingsTable() :
       section === 'matches' ? (webcastLinks.length ?
-        '<div class="event-webcasts">' + webcastLinks.join('') + '</div>' : '') + (matches.length > 1 ? orderControl() : '') +
+        '<div class="event-webcasts">' + webcastLinks.join('') + '</div>' : '') + (matches.length > 1 ? solarMatchFind.bar(event.sku, over() ? null : solarMatchFind.upNext(matches), orderControl()) : '') +
         matchTable(matchRows, event.seasonId, true, undefined, {fold: event.sku, longitude: Number(event.location?.longitude ?? NaN)}) : bracket(matches, event.seasonId);
     const waiting = data.partial && ['standings', 'matches', 'bracket'].includes(section);
     // Until the full results arrive, an empty list means "not loaded", not "nothing posted".
@@ -2110,7 +2111,13 @@ function renderEvent(data, loadExtras) {
       (waiting && empty ? (data.stalled ? '' : skeletonTable(['', '', '', '', ''], 6)) : html)) + agenda + '</div>';
     // Nothing new: whatever is open or scrolled on the page stays as it is.
     if (!animate && section !== 'bracket' && content.dataset.drawn === section && drawn === page) return;
+    const typing = content.querySelector('.match-bar input') === document.activeElement && document.activeElement?.selectionStart;
     content.innerHTML = drawn = page;
+    if (section === 'matches') {
+      solarMatchFind.wire(content, event.sku, matches, (number) => board?.get(number)?.teamName);
+      // New results while somebody is typing: they go on where they were.
+      if (Number.isInteger(typing)) { const input = content.querySelector('.match-bar input'); input?.focus({preventScroll: true}); input?.setSelectionRange(typing, typing); }
+    }
     content.dataset.drawn = section;
     if (section === 'information') wireListGlide(content);
     markAnalyses(content);

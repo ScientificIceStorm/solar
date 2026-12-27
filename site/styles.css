@@ -678,6 +678,13 @@ dialog[open]::backdrop{opacity:1}
 .match-order button{position:relative;z-index:1;padding:8px 15px;border:0;border-radius:999px;background:none;color:var(--s-muted);font-size:14px;font-weight:600;transition:background-color .25s,color .25s}
 .match-order button:hover{color:var(--s-ink)}
 .match-order button[aria-pressed=true]{background:var(--s-chip);color:var(--s-ink)}
+.match-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.match-bar .search-field{flex:0 1 320px;margin-right:auto}
+.match-bar .match-order{margin:0}
+.match-tables :is(tr,.match-round)[hidden]{display:none}
+.match-row.found{animation:found-row 2.4s var(--s-ease)}
+@keyframes found-row{0%,55%{background:var(--s-chip)}}
+@media(max-width:640px){.match-bar .search-field{flex:1 0 100%}.match-bar .match-order{margin-left:auto}}
 
 /* ---- Your dashboard ---- */
 .my-page .stats-page{display:block}
