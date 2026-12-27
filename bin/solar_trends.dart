@@ -40,7 +40,7 @@ Map<String, Map<String, Object?>> solarTrends({
       if (row['completed'] == true) ?_Played.from(row, byId),
   ];
   // In the order they were played, each match gets its chance before its result is learned from.
-  final form = SolarForm();
+  final form = SolarForm(sure: SolarForm.sureOf(season));
   // What each team added after each of its events, in the order it finished them.
   final progress = <String, Map<int, (int, double)>>{};
   // Days since 1970, with the usual score at the end of each.
@@ -626,6 +626,14 @@ List<int> _histogram(List<int> sorted, int step) {
 /// matches before Nov 14, 2026. On the 18,150 after it the favorite won 72% of the time (62% with
 /// OpenSkill), and every step from 50% to 90% came true within 3 points.
 class SolarForm {
+  SolarForm({this.sure = 1});
+
+  /// How much surer a lead makes the chance than in VEX. Without it FTC's favorites won far more often
+  /// than predicted. 1.5 fitted the 8,420 matches before Dec 1, 2026 best, and on the 9,064 after it
+  /// every step came true within 3 points.
+  final double sure;
+  static double sureOf(int season) => season ~/ 10000 == 70 ? 1.5 : 1;
+
   static const _start = -.21, _unsure = .1, _aging = .14 / 30, _noise = .35, _base = .75;
   static const _limit = 1.3, _steep = 3.06, _most = .95;
 
@@ -656,7 +664,7 @@ class SolarForm {
       final own = forms(red), other = forms(blue);
       final lead = _value(own) - _value(other);
       if (known) {
-        final x = _steep * lead / math.sqrt(1 + _doubt(own) + _doubt(other));
+        final x = _steep * sure * lead / math.sqrt(1 + _doubt(own) + _doubt(other));
         chance = (1 / (1 + math.exp(-x))).clamp(1 - _most, _most);
       }
       final usual = _usual;
@@ -687,6 +695,7 @@ class SolarForm {
   /// strength in thousandths when [strengths] has it.
   Map<String, Object?> toJson([Map<String, double> strengths = const {}]) => {
     'usual': _round(_usual),
+    if (sure != 1) 'sure': sure,
     'teams': {
       for (final team in _teams.keys.toList()..sort())
         team: [

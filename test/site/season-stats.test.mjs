@@ -194,6 +194,12 @@ test('a table file quotes commas and never lets a cell run as a formula', () => 
     'Team,Name\r\n1A,"Gears, Inc ""B"""\r\n2B,\'=1+1\r\n3C,\'-Synt4x\r\n4D,-2.1\r\n5E,+3%\r\n6F,-2.1\r\n');
 });
 
+test('a season file can say that a lead decides more, as in FTC', () => {
+  const teams = {1: [150, 40, 495000], 2: [100, 40, 495000], 3: [-50, 40, 495000], 4: [0, 40, 495000]}, chance = (file) => { const form = S.openForm(file), side = (...names) => names.map((name) => S.formOf(form.teams, name, 495000 * 36e5)); return S.winChance(side('1', '2'), side('3', '4')); };
+  const plain = chance({usual: 60, teams}), surer = chance({usual: 60, sure: 1.5, teams}), odds = (value) => Math.log(value / (1 - value));
+  assert.ok(plain > .5 && Math.abs(odds(surer) - 1.5 * odds(plain)) < 1e-9);
+});
+
 test('a countdown reads like a person would say it', () => {
   page.solarScouting = {}; page.solarTools = {};
   vm.runInContext(readFileSync(new URL('../../site/matchday.js', import.meta.url), 'utf8'), page);

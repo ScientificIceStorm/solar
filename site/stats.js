@@ -359,7 +359,7 @@ const honest = (z) => .095 + .81 * normal(.88 * z);
 const FORM = {start: -.21, unsure: .1, aging: .14 / 30, noise: .35, base: .75, limit: 1.3, steep: 3.06, most: .95, strong: .904, mixed: 2.064, unknown: -.25};
 const HOUR = 36e5, DAY = 864e5;
 function openForm(file) {
-  return {usual: file.usual, teams: new Map(Object.entries(file.teams).map(([number, [value, doubt, hour, strength]]) => [number, {value: value / 1000, doubt: doubt / 1000, at: hour * HOUR, ...(Number.isFinite(strength) ? {strength: strength / 1000} : {})}]))};
+  return {usual: file.usual, teams: new Map(Object.entries(file.teams).map(([number, [value, doubt, hour, strength]]) => [number, {value: value / 1000, doubt: doubt / 1000, at: hour * HOUR, ...(Number.isFinite(strength) ? {strength: strength / 1000} : {}), ...(file.sure > 0 ? {sure: file.sure} : {})}]))};
 }
 // Match id → red's chance before it, or null when nobody could tell.
 function openOdds(file) {
@@ -372,7 +372,7 @@ function formOf(teams, number, now) {
   const team = teams.get(number);
   if (!team) return {value: FORM.start, doubt: FORM.unsure, at: now, fresh: true};
   const days = (now - team.at) / DAY;
-  return {value: team.value, doubt: days > 1 ? Math.min(FORM.unsure, team.doubt + FORM.aging * Math.min(days, 60)) : team.doubt, at: now, ...(team.strength === undefined ? {} : {strength: team.strength})};
+  return {value: team.value, doubt: days > 1 ? Math.min(FORM.unsure, team.doubt + FORM.aging * Math.min(days, 60)) : team.doubt, at: now, ...(team.strength === undefined ? {} : {strength: team.strength}), ...(team.sure ? {sure: team.sure} : {})};
 }
 // What a team is worth in a match, on the scale of [value]: that and its season-long strength together.
 const powerOf = (team) => Number.isFinite(team.strength) || team.fresh ? (FORM.mixed * team.value + FORM.strong * (team.strength ?? FORM.unknown)) / FORM.steep : team.value;
@@ -383,7 +383,9 @@ function formChance(own, other) {
   // Older season files have no strengths; a team new to the season gets a typical newcomer's.
   const known = [...own, ...other].some((team) => Number.isFinite(team.strength));
   const strength = (side) => sum(side.map((team) => team.strength ?? (team.fresh ? FORM.unknown : 0)));
-  const odds = known ? FORM.mixed * lead + FORM.strong * (strength(own) - strength(other)) : FORM.steep * lead;
+  // In some competitions the same lead decides more matches (SolarForm.sure).
+  const sure = [...own, ...other].find((team) => team.sure)?.sure ?? 1;
+  const odds = known ? FORM.mixed * sure * lead + FORM.strong * (strength(own) - strength(other)) : FORM.steep * sure * lead;
   return Math.max(1 - FORM.most, Math.min(FORM.most, 1 / (1 + Math.exp(-odds))));
 }
 // Gives every match its chance: from the season's file when it was already counted there, otherwise
@@ -407,7 +409,7 @@ function setChances(matches, known) {
     if (!done) continue;
     for (const [entry, form] of [[red, own], [blue, other]]) {
       const miss = Math.max(-FORM.limit, Math.min(FORM.limit, entry.score / known.form.usual - FORM.base - totalOf(form, 'value'))), spread = totalOf(form, 'doubt') + FORM.noise;
-      numbers(entry).forEach((number, index) => { const {value, doubt, strength} = form[index], share = doubt / spread; teams.set(number, {...(strength === undefined ? {} : {strength}), value: value + share * miss, doubt: doubt * (1 - share), at: time}); });
+      numbers(entry).forEach((number, index) => { const {value, doubt, strength, sure} = form[index], share = doubt / spread; teams.set(number, {...(strength === undefined ? {} : {strength}), ...(sure ? {sure} : {}), value: value + share * miss, doubt: doubt * (1 - share), at: time}); });
     }
   }
 }

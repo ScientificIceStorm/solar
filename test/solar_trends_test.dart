@@ -121,6 +121,27 @@ void main() {
     expect(calibration.fold<int>(0, (sum, row) => sum + (row['matches'] as int)), 1);
   });
 
+  test('the same lead decides more matches in FTC', () {
+    int second(int season) {
+      final built = solarTrends(
+        season: season,
+        events: [event],
+        rows: [
+          _row(1, ['1A', '2A'], 60, 40, ['3A', '4A']),
+          _row(2, ['1A', '2A'], 60, 40, ['3A', '4A']),
+        ],
+        board: const [],
+        autoPoints: const {},
+        now: _start.add(const Duration(days: 2)),
+      );
+      expect((built['form'] as Map)['sure'], season == 204 ? isNull : 1.5);
+      return (built['odds']!['red'] as List).cast<int>()[3];
+    }
+
+    expect(second(204), greaterThan(50));
+    expect(second(702026), greaterThan(second(204)));
+  });
+
   test('keeps what a team added after each of its events', () {
     final progress = result['progress']!;
     expect(progress['events'], [7]);
