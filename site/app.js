@@ -1630,6 +1630,21 @@ async function loadDetail(kind, code) {
   }
 }
 
+// A team's season from Solar's own files, which are here long before the live results: null without any matches.
+async function savedTeam(code, season) {
+  const [found, board, calendar] = await Promise.all([solarResearch.games(season), solarScouting.seasonBoard(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]);
+  const row = board?.get(code.toUpperCase()), games = found?.byTeam.get(code.toUpperCase());
+  if (!row || !games?.length || !calendar?.length) return null;
+  const known = new Map(calendar.map((event) => [event.sku, event])), events = new Map();
+  const matches = games.filter((game) => known.has(game.sku)).map((game) => {
+    const event = known.get(game.sku), match = solarResearch.asMatch(game, event);
+    events.set(event.id, event);
+    for (const side of match.alliances) for (const team of side.teams) team.id = board.get(team.number)?.teamId ?? team.number;
+    return {...match, event, matchNumber: Number(/(\d+)$/.exec(game.name)?.[1]) || 0, instance: Number(/(\d+)-\d+$/.exec(game.name)?.[1]) || 1};
+  });
+  return matches.length ? {team: {id: row.teamId, number: row.teamNumber, teamName: row.teamName, organization: row.organization, grade: row.gradeLevel, location: {city: row.city, region: row.region, country: row.country}}, events: [...events.values()], matches, skill: row.skill} : null;
+}
+
 async function loadTeamDetail(code, season, id) {
   const query = {seasonId: season, number: code};
   const upcomingRequest = recentApi('team', {...query, upcoming: 1}).then(
@@ -1640,8 +1655,17 @@ async function loadTeamDetail(code, season, id) {
   let rankingRequest;
   let awpRequest;
   let failed = false;
+  let saved, drawn;
   const show = (data, partial = false) => {
     if (id !== detailId) return;
+    // Live results that are not all here yet never take away what is on screen.
+    if (saved && partial && (data.matches || []).length < saved.matches.length) {
+      if (drawn === saved) return;
+      data = saved;
+    }
+    drawn = data;
+    // Drawing again keeps the place on the page.
+    if (saved && data !== saved) { ui.detail.style.minHeight = ui.detail.offsetHeight + 'px'; setTimeout(() => { ui.detail.style.minHeight = ''; }, 2500); }
     renderTeam(data, season, {partial, failed});
     const schedule = $('teamUpcomingList');
     upcomingRequest.then((events) => {
@@ -1704,7 +1728,7 @@ async function loadTeamDetail(code, season, id) {
   const loadSummary = () => {
     if (complete || id !== detailId) return;
     summaryRequest ||= recentApi('team', {...query, summary: 1}, 10).then((data) => {
-      if (!complete && data.team) {
+      if (!complete && !saved && data.team) {
         identity = data;
         show(data, true);
       }
@@ -1712,6 +1736,14 @@ async function loadTeamDetail(code, season, id) {
     return summaryRequest;
   };
   void loadSummary();
+  setTimeout(() => {
+    if (complete || id !== detailId) return;
+    savedTeam(code, season).catch(() => null).then((found) => {
+      if (complete || !found || id !== detailId) return;
+      saved = identity = found;
+      show(found, true);
+    });
+  }, 350);
   try {
     const data = await recentApi('team', query);
     complete = true;
@@ -1721,7 +1753,7 @@ async function loadTeamDetail(code, season, id) {
     let current = data;
     let partials = data.partial ? 1 : 0;
     show(data, data.partial === true);
-    if (data.partial && !data.team.teamName && !data.matches?.length && !data.events?.length && isNewestSeason(season)) {
+    if (!saved && data.partial && !data.team.teamName && !data.matches?.length && !data.events?.length && isNewestSeason(season)) {
       // Nobody has heard of this number: say so instead of looking busy.
       Promise.all([recentApi('team', {...query, summary: 1}, 10).catch(() => null), upcomingRequest]).then(([known, events]) => {
         if (id !== detailId || !known || known.team || events?.length) return;
