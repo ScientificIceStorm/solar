@@ -420,3 +420,27 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 .quick-said.good b::before{content:'✓ '}
 .quick-score .breakdown{margin-bottom:20px}
 .quick-score+.stats{margin-top:26px}
+
+/* What everything is worth (points.js). */
+.points-sheet{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.points-clock{display:flex;gap:6px}
+.points-clock>div{display:grid;flex:var(--share) 1 0;grid-template-columns:auto 1fr;gap:10px 10px;align-items:baseline;min-width:58px}
+.points-clock i{grid-column:1/-1;height:16px;border-radius:8px;background:linear-gradient(90deg,var(--s-ink) calc(100% - 100%*var(--end,0)),#f5b52e 0)}
+.points-clock>div:first-child:not(:last-child) i{background:var(--s-quiet)}
+.points-clock b{font-size:28px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.points-clock span{overflow:hidden;color:var(--s-muted);font-size:15px;text-overflow:ellipsis;white-space:nowrap}
+.points-columns{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:30px clamp(32px,6vw,110px);align-items:start;margin-top:30px}
+.points-columns h2{margin:0 0 8px}
+.points-columns h3{margin:26px 0 6px;font-size:17px;font-weight:600}
+.points-list,.points-needs{margin:0;padding:0;list-style:none}
+.points-list li{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:18px;align-items:center;min-height:64px;padding:8px 0;border-bottom:1px solid var(--s-line);font-size:18px}
+.points-list.plain li{grid-template-columns:minmax(0,1fr) auto;min-height:0;padding:12px 0;font-size:17px}
+.points-list li:last-child{border-bottom:0}
+.points-list small{display:block;margin-top:2px;color:var(--s-muted);font-size:14px;line-height:1.4}
+.points-list b{font-size:32px;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.points-list.plain b{font-size:21px}
+.points-art{display:grid;place-items:center;height:52px}
+.points-art img{max-width:54px;max-height:52px}
+.points-needs li{padding:4px 0;color:var(--s-muted);font-size:16px}
+.points-links{display:flex;flex-wrap:wrap;gap:8px 24px;margin:28px 0 0}
+@media(max-width:760px){.points-columns{grid-template-columns:minmax(0,1fr)}.points-clock span{grid-column:1/-1;overflow:visible;font-size:12.5px;letter-spacing:-.02em;line-height:1.3;white-space:normal}.points-clock>div{align-content:start;gap:6px 0;min-width:72px}.points-clock b{font-size:22px}.points-list li{grid-template-columns:46px minmax(0,1fr) auto;gap:12px;font-size:17px}}
