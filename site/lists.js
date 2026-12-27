@@ -211,12 +211,13 @@ async function home(root, season) {
   const section = (title, body, link, name) => body ? '<section><h2>' + title + '</h2>' + body + '<a class="more-link" href="' + link + '">' + name + '</a></section>' : '';
   const t = trends?.totals;
   const totals = t ? {say: '', facts: [[t.matches, 'matches'], [t.events, 'events'], [t.teams, 'teams'], [t.average, 'average score', 1], [Math.max(...(trends.records.high[0]?.score || [0])), 'highest score']]} : null;
-  lists.innerHTML = (t ? '<p class="home-facts"></p>' : '') + '<div class="home-lists event-section-enter">' +
-    section('Coming up', coming.length ? '<ol class="team-list events">' + coming.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small><b>' + (Date.parse(event.start) < now && Date.parse(event.end || event.start) + 864e5 / 2 > now ? 'On now' : I.day(event.start)) + '</b></li>').join('') + '</ol>' : '', '/#events', 'All events') +
+  lists.innerHTML = (t ? '<p class="home-facts"></p>' : '') + '<div class="live-now"></div><div class="home-lists event-section-enter">' +
+    section('Coming up', coming.length ? '<ol class="team-list events">' + coming.map((event) => '<li><span>' + eventLink(event.sku, event.name, season) + '</span><small>' + escape([S.eventLevel(event.name) === 'Tournament' ? '' : S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small><b>' + (Date.parse(event.start) < now && Date.parse(event.end || event.start) + 864e5 / 2 > now ? now - Date.parse(event.start) < 864e5 ? 'Today' : 'On now' : I.day(event.start)) + '</b></li>').join('') + '</ol>' : '', '/#events', 'All events') +
     section('Top teams', best.length ? I.teamList(best.map((row) => ({number: row.teamNumber, row})), season, ({row}) => one(row.score), ({row}) => escape(row.teamName || '')) : '', '/#teams', 'All teams') +
     section('Beating the predictions', form.length ? I.teamList(form, season, (row) => row.recentWins + '–' + row.recentLosses, (row) => escape(row.name || '')) : '', '/#insights', 'Season trends') + '</div>';
   Object.assign(live, {board, teams, season: totals, calendar: new Map(calendar.map((event) => [event.sku, event]))});
   if (totals) showFacts(lists.querySelector('.home-facts'), totals.facts);
+  globalThis.solarLive.open(lists.querySelector('.live-now'), season, calendar);
 }
 
 // ---- The front page follows the pointer ----
@@ -253,7 +254,7 @@ const teamFacts = (number, row, extra) => ({say: [number, row?.teamName].filter(
   Number.isFinite(row?.averagePoints) && [row.averagePoints, 'average score', 1], Number.isFinite(extra?.high) && [extra.high, 'highest score']].filter(Boolean)});
 function eventFactsLive(event) {
   const place = locationText({city: event.location?.city, region: event.location?.region || event.location?.country}), days = Math.ceil((Date.parse(event.start) - Date.now()) / 864e5);
-  return {say: shortEvent(event.name), facts: [days > 1 ? [days, 'days away'] : [Date.parse(event.end || event.start) + 864e5 < Date.now() ? 'Finished' : days === 1 ? 'Tomorrow' : 'On now', ''],
+  return {say: shortEvent(event.name), facts: [days > 1 ? [days, 'days away'] : [Date.parse(event.end || event.start) + 864e5 < Date.now() ? 'Finished' : days === 1 ? 'Tomorrow' : Date.now() - Date.parse(event.start) < 864e5 ? 'Today' : 'On now', ''],
     [dateRange(event), ''], place && [place, '']].filter(Boolean)};
 }
 const PLACES = {'/#skills': 'See the World Skills rankings', '/#teams': 'Rank every team', '/#insights': 'See how the season is going', '/#events': 'Browse every event', '/#map': 'Find events near you', '/#watch': 'Watch any match', '/vision-ui/': 'Vision UI for your robot', '/scoutvision/': 'Scout from match video', '/app/': 'Solar on your phone'};

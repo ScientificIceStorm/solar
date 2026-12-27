@@ -1015,7 +1015,7 @@ function shortEvent(name) {
   // With nothing to cut at, the competition's name still comes out of the middle: "Sunshine Showdown
   // VEX V5 Robotics Competition Signature Event" → "Sunshine Showdown Signature Event".
   if (cut < 4) {
-    const rest = full.replace(/\s*(?:VEX\s+)?(?:V5RC|(?:V5\s+)?Robotics Competition)(?=$|[^A-Za-z0-9])/i, ' ').replace(/\s*:?\s*\bOverride\b(?=\s+(?:Tournament|League|Scrimmage|Skills)|\s*$)/i, '')
+    const rest = full.replace(/\s*:\s*Override\s*[•·|].*$/i, '').replace(/\s*(?:VEX\s+)?(?:V5RC|(?:V5\s+)?Robotics Competition)(?=$|[^A-Za-z0-9])/i, ' ').replace(/\s*:?\s*\bOverride\b(?=\s+(?:Tournament|League|Scrimmage|Skills)|\s*$)/i, '')
       .replace(/\s*\([^()]{26,}\)\s*$/, '').replace(/^[\s:|–-]+|[\s:|–-]+$/g, '').replace(/\|\s*(?=[(:|])/g, '').replace(/:?\s*Season:.*$/i, '').replace(/\s{2,}/g, ' ').replace(/\s+(?=[:,)])/g, '');
     return rest.length >= 6 ? rest : full;
   }
