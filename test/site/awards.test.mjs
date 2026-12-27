@@ -39,3 +39,13 @@ test('the line for leftover spots skips qualified teams and other regions', () =
   const row = (teamNumber, rank, combinedScore, eventRegion = 'Indiana') => ({teamNumber, rank, combinedScore, eventRegion});
   assert.deepEqual([...A.inLine([row('C', 9, 80), row('A', 2, 200), row('B', 5, 150), row('D', 6, 140, 'Ohio'), row('E', 20, 0)], 'Indiana', new Map([['A', []]]))].map((entry) => entry.line + entry.number), ['1B', '2C']);
 });
+
+test('your place in line, and the points that pass the next team', () => {
+  const own = (number, score, region = 'Indiana') => ({teamNumber: number, rank: 1000 - score, combinedScore: score, eventRegion: region});
+  const rows = [own('A', 200), own('B', 150), own('C', 120), own('D', 120), own('E', 90), own('F', 300, 'Ohio')], spots = new Map([['A', []]]);
+  const found = A.placeInLine(rows, 'D', spots);
+  assert.deepEqual([found.place, found.of, found.ahead.number, found.points], [3, 4, 'B', 31]);
+  assert.equal(A.placeInLine(rows, 'B', spots).ahead, null);
+  assert.equal(A.placeInLine(rows, 'A', spots), null);
+  assert.equal(A.placeInLine(rows, 'Z', spots), null);
+});

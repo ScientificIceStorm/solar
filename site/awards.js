@@ -43,18 +43,40 @@ function spotRows(wins) {
 const seasons = new Map();
 const seasonOf = (season) => { if (!seasons.has(season)) seasons.set(season, globalThis.solarScouting.seasonFile('awards', season).then((file) => { const data = open(file, season); if (!data) { seasons.delete(season); return null; } data.teams = new Map(byTeam(data.wins).map((row) => [row.number, row])); data.spots = new Map(); for (const row of spotRows(data.wins)) data.spots.set(row.number, [...data.spots.get(row.number) || [], row]); return data; })); return seasons.get(season); };
 const dayText = (value) => new Date(value + 'T00:00:00Z').toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+// A spot is a kind of championship, or one event by its code.
+const spotName = (spot, names, season) => names.has(spot) ? eventLink(spot, shortEvent(names.get(spot)), season) : escape(spot === 'Event Region Championship' ? 'Region championship' : spot);
 // On a team's page: the championships it has a spot at, then every award.
 function teamBlock(number, season, data, events) {
   const wins = data.wins.filter((win) => win.teams.includes(number)).sort((a, b) => a.day < b.day ? 1 : -1), spots = data.spots.get(number) || [];
   if (!wins.length) return '';
   const names = new Map([...events.values()].map((event) => [event.sku, event.name])), line = (win) => '<li><b>' + escape(win.title) + '</b><span>' + eventLink(win.sku, shortEvent(names.get(win.sku) || win.sku), season) + '</span><small>' + dayText(win.day) + '</small></li>', list = wins.map(line);
-  return globalThis.solarScouting.block('Awards', '', (spots.length ? '<p class="team-spots">Qualified for ' + spots.map((row) => '<b>' + escape(row.spot) + '</b>').join(', ') + '</p>' : '') + '<ol class="award-lines">' + list.slice(0, 3).join('') + '</ol>' +
+  return globalThis.solarScouting.block('Awards', '', (spots.length ? '<p class="team-spots">Qualified for ' + spots.map((row) => '<b>' + spotName(row.spot, names, season) + '</b>').join(', ') + '</p>' : '') + '<ol class="award-lines">' + list.slice(0, 3).join('') + '</ol>' +
     (list.length > 3 ? '<details class="record-more"><summary>Show ' + (list.length - 3) + ' more</summary><ol class="award-lines">' + list.slice(3).join('') + '</ol></details>' : ''));
 }
 
 // Spots nobody earned go to the best Skills teams of the region: [rows] of one grade without a spot yet, in line.
 const inLine = (rows, region, qualified) => rows.filter((row) => (row.eventRegion || row.region) === region && row.combinedScore > 0 && !qualified.has(row.teamNumber)).sort((a, b) => a.rank - b.rank).map((row, at) => ({...row, number: row.teamNumber, line: at + 1}));
 const GRADES = ['High School', 'Middle School'];
+// How far a team is from a spot by Skills: its place among the region's teams without one, who is right
+// ahead, and the points that would pass them. Null without a score or a region.
+function placeInLine(rows, number, qualified) {
+  const own = rows.find((row) => row.teamNumber === number), region = own && (own.eventRegion || own.region);
+  if (!region || !(own.combinedScore > 0) || qualified.has(number)) return null;
+  const line = inLine(rows, region, qualified), at = line.findIndex((row) => row.number === number), ahead = line.slice(0, at).filter((row) => row.combinedScore > own.combinedScore).at(-1);
+  return {region, place: at + 1, of: line.length, ahead: ahead || null, points: ahead ? ahead.combinedScore - own.combinedScore + 1 : 0, near: line.slice(Math.max(0, at - 2), at + 3)};
+}
+// On My team: the spots it has earned, or where it stands without one.
+async function ownPath({team, season, info, calendar}) {
+  const data = await seasonOf(season);
+  if (!data) return '';
+  const names = new Map((await calendar).map((event) => [event.sku, event.name])), spots = data.spots.get(team) || [], C = globalThis.solarScouting, title = 'Championship spot';
+  if (spots.length) return C.block(title, '', '<ul class="path-spots">' + spots.map((row) => '<li><b>' + spotName(row.spot, names, season) + '</b><span>' + escape(row.win.title) + ', ' + eventLink(row.win.sku, shortEvent(names.get(row.win.sku) || row.win.sku), season) + '</span><small>' + dayText(row.win.day) + '</small></li>').join('') + '</ul>');
+  if (isFtc(season)) return '';
+  const rows = await recentApi('skills', {seasonId: season, gradeLevel: info.grade === 'Middle School' ? 'Middle School' : 'High School'}, 10).catch(() => []), found = placeInLine(rows, team, data.spots), word = isRecf(season) ? 'Solo' : 'Skills';
+  if (!found) return '';
+  return C.block(title, '', '<p class="path-line"><b>#' + count(found.place) + '</b> in line by ' + word + ' in ' + escape(found.region) + (found.ahead ? '. <b>' + found.points + ' more ' + (found.points === 1 ? 'point' : 'points') + '</b> passes ' + teamLink(found.ahead.number, season) : '') + '.</p><ol class="team-list path-near">' +
+    found.near.map((row) => '<li' + (row.number === team ? ' class="own"' : '') + '><i>' + row.line + '</i>' + teamLink(row.number, season) + '<small>' + escape(row.teamName || '') + '</small><b>' + row.combinedScore + '</b></li>').join('') + '</ol><p class="my-links"><a class="more-link" href="/#insights/awards/' + encodeURIComponent(found.region) + '">Everyone in line</a></p>');
+}
 
 const chosen = {title: '', region: '', season: 0};
 function tab(root, state) {
@@ -83,7 +105,7 @@ function tab(root, state) {
   const winners = (teams.length ? C.block(chosen.title ? 'Who has won it' : 'Most awards', '', S.table(teams, [C.teamColumn(season), {key: 'all', label: chosen.title ? 'Times' : 'Awards', format: (entry) => count(entry.all)},
       ...(chosen.title ? [] : [numeric('champion', 'Champion', 'Won the event'), ...(some('finalist') ? [numeric('finalist', 'Finalist')] : []), numeric('top', top, 'The highest judged award'), ...(some('skills') ? [numeric('skills', isRecf(season) ? 'Solo' : 'Skills', 'Best score at the event')] : []), numeric('judged', 'Judged', 'Other judged awards')]), rank, last],
       {id: 'awards-' + season + chosen.title + chosen.region, sort: 'all', down: true, limit: chosen.region ? 10 : 25})) : '<p class="status">Nobody from here has won it yet.</p>'),
-    qualified = (spots.length ? C.block('Championship spots earned', '', S.table(spots, [C.teamColumn(season), {key: 'spot', label: 'Spot at', text: true, format: (entry) => escape(entry.spot)}, {key: 'title', label: 'Earned with', text: true, sort: (entry) => entry.win.title, format: (entry) => escape(entry.win.title)},
+    qualified = (spots.length ? C.block('Championship spots earned', '', S.table(spots, [C.teamColumn(season), {key: 'spot', label: 'Spot at', text: true, format: (entry) => spotName(entry.spot, names, season)}, {key: 'title', label: 'Earned with', text: true, sort: (entry) => entry.win.title, format: (entry) => escape(entry.win.title)},
       {key: 'event', label: 'Event', text: true, className: 'stat-event', sort: (entry) => names.get(entry.win.sku) || '', format: (entry) => where(entry.win)}, {key: 'day', label: 'Date', sort: (entry) => entry.win.day, format: (entry) => day(entry.win.day)}],
       {id: 'spots-' + season + chosen.title + chosen.region, sort: 'day', down: true, limit: 15})) : '') +
     (chosen.region && !isFtc(season) ? '<div data-in-line></div>' : '');
@@ -102,5 +124,5 @@ function tab(root, state) {
   });
   root.onchange = (change) => { const key = change.target.dataset.award; if (!key) return; chosen[key] = change.target.value; if (key === 'region') { history.replaceState(history.state, '', '/#insights/awards' + (chosen.region ? '/' + encodeURIComponent(chosen.region) : '')); routed = location.href; } tab(root, state); };
 }
-return {tab, inLine, season: seasonOf, teamBlock, open, byTeam, spotRows, kindOf};
+return {tab, inLine, placeInLine, ownPath, season: seasonOf, teamBlock, open, byTeam, spotRows, kindOf};
 })();

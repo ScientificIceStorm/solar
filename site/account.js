@@ -88,6 +88,7 @@
     if (mine.own.matches) part(panel, still, () => lastEvent(mine), 4);
     if (mine.own.matches) part(panel, still, () => onVideo(mine), 3);
     part(panel, still, () => standing(mine), 6);
+    part(panel, still, () => globalThis.solarAwards.ownPath(mine), 3);
     if (mine.row) {
       const work = document.createElement('div');
       work.innerHTML = workOn(mine);

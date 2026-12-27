@@ -827,3 +827,17 @@ dialog[open]::backdrop{opacity:1}
 .team-at-event .scout-links{display:flex;flex-wrap:wrap;gap:20px;margin:0 0 18px}
 .watch-status{margin-left:auto;color:var(--s-muted);font-size:14px;text-decoration:none}
 .watch-status:hover{color:var(--s-ink)}
+
+/* Championship spot, on My team. */
+.path-line{margin:0 0 10px;color:var(--s-muted);font-size:17px}
+.path-line>b{color:var(--s-ink);font-weight:600}
+.path-line>b:first-child{font-size:28px;letter-spacing:-.03em}
+.path-near{max-width:860px}
+.path-near.path-near li{grid-template-columns:34px minmax(76px,auto) minmax(0,1fr) auto}
+.path-near i{color:var(--s-muted);font-style:normal;font-variant-numeric:tabular-nums}
+.path-near .own i,.path-near .own a{color:var(--s-sun);font-weight:600}
+.path-spots{margin:0;padding:0;list-style:none}
+.path-spots li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 18px;padding:12px 0;border-bottom:1px solid var(--s-line)}
+.path-spots li:last-child{border:0}
+.path-spots b{grid-column:1/-1;font-size:20px;font-weight:600}
+.path-spots span,.path-spots small{color:var(--s-muted);font-size:14.5px}
