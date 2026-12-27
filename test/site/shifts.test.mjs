@@ -41,3 +41,13 @@ test('your own robot is left out and shifts last as long as asked', () => {
   assert.deepEqual(plain(assign([{robots: ['100A']}], ['A'], {own: '100A'})[0].jobs), []);
 });
 test('the made-up schedule is even', () => { assert.deepEqual([...new Set(counts(games.flatMap((game) => game.robots)).values())], [8]); });
+test('the team guide lists every team by number, with the best ten marked', () => {
+  Object.assign(page, {isRecf: () => false, escape: String, shortEvent: String, solarScouting: {one: (value) => value.toFixed(1), autoText: (value) => value + '%'}});
+  const rows = Array.from({length: 12}, (_, at) => ({number: 12 - at + 'A', team: {teamName: 'T'}, row: at === 11 ? undefined : {rank: at + 1, averagePoints: 50, combinedScore: 90, driverScore: 60, programmingScore: 30, skill: {matches: 9, wins: 6, losses: 3}}, extra: {high: 120, adds: 40, autoPoints: 50, titles: 1}}));
+  const html = page.solarShifts.guide({seasonId: 204, name: 'Cup'}, rows, '5A');
+  assert.deepEqual([...html.matchAll(/<b>(\d+)A<\/b>/g)].map((found) => Number(found[1])), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.equal(html.match(/class="best"/g).length, 10);
+  assert.equal(html.match(/class="own"/g).length, 1);
+  assert.match(html, /6–3/);
+  assert.match(html, /90 <small>60\+30<\/small>/);
+});

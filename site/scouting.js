@@ -87,7 +87,7 @@ function rosterTable(event, roster, {board, teams, awards, here}) {
   const season = event.seasonId, rows = roster.map((team) => { const row = board?.get(team.number); return {number: team.number, team, row, extra: teams?.get(team.number), won: awards?.teams.get(team.number), spots: awards?.spots.get(team.number), at: here.get(team.number)}; });
   const some = (test) => rows.some(test), value = (key, label, title, read, format, more = {}) => ({key, label, title, sort: (entry) => read(entry) ?? null, format: (entry) => read(entry) == null ? '—' : format(read(entry)), ...more});
   const from = (entry) => locationText(entry.team.location) || entry.row?.eventRegion || entry.row?.region || '', games = (entry) => entry.row?.skill?.matches ? entry.row.skill : null;
-  return S.table(rows, [
+  return (board?.size && rows.length > 1 && globalThis.solarShifts ? globalThis.solarShifts.guideButton(event, rows) : '') + S.table(rows, [
     {...teamColumn(season), format: (entry) => teamLink(entry.number, season) + '<small>' + escape(entry.team.teamName || entry.row?.teamName || '') + '</small>'},
     ...(some((entry) => entry.at?.rank > 0) ? [value('here', 'Rank here', '', (entry) => entry.at?.rank > 0 ? entry.at.rank : null, String, {low: true})] : []),
     value('solar', 'Solar rank', 'Rank in the season', (entry) => entry.row?.rank || null, (rank) => '#' + rank.toLocaleString('en-US'), {low: true}),

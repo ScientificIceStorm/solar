@@ -96,6 +96,19 @@ function pitForms(event, teams) {
   return '<section class="paper-form pit-form"><header><b>Robots</b> ' + escape(shortEvent(event.name)) + '</header><table><thead><tr><th>Team</th>' + able.map((name) => '<th>' + escape(name) + '</th>').join('') + '<th class="words">Notes</th></tr></thead><tbody>' +
     teams.map(([number, name]) => '<tr><td><b>' + escape(number) + '</b> ' + escape(name) + '</td>' + able.map(() => '<td><i class="tick-box"></i></td>').join('') + '<td></td></tr>').join('') + '</tbody></table></section>';
 }
+// Every team of an event with its season, by number, with room to write: to carry around the pits.
+// [rows]: those of the Teams tab.
+function guide(event, rows, own = '') {
+  const C = globalThis.solarScouting, solo = isRecf(event.seasonId), skilled = rows.some(({row}) => row?.combinedScore), ranks = rows.map(({row}) => row?.rank).filter(Boolean).sort((a, b) => a - b), best = new Set(ranks.slice(0, 10));
+  const record = (row) => row?.skill?.matches ? row.skill.wins + '–' + row.skill.losses + (row.skill.draws ? '–' + row.skill.draws : '') : '';
+  const columns = [['Rank', ({row}) => row?.rank ? '#' + row.rank.toLocaleString('en-US') : ''], ['Record', ({row}) => record(row)], ['Avg', ({row}) => Number.isFinite(row?.averagePoints) ? C.one(row.averagePoints) : ''], ['High', ({extra}) => extra?.high ?? ''], ['Adds', ({extra}) => Number.isFinite(extra?.adds) ? C.one(extra.adds) : ''],
+    ['Auto', ({extra}) => Number.isFinite(extra?.autoPoints) ? C.autoText(extra.autoPoints, event.seasonId) : ''], ...(skilled ? [[solo ? 'Solo' : 'Skills', ({row}) => row?.combinedScore ? row.combinedScore + ' <small>' + (row.driverScore ?? 0) + '+' + (row.programmingScore ?? 0) + '</small>' : '']] : []), ['Titles', ({extra}) => extra?.titles || '']];
+  return '<section class="paper-form team-guide"><header><b>' + escape(shortEvent(event.name)) + '</b><small>' + rows.length + ' teams. Bold: the ten highest in the season ranking.</small></header><table><thead><tr><th>Team</th>' + columns.map(([label]) => '<th>' + label + '</th>').join('') + '<th class="words">Notes</th></tr></thead><tbody>' +
+    [...rows].sort((a, b) => a.number.localeCompare(b.number, undefined, {numeric: true})).map((entry) => '<tr' + (entry.number === own ? ' class="own"' : '') + '><td' + (best.has(entry.row?.rank) ? ' class="best"' : '') + '><b>' + escape(entry.number) + '</b> ' + escape(entry.team?.teamName || entry.row?.teamName || '') + '</td>' + columns.map(([, read]) => '<td>' + read(entry) + '</td>').join('') + '<td></td></tr>').join('') + '</tbody></table></section>';
+}
+let shown;
+const guideButton = (event, rows) => { shown = {event, rows}; return '<p class="guide-line"><button type="button" class="quiet-button" data-team-guide>Print team guide</button></p>'; };
+globalThis.document?.addEventListener('click', (click) => { if (shown && click.target.closest?.('[data-team-guide]')) paper(guide(shown.event, shown.rows, globalThis.solarProfile?.team)); });
 function paper(html) {
   document.querySelector('.match-sheets')?.remove();
   const sheet = document.createElement('div');
@@ -116,5 +129,5 @@ function printed(event, table, only) {
   addEventListener('afterprint', () => { document.documentElement.classList.remove('print-sheets'); sheet.remove(); }, {once: true});
   print();
 }
-return {assign, namesOf, open, matchForms, pitForms, paper};
+return {assign, namesOf, open, matchForms, pitForms, paper, guide, guideButton};
 })();

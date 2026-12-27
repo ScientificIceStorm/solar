@@ -132,6 +132,16 @@
   .paper-form th{height:auto;white-space:normal;padding-block:1.2mm;font-size:7.5pt;vertical-align:bottom}
   .paper-form td:nth-child(-n+2){white-space:nowrap}
   .pit-form td:first-child{max-width:46mm;overflow:hidden;text-overflow:ellipsis}
+  .team-guide td:first-child{max-width:46mm;overflow:hidden;text-overflow:ellipsis}
+  .team-guide{page:guide}
+  @page guide{size:landscape;margin:11mm}
+  .team-guide td.best{font-weight:600}
+  .team-guide td b{font-weight:600}
+  .team-guide td.best b{text-decoration:underline}
+  .team-guide td small{display:inline;font-size:7pt}
+  .team-guide :is(th,td){height:7.6mm;padding-inline:1.2mm}
+  .team-guide tr.own td{background:#eee;print-color-adjust:exact}
+  .team-guide :is(th,td):not(:first-child){white-space:nowrap}
   .paper-form .words{width:32%}
   .pit-form .words{width:26%}
   .shift-print .shift-table{font-size:9.5pt}
@@ -290,3 +300,7 @@
 .photo-dialog footer small{min-width:44px;color:var(--s-muted);font-size:14px;text-align:center}
 .photo-dialog a.quiet-button{text-decoration:none}
 [data-pictures] .tool-note{margin:-4px 0 14px}
+
+.guide-line{margin:-6px 0 0;text-align:right}
+.guide-line .quiet-button{margin-right:-14px}
+@media(max-width:760px){.guide-line{display:none}}
