@@ -2475,7 +2475,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     '<details class="more-stats"><summary>More stats</summary><div class="stats">' + ratings +
     '<span data-season-awp' + (isVex(season) ? '' : ' hidden') + ' title="Autonomous Win Points"><small><abbr title="Autonomous Win Points">AWP</abbr></small><b>—</b></span>' +
     '</div></details></section>' +
-    '<div class="stats-page" id="teamAwards"></div>' +
+    '<div id="teamClub"></div><div class="stats-page" id="teamAwards"></div>' +
     (partial && matches.length && !isNewestSeason(season) ? '<p class="stat-note late-note">Some events are missing from this season.</p>' : '') +
     '<section class="panel upcoming-panel"' + (isNewestSeason(season) ? '' : ' hidden') + '><div class="detail-toolbar"><h2>Upcoming events</h2></div>' +
     '<div id="teamUpcomingList" aria-live="polite"></div></section>' +
@@ -2492,7 +2492,8 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
         'Season results are temporarily unavailable. <button type="button" id="retryTeamResults">Retry</button>' :
         isNewestSeason(season) ? 'No match history for this season yet.' : 'No matches found for this season.') + '</p></section>'));
   renderTeamUpcoming($('teamUpcomingList'), events, false, true);
-  const honors = $('teamAwards');
+  const honors = $('teamAwards'), club = $('teamClub');
+  if (!isFtc(season)) solarScouting.seasonBoard(season).then((board) => { if (club.isConnected) club.innerHTML = solarClubs.teamLine(team.number, season, board); });
   solarAwards.season(season).then((data) => { if (data && honors.isConnected) honors.innerHTML = solarAwards.teamBlock(team.number, season, data, allEvents); });
   if (eventCards.length) wireTeamTabs({team, season, matches, events: eventRows, byEvent, partial});
   populateTeamSeasons($('teamSeason'), season);

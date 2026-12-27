@@ -9,7 +9,7 @@ const day = (value) => new Date(value).toLocaleDateString('en-US', {month: 'shor
 const roundNames = {qualification: 'Qualifications', round32: 'Round of 32', round16: 'Round of 16', quarterfinals: 'Quarterfinals', semifinals: 'Semifinals', finals: 'Finals'};
 const none = (text) => '<p class="status">' + text + '</p>';
 
-const tabs = [['overview', 'Overview'], ['scoring', 'Scoring'], ['events', 'Events'], ['skills', 'Skills'], ['awards', 'Awards'], ['regions', 'Regions'],
+const tabs = [['overview', 'Overview'], ['scoring', 'Scoring'], ['events', 'Events'], ['skills', 'Skills'], ['awards', 'Awards'], ['clubs', 'Clubs'], ['regions', 'Regions'],
   ['records', 'Records'], ['explore', 'Explore'], ['compare', 'Compare teams'], ['predict', 'Match predictor']];
 
 // ---- Shared pieces ----
@@ -255,7 +255,7 @@ function regions({board, teams, season}) {
       '<div data-tip="' + escape(row.name + '\n' + row.teams + ' teams\nMiddle team ' + one(row.spread[2]) + '\nMiddle half ' + one(row.spread[1]) + ' to ' + one(row.spread[3])) + '"><span>' + escape(row.name) + '</span><i style="--a:' + row.spread[0].toFixed(1) + ';--b:' + row.spread[1].toFixed(1) + ';--c:' + row.spread[2].toFixed(1) + ';--d:' + row.spread[3].toFixed(1) + ';--e:' + row.spread[4].toFixed(1) + '"><u></u><s></s><b></b></i><small>' + one(row.spread[2]) + '</small></div>').join('') +
       '<div class="range-axis" aria-hidden="true"><span></span><i>' + [0, 25, 50, 75, 100].map((at) => '<em style="left:' + at + '%">' + at + '</em>').join('') + '</i><small></small></div></div>') : '') +
     block(regionBy === 'country' ? 'Every country' : 'Every region', '', S.table(rows, [
-      {key: 'name', label: regionBy === 'country' ? 'Country' : 'Region', text: true, format: (row) => '<b>' + escape(row.name) + '</b>'}, {key: 'teams', label: 'Teams', format: (row) => count(row.teams)},
+      {key: 'name', label: regionBy === 'country' ? 'Country' : 'Region', text: true, format: (row) => globalThis.solarClubs.regionLink(row.name)}, {key: 'teams', label: 'Teams', format: (row) => count(row.teams)},
       {key: 'score', label: 'Avg Solar score', format: (row) => one(row.score)}, {key: 'five', label: 'Best five', title: 'Average Solar score of its five best teams', format: (row) => one(row.five)},
       {key: 'top100', label: 'In top 100', format: (row) => count(row.top100)}, {key: 'top500', label: 'In top 500', format: (row) => count(row.top500)}, {key: 'average', label: 'Avg match score', format: (row) => one(row.average)},
       {key: 'skills', label: 'Avg Skills', title: 'Average of teams with a Skills score', format: (row) => one(row.skills)}, {key: 'titles', label: 'Titles', title: 'Tournament wins by its teams', format: (row) => count(row.titles)},
@@ -287,7 +287,7 @@ function recordsTab({trends, season}) {
 // ---- The page ----
 let state;
 function open(root, {season, tab, args = []}) {
-  const own = tabs.filter(([key]) => key !== 'skills' || !isFtc(season)), known = own.some(([key]) => key === tab) ? tab : 'overview';
+  const own = tabs.filter(([key]) => !['skills', 'clubs'].includes(key) || !isFtc(season)), known = own.some(([key]) => key === tab) ? tab : 'overview';
   const fresh = !state || state.root !== root || state.season !== season || !root.querySelector('.insight-tabs');
   if (fresh) {
     state = {root, season, trends: undefined, parts: undefined, board: undefined, teams: undefined, calendar: undefined, progress: undefined};
@@ -317,6 +317,13 @@ function draw(animate = false) {
   if (!body) return;
   const {tab, trends} = state;
   if (tab === 'awards') { globalThis.solarAwards.tab(body, state); if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); } return; }
+  if (tab === 'clubs' || tab === 'regions' && state.args[0]) {
+    // Typing in the search is not interrupted by data that arrives late.
+    if (!animate && body.contains(document.activeElement) && document.activeElement.matches('input')) return;
+    if (tab === 'clubs') globalThis.solarClubs.tab(body, state); else globalThis.solarClubs.region(body, state, state.args[0]);
+    if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
+    return;
+  }
   body.onchange = null;
   if (tab === 'explore') {
     globalThis.solarExplore.open(body, state);
@@ -338,7 +345,7 @@ function draw(animate = false) {
 
 document.addEventListener('click', (event) => {
   const button = event.target.closest?.('[data-insight]');
-  if (!button || !state || button.dataset.insight === state.tab) return;
+  if (!button || !state || button.dataset.insight === state.tab && !(['clubs', 'regions'].includes(state.tab) && state.args[0])) return;
   history.pushState({scroll: 0}, '', '/#insights/' + button.dataset.insight);
   routed = location.href;
   open(state.root, {season: state.season, tab: button.dataset.insight});

@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import vm from 'node:vm';
+
+const page = {console, isFtc: () => false, isRecf: () => false, isVex: () => true};
+page.globalThis = page;
+vm.createContext(page);
+for (const name of ['stats.js', 'clubs.js']) vm.runInContext(readFileSync(new URL('../../site/' + name, import.meta.url), 'utf8'), page);
+const C = page.solarClubs;
+const team = (teamNumber, rank, score, more = {}) => ({teamNumber, rank, score, skill: {wins: 6, losses: 2, draws: 0, matches: 8}, ...more});
+
+test('a club is the teams that share a number', () => {
+  assert.deepEqual(['98601A', '10b', '123AB', '18359', 'ABC', ''].map((number) => C.clubOf(number)), ['98601', '10', '123', null, null, null]);
+  const board = new Map([team('98601A', 9, 80), team('98601Y', 1, 96), team('986A', 3, 90), team('55B', 4, 70), team('55C', 5, 60, {skill: {matches: 0}})].map((row) => [row.teamNumber, row]));
+  // One team, or one that has not played, does not make a club.
+  assert.deepEqual([...C.clubs(board).keys()], ['98601']);
+});
+test('a club counts all its teams and is ranked by its two best', () => {
+  const list = [team('1C', 700, 40, {combinedScore: 90}), team('1A', 2, 90, {combinedScore: 120}), team('1B', 30, 80)];
+  const all = C.totals(list, new Map([['1A', {titles: 2}], ['1B', {titles: 1}]]), new Map([['1A', 4], ['1C', 1]]));
+  assert.deepEqual([all.best.teamNumber, all.two, all.teams, all.top, all.wins, all.losses, all.skills, all.titles, all.awards], ['1A', 85, 3, 2, 18, 6, 120, 3, 5]);
+  // The name most of its teams carry; teams without one do not count.
+  assert.equal(C.nameOf([{organization: 'Troy'}, {}, {organization: 'Troy'}, {organization: 'Troy High'}]), 'Troy');
+});
