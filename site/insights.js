@@ -193,28 +193,35 @@ function eventScatter(rows) {
 }
 
 // ---- Skills ----
-let skillsGrade = 'High School';
+let skillsGrade = 'High School', skillsRegion = '';
+const skillsKey = (season) => season + (isRecf(season) ? 'High School' : skillsGrade), skillsPlace = (row) => row.eventRegion || row.region || row.country || '';
+// Where [score] would stand in [rows]; equal scores go by the autonomous run.
+const skillsRank = (rows, score, auto) => 1 + rows.filter((row) => row.combinedScore > score || row.combinedScore === score && row.programmingScore > auto).length;
 const skillsLists = new Map();
 function skills({season}, redraw) {
   // The RECF has one list for every grade.
-  const recf = isRecf(season), wanted = recf ? 'High School' : skillsGrade, key = season + wanted;
+  const recf = isRecf(season), wanted = recf ? 'High School' : skillsGrade, key = skillsKey(season);
   if (!skillsLists.has(key)) {
     skillsLists.set(key, null);
     recentApi('skills', {seasonId: season, gradeLevel: wanted}, 10).then((rows) => { skillsLists.set(key, rows); redraw(); }, () => { skillsLists.set(key, []); redraw(); });
   }
-  const rows = skillsLists.get(key);
-  const picker = recf ? '' : '<div class="toolbar"><select data-skills-grade aria-label="Grade">' + ['High School', 'Middle School'].map((grade) => '<option' + (grade === skillsGrade ? ' selected' : '') + '>' + grade + '</option>').join('') + '</select></div>';
+  const everyone = skillsLists.get(key), regions = new Map();
+  for (const row of everyone || []) { const name = skillsPlace(row); if (name) regions.set(name, (regions.get(name) || 0) + 1); }
+  if (everyone?.length && !regions.has(skillsRegion)) skillsRegion = '';
+  const rows = skillsRegion ? everyone?.filter((row) => skillsPlace(row) === skillsRegion) : everyone;
+  const picker = '<div class="toolbar">' + (recf ? '' : '<select data-skills-grade aria-label="Grade">' + ['High School', 'Middle School'].map((grade) => '<option' + (grade === skillsGrade ? ' selected' : '') + '>' + grade + '</option>').join('') + '</select>') + (regions.size > 1 ? '<select data-skills-region aria-label="Region"><option value="">Every region</option>' + [...regions].sort(([a], [b]) => a.localeCompare(b)).map(([name, teams]) => '<option value="' + escape(name) + '"' + (name === skillsRegion ? ' selected' : '') + ' data-note="' + teams + (teams === 1 ? ' team' : ' teams') + '">' + escape(name) + '</option>').join('') + '</select>' : '') + '</div>';
   if (!rows) return picker + skeletonTable(['', '', '', ''], 6);
   if (!rows.length) return picker + none('No Skills results for this season yet.');
   const totals = rows.map((row) => row.combinedScore).sort((a, b) => b - a), step = 10;
   const marks = [1, 10, 25, 50, 100, 250, 500, 1000, 2000].filter((rank) => rank <= totals.length);
   const best = (field) => [...rows].sort((a, b) => b[field] - a[field]).slice(0, 8).map((row) => ({number: row.teamNumber, name: row.teamName, value: row[field]}));
-  const counts = S.histogram(totals, step);
+  const counts = S.histogram(totals, step), mine = everyone.find((row) => row.teamNumber === globalThis.solarProfile?.team);
   return picker + block('Skills rank check', '', '<form class="calculator" data-calculator="skills"><label>Driver <input type="number" name="driver" min="0" max="999" inputmode="numeric" placeholder="0"></label>' +
       '<label>' + autoWord(season) + ' <input type="number" name="auto" min="0" max="999" inputmode="numeric" placeholder="0"></label><output>Type both scores.</output></form>') +
     '<div class="stat-pair">' + block('Score needed for each rank', '', S.table(marks.map((rank) => ({rank, score: totals[rank - 1]})), [
-      {key: 'rank', label: 'World rank', text: true, low: true, sort: (row) => row.rank, format: (row) => row.rank === 1 ? 'First' : 'Top ' + count(row.rank)}, {key: 'score', label: 'Score needed', format: (row) => whole(row.score)},
-      {key: 'share', label: 'Teams at or above', sort: (row) => row.rank, format: (row) => row.rank === 1 ? '—' : (100 * row.rank / totals.length).toFixed(1) + '%'}], {id: 'insight-skills-' + key, sort: 'rank'})) +
+      {key: 'rank', label: skillsRegion ? 'Rank in the region' : 'World rank', text: true, low: true, sort: (row) => row.rank, format: (row) => row.rank === 1 ? 'First' : 'Top ' + count(row.rank)}, {key: 'score', label: 'Score needed', format: (row) => whole(row.score)},
+      ...(mine ? [{key: 'more', label: escape(mine.teamNumber) + ' needs', sort: (row) => row.score - mine.combinedScore, format: (row) => row.score > mine.combinedScore ? '+' + whole(row.score - mine.combinedScore) : '✓'}] : []),
+      {key: 'share', label: 'Teams at or above', sort: (row) => row.rank, format: (row) => row.rank === 1 ? '—' : (100 * row.rank / totals.length).toFixed(1) + '%'}], {id: 'insight-skills-' + key + skillsRegion, sort: 'rank'})) +
       block('Score distribution', '', P.figure({height: 330, label: 'Spread of combined Skills scores', x: {min: 0, max: counts.length * step, title: 'Combined score'}, y: {min: 0, max: P.axisEnd(Math.max(...counts), 5), unit: 'teams'},
         layers: [{type: 'bars', data: counts.map((value, index) => ({x0: index * step, x1: (index + 1) * step, to: value, tip: index * step + '–' + ((index + 1) * step - 1) + '\n' + count(value) + ' teams'}))}, {type: 'rule', x: S.median(totals), label: 'Middle ' + P.plain(S.median(totals))}],
         note: count(totals.length) + ' teams with a score'})) + '</div>' +
@@ -363,10 +370,10 @@ document.addEventListener('input', (event) => {
     const {beats, wins, games} = scoreFacts(score, state.trends.histogram);
     output.innerHTML = 'Better than <b>' + Math.round(100 * beats) + '%</b> of alliance scores' + (wins === null ? '.' : ', and scores around it win <b>' + Math.round(100 * wins) + '%</b> of the time <span class="muted">(' + count(games) + ' matches)</span>.');
   } else if (form.dataset.calculator === 'skills') {
-    const rows = skillsLists.get(state.season + skillsGrade), driver = value('driver'), auto = value('auto');
+    const rows = skillsLists.get(skillsKey(state.season)), driver = value('driver'), auto = value('auto');
     if (!rows?.length || (driver === null && auto === null)) { output.textContent = 'Type both scores.'; return; }
-    const score = (driver || 0) + (auto || 0), rank = 1 + rows.filter((row) => row.combinedScore > score || (row.combinedScore === score && row.programmingScore > (auto || 0))).length;
-    output.innerHTML = '<b>' + score + '</b> would rank about <b>#' + count(rank) + '</b> of ' + count(rows.length) + ', the top ' + Math.max(1, Math.ceil(100 * rank / rows.length)) + '%.';
+    const score = (driver || 0) + (auto || 0), rank = skillsRank(rows, score, auto || 0), near = skillsRegion && rows.filter((row) => skillsPlace(row) === skillsRegion);
+    output.innerHTML = '<b>' + score + '</b> would rank about <b>#' + count(rank) + '</b> of ' + count(rows.length) + ', the top ' + Math.max(1, Math.ceil(100 * rank / rows.length)) + '%' + (near ? ', and <b>#' + count(skillsRank(near, score, auto || 0)) + '</b> of ' + count(near.length) + ' in ' + escape(skillsRegion) : '') + '.';
   }
 });
 const redrawEvents = () => {
@@ -378,6 +385,7 @@ document.addEventListener('change', (event) => {
   if (!state || !target.matches) return;
   if (target.matches('[data-event-filter]')) { filters[target.dataset.eventFilter] = target.value; redrawEvents(); }
   else if (target.matches('[data-skills-grade]')) { skillsGrade = target.value; draw(true); }
+  else if (target.matches('[data-skills-region]')) { skillsRegion = target.value; draw(true); }
   else if (target.matches('[data-region-by]')) { regionBy = target.value; draw(true); }
 });
 

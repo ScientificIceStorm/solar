@@ -122,8 +122,8 @@ function build(holder, first) {
   const {event} = first, league = leagueOf(event.seasonId), sheet = SHEETS[league], book = load(event.sku), ATKEY = 'solar-scout-at';
   let state = first, mode = 'match', at = null, robot = null, pit = '', video = false, shownVideo = '', told = '';
   try { const last = JSON.parse(sessionStorage.getItem(ATKEY) || 'null'); if (last?.sku === event.sku) ({mode = 'match', at = null, robot = null, pit = '', video = false} = last); } catch {}
-  holder.innerHTML = '<div class="scout-given"></div><div class="tool-bar"><span class="picks" role="group" aria-label="What to note"><button type="button" data-mode="match">Matches</button><button type="button" data-mode="pit">Robots</button></span><span class="tool-actions"><button type="button" class="quiet-button" data-send title="A link that adds your notes to a teammate’s">Share with team</button><button type="button" class="quiet-button" data-clear>Clear</button></span></div>' +
-    '<div class="scout-sheet"><div class="scout-side"><div class="scout-at"></div><div class="scout-video"></div><div class="scout-facts"></div></div><div class="scout-form"></div></div><div class="scout-sum"></div>';
+  holder.innerHTML = '<div class="scout-given"></div><div class="tool-bar"><span class="picks" role="group" aria-label="What to note"><button type="button" data-mode="match">Matches</button><button type="button" data-mode="pit">Robots</button><button type="button" data-mode="plan">Shifts</button></span><span class="tool-actions"><button type="button" class="quiet-button" data-send title="A link that adds your notes to a teammate’s">Share with team</button><button type="button" class="quiet-button" data-clear>Clear</button></span></div>' +
+    '<div class="scout-shifts" hidden></div><div class="scout-sheet"><div class="scout-side"><div class="scout-at"></div><div class="scout-video"></div><div class="scout-facts"></div></div><div class="scout-form"></div></div><div class="scout-sum"></div>';
   const [given, where, screen, known, form, sum] = ['.scout-given', '.scout-at', '.scout-video', '.scout-facts', '.scout-form', '.scout-sum'].map((name) => holder.querySelector(name));
   const sent = /^#scout\/([\w-]{8,60000})$/.exec(location.hash), offered = sent && unpack(sent[1]);
   let offer = offered && {entries: Object.keys(offered.entries || {}).length, robots: Object.keys(offered.robots || {}).length};
@@ -155,6 +155,16 @@ function build(holder, first) {
   function draw() {
     holder.querySelectorAll('[data-mode]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
     given.innerHTML = offer ? '<div class="shared-list" role="status"><p><b>Someone shared scouting notes with you.</b> ' + [offer.entries && offer.entries + (offer.entries === 1 ? ' match note' : ' match notes'), offer.robots && offer.robots + (offer.robots === 1 ? ' robot' : ' robots')].filter(Boolean).join(' and ') + '</p><button type="button" data-join>Add them</button><button type="button" data-skip>No thanks</button></div>' : told ? '<p class="status" role="status">' + escape(told) + '</p>' : '';
+    const sheetNow = holder.querySelector('.scout-sheet'), shifts = holder.querySelector('.scout-shifts');
+    sheetNow.hidden = sum.hidden = mode === 'plan';
+    shifts.hidden = mode !== 'plan';
+    holder.querySelector('.tool-actions').hidden = mode === 'plan';
+    if (mode === 'plan') {
+      drawVideo(null);
+      if (!shifts.contains(document.activeElement) || !shifts.firstChild) globalThis.solarShifts.open(shifts, {event, games, noted: (match, number) => Boolean(entryOf(match, number)), go: (match, number) => { mode = 'match'; at = match; robot = number; draw(); }});
+      remember();
+      return;
+    }
     if (mode === 'match') matchForm(); else pitForm();
     facts(mode === 'match' ? robot : pit);
     total();
@@ -225,7 +235,7 @@ function build(holder, first) {
   const flip = (list, value) => list.includes(value) ? list.filter((other) => other !== value) : [...list, value].sort((a, b) => a - b);
   holder.addEventListener('click', (click) => {
     const button = click.target.closest('button');
-    if (!button || !holder.contains(button) || button.closest('.stat-table, .select-wrap')) return;
+    if (!button || !holder.contains(button) || button.closest('.stat-table, .select-wrap, .scout-shifts')) return;
     const data = button.dataset, {list, match} = current();
     told = '';
     if (data.mode) mode = data.mode;
@@ -250,6 +260,7 @@ function build(holder, first) {
     draw();
   });
   holder.addEventListener('change', (event) => {
+    if (event.target.closest('.scout-shifts')) return;
     if (event.target.matches('[data-match]')) { at = event.target.value; robot = null; } else if (event.target.matches('[data-team]')) pit = event.target.value; else return;
     draw();
   });

@@ -76,3 +76,12 @@ test('the notebook joins every event, and a copy brings it back', () => {
   assert.equal(R.written(204).get('2B').notes[0].text, 'Ask about auto');
   assert.equal(R.take({books: {'../x': {notes: 'a'}, 'RE-1': 7}, picks: {'RE-2': 9}}), 0);
 });
+test('pairs count only matches on the same side', () => {
+  const found = R.unfold(file), rows = R.pairs(found), total = found.list.reduce((sum, game) => sum + [game.red, game.blue].reduce((own, side) => own + side.length * (side.length - 1) / 2, 0), 0);
+  assert.equal(rows.reduce((sum, row) => sum + row.played, 0), total);
+  for (const row of rows) {
+    const [a, b] = row.teams, same = R.search(found, {team: a, mate: b}).map((game) => R.seenBy(game, a));
+    assert.deepEqual([row.played, row.wins, row.losses], [same.length, same.filter((game) => game.result === 'W').length, same.filter((game) => game.result === 'L').length]);
+  }
+  assert.ok(R.pairs(found, {team: '1A'}).every((row) => row.teams[0] === '1A'));
+});

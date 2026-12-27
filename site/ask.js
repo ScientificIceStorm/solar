@@ -302,7 +302,8 @@ function reply(asked, data) {
         if (!matches) return;
         const met = M.met(matches, teams[0], teams).get(teams[1]);
         const sum = (pair) => pair[0] + pair[1];
-        show(!met || !sum(met.with) && !sum(met.against) ? 'They have not been in the same match this season.' : [sum(met.against) ? 'Against each other: ' + escape(teams[0]) + ' won ' + met.against[0] + ' of ' + sum(met.against) + '.' : '', sum(met.with) ? 'On the same side: ' + met.with[0] + ' of ' + sum(met.with) + ' won.' : ''].filter(Boolean).join(' '));
+        show(!met || !sum(met.with) && !sum(met.against) ? 'They have not been in the same match this season.' : [sum(met.against) ? 'Against each other: ' + escape(teams[0]) + ' won ' + met.against[0] + ' of ' + sum(met.against) + '.' : '', sum(met.with) ? 'On the same side: ' + met.with[0] + ' of ' + sum(met.with) + ' won.' : '',
+          '<a href="/#tools/matches/' + encodeURIComponent(teams[0]) + (sum(met.against) ? '/-/' : '/') + encodeURIComponent(teams[1]) + '">See the matches</a>'].filter(Boolean).join(' '));
       } : null};
   }
   if (asked.kind === 'match' || asked.kind === 'together') {

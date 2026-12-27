@@ -58,7 +58,7 @@ function tab(root, state) {
     const words = typed.toLowerCase().split(/\s+/).filter(Boolean), rows = all.filter((row) => words.every((word) => (row.club + ' ' + row.name + ' ' + row.place).toLowerCase().includes(word)));
     root.querySelector('.count').textContent = count(rows.length) + ' clubs';
     root.querySelector('[data-clubs]').innerHTML = rows.length ? S.table(rows, [
-      {key: 'place', label: '', className: 'rank', sort: (row) => order.get(row.club), format: (row) => String(order.get(row.club))},
+      {key: 'place', label: '#', className: 'rank', sort: (row) => order.get(row.club), format: (row) => String(order.get(row.club))},
       {key: 'club', label: 'Club', text: true, className: 'stat-team', format: (row) => link(row.club) + (row.name === row.club ? '' : '<small>' + escape(row.name) + '</small>')},
       {key: 'two', label: 'Best two', title: 'Average Solar score of its two best teams', format: (row) => C.one(row.two)}, {key: 'teams', label: 'Teams', format: (row) => count(row.teams)},
       {key: 'top', label: 'In top 500', format: (row) => row.top ? count(row.top) : '—'}, {key: 'record', label: 'Record', sort: (row) => row.wins + row.losses ? row.wins / (row.wins + row.losses) : null, format: recordOf},

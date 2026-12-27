@@ -295,8 +295,11 @@ document.documentElement.addEventListener('pointerleave', () => { clearTimeout(l
 
 // ---- Search from anywhere ----
 // Pages worth reaching by name.
-const PAGES = [['World Skills rankings', '/#skills'], ['Team rankings', '/#teams'], ['Season insights', '/#insights'], ['Scoring trends', '/#insights/scoring'], ['Event statistics', '/#insights/events'], ['Skills calculator', '/#insights/skills'],
-  ['Clubs', '/#insights/clubs'], ['Regions', '/#insights/regions'], ['Season records', '/#insights/records'], ['Awards', '/#insights/awards'], ['Compare teams', '/#insights/compare'], ['Match predictor', '/#insights/predict'], ['Events', '/#events'], ['Event map', '/#map']];
+const PAGES = [['World Skills rankings', '/#skills'], ['Team rankings', '/#teams'], ['Season insights', '/#insights'], ['Scoring trends', '/#insights/scoring'], ['Event statistics', '/#insights/events'], ['Skills calculator', '/#tools/skills'],
+  ['Clubs', '/#insights/clubs'], ['Regions', '/#insights/regions'], ['Season records', '/#insights/records'], ['Awards', '/#insights/awards'], ['Compare teams', '/#insights/compare'], ['Match predictor', '/#insights/predict'], ['Events', '/#events'], ['Event map', '/#map'],
+  ['Match calculator', '/#tools/score'], ['Solo calculator', '/#tools/skills'], ['Advancement points', '/#tools/advance'], ['Match timer', '/#tools/timer'], ['Field notes', '/#tools/board'], ['Checklists for the pit', '/#tools/checklist'], ['Match finder', '/#tools/matches'], ['Best alliance pairs', '/#tools/pairs'], ['Your own team ranking', '/#tools/ranking'], ['Event finder', '/#tools/events'], ['Scouting notebook', '/#tools/notebook'], ['Watch matches', '/#watch']];
+// A page only one league has.
+const ownPage = (name, season) => isFtc(season) ? !/skills|clubs|solo/i.test(name) : isRecf(season) ? !/^(skills calculator|advancement)/i.test(name) : !/^(solo|advancement)/i.test(name);
 async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5} = {}) {
   const text = query.trim().toLowerCase();
   const [board, high, middle, calendar] = await Promise.all([C.seasonBoard(season), ...['High School', 'Middle School'].map((gradeLevel) => recentApi('skills', {seasonId: season, gradeLevel}, 10).catch(() => [])), recentApi('events', {seasonId: season}, 10).catch(() => null)]);
@@ -316,7 +319,7 @@ async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5
     .sort((a, b) => Math.abs(Date.parse(a.start) - now) - Math.abs(Date.parse(b.start) - now)).slice(0, mostEvents)
     .map((event) => ({href: '/event/' + encodeURIComponent(event.sku), label: '', name: shortEvent(event.name), note: dateRange(event), kind: 'event'}));
   if (/^(?:(re|ve)-[a-z0-9-]+|ach\d{8,10}|ftc20\d\d[a-z0-9-]+)$/.test(text) && !events.length) events.push({href: '/event/' + encodeURIComponent(text.toUpperCase()), label: '', name: text.toUpperCase(), kind: 'event'});
-  const pages = PAGES.filter(([name]) => text.length > 2 && !(isFtc(season) && /skills|clubs/i.test(name)) && name.toLowerCase().includes(text)).slice(0, 3).map(([name, href]) => ({href, label: '', name, kind: 'page'}));
+  const pages = PAGES.filter(([name]) => text.length > 2 && ownPage(name, season) && name.toLowerCase().includes(text)).slice(0, 3).map(([name, href]) => ({href, label: '', name, kind: 'page'}));
   return {items: club ? [...places, ...found, ...events, ...pages] : [...found, ...places, ...events, ...pages], failed: !calendar && !board};
 }
 const resultList = (items) => items.map(({href, label, name, note, kind}) => '<a href="' + escape(href) + '"' + (label ? ' data-title="' + escape(label) + '"' : kind === 'event' ? ' data-title="' + escape(name) + '"' : '') + '><strong>' + escape(label) + '</strong><span>' + escape(name) + '</span><small>' + escape(note || kind) + '</small></a>').join('');

@@ -90,3 +90,33 @@
 .coming-odds b{color:var(--s-ink);font-weight:600}
 .region-name .team-link{display:inline-block;max-width:clamp(290px,25vw,560px);overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 @media(max-width:600px){.region-name .team-link{max-width:150px}}
+
+/* Who scouts what (shifts.js). */
+.scout-sheet[hidden]{display:none}
+.shift-setup{display:grid;grid-template-columns:minmax(0,420px) auto;justify-content:start;gap:18px 40px;margin-bottom:22px}
+.shift-setup label{display:grid;align-content:start;gap:7px;color:var(--s-muted);font-size:13px}
+.shift-setup textarea{box-sizing:border-box;width:100%;padding:14px 18px;border:0;border-radius:18px;background:var(--s-chip);color:var(--s-ink);font:500 15px/1.5 var(--s-font);resize:vertical}
+.shift-choices{display:flex;flex-wrap:wrap;gap:18px 24px}
+.shift-choices input{box-sizing:border-box;width:130px;height:39px;padding:0 18px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font:600 15px/1 var(--s-font)}
+.shift-plan .picks small{color:inherit;opacity:.6;font-weight:500}
+.shift-table{width:100%;border-collapse:collapse}
+.shift-table :is(th,td){padding:6px 10px 6px 0;border-bottom:1px solid var(--s-line);text-align:left;font-weight:500}
+.shift-table thead th{color:var(--s-muted);font-size:13.5px}
+.shift-table tbody th{width:1%;padding-right:34px;font-size:17px;white-space:nowrap}
+.shift-table small{display:block;margin-top:2px;color:var(--s-muted);font-size:13px;font-weight:400}
+.tool-actions[hidden]{display:none}
+.shift-table td button{display:grid;justify-items:start;gap:3px;padding:7px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.shift-table td button:hover b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.shift-table .red b{color:var(--s-red)}
+.shift-table .blue b{color:var(--s-blue)}
+.shift-table td small{margin:0;color:var(--s-ink);font-size:14.5px}
+.shift-table td.other{opacity:.3}
+.shift-print .shift-table{font-size:11pt}
+.shift-print tr{break-inside:avoid}
+@media(max-width:700px){
+  .shift-setup{grid-template-columns:minmax(0,1fr)}
+  .shift-table tbody th{padding-right:14px;font-size:15px}
+  .shift-table tbody th small{font-size:11.5px}
+  .shift-table td b{font-size:13.5px}
+  .shift-table td small{max-width:19vw;overflow:hidden;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+}

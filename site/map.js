@@ -100,13 +100,19 @@
     });
   }
 
+  // What is on now or next comes first, then leagues that began weeks ago, then what was called off.
+  function soonFirst(rows) {
+    const recent = Date.now() - 4 * 86400000, place = (event) => /cancell?ed/i.test(event.name) ? 2 : Date.parse(event.start) < recent ? 1 : 0;
+    return [...rows].sort((a, b) => place(a) - place(b) || Date.parse(a.start) - Date.parse(b.start));
+  }
+
   function updateList() {
     const visible = visibleEvents();
     if (selected) {
       displayList('Events at this location', visible.filter((event) => selected.has(event.sku)));
     } else {
       const titles = {all: 'All events', upcoming: 'Upcoming & ongoing', past: 'Past events'};
-      displayList(titles[filter.value], visible);
+      displayList(titles[filter.value], filter.value === 'upcoming' ? soonFirst(visible) : visible);
     }
   }
 

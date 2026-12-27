@@ -138,6 +138,56 @@ function finder(body, season, args) {
   });
 }
 
+// ---- Teams that play together ----
+// Every two teams that were on one side, with how that went.
+function pairs(found, {round = '', least = 1, team = ''} = {}) {
+  const rows = new Map();
+  for (const game of team ? found.byTeam.get(team) || [] : found.list) {
+    if (round && (round === 'playoffs') !== game.playoff) continue;
+    for (const side of [game.red, game.blue]) for (let one = 0; one < side.length; one++) for (let two = one + 1; two < side.length; two++) {
+      if (team && side[one] !== team && side[two] !== team) continue;
+      const names = team ? [team, side[one] === team ? side[two] : side[one]] : [side[one], side[two]].sort((a, b) => a.localeCompare(b, 'en', {numeric: true})), key = names.join(' ');
+      const row = rows.get(key) || rows.set(key, {key, teams: names, wins: 0, losses: 0, ties: 0, scored: 0, against: 0, best: 0, expected: 0, forecast: 0, forecastWins: 0, playoffs: {wins: 0, losses: 0, ties: 0}, events: new Set()}).get(key);
+      const seen = seenBy(game, names[0]), result = {W: 'wins', L: 'losses', T: 'ties'}[seen.result];
+      row[result]++; row.scored += seen.own; row.against += seen.other; row.best = Math.max(row.best, seen.own); row.events.add(game.sku);
+      if (game.playoff) row.playoffs[result]++;
+      if (seen.chance !== null) { row.expected += seen.chance; row.forecast++; row.forecastWins += seen.result === 'W' ? 1 : seen.result === 'T' ? .5 : 0; }
+    }
+  }
+  return [...rows.values()].filter((row) => row.wins + row.losses + row.ties >= least).map((row) => { const played = row.wins + row.losses + row.ties; return {...row, played, share: (row.wins + row.ties / 2) / played, average: row.scored / played, margin: (row.scored - row.against) / played, above: row.forecast ? row.forecastWins - row.expected : null}; });
+}
+const pairing = {team: '', round: '', least: '5'};
+function pairFinder(body, season, args) {
+  const T = globalThis.solarTools;
+  if (args.length) pairing.team = tidy(args[0]);
+  let found, board;
+  body.innerHTML = '<div class="research"><div class="explore-tools pair-tools"></div><div class="research-found"></div></div>';
+  const [tools, out] = ['.explore-tools', '.research-found'].map((name) => body.querySelector(name));
+  function controls() {
+    tools.innerHTML = '<div class="named-field"><small>Team</small>' + T.field('team', pairing.team, board, 'Team') + '</div>' + pick('round', 'Round', [['', 'Every round'], ['qualification', 'Qualifications'], ['playoffs', 'Playoffs']], pairing.round) + pick('least', 'Matches together', [['1', 'Any'], ['3', '3 or more'], ['5', '5 or more'], ['10', '10 or more'], ['20', '20 or more']], pairing.least);
+    T.wireFields(tools, board, (slot, value) => { pairing.team = value; pairing.least = value ? '1' : '5'; S.forget('pairs'); document.activeElement?.blur(); place('pairs', ...(value ? [value] : [])); controls(); show(); });
+  }
+  function show() {
+    if (!found) { out.innerHTML = found === undefined ? skeletonTable(['', '', '', '', ''], 8) : status('Every match is available from the 2026–2027 season on.'); return; }
+    const rows = pairs(found, {...pairing, least: Number(pairing.least)}).sort((a, b) => b.wins - a.wins || b.share - a.share || b.margin - a.margin);
+    const names = (row) => pairing.team ? row.teams.slice(1) : row.teams;
+    out.innerHTML = rows.length ? S.table(rows, [
+      {key: 'teams', label: pairing.team ? 'Partner' : 'Teams', text: true, className: 'pair-names', sort: (row) => names(row)[0], file: (row) => names(row).join(' '), format: (row) => names(row).map((number) => '<span>' + teamLink(number, season) + '<small>' + escape(board?.get(number)?.teamName || '') + '</small></span>').join('')},
+      {key: 'wins', label: 'Record', sort: (row) => row.wins, format: (row) => record(row)}, {key: 'share', label: 'Win %', format: (row) => percent(row.share)},
+      {key: 'average', label: 'Avg score', format: (row) => one(row.average)}, {key: 'margin', label: 'Avg margin', format: (row) => signed(row.margin)}, {key: 'best', label: 'Best score', format: (row) => whole(row.best)},
+      {key: 'above', label: 'Above expected', title: 'Wins more or fewer than the predictions gave them', format: (row) => row.above === null ? '—' : signed(row.above)},
+      {key: 'playoffs', label: 'Playoffs', sort: (row) => row.playoffs.wins, format: (row) => row.playoffs.wins + row.playoffs.losses + row.playoffs.ties ? record(row.playoffs) : '—'},
+      {key: 'events', label: 'Events', sort: (row) => row.events.size, format: (row) => count(row.events.size)},
+      {key: 'played', label: 'Matches', format: (row) => '<a class="event-link" href="/#tools/matches/' + row.teams.map(encodeURIComponent).join('/') + '">' + count(row.played) + '</a>'},
+    ], {id: 'pairs', sort: 'wins', down: true, limit: 50}) : status(pairing.team && !found.byTeam.has(pairing.team) ? escape(pairing.team) + ' has not played this season.' : 'No pairs fit.');
+  }
+  body.onchange = (event) => { const key = event.target.dataset?.choose; if (key) { pairing[key] = event.target.value; S.forget('pairs'); show(); } };
+  S.forget('pairs');
+  controls();
+  show();
+  Promise.all([games(season), C.seasonBoard(season)]).then(([every, ranks]) => { if (!body.isConnected) return; [found, board] = [every, ranks]; if (!body.contains(document.activeElement)) controls(); show(); });
+}
+
 // ---- Who a team has beaten ----
 // Each match counts by the best team on the other side.
 const LEVELS = [[1, 100], [101, 500], [501, 2000], [2001, Infinity]];
@@ -459,7 +509,7 @@ function take(data) {
   return changed.size;
 }
 
-const tabs = [['matches', 'Match finder'], ['ranking', 'Your ranking'], ['events', 'Event finder'], ['notebook', 'Notebook']];
-const open = (body, tab, season, args = []) => ({matches: finder, ranking, events: chooser, notebook})[tab](body, season, args);
-return {tabs, open, games, unfold, search, seenBy, faced, facedBlock, shared, sharedBlock, weigh, readWeights, packWeights, written, take, copy, STATS, PRESETS};
+const tabs = [['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['ranking', 'Your ranking'], ['events', 'Event finder'], ['notebook', 'Notebook']];
+const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, ranking, events: chooser, notebook})[tab](body, season, args);
+return {tabs, open, games, unfold, search, pairs, seenBy, faced, facedBlock, shared, sharedBlock, weigh, readWeights, packWeights, written, take, copy, STATS, PRESETS};
 })();

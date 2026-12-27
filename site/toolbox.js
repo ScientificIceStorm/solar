@@ -7,7 +7,7 @@ const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(va
 const kept = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
 const leagueOf = (season) => isFtc(season) ? 'ftc' : isRecf(season) ? 'recf' : 'vex';
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
-const tabsOf = (league) => [['score', 'Match calculator'], ...(league === 'ftc' ? [['advance', 'Advancement points']] : [['skills', league === 'recf' ? 'Solo calculator' : 'Skills calculator']]), ['timer', 'Timer'], ['board', 'Field notes'], ...(globalThis.solarResearch?.tabs || [])];
+const tabsOf = (league) => [['score', 'Match calculator'], ...(league === 'ftc' ? [['advance', 'Advancement points']] : [['skills', league === 'recf' ? 'Solo calculator' : 'Skills calculator']]), ['timer', 'Timer'], ['board', 'Field notes'], ['checklist', 'Checklists'], ...(globalThis.solarResearch?.tabs || [])];
 const step = (key, value, most, label) => '<span class="stepper"><button type="button" data-step="' + key + '" data-by="-1" aria-label="Less: ' + escape(label) + '"' + (value > 0 ? '' : ' disabled') + '>−</button><output>' + value + '</output>' +
   '<button type="button" data-step="' + key + '" data-by="1" aria-label="More: ' + escape(label) + '"' + (value < most ? '' : ' disabled') + '>+</button></span>';
 const choices = (name, options, chosen) => '<span class="picks" role="group" aria-label="' + escape(name) + '">' + options.map(([value, label, className = '']) => '<button type="button" class="' + className + '" data-pick="' + escape(value) + '" aria-pressed="' + (value === String(chosen)) + '">' + escape(label) + '</button>').join('') + '</span>';
@@ -576,6 +576,7 @@ function open(root, {season, tab, args = []}) {
   old.replaceWith(body);
   if (known === 'timer') timer(body, league);
   else if (known === 'board') board(body, league);
+  else if (known === 'checklist') globalThis.solarPit.open(body, league);
   else if (globalThis.solarResearch?.tabs.some(([key]) => key === known)) globalThis.solarResearch.open(body, known, season, args);
   else if (known === 'advance') globalThis.solarAdvance.calculator(body, season);
   else if (known === 'skills') league === 'recf' ? recfScore(body, true) : vexSkills(body);

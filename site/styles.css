@@ -558,12 +558,14 @@ dialog[open]::backdrop{opacity:1}
   #detail .jump-list>div,.detail-tabs{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;scrollbar-width:none}
   .detail-tabs{margin-right:calc(-1*var(--s-gutter));padding-right:var(--s-gutter);max-width:100vw}
   .detail-tabs button{flex:none}
+  .event-toolbar:not(:has(.event-tools select)){flex-wrap:nowrap}
+  .event-toolbar:not(:has(.event-tools select))>.detail-tabs{flex:1;min-width:0;margin-right:0;padding-right:0}
   #detail .jump-list a,#detail .info-nav button{flex:none;width:auto;max-width:210px;padding:10px 16px;border-radius:999px;background:var(--s-chip);color:var(--s-chip-ink);font-weight:600;white-space:nowrap}
   #detail .jump-list a[aria-current],#detail .info-nav button[aria-current=true]{background:var(--s-on);color:var(--s-on-ink)}
   #detail .jump-list strong{display:block;font-weight:600;text-overflow:ellipsis}
   #detail .jump-list small{display:none}
-  .event-toolbar{display:block}
-  .event-tools{margin-top:10px}
+  .event-toolbar:has(.event-tools select){display:block}
+  .event-tools:has(select){margin-top:10px}
 
   /* Event filters: one row that swipes. */
   .calendar-rail{flex-wrap:nowrap;margin-right:calc(-1*var(--s-gutter));overflow-x:auto;scrollbar-width:none}
