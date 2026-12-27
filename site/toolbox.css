@@ -595,3 +595,10 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 .download-look :is(th,td){max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .download-look td{font-size:14.5px;font-variant-numeric:tabular-nums}
 .download-look .number{text-align:right}
+
+/* A week still to come (ahead.js). */
+.ahead{display:grid;grid-template-columns:minmax(0,1fr);gap:44px}
+.ahead-team{display:inline-flex;align-items:baseline;gap:6px;margin-right:18px;white-space:nowrap}
+.ahead-team small{display:inline!important;margin:0;color:var(--s-muted);font-size:13.5px}
+.ahead .team-list{columns:2 420px;column-gap:clamp(28px,5vw,88px)}
+.ahead .team-list li{break-inside:avoid}

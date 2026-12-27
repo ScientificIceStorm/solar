@@ -379,13 +379,14 @@ function teamStats({team, season, matches, board, teams, history, awp, progress,
 function alikeBlock(number, season, board, teams) {
   const near = globalThis.solarExplore?.alike(number, board, teams) || [];
   if (!near.length) return '';
-  const rows = [{number, row: board.get(number), extra: teams?.get(number), own: true}, ...near];
+  const rows = [{number, row: board.get(number), extra: teams?.get(number), own: true}, ...near].map((row, at) => ({...row, near: at}));
   return block('Similar teams', '', S.table(rows, [
+    {key: 'near', label: '#', title: 'The most alike first', low: true, format: (row) => row.near || ''},
     {...teamColumn(season), format: (row) => (row.own ? '<b>' : '') + teamLink(row.number, season) + (row.own ? '</b>' : '') + '<small>' + escape(row.row.teamName || '') + '</small>'},
     {key: 'rank', label: 'Solar rank', low: true, sort: (row) => row.row.rank, format: (row) => '#' + row.row.rank.toLocaleString('en-US')}, {key: 'adds', label: 'Adds', title: 'Points it is likely to add to its alliance’s next score', sort: (row) => row.extra?.adds ?? null, format: (row) => one(row.extra?.adds)},
     {key: 'average', label: 'Avg score', sort: (row) => row.row.averagePoints, format: (row) => one(row.row.averagePoints)}, {key: 'spread', label: 'Spread', title: 'How far its scores usually land from the average', sort: (row) => row.extra?.spread ?? null, format: (row) => Number.isFinite(row.extra?.spread) ? '±' + one(row.extra.spread) : '—'},
     {key: 'wins', label: 'Won', sort: (row) => row.row.skill.wins / row.row.skill.matches, format: (row) => share(row.row.skill.wins, row.row.skill.matches)}, {key: 'skills', label: 'Skills', sort: (row) => row.row.combinedScore || null, format: (row) => row.row.combinedScore ? whole(row.row.combinedScore) : '—'},
-  ], {id: 'alike-' + number}));
+  ], {id: 'alike-' + number, sort: 'near'}));
 }
 
 // How kind the schedule was: how much more its partners add than usual, and how much less its opponents
