@@ -307,3 +307,29 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 .list-box{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;max-width:900px}
 .list-box textarea{box-sizing:border-box;width:100%;min-height:92px;max-height:260px;padding:16px 20px;border:0;border-radius:24px;background:var(--s-chip);color:var(--s-ink);font:500 17px/1.5 var(--s-font);resize:vertical;field-sizing:content}
 .list-box textarea::placeholder{color:var(--s-muted)}
+
+/* The autonomous planner (planner.js). */
+.route-side{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.route-side .stats{margin:0}
+.route-side>.solid-button{width:100%;margin:0}
+.route-side .tool-note{margin:0;font-size:17px}
+.route-side input{box-sizing:border-box;min-width:0;height:38px;padding:0 12px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font:500 15px/1 var(--s-font);font-variant-numeric:tabular-nums}
+.route-side input[type=number]{width:70px;text-align:center;appearance:textfield;-moz-appearance:textfield}
+.route-side input::-webkit-inner-spin-button{display:none}
+.route-pace{display:flex;flex-wrap:wrap;gap:10px 26px}
+.route-pace label{display:flex;align-items:center;gap:9px;font-size:15px}
+.route-pace small,.route-points small{margin:0;color:var(--s-muted);font-size:13px}
+.route-points{margin:0;padding:0;list-style:none}
+.route-points li{display:grid;grid-template-columns:42px 70px 70px 1fr 32px;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--s-line)}
+.route-points b{font-size:15px;font-weight:600}
+.route-points .mark-button{justify-self:start}
+.route-points .route-note{grid-column:2/4;width:100%;height:34px;background:none;padding:0 4px}
+.route-points .route-note:focus{background:var(--s-chip);padding:0 12px}
+.route-points .route-note~small{grid-column:4/6;text-align:right}
+.route-start{display:flex;align-items:center;gap:4px}
+.route-code h2{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px}
+.route-code pre{max-height:340px;margin:0;padding:16px 18px;overflow:auto;border-radius:18px;background:var(--s-chip);font:500 13px/1.6 ui-monospace,Consolas,monospace;tab-size:4}
+.route-points .route-names{padding:0 0 4px;border:0}
+.route-points .route-names small{width:70px;text-align:center}
+.route-points .route-names small:first-child{width:auto}
+.route-points .route-names+li{border:0;padding-top:0}
