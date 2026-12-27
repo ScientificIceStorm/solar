@@ -57,7 +57,7 @@ async function draw(slot, {season, key, calendar, board, started = false}) {
         if (!alive()) return;
         if (row.numbers?.length) {
           row.field = strength(row.numbers, board);
-          const odds = M.outlook({...row.event, seasonId: Number(season)}, row.numbers, board);
+          const odds = await M.outlookSoon({...row.event, seasonId: Number(season)}, row.numbers, board);
           row.favorites = odds ? [...odds].map(([number, chance]) => ({number, title: chance.title})).sort((a, b) => b.title - a.title).slice(0, 3).filter((team) => team.title >= .03) : [];
         }
       }

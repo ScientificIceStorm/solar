@@ -153,7 +153,7 @@ function meetings(rows, season) {
     if (sides[0].length + sides[1].length > 1) seen.set(game.match.id, {game, sides});
   }
   const list = [...seen.values()].sort((a, b) => Date.parse(b.game.match.started || b.game.match.scheduled) - Date.parse(a.game.match.started || a.game.match.scheduled));
-  if (!list.length) return block('Matches together', '', none('These teams have not been in the same match this season.'));
+  if (!list.length) return block('Matches together', '', none('These teams have not been in the same match this season.') + (rows.length === 2 ? '<p><a class="text-link" href="/#tools/chain/' + rows.map((team) => encodeURIComponent(team.number)).join('/') + '">Win chain between them</a></p>' : ''));
   const against = list.filter(({sides}) => sides[0].length && sides[1].length), wins = new Map(rows.map((team) => [team.number, 0]));
   for (const {game, sides} of against) for (const number of game.winner === game.red ? sides[0] : game.winner === game.blue ? sides[1] : []) wins.set(number, wins.get(number) + 1);
   return block('Matches together', rows.length === 2 && against.length ? 'Against each other: ' + rows.map((team) => escape(team.number) + ' won ' + wins.get(team.number)).join(', ') + '.' : '',

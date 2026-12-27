@@ -2663,7 +2663,8 @@ async function upcomingChances(container, events, number, season) {
     const roster = await recentApi('event', {sku: event.sku, roster: 1}, 30).catch(() => []), numbers = Array.isArray(roster) ? roster.map((team) => team.number) : [];
     const row = container.isConnected && container.querySelector('[data-coming="' + CSS.escape(event.sku) + '"] > span');
     if (!row || numbers.length < 2 || row.querySelector('.coming-odds')) return;
-    const own = solarMatchday.outlook({...event, seasonId: Number(season)}, numbers, board)?.get(number), strong = numbers.filter((entry) => board?.get(entry)?.rank <= 100).length;
+    const own = (await solarMatchday.outlookSoon({...event, seasonId: Number(season)}, numbers, board))?.get(number), strong = numbers.filter((entry) => board?.get(entry)?.rank <= 100).length;
+    if (row.querySelector('.coming-odds')) return;
     row.insertAdjacentHTML('beforeend', '<small class="coming-odds">' + [numbers.length + ' teams', strong && strong + ' of the top 100'].filter(Boolean).join(', ') +
       (own ? ' · likely seed <b>' + solarMatchday.span(own) + '</b> · playoffs <b>' + solarMatchday.likely(own.picked) + '</b> · wins it <b>' + solarMatchday.likely(own.title) + '</b>' : '') + '</small>');
   }));

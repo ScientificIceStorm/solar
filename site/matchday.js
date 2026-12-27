@@ -350,7 +350,20 @@ const RULES = {vex: {form: .1, luck: .55, upset: .03, rounds: 7}, ftc: {form: .1
 const chances = new Map();
 // Returns team number → {title, final, semis, picked, top, low, mid, high}: chances to get that far, and the
 // seeds it lands between in 8 of 10 runs; and who it ends up playing with.
-function playOut(teams, runs = 2000, rules = RULES.vex) {
+function playOut(...asked) {
+  const work = playing(...asked);
+  for (;;) { const step = work.next(); if (step.done) return step.value; }
+}
+// The same a little at a time, so that a phone can scroll and draw in between.
+async function playOutSoon(...asked) {
+  const work = playing(...asked);
+  for (let since = performance.now(); ;) {
+    const step = work.next();
+    if (step.done) return step.value;
+    if (performance.now() - since > 10) { await new Promise((done) => setTimeout(done)); since = performance.now(); }
+  }
+}
+function* playing(teams, runs = 2000, rules = RULES.vex) {
   const {form: FORM, luck: LUCK, upset: UPSET, rounds: ROUNDS, double} = rules, key = [FORM, LUCK, UPSET, ROUNDS, double, ...teams.map((team) => team.number + ':' + team.value)].join();
   if (chances.has(key)) return chances.get(key);
   const size = teams.length, count = allianceCount(size, double), places = bracketOrder(2 ** Math.ceil(Math.log2(Math.max(1, count))));
@@ -367,6 +380,7 @@ function playOut(teams, runs = 2000, rules = RULES.vex) {
   const skill = new Float64Array(size), points = new Float64Array(size), titles = new Uint32Array(size), finals = new Uint32Array(size), semis = new Uint32Array(size), picked = new Uint32Array(size), seeds = new Uint16Array(size * size), pairs = new Uint16Array(size * size), order = teams.map((_, at) => at), spots = teams.map((_, at) => at);
   const schedule = new Int32Array(size * ROUNDS), taken = new Uint8Array(size);
   for (let run = 0; run < runs; run++) {
+    if (run % 20 === 19) yield;
     for (let at = 0; at < size; at++) { skill[at] = means[at] + spreads[at] * bell(); points[at] = .9 * random(); }
     for (let round = 0; round < ROUNDS; round++) {
       for (let at = size - 1; at > 0; at--) { const other = Math.floor(random() * (at + 1)), held = spots[at]; spots[at] = spots[other]; spots[other] = held; }
@@ -448,14 +462,16 @@ function playOut(teams, runs = 2000, rules = RULES.vex) {
 const titleChances = (teams, runs) => new Map([...playOut(teams, runs)].map(([number, row]) => [number, row.title]));
 // Only for the kind of event it was checked on: one division, at least 12 teams, and at least half
 // of them with results this season. Returns what playOut does, or null.
-function outlook(event, numbers, board) {
+const outlook = (event, numbers, board) => { const field = fieldOf(event, numbers, board); return field && playOut(...field); };
+const outlookSoon = async (event, numbers, board) => { const field = fieldOf(event, numbers, board); return field && playOutSoon(...field); };
+function fieldOf(event, numbers, board) {
   const known = numbers.filter((number) => board?.get(number)?.skill?.matches > 0).length;
   const ftc = isFtc(event.seasonId);
   if (ftc && !/^(qualifier|league tournament|championship|super qualifier|premier)/i.test(event.kind || '')) return null;
   if (!board?.size || !board.form || numbers.length < 12 || known < numbers.length / 2 || event.divisions?.length > 1 || ['League', 'Skills only', 'Worlds'].includes(S.eventLevel(event.name))) return null;
   const strengths = [...board.form.teams.values()].some((team) => Number.isFinite(team.strength));
   // Always in the same order, so that every page gives the same odds.
-  return playOut([...numbers].sort(byNumber).map((number) => { const team = S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now()); return {number, doubt: team.doubt, value: strengths ? S.powerOf(team) : team.value}; }), 2000, ftc ? RULES.ftc : RULES.vex);
+  return [[...numbers].sort(byNumber).map((number) => { const team = S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now()); return {number, doubt: team.doubt, value: strengths ? S.powerOf(team) : team.value}; }), 2000, ftc ? RULES.ftc : RULES.vex];
 }
 const favorites = (event, numbers, board) => { const rows = outlook(event, numbers, board); return rows && new Map([...rows].map(([number, row]) => [number, row.title])); };
 // The average alliance score to expect. On 143 past events it was 5 points off on average.
@@ -594,5 +610,5 @@ function planner(holder, {event, standings, board, trends, guessed = false, actu
     draw();
   };
 }
-globalThis.solarMatchday = {seeBefore, guessedRanking, calendarFile, matchesFile, sheetsHtml, restBefore, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, doubleOdds, playOut, RULES, selection, titleChances, favorites, outlook, outlookBlock, ownOutlook, expectedAverage, met, span, favoritesBlock, likely, planner};
+globalThis.solarMatchday = {seeBefore, guessedRanking, calendarFile, matchesFile, sheetsHtml, restBefore, open, until, teamMatches, nextMatch, remindAll, allianceCount, bracketOrder, titleOdds, doubleOdds, playOut, RULES, selection, titleChances, favorites, outlook, outlookSoon, playOutSoon, outlookBlock, ownOutlook, expectedAverage, met, span, favoritesBlock, likely, planner};
 })();

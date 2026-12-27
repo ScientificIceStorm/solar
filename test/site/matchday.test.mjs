@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import vm from 'node:vm';
 
-const page = {console, TextEncoder, URL, setTimeout, localStorage: {getItem: () => null, setItem() {}}, isVex: (season) => season === 204, isFtc: (season) => season === 702026, isRecf: (season) => season === 902026,
+const page = {console, performance, TextEncoder, URL, setTimeout, localStorage: {getItem: () => null, setItem() {}}, isVex: (season) => season === 204, isFtc: (season) => season === 702026, isRecf: (season) => season === 902026,
   escape: (text) => String(text ?? '').replace(/[&<>"]/g, (mark) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[mark]), percent: (value) => Math.round(100 * value) + '%'};
 page.globalThis = page;
 vm.createContext(page);
@@ -110,4 +110,13 @@ test('when to watch a team before facing it', () => {
   assert.deepEqual(see('4D', left[2]), [left[1]]);
   assert.deepEqual(see('2B', left[2]), []);
   assert.deepEqual(see('6F', left[0]), []);
+});
+test('odds worked out a little at a time are the same odds', async () => {
+  const {playOut, playOutSoon, RULES} = page.solarMatchday, teams = Array.from({length: 30}, (_, at) => ({number: String(at + 1), value: 1 - at / 15, doubt: .05}));
+  for (const rules of [RULES.vex, RULES.ftc]) {
+    const plain = (rows) => JSON.stringify([...rows].map(([number, {partners, ...row}]) => [number, row, partners()]));
+    // Other names, so that the second one is not the saved answer of the first.
+    const soon = await playOutSoon(teams, 501, rules);
+    assert.equal(plain(playOut(teams.map((team) => ({...team, number: team.number + 'x'})), 501, rules)).replaceAll('x"', '"'), plain(soon));
+  }
 });

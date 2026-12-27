@@ -144,7 +144,7 @@
     const {team, season, board} = mine, later = ((await mine.upcoming) || []).slice(1);
     if (!later.length) return '';
     const rows = await Promise.all(later.slice(0, 6).map(async (event) => {
-      const numbers = (await rosterOf(event.sku)).map((entry) => entry.number), own = M.outlook(event, numbers, board)?.get(team);
+      const numbers = (await rosterOf(event.sku)).map((entry) => entry.number), own = (await M.outlookSoon(event, numbers, board))?.get(team);
       return {event, teams: numbers.length, own, top: numbers.filter((number) => board?.get(number)?.rank <= 100).length};
     }));
     return block('After that', '', S.table(rows, [
