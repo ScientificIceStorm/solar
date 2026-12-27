@@ -686,3 +686,28 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 .tool-index li span{color:var(--s-muted);font-size:14px}
 .tool-index li a:is(:hover,:focus-visible) b{transform:translateX(6px)}
 @media(prefers-reduced-motion:reduce){.tool-index li b{transition:none}}
+
+/* Run planner (runplan.js). */
+.run-plan{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:34px clamp(28px,5vw,88px);align-items:start}
+.run-plan .picks{flex-wrap:wrap}
+.run-plan .picks span{margin-left:4px;opacity:.6}
+.run-tasks{display:grid;gap:4px;margin-top:22px}
+.run-task{display:grid;grid-template-columns:minmax(120px,1fr) repeat(4,76px) 34px;gap:8px;align-items:end;padding:8px 0}
+.run-task small{display:block;margin:0 0 5px 14px;color:var(--s-muted);font-size:12px;white-space:nowrap}
+.run-task+.run-task small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.run-task input{box-sizing:border-box;width:100%;height:42px;padding:0 14px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font:600 15.5px var(--s-font)}
+.run-task input[type=number]{appearance:textfield}
+.run-task input::-webkit-inner-spin-button{display:none}
+.run-task input:focus{outline:2px solid var(--s-blue)}
+.run-task .round-button{align-self:end;margin-bottom:4px}
+.run-tasks .tool-actions{flex-wrap:wrap;margin-top:12px}
+.run-total{display:flex;align-items:baseline;gap:14px}
+.run-total b{font-size:clamp(52px,6vw,84px);font-weight:500;line-height:1;letter-spacing:-.05em}
+.run-total span{color:var(--s-sub);font-size:16px}
+.run-strip{display:flex;gap:2px;height:22px;margin:24px 0 22px}
+.run-strip :is(i,u){flex:var(--share) 1 0;min-width:0;border-radius:4px;text-decoration:none;transition:flex .4s var(--s-ease)}
+.run-strip u{background:var(--s-chip)}
+.run-strip i,.run-tone::before{background:color-mix(in srgb,var(--s-ink) calc(92% - var(--tone)*24%),var(--s-bg))}
+.run-tone::before{content:"";display:inline-block;width:9px;height:9px;margin-right:10px;border-radius:3px}
+@media(max-width:1100px){.run-plan{grid-template-columns:minmax(0,1fr)}.run-found{order:-1}}
+@media(max-width:600px){.run-task{grid-template-columns:repeat(4,minmax(0,1fr)) 34px;padding:10px 0;border-bottom:1px solid var(--s-line)}.run-task>input{grid-column:1/-1}.run-task+.run-task small{position:static;width:auto;height:auto;clip-path:none}}
