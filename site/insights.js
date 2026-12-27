@@ -97,7 +97,7 @@ function scoring({trends, season, parts}) {
       block('Chance of winning by score', '', P.winCurve(h.winning, h.losing, h.step, {width: h.step, least: 20})) + '</div>' +
     '<div class="stat-pair">' + block('Winning margins', '', margins(h.margin, h.step, t.marginMedian)) +
       block('Prediction accuracy', '', reliability(calibration)) + '</div>' +
-    (solarParts.seasonBlock(parts, season)) +
+    (solarParts.seasonBlock(parts, season)) + '<div data-event-flow></div>' +
     block('By round', '', S.table(rounds.map((row, index) => ({...row, index})), [
       {key: 'index', label: 'Round', text: true, sort: (row) => row.index, format: (row) => row.round === 'semifinals' && isFtc(season) ? 'Playoffs' : roundNames[row.round] || escape(row.round)},
       {key: 'matches', label: 'Matches', format: (row) => count(row.matches)}, {key: 'average', label: 'Avg score', format: (row) => one(row.average)},
@@ -363,6 +363,7 @@ function draw(animate = false) {
   body.innerHTML = waiting ? '<div class="stats">' + '<span><i class="sk"></i><i class="sk sk-big"></i></span>'.repeat(6) + '</div>' + skeletonTable(['', '', '', ''], 6) :
     needsTrends && !trends ? none('Season trends are available from the 2026–2027 season on. Team rankings, Skills and regions still work for this season.') :
     ({overview, scoring, events, skills: (data) => skills(data, () => { if (state.tab === 'skills') draw(); }), regions, records: recordsTab})[tab](state);
+  if (tab === 'scoring') globalThis.solarEventFlow.fill(body.querySelector('[data-event-flow]'), Number(state.season));
   if (tab === 'regions' && state.board) globalThis.solarRegional.fill(body.querySelector('[data-regions-meet]'), state, regionBy);
   if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); }
 }

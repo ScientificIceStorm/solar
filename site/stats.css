@@ -764,7 +764,7 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 
 /* The Skills tab of an event (skillsday.js). */
 .table-wrap+.stat-block{margin-top:44px}
-[data-regions-meet]:empty,[data-region-meets]:empty{display:none}
+[data-event-flow]:empty,[data-regions-meet]:empty,[data-region-meets]:empty{display:none}
 [data-region-meets]>.stat-block+.stat-block{margin-top:38px}
 .skills-own p{margin:0 0 8px;font-size:17px}
 .skills-own p b{font-weight:600}
