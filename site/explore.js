@@ -80,7 +80,7 @@ globalThis.solarExplore = (() => {
       (line && gaps.length > 20 && choice.x !== choice.y ? '<div class="insight-columns">' + block('Furthest above the line', '', list(gaps.slice(0, 8))) + block('Furthest below the line', '', list(gaps.slice(-8).reverse())) + '</div>' : '');
   }
   function open(body, state) {
-    if (!state.board || state.teams === undefined) { body.innerHTML = state.board === null ? '<p class="status">The rankings could not load. Reload to try again.</p>' : skeletonTable(['', '', '', ''], 8); return; }
+    if (!state.board || state.teams === undefined) { body.innerHTML = state.board === null ? '<p class="status">' + (isNewestSeason(state.season) || isFtc(state.season) || isRecf(state.season) ? 'The rankings could not load. Reload to try again.' : 'Solar has no rankings this old. Choose a newer season.') + '</p>' : skeletonTable(['', '', '', ''], 8); return; }
     for (const [key, usual] of [['x', 'average'], ['y', 'adds']]) if (!offered(choice[key], state.season)) choice[key] = usual;
     const pick = (key, label) => '<label class="explore-pick"><small>' + label + '</small><select data-explore="' + key + '">' + Object.entries(NUMBERS).filter(([value]) => offered(value, state.season)).map(([value, [name]]) => '<option value="' + value + '"' + (choice[key] === value ? ' selected' : '') + '>' + escape(name) + '</option>').join('') + '</select></label>';
     const regions = [...new Set([...state.board.values()].filter((row) => row.rank > 0).map((row) => row.eventRegion).filter(Boolean))].sort((a, b) => a.localeCompare(b));

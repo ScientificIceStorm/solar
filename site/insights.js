@@ -361,7 +361,7 @@ function draw(animate = false) {
   if (!animate && body.contains(document.activeElement) && document.activeElement.matches('input')) return;
   const waiting = needsTrends && (trends === undefined || state.calendar === undefined && tab !== 'scoring');
   body.innerHTML = waiting ? '<div class="stats">' + '<span><i class="sk"></i><i class="sk sk-big"></i></span>'.repeat(6) + '</div>' + skeletonTable(['', '', '', ''], 6) :
-    needsTrends && !trends ? none('Season trends are available from the 2026–2027 season on. Team rankings, Skills and regions still work for this season.') :
+    needsTrends && !trends ? none('Solar has no match numbers this old. Skills still works, or choose a newer season.') :
     ({overview, scoring, events, skills: (data) => skills(data, () => { if (state.tab === 'skills') draw(); }), regions, records: recordsTab})[tab](state);
   if (tab === 'scoring') globalThis.solarEventFlow.fill(body.querySelector('[data-event-flow]'), Number(state.season));
   if (tab === 'regions' && state.board) globalThis.solarRegional.fill(body.querySelector('[data-regions-meet]'), state, regionBy);

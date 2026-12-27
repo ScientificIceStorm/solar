@@ -26,6 +26,8 @@ const snapshotOrigin = 'https://raw.githubusercontent.com/ScientificIceStorm/sol
 const snapshotGrades = new Map([['All', 'all'], ['High School', 'high-school'],
   ['Middle School', 'middle-school'], ['College', 'college']]);
 
+// Seasons worked out once with --archive-season (bin/solar_archive.dart).
+const ARCHIVED = new Set(['197']);
 function snapshotPath(url) {
   if (url.pathname === '/api/seasons') return 'seasons.json';
   const season = url.searchParams.get('seasonId');
@@ -818,6 +820,11 @@ async function route(request, env, ctx) {
   if (league?.name === 'ftc' && url.pathname === '/api/skills') return leagueAnswer([]);
   if (league && url.pathname === '/api/skills' && url.searchParams.get('gradeLevel') !== 'High School') return leagueAnswer([]);
   const dataPath = snapshotPath(url);
+  // A finished season does not change: its files are published with the site.
+  if (dataPath && ARCHIVED.has(url.searchParams.get('seasonId'))) {
+    const kept = await env.ASSETS?.fetch(new URL('/data/' + dataPath, url)).catch(() => null);
+    if (kept?.ok && kept.headers.get('Content-Type')?.includes('json')) return new Response(kept.body, {headers: {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=3600'}});
+  }
   if (dataPath) {
     const {answer, busy} = await askSnapshot(dataPath);
     if (answer) return answer;
