@@ -33,6 +33,13 @@
 .scout-form .solid-button{width:100%}
 .scout-form .solid-button:disabled{opacity:.4;cursor:default}
 .scout-sum{margin-top:36px}
+.ask-drop{margin-left:6px;padding:4px 8px;border:0;border-radius:50%;background:none;color:var(--s-muted);font:400 17px/1 var(--s-font);cursor:pointer;transition:color .15s,background-color .15s}
+.ask-drop:hover{background:var(--s-chip);color:var(--s-ink)}
+.ask-open{margin:8px 0 0 -14px}
+.ask-new{display:grid;gap:12px;padding:16px 0 6px}
+.ask-fresh{animation:grow-in .24s var(--s-ease)}
+.ask-new input{box-sizing:border-box;width:100%;min-height:46px;padding:10px 18px;border:0;border-radius:999px;background:var(--s-field,var(--s-chip));color:var(--s-ink);font:inherit;font-size:16px}
+.ask-new .tool-actions{margin-left:-14px}
 .scout-notes{display:block;min-width:180px;max-width:380px;white-space:normal}
 .grade{display:inline-flex;gap:3px;vertical-align:middle}
 .grade i{width:14px;height:8px;border-radius:2px;background:linear-gradient(90deg,var(--s-ink) var(--fill),var(--s-chip-hover) var(--fill))}

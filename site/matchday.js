@@ -480,11 +480,11 @@ function pastOf(season, team) {
   return found ? (found.byTeam.get(team) || []).map((game) => globalThis.solarResearch.asMatch(game, {name: found.names.get(game.sku) || ''})) : null;
 }
 // Before the first match: how far each team is likely to get.
-function outlookBlock(event, rows, board, mine) {
+function outlookBlock(event, rows, board, mine, title = 'Event odds') {
   if (!rows) return '';
   const season = event.seasonId, list = [...rows].map(([number, row]) => ({number, ...row}));
   const cell = (key) => (row) => likely(row[key]);
-  return block('Event odds', '', S.table(list, [
+  return block(title, '', S.table(list, [
     {...C.teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + escape(board.get(row.number)?.teamName || '') + '</small>'},
     {key: 'mid', label: 'Seed', title: 'Where it is likely to rank after qualifications', low: true, format: span},
     {key: 'top', label: 'Top 8', title: 'Chance to be a top 8 seed', format: cell('top')},

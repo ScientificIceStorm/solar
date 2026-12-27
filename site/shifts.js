@@ -79,8 +79,8 @@ function open(holder, {event, games, noted, go}) {
   draw();
 }
 // ---- On paper ----
-const scoutSheet = (event) => globalThis.solarScout.sheetOf(event.seasonId);
-const picksLine = (sheet) => sheet.filter(([, , kind]) => kind === 'pick').map(([, , , names, short]) => '<b>' + short + '</b> ' + names.map((name, at) => at + ' ' + name.toLowerCase()).join(', ')).join('. ');
+const scoutSheet = (event) => globalThis.solarScout.sheetOf(event.seasonId, event.sku);
+const picksLine = (sheet) => sheet.filter(([, , kind]) => kind === 'pick').map(([, , , names, short]) => '<b>' + escape(short) + '</b> ' + names.map((name, at) => at + ' ' + name.toLowerCase()).join(', ')).join('. ');
 // A page for each scout: the robots they watch, with a box for everything the form on the site asks.
 function matchForms(event, plan, names) {
   const {sheet} = scoutSheet(event);
@@ -92,9 +92,9 @@ function matchForms(event, plan, names) {
 }
 // Every team at the event with what to ask in the pits. [teams]: [[number, name]…].
 function pitForms(event, teams) {
-  const {able} = scoutSheet(event);
-  return '<section class="paper-form pit-form"><header><b>Robots</b> ' + escape(shortEvent(event.name)) + '</header><table><thead><tr><th>Team</th>' + able.map((name) => '<th>' + escape(name) + '</th>').join('') + '<th class="words">Notes</th></tr></thead><tbody>' +
-    teams.map(([number, name]) => '<tr><td><b>' + escape(number) + '</b> ' + escape(name) + '</td>' + able.map(() => '<td><i class="tick-box"></i></td>').join('') + '<td></td></tr>').join('') + '</tbody></table></section>';
+  const {able, asked} = scoutSheet(event);
+  return '<section class="paper-form pit-form"><header><b>Robots</b> ' + escape(shortEvent(event.name)) + '</header><table><thead><tr><th>Team</th>' + able.map((name) => '<th>' + escape(name) + '</th>').join('') + asked.map(([, name]) => '<th>' + escape(name) + '</th>').join('') + '<th class="words">Notes</th></tr></thead><tbody>' +
+    teams.map(([number, name]) => '<tr><td><b>' + escape(number) + '</b> ' + escape(name) + '</td>' + able.map(() => '<td><i class="tick-box"></i></td>').join('') + asked.map(([, , kind]) => '<td>' + (kind === 'tick' ? '<i class="tick-box"></i>' : '') + '</td>').join('') + '<td></td></tr>').join('') + '</tbody></table></section>';
 }
 // Every team of an event with its season, by number, with room to write: to carry around the pits.
 // [rows]: those of the Teams tab.

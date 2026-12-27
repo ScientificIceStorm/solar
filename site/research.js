@@ -209,6 +209,8 @@ function teamList(body, season, args) {
     if (!board) { out.innerHTML = skeletonTable(['', '', '', '', ''], Math.min(12, numbers.length)); return; }
     const rows = numbers.filter((number) => board.has(number)).map((number) => ({number, row: board.get(number), extra: teams?.get(number)})), missing = numbers.filter((number) => !board.has(number));
     const recent = ({extra}) => extra && extra.recentWins + extra.recentLosses ? extra.recentWins / (extra.recentWins + extra.recentLosses) : null, usual = (read) => S.median(rows.map(read).filter(Number.isFinite));
+    // The list as if it were the field of one event.
+    const M = globalThis.solarMatchday, meeting = {sku: 'team-list', name: 'Team list', kind: 'Qualifier', seasonId: Number(season)}, odds = rows.length >= 12 ? M.outlook(meeting, rows.map(({number}) => number), board) : null;
     out.innerHTML = (rows.length > 2 ? '<div class="stats stat-tiles">' + tile('Teams', count(rows.length)) + tile('In the top 100', count(rows.filter(({row}) => row.rank > 0 && row.rank <= 100).length)) + tile('Median Solar rank', '#' + count(Math.round(usual(({row}) => row.rank || NaN)))) + tile('Median average score', one(usual(({row}) => row.averagePoints))) + '</div>' : '') +
       (rows.length ? S.table(rows, [
         {...C.teamColumn(season), format: (row) => teamLink(row.number, season) + '<small>' + escape(row.row.teamName || '') + '</small>'},
@@ -222,7 +224,8 @@ function teamList(body, season, args) {
         ...(isFtc(season) ? [] : [{key: 'skills', label: isRecf(season) ? 'Solo' : 'Skills', sort: ({row}) => row.combinedScore || null, format: ({row}) => row.combinedScore > 0 ? whole(row.combinedScore) : '—'}]),
         {key: 'region', label: 'Region', text: true, sort: ({row}) => row.eventRegion || row.region || null, format: ({row}) => escape(row.eventRegion || row.region || '')},
       ], {id: 'team-list', sort: 'rank', limit: MOST}) : '') + (missing.length ? '<p class="stat-note">No results this season: ' + missing.map(escape).join(', ') + '</p>' : '') +
-      (rows.length > 1 && rows.length < 5 ? '<p><a class="text-link" href="/#insights/compare/' + rows.map(({number}) => encodeURIComponent(number)).join('/') + '">Compare these teams in detail</a></p>' : '');
+      (rows.length > 1 && rows.length < 5 ? '<p><a class="text-link" href="/#insights/compare/' + rows.map(({number}) => encodeURIComponent(number)).join('/') + '">Compare these teams in detail</a></p>' : '') +
+      (odds ? M.outlookBlock(meeting, odds, board, globalThis.solarProfile?.team, 'If they played one event') : '');
   }
   // An empty list offers a few to start from.
   let coming;

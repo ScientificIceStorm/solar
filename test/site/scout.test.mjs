@@ -40,3 +40,13 @@ test('notes cut in pieces add up to the same notes', () => {
   assert.deepEqual([Object.keys(back.entries).length, back.entries['q7:107A'].n, back.robots['5A'].n], [30, 'Note number 7', 'Fast']);
   assert.equal(Scout.pieces({entries: {}, robots: {}}).length, 0);
 });
+test('your own questions and their answers travel with the notes', () => {
+  const book = {entries: {'1:98601Y': entry(30, {p: 5, qaaaa1: 1}), '2:98601Y': entry(31, {qaaaa1: 0})}, robots: {'98601Y': {at: 5, can: [], n: '', v: {qbbbb2: 6}}}, asks: {qaaaa1: {t: 'Blocked the goal', k: 'tick'}, qbbbb2: {t: 'Motors on the drive', k: 'count', p: 1}}}, back = empty();
+  T.pieces(book).reverse().forEach((part) => T.join(back, T.unpack(part), 'vex'));
+  assert.deepEqual(plain(back), {entries: book.entries, robots: book.robots, asks: book.asks});
+  const row = T.summary(back, 'vex').get('98601Y');
+  assert.deepEqual([row.qaaaa1, row.qbbbb2], [.5, 6]);
+  const odd = empty();
+  assert.equal(T.join(odd, {asks: {q1: {t: 'x', k: 'tick'}, qaaaa1: {t: ' ', k: 'tick'}, qaaaa2: {t: 'x', k: 'toString'}, qaaaa3: 5}}, 'vex'), 0);
+  assert.deepEqual(plain(odd), empty());
+});
