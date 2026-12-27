@@ -92,7 +92,7 @@ function open(holder, data) {
   } else {
     const own = teamMatches(matches, mine, board), done = own.filter((entry) => entry.done), left = own.filter((entry) => !entry.done), next = nextMatch(own), over = Date.parse(event.end || '') + 864e5 < Date.now();
     toPlay = over ? [] : left;
-    const projection = left.some((entry) => entry.match.round === 'qualification') ? T.simulate(matches, standings).find((entry) => entry.number === mine) : null;
+    const projection = left.some((entry) => entry.match.round === 'qualification') ? T.simulate(matches, standings, {season}).find((entry) => entry.number === mine) : null;
     const rate = (number) => { const here = rows.get(number); return here && Number.isFinite(here.opr) && here.wins + here.losses + here.ties >= 3 ? here : board?.get(number); };
     const about = (number) => { const here = rows.get(number), away = board?.get(number); return [here?.rank > 0 ? '#' + here.rank + ' here' : away?.rank ? '#' + away.rank.toLocaleString('en-US') + ' in the season' : '', Number.isFinite(rate(number)?.opr) ? 'OPR ' + one(rate(number).opr) : ''].filter(Boolean).join(', '); };
     const person = (number) => '<li>' + teamLink(number, season) + '<span>' + escape(name(number)) + '</span><small>' + about(number) + '</small></li>';
@@ -107,7 +107,7 @@ function open(holder, data) {
     const title = !matches.length && !over ? favorites(event, numbers, board)?.get(mine) : undefined;
     const before = !done.length && Number.isFinite(strength) ? (title === undefined ? '' : tile('To win it', likely(title), 'Chance to win the event')) + tile('Strength here', '#' + (ratings.filter((value) => value > strength).length + 1), 'By season Solar score', 'of ' + ratings.length) + (ownSeason.rank > 0 ? tile('Solar rank', '#' + ownSeason.rank.toLocaleString('en-US'), '') : '') +
       tile('Season average', one(ownSeason.averagePoints), 'Average alliance score') + tile('Season high', whole(teams?.get(mine)?.high), '') + (teams?.get(mine) ? tile('Last ' + (teams.get(mine).recentWins + teams.get(mine).recentLosses), teams.get(mine).recentWins + '–' + teams.get(mine).recentLosses, 'Wins and losses') : '') : '';
-    const facts = before + (row ? tile('Rank', shown(row.rank), 'of ' + standings.length) + tile('Record', record(row), 'Qualifications') + tile(isRecf(season) ? 'RP' : 'WP', shown(row.wp), played ? one(row.wp / played) + ' per match' : '') : '') +
+    const facts = before + (row ? tile('Rank', shown(row.rank), 'of ' + standings.length) + tile('Record', record(row), 'Qualifications') + tile(isVex(season) ? 'WP' : 'RP', shown(row.wp), played ? one(row.wp / played) + ' per match' : '') : '') +
         (projection ? tile('Likely finish', finish, Math.round(100 * projection.eight) + '% chance of top 8') : '') +
         (qualDone.length ? tile('Average score', one(S.mean(qualDone.map((entry) => entry.own))), 'Best ' + Math.max(...qualDone.map((entry) => entry.own))) : '') +
         (form.length ? tile('Last ' + form.length, form.map(results).join(' '), '') : '');
@@ -304,7 +304,8 @@ const titleChances = (teams, runs) => new Map([...playOut(teams, runs)].map(([nu
 // of them with results this season. Returns what playOut does, or null.
 function outlook(event, numbers, board) {
   const known = numbers.filter((number) => board?.get(number)?.skill?.matches > 0).length;
-  if (!board?.size || !board.form || numbers.length < 12 || known < numbers.length / 2 || event.divisions?.length > 1 || ['League', 'Skills only', 'Worlds'].includes(S.eventLevel(event.name))) return null;
+  // FTC's playoffs are double elimination, which this does not play.
+  if (isFtc(event.seasonId) || !board?.size || !board.form || numbers.length < 12 || known < numbers.length / 2 || event.divisions?.length > 1 || ['League', 'Skills only', 'Worlds'].includes(S.eventLevel(event.name))) return null;
   const strengths = [...board.form.teams.values()].some((team) => Number.isFinite(team.strength));
   return playOut(numbers.map((number) => { const team = S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now()); return {number, doubt: team.doubt, value: strengths ? S.powerOf(team) : team.value}; }));
 }

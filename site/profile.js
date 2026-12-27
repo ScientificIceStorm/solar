@@ -153,7 +153,7 @@
   // The team you follow is kept on your account (Supabase user data), not in a separate table.
   async function saveTeam(value) {
     const team = String(value || '').trim().toUpperCase();
-    if (!/^\d{1,6}[A-Z]{0,2}$/.test(team)) { status.textContent = 'Enter a VEX team number like 98601B.'; return null; }
+    if (!/^\d{1,6}[A-Z]{0,2}$/.test(team)) { status.textContent = 'Enter a team number like 98601B.'; return null; }
     const data = await saveData({team});
     if (data) status.textContent = 'Saved. Your dashboard follows ' + team + '.';
     return data ? team : null;

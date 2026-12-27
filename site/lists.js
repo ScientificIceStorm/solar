@@ -98,17 +98,20 @@ function sortTeams(key) {
   choice.sort = key;
 }
 // ScoutVision has only watched VEX matches, and only VEX posts Autonomous Points.
-const shownKeys = () => VIEWS[choice.view][1].filter((key) => !isRecf(ui.season.value) || !['scout', 'auto'].includes(key));
+// FTC has no Skills either.
+const shownKeys = () => VIEWS[choice.view][1].filter((key) => isVex(ui.season.value) || !['scout', 'auto', ...(isFtc(ui.season.value) ? ['skills', 'driver', 'coding'] : [])].includes(key));
 const options = (entries, chosen) => entries.map(([key, [name]]) => '<option value="' + key + '"' + (key === chosen ? ' selected' : '') + '>' + escape(name) + '</option>').join('');
 
 // ---- Events ----
 const eventFilter = {level: ''};
-const LEVELS = ['Signature', 'Championship', 'Tournament', 'League', 'Worlds', 'Scrimmage', 'Skills only'];
+const levels = (season) => isFtc(season) ? ['Championship', 'Qualifier', 'League', 'Scrimmage'] : ['Signature', 'Championship', 'Tournament', 'League', 'Worlds', 'Scrimmage', 'Skills only'];
+// An FTC event says what it is; a VEX event only in its name.
+const levelOf = (event) => !isFtc(event.seasonId) ? S.eventLevel(event.name) : /^league/i.test(event.kind || '') ? 'League' : /world/i.test(event.kind || '') ? 'Worlds' : /championship|premier/i.test(event.kind || '') ? 'Championship' : /qualifier/i.test(event.kind || '') ? 'Qualifier' : /scrimmage|season/i.test(event.kind || '') ? 'Scrimmage' : S.eventLevel(event.name);
 const regionOf = (event) => event.location?.region || event.location?.country || '';
 function keepEvent(event, {grade, region}) {
   // An RECF event says its grades and kind itself; a VEX event only in its name.
   const own = !event.grades ? S.eventGrade(event.name) : /middle/i.test(event.grades) === /high/i.test(event.grades) ? 'Blended' : /middle/i.test(event.grades) ? 'Middle School' : 'High School';
-  const level = /^solo/i.test(event.kind || '') ? 'Skills only' : /^league/i.test(event.kind || '') ? 'League' : S.eventLevel(event.name);
+  const level = /^solo/i.test(event.kind || '') ? 'Skills only' : /^league/i.test(event.kind || '') ? 'League' : levelOf(event);
   return (!eventFilter.level || level === eventFilter.level) && (!region || regionOf(event) === region) && (grade === 'All' || own === 'Blended' || own === grade);
 }
 // Teams, scores and champions of an event that has been played.
@@ -124,8 +127,8 @@ function eventFacts(sku, facts, season) {
 function biggest(events, most = 6, weeks = 6) {
   const now = Date.now(), week = 7 * 864e5;
   // A national, state or province championship counts for more than a private league's own final.
-  const value = (event) => (({Worlds: 12, Signature: 6})[S.eventLevel(event.name)] ?? (/national|state|provinc|region/i.test(event.name) ? 4 : 1.5)) - Math.max(0, (Date.parse(event.start) - now) / week);
-  return events.filter((event) => ['Worlds', 'Signature', 'Championship'].includes(S.eventLevel(event.name)) && Date.parse(event.end || event.start) + 864e5 > now && Date.parse(event.start) < now + weeks * week && !/cancell?ed/i.test(event.name))
+  const value = (event) => (({Worlds: 12, Signature: 6})[levelOf(event)] ?? (/national|state|provinc|region/i.test(event.name) ? 4 : 1.5)) - Math.max(0, (Date.parse(event.start) - now) / week);
+  return events.filter((event) => ['Worlds', 'Signature', 'Championship'].includes(levelOf(event)) && Date.parse(event.end || event.start) + 864e5 > now && Date.parse(event.start) < now + weeks * week && !/cancell?ed/i.test(event.name))
     .sort((a, b) => value(b) - value(a) || Date.parse(a.start) - Date.parse(b.start)).slice(0, most).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 }
 function daysAway(event) {
@@ -138,7 +141,7 @@ function bigEvents(events) {
   return '<ul class="big-events">' + events.map((event) => {
     const start = new Date(event.start), part = (options) => escape(start.toLocaleDateString(undefined, {...options, timeZone: 'UTC'}));
     return '<li data-row-link><span class="event-day"><small>' + part({month: 'short'}) + '</small><b>' + part({day: 'numeric'}) + '</b></span><span>' + eventLink(event.sku, event.name, event.seasonId) +
-      '<small>' + escape([S.eventLevel(event.name), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small></span><span class="big-when"><b>' + daysAway(event) + '</b><small data-field-of="' + escape(event.sku) + '"></small></span></li>';
+      '<small>' + escape([levelOf(event), locationText({city: event.location?.city, region: event.location?.region || event.location?.country})].filter(Boolean).join(' · ')) + '</small></span><span class="big-when"><b>' + daysAway(event) + '</b><small data-field-of="' + escape(event.sku) + '"></small></span></li>';
   }).join('') + '</ul>';
 }
 // Who is registered for each of them, one event at a time.
@@ -199,7 +202,7 @@ async function home(root, season) {
   const now = Date.now(), week = 7 * 864e5, I = globalThis.solarInsights;
   const soon = calendar.filter((event) => Date.parse(event.end || event.start) >= now - 864e5 && Date.parse(event.start) <= now + 3 * week && !/cancell?ed/i.test(event.name));
   // The biggest events of the next three weeks first in kind, then by date.
-  const weight = (event) => ({Worlds: 0, Signature: 1, Championship: 2})[S.eventLevel(event.name)] ?? 3;
+  const weight = (event) => ({Worlds: 0, Signature: 1, Championship: 2})[levelOf(event)] ?? 3;
   const coming = soon.sort((a, b) => weight(a) - weight(b) || Date.parse(a.start) - Date.parse(b.start)).slice(0, 6).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   const best = [...(board?.values() || [])].filter((row) => row.rank > 0).sort((a, b) => a.rank - b.rank).slice(0, 6);
   const through = Date.parse(trends?.through) || now;
@@ -308,11 +311,11 @@ async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5
   const events = (calendar || []).filter((event) => { const own = [event.name, event.sku, locationText(event.location)].join(' ').toLowerCase(); return words.every((word) => own.includes(word)); })
     .sort((a, b) => Math.abs(Date.parse(a.start) - now) - Math.abs(Date.parse(b.start) - now)).slice(0, mostEvents)
     .map((event) => ({href: '/event/' + encodeURIComponent(event.sku), label: '', name: shortEvent(event.name), note: dateRange(event), kind: 'event'}));
-  if (/^(?:(re|ve)-[a-z0-9-]+|ach\d{8,10})$/.test(text) && !events.length) events.push({href: '/event/' + encodeURIComponent(text.toUpperCase()), label: '', name: text.toUpperCase(), kind: 'event'});
-  const pages = PAGES.filter(([name]) => text.length > 2 && name.toLowerCase().includes(text)).slice(0, 3).map(([name, href]) => ({href, label: '', name, kind: 'page'}));
+  if (/^(?:(re|ve)-[a-z0-9-]+|ach\d{8,10}|ftc20\d\d[a-z0-9-]+)$/.test(text) && !events.length) events.push({href: '/event/' + encodeURIComponent(text.toUpperCase()), label: '', name: text.toUpperCase(), kind: 'event'});
+  const pages = PAGES.filter(([name]) => text.length > 2 && !(isFtc(season) && /skills/i.test(name)) && name.toLowerCase().includes(text)).slice(0, 3).map(([name, href]) => ({href, label: '', name, kind: 'page'}));
   return {items: [...found, ...events, ...pages], failed: !calendar && !board};
 }
 const resultList = (items) => items.map(({href, label, name, note, kind}) => '<a href="' + escape(href) + '"' + (label ? ' data-title="' + escape(label) + '"' : kind === 'event' ? ' data-title="' + escape(name) + '"' : '') + '><strong>' + escape(label) + '</strong><span>' + escape(name) + '</span><small>' + escape(note || kind) + '</small></a>').join('');
 
-globalThis.solarLists = {choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, LEVELS, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList, biggest, bigEvents, fillBigEvents, daysAway};
+globalThis.solarLists = {choice, VIEWS, QUICK, COLUMNS, chooseTeams, teamTable, sortTeams, options, eventFilter, levels, levelOf, regionOf, keepEvent, eventFacts, home, following, listFile, find, resultList, biggest, bigEvents, fillBigEvents, daysAway};
 })();

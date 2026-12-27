@@ -87,7 +87,7 @@ function weekly(weeks) {
 }
 
 // ---- Scoring ----
-function scoring({trends}) {
+function scoring({trends, season}) {
   const {histogram: h, totals: t, spread, rounds, calibration} = trends;
   const lookup = '<form class="calculator" data-calculator="score"><label>Alliance score <input type="number" name="score" min="0" max="999" step="1" inputmode="numeric" placeholder="' + whole(spread.score[75]) + '"></label>' +
     '<output>Type a score.</output></form>';
@@ -98,7 +98,7 @@ function scoring({trends}) {
     '<div class="stat-pair">' + block('Winning margins', '', margins(h.margin, h.step, t.marginMedian)) +
       block('Prediction accuracy', '', reliability(calibration)) + '</div>' +
     block('By round', '', S.table(rounds.map((row, index) => ({...row, index})), [
-      {key: 'index', label: 'Round', text: true, sort: (row) => row.index, format: (row) => roundNames[row.round] || escape(row.round)},
+      {key: 'index', label: 'Round', text: true, sort: (row) => row.index, format: (row) => row.round === 'semifinals' && isFtc(season) ? 'Playoffs' : roundNames[row.round] || escape(row.round)},
       {key: 'matches', label: 'Matches', format: (row) => count(row.matches)}, {key: 'average', label: 'Avg score', format: (row) => one(row.average)},
       {key: 'winning', label: 'Avg winner', format: (row) => one(row.winning)}, {key: 'margin', label: 'Avg margin', format: (row) => one(row.margin)},
       {key: 'red', label: 'Red won', sort: (row) => row.red / row.matches, format: (row) => share(row.red, row.matches)},
@@ -286,15 +286,15 @@ function recordsTab({trends, season}) {
 // ---- The page ----
 let state;
 function open(root, {season, tab, args = []}) {
-  const known = tabs.some(([key]) => key === tab) ? tab : 'overview';
+  const own = tabs.filter(([key]) => key !== 'skills' || !isFtc(season)), known = own.some(([key]) => key === tab) ? tab : 'overview';
   const fresh = !state || state.root !== root || state.season !== season || !root.querySelector('.insight-tabs');
   if (fresh) {
     state = {root, season, trends: undefined, board: undefined, teams: undefined, calendar: undefined, progress: undefined};
     root.innerHTML = '<div class="detail-toolbar insight-tabs"><div class="detail-tabs" role="group" aria-label="Insights"><span class="nav-indicator" aria-hidden="true"></span>' +
-      tabs.map(([key, label]) => '<button type="button" data-insight="' + key + '">' + label + '</button>').join('') + '</div></div><div class="stats-page" id="insightBody"></div>';
+      own.map(([key, label]) => '<button type="button" data-insight="' + key + '">' + label + '</button>').join('') + '</div></div><div class="stats-page" id="insightBody"></div>';
     state.indicator = wireSlidingIndicator(root.querySelector('.detail-tabs'), 'button', '[aria-pressed="true"]', false);
-    const own = state;
-    const got = (key) => (value) => { own[key] = value ?? null; if (state === own) draw(); };
+    const mine = state;
+    const got = (key) => (value) => { mine[key] = value ?? null; if (state === mine) draw(); };
     C.seasonFile('trends', season).then(got('trends'));
     C.seasonBoard(season).then(got('board'));
     C.seasonTeams(season).then(got('teams'));

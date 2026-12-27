@@ -180,12 +180,15 @@ function predict(body, state, animate) {
 // Plays the remaining qualification matches [runs] times with Solar's odds and ranks every run the
 // way VEX does: Win Points, then Autonomous Points, then strength of schedule. The same schedule
 // always gives the same answer, because the random numbers start from a fixed seed.
-function simulate(matches, standings, {runs = 2000} = {}) {
+// FTC gives 3 Ranking Points for a win, 1 for a tie and up to 3 more for what an alliance scores; then
+// come average scores.
+function simulate(matches, standings, {runs = 2000, season} = {}) {
+  const ftc = isFtc(season), win = ftc ? 3 : 2;
   const left = (matches || []).filter((match) => match.round === 'qualification' && !match.completed && S.side(match, 'red')?.teams.length && S.side(match, 'blue')?.teams.length);
   const rows = (standings || []).filter((row) => row.team?.number);
   if (!left.length || !rows.length) return [];
   const index = new Map(rows.map((row, at) => [row.team.number, at])), size = rows.length;
-  const played = rows.map((row) => row.wins + row.losses + row.ties), awps = rows.map((row, at) => played[at] ? S.autoWinPoints(row) ?? 0 : 0);
+  const played = rows.map((row) => row.wins + row.losses + row.ties), awps = rows.map((row, at) => !played[at] ? 0 : ftc ? Math.max(0, row.wp - 3 * row.wins - row.ties) : S.autoWinPoints(row, false, season) ?? 0);
   const usual = S.sum(awps) / Math.max(1, S.sum(played)), perMatch = S.sum(rows.map((row) => Math.max(0, row.ap))) / Math.max(1, S.sum(played));
   // A team's own rate, pulled toward the event's until it has played enough to tell.
   const awpRate = awps.map((value, at) => (value + 4 * usual) / (played[at] + 4)), apRate = rows.map((row, at) => (Math.max(0, row.ap) + 3 * perMatch) / (played[at] + 3));
@@ -201,12 +204,11 @@ function simulate(matches, standings, {runs = 2000} = {}) {
     for (let at = 0; at < size; at++) wp[at] = Math.max(0, rows[at].wp);
     for (const game of games) {
       const winners = random() < game.chance ? game.red : game.blue;
-      for (const at of winners) wp[at] += 2;
-      for (const at of game.red) if (random() < awpRate[at]) wp[at]++;
-      for (const at of game.blue) if (random() < awpRate[at]) wp[at]++;
+      for (const at of winners) wp[at] += win;
+      for (const at of [...game.red, ...game.blue]) for (let extra = ftc ? 3 : 1; extra > 0; extra--) if (random() < awpRate[at] / (ftc ? 3 : 1)) wp[at]++;
     }
     // Teams can play a different number of matches, so places go by points per match.
-    for (let at = 0; at < size; at++) points[at] = wp[at] / total[at] * 1e6 + (Math.max(0, rows[at].ap) + apRate[at] * remaining[at] * (.8 + .4 * random())) / total[at] * 1e2 + Math.max(0, rows[at].sp) / Math.max(1, played[at]) * 1e-2;
+    for (let at = 0; at < size; at++) points[at] = ftc ? wp[at] / total[at] * 1e6 + Math.max(0, rows[at].averagePoints) : wp[at] / total[at] * 1e6 + (Math.max(0, rows[at].ap) + apRate[at] * remaining[at] * (.8 + .4 * random())) / total[at] * 1e2 + Math.max(0, rows[at].sp) / Math.max(1, played[at]) * 1e-2;
     order.sort((a, b) => points[b] - points[a]);
     for (let place = 0; place < size; place++) places[order[place]][place + 1]++;
   }
@@ -220,12 +222,12 @@ function simulate(matches, standings, {runs = 2000} = {}) {
 }
 function forecastTable(event, matches, standings) {
   // An event that is over can still list a match that was never played.
-  const rows = Date.parse(event.end || '') + 864e5 < Date.now() ? [] : simulate(matches, standings);
+  const rows = Date.parse(event.end || '') + 864e5 < Date.now() ? [] : simulate(matches, standings, {season: event.seasonId});
   if (!rows.length) return '';
   const chance = (value) => value > .995 ? '>99%' : value < .005 ? value ? '<1%' : '—' : Math.round(100 * value) + '%';
   return block('Projected ranking', '', S.table(rows, [
     {key: 'projected', label: 'Predicted', low: true, format: (row) => String(row.projected)}, C.teamColumn(event.seasonId),
-    {key: 'rank', label: 'Now', low: true, format: (row) => shown(row.rank)}, {key: 'wp', label: isRecf(event.seasonId) ? 'RP now' : 'WP now', format: (row) => shown(row.wp)}, {key: 'left', label: 'Matches left', format: (row) => String(row.left)},
+    {key: 'rank', label: 'Now', low: true, format: (row) => shown(row.rank)}, {key: 'wp', label: isVex(event.seasonId) ? 'WP now' : 'RP now', format: (row) => shown(row.wp)}, {key: 'left', label: 'Matches left', format: (row) => String(row.left)},
     {key: 'place', label: 'Likely finish', low: true, title: 'Eight times out of ten it finishes in this range', format: (row) => row.best === row.worst ? String(row.best) : row.best + ' to ' + row.worst},
     {key: 'eight', label: 'Top 8', title: 'Chance of a top-8 seed', format: (row) => chance(row.eight)}, {key: 'first', label: 'First', title: 'Chance of the top seed', format: (row) => chance(row.first)},
   ], {id: 'forecast-' + event.sku, sort: 'projected', limit: 12}));
@@ -274,7 +276,7 @@ function pickRows({event, roster, lines, board, teams, skills, saved}) {
   const strongest = rows.map((row) => skillOf(board, row.number)).filter(Boolean).sort((a, b) => (b.strength ?? b.rating) - (a.strength ?? a.rating)).slice(0, 16);
   const rival = strongest.length >= 4 ? {mean: S.mean(strongest.map((skill) => skill.mean)), uncertainty: S.mean(strongest.map((skill) => skill.uncertainty)), value: S.mean(strongest.map((skill) => skill.value ?? NaN)), doubt: S.mean(strongest.map((skill) => skill.doubt ?? NaN)), ...(strongest.every((skill) => Number.isFinite(skill.strength)) ? {strength: S.mean(strongest.map((skill) => skill.strength))} : {})} : null, me = skillOf(board, saved.mine);
   for (const row of rows) {
-    const parts = WANTS.map(([, key]) => [saved.wants[key], row[key + 'Share'] ?? .25]), weight = S.sum(parts.map(([level]) => level));
+    const parts = WANTS.filter(([, key]) => !isFtc(event.seasonId) || !['skills', 'auto'].includes(key)).map(([, key]) => [saved.wants[key], row[key + 'Share'] ?? .25]), weight = S.sum(parts.map(([level]) => level));
     row.fit = weight ? 100 * S.sum(parts.map(([level, value]) => level * value)) / weight : null;
     const skill = skillOf(board, row.number);
     row.together = me && skill && rival && row.number !== saved.mine ? S.winChance([me, skill], [rival, rival]) : null;
@@ -298,7 +300,7 @@ function pickList(holder, data) {
     const offered = shared && location.hash.startsWith('#picklist/') ? [Object.keys(shared.marks).length, Object.keys(shared.notes).length] : null;
     holder.innerHTML = (offered ? '<div class="shared-list" role="status"><p><b>Someone shared a pick list with you.</b> It has ' + offered[0] + (offered[0] === 1 ? ' mark' : ' marks') + ' and ' + offered[1] + (offered[1] === 1 ? ' note.' : ' notes.') + (Object.keys(saved.marks).length + Object.keys(saved.notes).length ? ' Using it replaces your own list for this event.' : '') + '</p><button type="button" data-use-shared>Use this list</button><button type="button" class="quiet-button" data-skip-shared>No thanks</button></div>' : '') +
       '<div class="pick-setup"><label>Your team <select data-mine><option value="">Choose…</option>' + rows.map((row) => row.number).sort((a, b) => a.localeCompare(b, undefined, {numeric: true})).map((number) => '<option' + (number === saved.mine ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label>' +
-      WANTS.map(([label, key]) => '<div class="want"><span>' + label + '</span><div role="group" aria-label="How much ' + label.toLowerCase() + ' matters">' + LEVELS.map((name, level) => '<button type="button" data-want="' + key + '" data-level="' + level + '" aria-pressed="' + (saved.wants[key] === level) + '" title="' + name + '" aria-label="' + name + '"></button>').join('') + '</div></div>').join('') + '</div>' +
+      WANTS.filter(([, key]) => !isFtc(event.seasonId) || !['skills', 'auto'].includes(key)).map(([label, key]) => '<div class="want"><span>' + label + '</span><div role="group" aria-label="How much ' + label.toLowerCase() + ' matters">' + LEVELS.map((name, level) => '<button type="button" data-want="' + key + '" data-level="' + level + '" aria-pressed="' + (saved.wants[key] === level) + '" title="' + name + '" aria-label="' + name + '"></button>').join('') + '</div></div>').join('') + '</div>' +
       '<p class="stat-note">' + (here ? 'Results from this event' : 'Results from this season') + '</p>' +
       '<div class="pick-actions"><button type="button" class="switch" role="switch" data-hide aria-checked="' + Boolean(saved.hide) + '"><i aria-hidden="true"></i><span>Hide No and Taken teams<small>' + hiding + '</small></span></button><button type="button" data-copy>Copy my list</button><button type="button" data-share-list title="A link that opens your marks and notes on a teammate’s device">Share with team</button>' + (Object.keys(saved.marks).length || Object.keys(saved.notes).length ? '<button type="button" data-reset>Clear marks</button>' : '') +
         '<span class="muted">' + wanted.length + ' wanted, ' + taken + ' taken</span></div>' +
@@ -382,6 +384,14 @@ async function breakdownOf(match, event, season) {
   const unknown = (entry) => [...entry.red, ...entry.blue].filter((value) => value === null).length;
   return live && (!kept || unknown(live) <= unknown(kept)) ? live : kept || null;
 }
+// FTC posts what each part of the match was worth.
+function postedRows(match) {
+  const sides = [S.side(match, 'red'), S.side(match, 'blue')];
+  if (!sides.every((side) => side?.parts)) return null;
+  const row = (name, each, key) => ({name, each, sides: sides.map((side) => ({count: null, points: side.parts[key]}))});
+  return [row('Autonomous', '', 'auto'), row('Driver-controlled', '', 'driver'), row('Penalties', '', 'penalty'),
+    ...(match.round === 'qualification' ? [{name: 'Bonus Ranking Points', each: '', sides: sides.map((side) => ({count: (side.bonuses || []).length, points: 0}))}] : [])];
+}
 const breakdownFiles = new Map();
 function breakdownFile(season) {
   if (!breakdownFiles.has(season)) breakdownFiles.set(season, fetch('/data/breakdowns/' + Number(season) + '.json').then((answer) => answer.ok ? answer.json() : null).catch(() => null));
@@ -404,7 +414,7 @@ function breakdownRows(found, scores) {
 function breakdownTable(rows, scores) {
   const cell = ({count, points, text}, color) => '<td class="' + color + '">' + (points === null ? '<i title="Could not be read for certain">?</i>' : '<b>' + (count ?? text ?? points) + '</b>' + (points && (count !== null || text) ? '<small>+' + points + '</small>' : '')) + '</td>';
   return '<table class="breakdown"><thead><tr><th scope="col" class="red">Red</th><td></td><th scope="col" class="blue">Blue</th></tr></thead><tbody>' +
-    rows.map((row) => '<tr>' + cell(row.sides[0], 'red') + '<th scope="row">' + row.name + '<small>' + row.each + '</small></th>' + cell(row.sides[1], 'blue') + '</tr>').join('') +
+    rows.map((row) => '<tr>' + cell(row.sides[0], 'red') + '<th scope="row">' + row.name + (row.each ? '<small>' + row.each + '</small>' : '') + '</th>' + cell(row.sides[1], 'blue') + '</tr>').join('') +
     '</tbody><tfoot><tr><td class="red"><b>' + scores[0] + '</b></td><th scope="row">Final score</th><td class="blue"><b>' + scores[1] + '</b></td></tr></tfoot></table>';
 }
 
@@ -427,8 +437,8 @@ async function matchReport({summary, more, open, jump}, match, {season, event, s
     const when = match.started || match.scheduled;
     const said = favorite && winner ? favorite === winner ? favorite + ' was the pick, and won.' : 'An upset. ' + favorite + ' was the pick, ' + winner.toLowerCase() + ' won.' : favorite && played ? favorite + ' was the pick. It ended in a tie.' : favorite ? favorite + ' is the pick.' : Number.isFinite(chance) ? 'Too close to call.' : '';
     const about = [played ? winner ? 'Decided by ' + Math.abs(red.score - blue.score) : 'A tie' : '', match.field, Number.isFinite(Date.parse(when)) ? new Date(when).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : ''].filter(Boolean).join(', ');
-    const parts = played && found ? breakdownRows(found, [red.score, blue.score]) : null, second = (at, text) => Number.isFinite(at) ? '<button type="button" data-jump="' + at + '">' + text + '</button>' : '';
-    const jumps = parts && jump ? second(found.end, 'Field at 0:00') + second(found.shown, 'Results screen') : '';
+    const parts = !played ? null : postedRows(match) || (found ? breakdownRows(found, [red.score, blue.score]) : null), second = (at, text) => Number.isFinite(at) ? '<button type="button" data-jump="' + at + '">' + text + '</button>' : '';
+    const jumps = parts && found && jump ? second(found.end, 'Field at 0:00') + second(found.shown, 'Results screen') : '';
     summary.innerHTML = '<div class="match-score-line"><span class="red' + (winner === 'Blue' ? ' lost' : '') + '">' + red.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span><b>' + (played ? '<span class="red">' + red.score + '</span><i>–</i><span class="blue">' + blue.score + '</span>' : '<i>vs</i>') + '</b><span class="blue' + (winner === 'Red' ? ' lost' : '') + '">' + blue.teams.map((team) => teamLink(team.number, season)).join(' ') + '</span></div>' +
       '<p class="stat-note">' + escape(about) + '</p>' +
       (Number.isFinite(chance) ? '<section><h3>' + (played ? 'Prediction' : 'Prediction') + '</h3>' + chanceBar(chance, 'Red', 'Blue') + '<p class="stat-note">' + said + (expected.length && expected.every(Number.isFinite) ? ' Likely score ' + Math.round(expected[0]) + ' to ' + Math.round(expected[1]) + '.' : '') + '</p></section>' : board && jump ? '<p class="stat-note">No prediction for this match.</p>' : '') +

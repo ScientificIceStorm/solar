@@ -6,7 +6,7 @@ on:
   # A change to how the numbers are worked out shows right away.
   push:
     branches: [main]
-    paths: ['bin/**', 'lib/src/core/**', 'scripts/find-recf.mjs']
+    paths: ['bin/**', 'lib/src/core/**', 'scripts/find-recf.mjs', 'scripts/find-ftc.mjs', 'deploy/ftc/**']
   workflow_dispatch:
     inputs:
       refresh_minutes:
@@ -25,7 +25,7 @@ jobs:
   publish:
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 58
     env:
       SOLAR_SITE_CACHE_DIR: .solar-publisher-cache
       SOLAR_SITE_SEED_DIR: deploy/seed
@@ -56,6 +56,13 @@ jobs:
         run: |
           [ -d "$RUNNER_TEMP/solar-public/recf" ] || tar -xzf deploy/recf/events.tar.gz -C "$RUNNER_TEMP/solar-public"
           node scripts/find-recf.mjs "$RUNNER_TEMP/solar-public" --pages 150
+      # FTCScout's public API, one question every two seconds.
+      - name: Ask FTCScout for new FTC results
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          [ -d "$RUNNER_TEMP/solar-public/ftc" ] || tar -xzf deploy/ftc/events.tar.gz -C "$RUNNER_TEMP/solar-public"
+          node scripts/find-ftc.mjs "$RUNNER_TEMP/solar-public" --asks 170
       - name: Calculate Solar Scores from VEX data
         id: calculate
         env:
@@ -83,10 +90,10 @@ jobs:
       - name: Publish the verified data
         working-directory: ${{ runner.temp }}/solar-public
         run: |
-          mkdir -p streams recf && touch streams/.keep recf/.keep
-          git add -- recf streams seasons.json events openskill ratings skills trends team-stats form odds progress
+          mkdir -p streams recf ftc && touch streams/.keep recf/.keep ftc/.keep
+          git add -- recf ftc streams seasons.json events openskill ratings skills trends team-stats form odds progress
           if git diff --cached --quiet; then
             exit 0
           fi
-          git -c user.name='SolarScout data publisher' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh Solar data from VEX and RECF Events'
+          git -c user.name='SolarScout data publisher' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh Solar data from VEX, RECF and FTC events'
           git push origin HEAD:refs/heads/solar-score-data

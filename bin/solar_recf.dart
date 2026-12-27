@@ -3,14 +3,22 @@ part of 'solar_rankings_site.dart';
 /// The RECF seasons Solar follows, by the number it gives them (see scripts/find-recf.mjs).
 const _recfSeasons = {902026: ('RECF Achieve 2026-2027: Pinnacle', 'RECF Achieve')};
 
-/// Ranks the RECF's teams the way VEX's are ranked, from the event pages scripts/find-recf.mjs saved in
-/// `recf/<season>/`. The two are never mixed: teams, matches and rankings stay in seasons of their own.
+/// The same for FIRST Tech Challenge (see scripts/find-ftc.mjs).
+const _ftcSeasons = {702026: ('FIRST Tech Challenge 2026-2027: BioBuzz', 'FTC')};
+
+/// Ranks the teams of another competition the way VEX's are ranked, from the events a script saved in
+/// `<league>/<season>/`. They are never mixed: teams, matches and rankings stay in seasons of their own.
 /// Returns the seasons that can be shown. Trouble here never holds up the VEX numbers.
-Future<List<Map<String, Object?>>> _publishRecf(SolarApi api, Directory output) async {
+Future<List<Map<String, Object?>>> _publishLeague(
+  SolarApi api,
+  Directory output,
+  String league,
+  Map<int, (String, String)> seasons,
+) async {
   final shown = <Map<String, Object?>>[];
-  for (final MapEntry(key: season, value: (name, program)) in _recfSeasons.entries) {
+  for (final MapEntry(key: season, value: (name, program)) in seasons.entries) {
     try {
-      if (await _publishRecfSeason(api, output, season, program)) {
+      if (await _publishLeagueSeason(api, output, league, season, program)) {
         shown.add({'id': season, 'name': name, 'programId': 0, 'programName': program});
       }
     } on Object catch (error) {
@@ -57,12 +65,18 @@ List<MatchSummary> _recfTimed(List<MatchSummary> matches, DateTime day) {
   ];
 }
 
-Future<bool> _publishRecfSeason(SolarApi api, Directory output, int season, String program) async {
-  final folder = Directory('${output.path}/recf/$season');
+Future<bool> _publishLeagueSeason(
+  SolarApi api,
+  Directory output,
+  String league,
+  int season,
+  String program,
+) async {
+  final folder = Directory('${output.path}/$league/$season');
   if (!await folder.exists()) return false;
   final pages = <Map<String, dynamic>>[];
   await for (final file in folder.list()) {
-    if (file is! File || !RegExp(r'[A-Z]{3}\d+\.json$').hasMatch(file.path)) continue;
+    if (file is! File || !RegExp(r'[A-Z]{3}\d{4}[A-Z0-9_-]+\.json$').hasMatch(file.path)) continue;
     pages.add(jsonDecode(await file.readAsString()) as Map<String, dynamic>);
   }
   if (pages.isEmpty) return false;
@@ -75,6 +89,7 @@ Future<bool> _publishRecfSeason(SolarApi api, Directory output, int season, Stri
   final teams = <String, Map<String, dynamic>>{};
   final homes = <String, Map<(String, String), int>>{};
   final entered = <String, List<String>>{};
+  final known = <String, Map<String, String>>{};
   for (var i = 0; i < pages.length; i++) {
     final page = pages[i], event = events[i];
     void meet(Map row, {String? name, String? organization}) {
@@ -92,6 +107,12 @@ Future<bool> _publishRecfSeason(SolarApi api, Directory output, int season, Stri
 
     for (final row in (page['roster'] as List).cast<Map>()) {
       meet(row, name: '${row['teamName']}', organization: '${row['organization']}');
+      // FTC says where a team is from.
+      final home = (row['location'] as Map?) ?? const {};
+      if ('${home['country'] ?? ''}'.isNotEmpty) {
+        final region = '${home['region']}'.isEmpty ? '${home['country']}' : '${home['region']}';
+        known['${row['number']}'] = {'eventRegion': region, 'region': region, 'country': '${home['country']}'};
+      }
     }
     for (final division in (page['divisions'] as List).cast<Map<String, dynamic>>()) {
       final matches = _recfTimed([
@@ -149,13 +170,15 @@ Future<bool> _publishRecfSeason(SolarApi api, Directory output, int season, Stri
   // The RECF shows a team's organization but not where it is: the area it goes to most stands in.
   for (final MapEntry(key: number, value: places) in homes.entries) {
     final (region, country) = places.entries.reduce((a, b) => b.value > a.value ? b : a).key;
-    teams[number]!.addAll({'eventRegion': region, 'region': region.split(' - ').first, 'country': country});
+    teams[number]!.addAll(
+      known[number] ?? {'eventRegion': region, 'region': region.split(' - ').first, 'country': country},
+    );
   }
 
   Future<void> keep(String key, Map<String, dynamic> value) =>
       _siteSnapshot(key, Duration.zero, () async => value, waitForRefresh: true);
   await keep('calendar-map-v1-$season', {'events': events.map((event) => event.toJson()).toList()});
-  // One list: the RECF does not say which teams are in middle school.
+  // One list: neither says which teams are in middle school.
   await keep('skills-v2-$season-high-school', {'rows': teams.values.toList()});
   await keep('skills-v2-$season-middle-school', {'rows': <Object>[]});
   _openSkillSeasonMatches[season] = index;
@@ -189,7 +212,11 @@ Future<bool> _publishRecfSeason(SolarApi api, Directory output, int season, Stri
         'kind': pages[i]['kind'],
       },
   ]);
-  await write('recf/$season/teams.json', {
+  await write('$league/$season/webcasts.json', {
+    for (final page in pages)
+      if (page['webcasts'] case [final Object first, ...]) '${page['event']['sku']}': [first],
+  });
+  await write('$league/$season/teams.json', {
     'season': season,
     'teams': {
       for (final team in teams.values)

@@ -23,6 +23,8 @@ globalThis.solarExplore = (() => {
     played: ['Matches played', 'Scored matches this season', ({row}) => row.skill?.matches, whole],
   };
   const PRESETS = [['Skills and winning', 'skills', 'wins'], ['Driving and match points', 'driver', 'adds'], ['Autonomous and match points', 'auto', 'adds'], ['Consistency', 'average', 'spread'], ['Schedule strength', 'opponents', 'wins'], ['Matches played', 'played', 'adds']];
+  // FTC has no Skills.
+  const offered = (key, season) => !isFtc(season) || !['skills', 'driver', 'auto'].includes(key);
   const choice = {x: 'skills', y: 'adds', region: '', top: '1000', find: ''};
   const count = (value) => value.toLocaleString('en-US');
   // Straight line through the points and how closely they follow it (−1 to 1).
@@ -63,9 +65,10 @@ globalThis.solarExplore = (() => {
   }
   function open(body, state) {
     if (!state.board || state.teams === undefined) { body.innerHTML = state.board === null ? '<p class="status">The rankings could not load. Reload to try again.</p>' : skeletonTable(['', '', '', ''], 8); return; }
-    const pick = (key, label) => '<label class="explore-pick"><small>' + label + '</small><select data-explore="' + key + '">' + Object.entries(NUMBERS).map(([value, [name]]) => '<option value="' + value + '"' + (choice[key] === value ? ' selected' : '') + '>' + escape(name) + '</option>').join('') + '</select></label>';
+    for (const [key, usual] of [['x', 'average'], ['y', 'adds']]) if (!offered(choice[key], state.season)) choice[key] = usual;
+    const pick = (key, label) => '<label class="explore-pick"><small>' + label + '</small><select data-explore="' + key + '">' + Object.entries(NUMBERS).filter(([value]) => offered(value, state.season)).map(([value, [name]]) => '<option value="' + value + '"' + (choice[key] === value ? ' selected' : '') + '>' + escape(name) + '</option>').join('') + '</select></label>';
     const regions = [...new Set([...state.board.values()].filter((row) => row.rank > 0).map((row) => row.eventRegion).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    body.innerHTML = '<div class="explore-presets" role="group" aria-label="Ideas">' + PRESETS.map(([name, x, y]) => '<button type="button" data-preset="' + x + ' ' + y + '" aria-pressed="' + (choice.x === x && choice.y === y) + '">' + name + '</button>').join('') + '</div>' +
+    body.innerHTML = '<div class="explore-presets" role="group" aria-label="Ideas">' + PRESETS.filter(([, x, y]) => offered(x, state.season) && offered(y, state.season)).map(([name, x, y]) => '<button type="button" data-preset="' + x + ' ' + y + '" aria-pressed="' + (choice.x === x && choice.y === y) + '">' + name + '</button>').join('') + '</div>' +
       '<div class="toolbar explore-tools">' + pick('x', 'Across') + pick('y', 'Up') + '<label class="explore-pick"><small>Region</small><select data-explore="region"><option value="">Everywhere</option>' + regions.map((name) => '<option' + (name === choice.region ? ' selected' : '') + '>' + escape(name) + '</option>').join('') + '</select></label>' +
       '<label class="explore-pick"><small>Teams</small><select data-explore="top">' + [['100', 'Top 100'], ['500', 'Top 500'], ['1000', 'Top 1,000'], ['2500', 'Top 2,500']].map(([value, name]) => '<option value="' + value + '"' + (choice.top === value ? ' selected' : '') + '>' + name + '</option>').join('') + '</select></label>' +
       '<label class="explore-pick"><small>Find a team</small><input type="search" data-explore="find" placeholder="1698Z" autocomplete="off" value="' + escape(choice.find) + '"></label></div><div class="explore-body"></div>';

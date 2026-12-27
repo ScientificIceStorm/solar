@@ -91,6 +91,10 @@ flowchart LR
   pages of [recfevents.org](https://recfevents.org), slowly and only where its
   robots.txt allows. RECF teams are ranked by the same method in a season of their
   own (`bin/solar_recf.dart`) and never mixed with VEX's.
+- **`scripts/find-ftc.mjs`** asks [FTCScout](https://ftcscout.org)'s public API for
+  FIRST Tech Challenge events and results. Its terms allow this only while Solar
+  earns no money from the data. `scripts/find-places.mjs`, run by hand now and
+  then, looks up where new FTC cities are for the map.
 - **`lib/`** is the app. It reads RobotEvents directly for event and team data,
   and takes ratings, win forecasts and video timestamps from skyloft.tech so
   both show the same numbers. It also holds the Dart models and clients that

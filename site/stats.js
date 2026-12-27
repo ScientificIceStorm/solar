@@ -163,10 +163,10 @@ function disqualifications(matches, standings) {
   return result;
 }
 
-// Win Points beyond 2 per win and 1 per tie can only be Autonomous Win Points. The RECF's Ranking
-// Points have extras of their own, so its seasons have none.
+// Win Points beyond 2 per win and 1 per tie can only be Autonomous Win Points. The Ranking Points of the
+// RECF and FTC have extras of their own, so their seasons have none.
 function autoWinPoints(row, league = false, season = 0) {
-  if (season > 900000) return null;
+  if (season > 700000) return null;
   if (Number.isInteger(row.awp) && row.awp >= 0) return row.awp;
   const count = row.wins + row.losses + row.ties;
   const extra = row.wp - 2 * row.wins - row.ties;
@@ -257,6 +257,8 @@ function alliances(games, standings = []) {
       row.scores.push(own.score);
       if (game.winner === own) row.wins++; else if (game.winner) row.losses++;
       row.stage = Math.max(row.stage, stage);
+      // FTC numbers its playoffs instead of naming the rounds.
+      row.playoffs ||= /^Playoff/.test(game.match.name || '');
       const record = row.rounds.get(stage) || [0, 0];
       if (game.winner) record[game.winner === own ? 0 : 1]++;
       row.rounds.set(stage, record);
@@ -272,7 +274,7 @@ function alliances(games, standings = []) {
         wins: row.wins, losses: row.losses, average: mean(row.scores), high: Math.max(...row.scores),
         champion: last === finals && row.stage === finals && won > lost, stage: row.stage,
         finish: row.stage === finals ? won > lost ? 'Champions' : won < lost ? 'Finalists' : 'Finals' :
-          {semifinals: 'Semifinals', quarterfinals: 'Quarterfinals', round16: 'Round of 16', round32: 'Round of 32',
+          {semifinals: row.playoffs ? 'Playoffs' : 'Semifinals', quarterfinals: 'Quarterfinals', round16: 'Round of 16', round32: 'Round of 32',
             round64: 'Round of 64', round128: 'Round of 128'}[ELIMINATIONS[row.stage]]};
     });
 }
@@ -499,7 +501,7 @@ const sorted = (rows, column, down) => [...rows].sort((a, b) => {
 const tables = new Map();
 let tableCount = 0;
 // Not every season posts autonomous points; a column of nothing but dashes is left out.
-const AUTO_COLUMNS = ['auto', 'autos', 'awp'];
+const AUTO_COLUMNS = ['auto', 'autos', 'awp', 'skills', 'combinedScore'];
 function table(rows, cols, {sort, down, limit = 0, rowAttributes = () => '', id} = {}) {
   const key = id || 'stat-table-' + (++tableCount % 200);
   const saved = id && tables.get(id);

@@ -43,7 +43,7 @@ function draw(spec, width) {
   const X = (value) => left + wide * (value - across.min) / (across.max - across.min || 1);
   const Y = (value) => top + tall * (1 - (value - up.min) / (up.max - up.min || 1));
   const f = (value) => value.toFixed(1);
-  const xTicks = across.ticks || ticks(across.min, across.max, Math.max(2, Math.floor(wide / 70))).list.map((at) => [at, (across.format || plain)(at)]);
+  const xTicks = across.ticks || ticks(across.min, across.max, Math.max(2, Math.floor(wide / 70))).list.filter((at) => !across.whole || Number.isInteger(at)).map((at) => [at, (across.format || plain)(at)]);
   const out = [];
   yTicks.forEach(([at, text], index) => {
     if (Y(at) < top + tall - 1) out.push('<line class="grid" x1="0" x2="' + f(left + wide) + '" y1="' + f(Y(at)) + '" y2="' + f(Y(at)) + '"/>');
@@ -217,7 +217,7 @@ function scoreTimeline(games, name) {
   }));
   // Losing marks go underneath, so a winner is never hidden.
   dots.sort((a, b) => (a.tone === 'main') - (b.tone === 'main'));
-  return figure({height: 290, label: 'Every alliance score in match order', x: {min: 0, max: games.length + 1, title: 'Matches in the order played'},
+  return figure({height: 290, label: 'Every alliance score in match order', x: {min: 0, max: games.length + 1, title: 'Matches in the order played', whole: true},
     y: {min: 0, max: axisEnd(Math.max(...games.map((game) => game.high)), 5), unit: 'points'},
     key: [['dot main', 'Won'], ['dot hollow quiet', 'Lost'], ...(quals >= 12 ? [['stroke sun', 'Average of the ' + (2 * reach + 1) + ' matches around it']] : [])],
     zones: quals && quals < games.length ? [{from: .5, to: quals + .5, label: 'Qualifications'}, {from: quals + .5, to: games.length + 1, label: 'Playoffs', line: true}] : undefined,
@@ -233,7 +233,7 @@ function teamTimeline(games, name, eventName) {
     else zones.at(-1).to = index + 1.5;
   });
   const average = S.mean(games.map((game) => game.own.score));
-  return figure({height: 300, label: 'This team’s alliance score and its opponents’ score in every match', x: {min: .5, max: games.length + .5, title: 'Matches in the order played'},
+  return figure({height: 300, label: 'This team’s alliance score and its opponents’ score in every match', x: {min: .5, max: games.length + .5, title: 'Matches in the order played', whole: true},
     y: {min: 0, max: axisEnd(Math.max(...games.map((game) => game.high)), 5), unit: 'points'}, zones,
     key: [['dot main', 'Won'], ['dot quiet', 'Lost or tied'], ['dash', 'Opponents'], ['dashed-key', 'Average ' + plain(average)]],
     layers: [

@@ -10,8 +10,8 @@ const views = {
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[char]);
-// The RECF's seasons have numbers of their own, far above VEX's (scripts/find-recf.mjs).
-const isRecf = (season) => /^90\d{4}$/.test(season);
+// The seasons of the RECF and of FTC have numbers of their own, far above VEX's (scripts/find-recf.mjs, find-ftc.mjs).
+const isRecf = (season) => /^90\d{4}$/.test(season), isFtc = (season) => /^70\d{4}$/.test(season), isVex = (season) => !isRecf(season) && !isFtc(season);
 // What the RECF calls the autonomous half of a Skills score.
 const autoWord = (season) => isRecf(season) ? 'Coding' : 'Autonomous';
 const locationText = (item = {}) => [item.city, item.region, item.country].map((part) => String(part || '').trim()).filter(Boolean).join(', ');
@@ -196,6 +196,8 @@ function status(message, retry) {
   }
 }
 
+// FTC has no Skills: leaves out the choices about them.
+const withoutSkills = (entries) => entries.filter(([key]) => !isFtc(ui.season.value) || !['skills', 'both'].includes(key));
 function switchView() {
   clearTimeout(browseRefreshTimer);
   const [route, ...routeParts] = location.hash.slice(1).split('/').map((part) => { try { return decodeURIComponent(part); } catch { return part; } });
@@ -271,6 +273,8 @@ function switchView() {
     if (seasonsReady) solarLists.home($('homeBoard'), ui.season.value);
     return;
   }
+  // FTC has no Skills.
+  if (route === 'skills' && isFtc(ui.season.value)) { history.replaceState(history.state, '', '/#teams'); switchView(); return; }
   view = route;
   const [title, placeholder] = views[view];
   const recf = isRecf(ui.season.value);
@@ -281,15 +285,16 @@ function switchView() {
   ui.lookup.hidden = view !== 'teams';
   ui.grade.querySelector('[value="All"]').hidden = view === 'skills';
   ui.grade.value = view === 'skills' ? 'High School' : 'All';
-  // The RECF does not say which teams are in middle school; its events do.
-  ui.grade.hidden = recf && view !== 'events';
+  // The RECF does not say which teams are in middle school; its events do. FTC has one list for all.
+  ui.grade.hidden = isFtc(ui.season.value) || recf && view !== 'events';
   for (const id of ['teamQuick', 'teamView']) $(id).hidden = view !== 'teams';
   $('eventLevel').hidden = view !== 'events';
   if (view === 'teams') {
-    $('teamQuick').innerHTML = solarLists.options(Object.entries(solarLists.QUICK), solarLists.choice.quick);
-    $('teamView').innerHTML = solarLists.options(Object.entries(solarLists.VIEWS), solarLists.choice.view);
+    if (isFtc(ui.season.value)) { if (solarLists.choice.view === 'skills') solarLists.choice.view = 'overview'; if (solarLists.choice.quick === 'both') solarLists.choice.quick = ''; }
+    $('teamQuick').innerHTML = solarLists.options(withoutSkills(Object.entries(solarLists.QUICK)), solarLists.choice.quick);
+    $('teamView').innerHTML = solarLists.options(withoutSkills(Object.entries(solarLists.VIEWS)), solarLists.choice.view);
   } else if (view === 'events') {
-    $('eventLevel').innerHTML = solarLists.options([['', ['Every kind']], ...solarLists.LEVELS.map((level) => [level, [level]])], solarLists.eventFilter.level);
+    $('eventLevel').innerHTML = solarLists.options([['', ['Every kind']], ...solarLists.levels(ui.season.value).map((level) => [level, [level]])], solarLists.eventFilter.level);
   }
   ui.browsePanel.classList.toggle('calendar-mode', view === 'events');
   document.querySelectorAll('nav a').forEach((link) => {
@@ -309,30 +314,39 @@ function initialize() {
   return seasonRequest ||= loadSeasons().finally(() => { seasonRequest = undefined; });
 }
 
-// VEX or RECF: each has its own seasons, and everything on the page follows the season.
-let leagues = {vex: [], recf: []};
+// Each competition has its own seasons, and everything on the page follows the season.
+const LEAGUES = {
+  vex: {name: 'VEX V5 Robotics Competition', source: 'VEX Events', link: 'https://www.robotevents.com/'},
+  recf: {name: 'RECF Achieve', source: 'RECF Events', link: 'https://recfevents.org/'},
+  ftc: {name: 'FIRST Tech Challenge', source: 'FTCScout', link: 'https://ftcscout.org/'},
+};
+let leagues = {vex: [], recf: [], ftc: []};
 function setLeague(name) {
   const league = leagues[name]?.length ? name : 'vex';
   if (ui.season.dataset.league === league) return;
   ui.season.dataset.league = league;
   ui.season.replaceChildren(...leagues[league].map((item) =>
-    new Option(item.name.replace(/^VEX (V5 )?Robotics Competition\s*|^RECF Achieve\s*/i, ''), item.id)));
+    new Option(item.name.replace(/^VEX (V5 )?Robotics Competition\s*|^RECF Achieve\s*|^FIRST Tech Challenge\s*/i, ''), item.id)));
   showLeague(league);
 }
 function showLeague(league) {
-  const recf = league === 'recf';
+  document.documentElement.dataset.league = league;
   for (const button of $('league').children) button.setAttribute('aria-pressed', String(button.dataset.league === league));
   // These two name VEX teams and events.
-  for (const words of ['compare 1698Z and 98601Y', 'who will win Sunshine Showdown']) document.querySelector('[data-try="' + words + '"]').hidden = recf;
-  $('footerLeague').textContent = recf ? 'RECF Achieve' : 'VEX V5 Robotics Competition';
-  $('footerSource').textContent = 'Data from ' + (recf ? 'RECF' : 'VEX') + ' Events ↗';
-  $('footerSource').href = recf ? 'https://recfevents.org/' : 'https://www.robotevents.com/';
+  for (const words of ['compare 1698Z and 98601Y', 'who will win Sunshine Showdown']) document.querySelector('[data-try="' + words + '"]').hidden = league !== 'vex';
+  $('footerLeague').textContent = LEAGUES[league].name;
+  $('footerSource').textContent = 'Data from ' + LEAGUES[league].source + ' ↗';
+  $('footerSource').href = LEAGUES[league].link;
+  // A link that is gone moves the ones beside it.
+  document.querySelector('.top-nav .nav-indicator')?.classList.remove('shown');
+  requestAnimationFrame(() => syncNav());
 }
 // The one a team's or event's address belongs to. Null when the address does not say.
 function leagueOnPage() {
   const season = new URLSearchParams(location.search).get('season') || '';
-  if (/^\/event\/ACH/i.test(location.pathname)) return 'recf';
-  return !/^\/(?:event|team)\//.test(location.pathname) ? null : isRecf(season) ? 'recf' : /^\d+$/.test(season) || location.pathname.startsWith('/event/') ? 'vex' : null;
+  const code = /^\/event\/(ACH|FTC)/i.exec(location.pathname)?.[1].toUpperCase();
+  if (code) return code === 'ACH' ? 'recf' : 'ftc';
+  return !/^\/(?:event|team)\//.test(location.pathname) ? null : isRecf(season) ? 'recf' : isFtc(season) ? 'ftc' : /^\d+$/.test(season) || location.pathname.startsWith('/event/') ? 'vex' : null;
 }
 $('league').addEventListener('click', (event) => {
   const league = event.target.closest('button')?.dataset.league;
@@ -346,7 +360,7 @@ $('league').addEventListener('click', (event) => {
   else if (location.pathname.startsWith('/event/')) navigate('/#events');
   else if (seasonsReady) switchView();
 });
-showLeague(leagueOnPage() || stored('solar-league') || 'vex');
+{ const kept = leagueOnPage() || stored('solar-league'); showLeague(Object.hasOwn(LEAGUES, kept || '') ? kept : 'vex'); }
 
 async function loadSeasons() {
   // Tries again in the background after a failure leave the message on screen.
@@ -362,8 +376,8 @@ async function loadSeasons() {
     const seasons = data.seasons.filter((item) => seasonYear(item) <= year)
       .sort((a, b) => seasonYear(b) - seasonYear(a) || b.id - a.id);
     if (!seasons.length) throw new Error('No seasons available.');
-    leagues = {vex: seasons, recf: data.recf || []};
-    $('league').hidden = !leagues.recf.length;
+    leagues = {vex: seasons, recf: data.recf || [], ftc: data.ftc || []};
+    for (const button of $('league').children) button.hidden = !leagues[button.dataset.league].length;
     setLeague(leagueOnPage() || stored('solar-league'));
     ui.season.disabled = false;
     seasonsReady = true;
@@ -376,7 +390,7 @@ async function loadSeasons() {
     if (searchDialog.open && anything.value.trim()) searchAll();
   } catch {
     const retry = () => { seasonAttempts = 0; initialize(); };
-    status('Could not load VEX seasons.', retry);
+    status('Could not load the seasons.', retry);
     if (Object.hasOwn(views, location.hash.slice(1))) ui.results.replaceChildren();
     if (!$('insightsView').hidden) {
       $('insightsRoot').innerHTML = '<p class="status" role="status">The season’s numbers could not load. <button type="button">Retry</button></p>';
@@ -985,7 +999,7 @@ function shortEvent(name) {
 }
 
 function eventLink(sku, name, season) {
-  return /^(?:(RE|VE)-[A-Z0-9-]+|ACH\d+)$/i.test(sku || '')
+  return /^(?:(RE|VE)-[A-Z0-9-]+|ACH\d+|FTC\d{4}[A-Z0-9-]+)$/i.test(sku || '')
     ? '<a class="event-link" href="/event/' + encodeURIComponent(sku) +
       (season ? '?season=' + encodeURIComponent(season) : '') + '" title="' + escape(name || sku) + '">' + escape(shortEvent(name) || sku) + '</a>'
     : escape(name || 'Event');
@@ -1130,7 +1144,7 @@ function score(match) {
 // "Qualifier #12" → "Q12", "R16 #1-1" → "R16 1-1", "Final #1-2" → "F 1-2", as the app writes them.
 function shortMatch(match) {
   const name = String(match.name || match.round || '');
-  return name.replace(/^Qualif\w*\s*#?\s*/i, 'Q').replace(/^Practice\s*#?\s*/i, 'P').replace(/^Finals?\b/i, 'F')
+  return name.replace(/^Qualif\w*\s*#?\s*/i, 'Q').replace(/^Playoff\s*#\s*/i, 'M').replace(/^Practice\s*#?\s*/i, 'P').replace(/^Finals?\b/i, 'F')
     .replace(/^Semi-?finals?\b/i, 'SF').replace(/^Quarter-?finals?\b/i, 'QF').replace(/^Round of /i, 'R').replace(/\s*#\s*/, ' ');
 }
 
@@ -1293,7 +1307,7 @@ function matchTable(matches, season, showOdds = true, focusTeam, {fold, longitud
   const stageOf = (match) => stages.findIndex(([key]) => key === match.round);
   matches = [...matches].sort((a, b) => stageOf(a) - stageOf(b) ||
     (a.instance ?? 0) - (b.instance ?? 0) || (a.matchNumber ?? 0) - (b.matchNumber ?? 0));
-  const phases = fold ? [...stages.map(([key, name]) => [name, matches.filter((match) => match.round === key)]).reverse(),
+  const phases = fold ? [...stages.map(([key, name]) => [key === 'semifinals' && isFtc(season) ? 'Playoffs' : name, matches.filter((match) => match.round === key)]).reverse(),
     ['Qualifications', matches.filter((match) => match.round === 'qualification')],
     ['Practice', matches.filter((match) => match.round === 'practice')],
     ['Other matches', matches.filter((match) => match.round === 'none')],
@@ -1380,14 +1394,29 @@ function fillOdds(root, matches) {
   });
 }
 
+// FTC's playoffs: an alliance is out after its second loss. A match goes one column after the last ones its
+// two alliances played, those without a loss on top.
+function doubleElimination(matches) {
+  const key = (side) => side?.teams.map((team) => team.id).sort((a, b) => a - b).join(',') || '', reached = new Map(), lost = new Set(), columns = new Map();
+  const place = (name, at, match, low) => { if (!columns.has(at)) columns.set(at, [name, [], []]); columns.get(at)[low ? 2 : 1].push(match); };
+  for (const match of matches.filter((row) => row.round === 'semifinals').sort((a, b) => a.instance - b.instance || a.matchNumber - b.matchNumber)) {
+    const sides = ['red', 'blue'].map((color) => alliance(match, color)), names = sides.map(key), again = columns.size && match.matchNumber > 1;
+    const at = again ? Math.max(...names.map((name) => reached.get(name) || 1)) : 1 + Math.max(...names.map((name) => reached.get(name) || 0));
+    place('Round ' + at, at, match, names.some((name) => lost.has(name)));
+    for (const name of names) reached.set(name, at);
+    if (match.completed && sides[0]?.score !== sides[1]?.score) lost.add(names[sides[0].score > sides[1].score ? 1 : 0]);
+  }
+  const finals = matches.filter((row) => row.round === 'finals');
+  if (finals.length) columns.set(99, ['Finals', finals, []]);
+  return [...columns].sort((a, b) => a[0] - b[0]).map(([, [name, top, low]]) => [name, [...top, ...low]]);
+}
+
 function bracket(matches, season) {
   const teamKey = (side) => side?.teams.map((team) => team.id).sort((a, b) => a - b).join(',') || '';
-  const roundWidth = 254;
-  const cardWidth = 215;
   const laneHeight = 91;
-  const columns = stages.map(([key, name]) => {
+  const columns = (isFtc(season) ? doubleElimination(matches) : stages.map(([key, name]) => [name, matches.filter((row) => row.round === key)])).map(([name, own]) => {
     const pairs = new Map();
-    for (const match of matches.filter((row) => row.round === key)) {
+    for (const match of own) {
       const sides = [teamKey(alliance(match, 'red')), teamKey(alliance(match, 'blue'))];
       const pair = sides.every(Boolean) ? sides.sort().join('|') : 'match-' + match.id;
       if (!pairs.has(pair)) pairs.set(pair, []);
@@ -1412,6 +1441,8 @@ function bracket(matches, season) {
     })};
   }).filter((round) => round.series.length);
   if (!columns.length) return '<p class="status">No playoff matches yet.</p>';
+  // Up to eight rounds in FTC: narrower cards keep the final on the screen.
+  const [roundWidth, cardWidth] = columns.length > 5 ? [224, 200] : [254, 215];
 
   const connectors = [];
   const lanes = Math.max(...columns.map((round) => round.series.length));
@@ -1451,7 +1482,7 @@ function bracket(matches, season) {
           '<span>' + allianceTeams(side, season) + '</span><b>' +
           (points.length ? points.map(shown).join(' · ') : '—') + '</b></div>';
       };
-      return '<article class="bracket-node" style="left:' + index * roundWidth + 'px;top:' +
+      return '<article class="bracket-node" style="width:' + cardWidth + 'px;left:' + index * roundWidth + 'px;top:' +
         (series.y - 39) + 'px" data-open-match="' + rememberMatch(series.games.findLast((game) => game.completed) || series.first, season) + '"><header>' + matchLabel(series.first) + series.games.map(replayButton).join('') + '</header>' +
         row(series.red, 'red', 0) + row(series.blue, 'blue', 1) + '</article>';
     }).join('')).join('') + '</div></div>';
@@ -1623,7 +1654,7 @@ async function loadTeamDetail(code, season, id) {
       stats.querySelector('.more-stats .stats').insertAdjacentHTML('beforeend', [
         ['OpenSkill rank', ranks.openskill],
         ['Teamwork rank', ranks.teamwork], ['Programming rank', ranks.programming],
-        [isRecf(season) ? 'Overall Solo rank' : 'Overall Skills rank', ranks.skills], ['Awards rank', ranks.awards],
+        ...(isFtc(season) ? [] : [[isRecf(season) ? 'Overall Solo rank' : 'Overall Skills rank', ranks.skills]]), ['Awards rank', ranks.awards],
       ].filter(([, rank]) => rank).map(([label, rank]) => metric(label, '#' + rank)).join(''));
     });
     const grade = data.team.grade?.toLowerCase().includes('middle') ? 'Middle School' : 'High School';
@@ -1663,7 +1694,7 @@ async function loadTeamDetail(code, season, id) {
         if (id !== detailId || !known || known.team || events?.length) return;
         detailId++;
         clearTimeout(eventRefreshTimer);
-        detailError('There is no team ' + code.toUpperCase() + (isRecf(season) ? ' in RECF Achieve' : '') + ' this season. Check the number and try again.');
+        detailError('There is no team ' + code.toUpperCase() + (isRecf(season) ? ' in RECF Achieve' : isFtc(season) ? ' in FTC' : '') + ' this season. Check the number and try again.');
       });
     }
     const refresh = async () => {
@@ -1738,10 +1769,10 @@ function renderEvent(data, loadExtras) {
     solarScouting.seasonTeams(event.seasonId).then((data) => { seasonTeams = data; redraw(); });
   };
   const upcoming = Boolean(event.start && new Date(event.start) > new Date());
-  const recf = isRecf(event.seasonId);
+  const recf = isRecf(event.seasonId), ftc = isFtc(event.seasonId);
   const sections = [
     ...(upcoming ? [['roster', 'Teams'], ['stats', 'Preview']] : []),
-    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ...(recf ? [] : [['watch', 'Watch']]), ['myteam', 'My team'], ['picklist', 'Pick list'], ['skills', recf ? 'Solo' : 'Skills'],
+    ['standings', 'Standings'], ...(upcoming ? [] : [['stats', 'Stats']]), ['matches', 'Matches'], ...(isVex(event.seasonId) ? [['watch', 'Watch']] : []), ['myteam', 'My team'], ['picklist', 'Pick list'], ...(ftc ? [] : [['skills', recf ? 'Solo' : 'Skills']]),
     ...(!upcoming ? [['roster', 'Teams']] : []),
     ['bracket', '<span class="hide-narrow">Alliance bracket</span><span class="show-small">Bracket</span>'], ['awards', 'Awards'], ['information', 'Information'],
   ];
@@ -1770,16 +1801,16 @@ function renderEvent(data, loadExtras) {
   const points = (key, title) => ({key, label: key.toUpperCase(), title, format: (row) => shown(row[key])});
   const league = /\bleague\b/i.test(event.name || '');
   const standingsTable = () => standings.length ? (data.standingsSource === 'previous'
-    ? '<p class="status" role="status">Showing the last posted standings while RobotEvents updates them.</p>' : '') + solarStats.table(
+    ? '<p class="status" role="status">Showing the last posted standings while the event’s site updates them.</p>' : '') + solarStats.table(
     standings.map((row) => ({...row, played: row.wins + row.losses + row.ties, rating: row.skill?.matches ? row.skill.rating : null,
-      extra: solarStats.autoWinPoints(row, league), autos: solarStats.autoShare(row.ap, row.wins + row.losses + row.ties, event.seasonId)})), [
+      extra: solarStats.autoWinPoints(row, league, event.seasonId), autos: solarStats.autoShare(row.ap, row.wins + row.losses + row.ties, event.seasonId)})), [
       {key: 'rank', label: '#', low: true, text: true, className: 'rank', sort: (row) => row.rank > 0 ? row.rank : null, format: (row) => shown(row.rank)},
       {key: 'team', label: 'Team', text: true, className: 'stat-team', sort: (row) => row.team.number, format: (row) =>
         '<button type="button" class="scout-report-link" data-report-team="' + escape(row.team.id) + '">' + escape(row.team.number) + '</button>'},
       {key: 'record', label: 'W–L–T', text: true, sort: (row) => -(row.wins + row.ties / 2) / Math.max(1, row.played), format: (row) => [row.wins, row.losses, row.ties].map(shown).join('–')},
       // Many RECF events post the records and leave this at zero.
-      ...(recf ? standings.some((row) => row.wp > 0) ? [{...points('wp', 'Ranking Points'), label: 'RP'}] : [] : [points('wp', 'Win Points'), points('ap', 'Autonomous Points'), points('sp', 'Strength of Schedule Points')]),
-      ...(recf ? [] : [{key: 'extra', label: 'AWP', title: 'Autonomous Win Points: extra Win Points earned in autonomous', format: (row) => row.extra ?? '—'}]),
+      ...(ftc ? [{key: 'rp', label: 'RP', title: 'Ranking Points per match, what teams are ranked by', format: (row) => Number.isFinite(row.rp) ? row.rp.toFixed(2) : '—'}, number('autoAverage', 'Auto', 'Average autonomous points of its alliance')] : recf ? standings.some((row) => row.wp > 0) ? [{...points('wp', 'Ranking Points'), label: 'RP'}] : [] : [points('wp', 'Win Points'), points('ap', 'Autonomous Points'), points('sp', 'Strength of Schedule Points')]),
+      ...(recf || ftc ? [] : [{key: 'extra', label: 'AWP', title: 'Autonomous Win Points: extra Win Points earned in autonomous', format: (row) => row.extra ?? '—'}]),
       ...(standings.some((row) => solarStats.autoShare(row.ap, row.wins + row.losses + row.ties, event.seasonId) !== null) ? [{key: 'autos', label: 'Auto',
         title: 'Share of autonomous periods won. Ties count half', format: (row) => row.autos === null ? '—' : percent(row.autos)}] : []),
       number('averagePoints', 'Avg', 'Average alliance score'),
@@ -1789,7 +1820,7 @@ function renderEvent(data, loadExtras) {
     ], {id: 'standings-' + event.sku + '-' + division?.id, sort: 'rank', rowAttributes: (row) => 'data-team-report="' + escape(row.team.id) + '"'})
     : data.standingsSource === 'retrying' ? skeletonTable(['', 'Team', 'W–L–T', 'WP', 'AP', 'SP'], 8)
     : '<p class="status">' + (data.standingsSource === 'missing'
-      ? 'Matches have been scored but RobotEvents hasn’t posted standings yet. Solar checks again every minute.'
+      ? 'Matches have been scored but no standings are posted yet. Solar checks again every minute.'
       : 'Standings have not been posted.') + '</p>';
   const content = $('eventContent');
   let planHolder;
@@ -1814,7 +1845,7 @@ function renderEvent(data, loadExtras) {
       escape(locationText(team.location)) + '</td>' + decimalCell(rating(team)) + '</tr>'),
   ) : '<p class="status" role="status">' + (rosterError
     ? escape(rosterError) + ' <button type="button" id="retryRoster">Retry</button> ' +
-      (recf ? externalLink('https://recfevents.org/Events/Details/' + event.id, 'Open on RECF Events') : externalLink('https://events.vex.com/robot-competitions/vex-robotics-competition/' +
+      (ftc ? externalLink('https://ftcscout.org/events/' + event.sku.slice(3, 7) + '/' + encodeURIComponent(event.sku.slice(7)), 'Open on FTCScout') : recf ? externalLink('https://recfevents.org/Events/Details/' + event.id, 'Open on RECF Events') : externalLink('https://events.vex.com/robot-competitions/vex-robotics-competition/' +
         encodeURIComponent(event.sku) + '.html', 'Open on VEX Events'))
     : roster ? 'No registered teams have been posted.' : 'Loading registered teams…') + '</p>';
   };
@@ -1965,7 +1996,7 @@ function renderEvent(data, loadExtras) {
       (animate ? 'event-section-enter' : '') + '">' +
       (data.matchesStale && ['matches', 'bracket'].includes(section) ?
         '<p class="status" role="status">' + (matches.length
-          ? 'Showing the last match results received from VEX Events. Checking for updates…</p>' + html : noneYet + '</p>') :
+          ? 'Showing the last match results received. Checking for updates…</p>' + html : noneYet + '</p>') :
       (waiting ? '<p class="status" role="status">' + (data.stalled && empty ? noneYet : empty ?
         'Loading event results…' : 'Showing saved results while full event data loads.') + '</p>' : '') +
       (waiting && empty ? (data.stalled ? '' : skeletonTable(['', '', '', '', ''], 6)) : html)) + '</div>';
@@ -1975,8 +2006,9 @@ function renderEvent(data, loadExtras) {
     content.dataset.drawn = section;
     if (section === 'information') wireListGlide(content);
     markAnalyses(content);
-    // Playoffs: plan the alliances before they are made, or try other ones afterwards.
-    if (section === 'bracket' && standings.length && board) {
+    // Playoffs: plan the alliances before they are made, or try other ones afterwards. FTC's are double
+    // elimination, which the planner does not play.
+    if (section === 'bracket' && standings.length && board && !ftc) {
       const played = solarStats.played(matches), posted = matches.some(solarStats.isElimination);
       if (planHolder) content.append(planHolder);
       const now = String(posted) + Boolean(trends) + standings.map((row) => row.team.number).join() + played.length;
@@ -2130,8 +2162,8 @@ function externalLink(value, label) {
 }
 
 function eventInformation(event, information, loading, selected) {
-  const official = 'https://events.vex.com/robot-competitions/vex-robotics-competition/' +
-    encodeURIComponent(event.sku) + '.html';
+  const official = isVex(event.seasonId) ? 'https://events.vex.com/robot-competitions/vex-robotics-competition/' +
+    encodeURIComponent(event.sku) + '.html' : information?.source || LEAGUES[isFtc(event.seasonId) ? 'ftc' : 'recf'].link;
   const venue = [event.location?.venue, event.location?.address1, locationText(event.location)].filter(Boolean);
   const sections = information?.sections || [];
   const webcasts = eventWebcastLinks(event, information);
@@ -2148,7 +2180,7 @@ function eventInformation(event, information, loading, selected) {
   }
   if (!loading && !sections.some(({title}) => title === 'Agenda')) {
     items.push({name:'Agenda', html:'<h2>Agenda</h2><p class="muted">Check the organizer’s event page for the latest agenda.</p>' +
-      externalLink(official + '#agenda', 'Open official agenda')});
+      externalLink(isVex(event.seasonId) ? official + '#agenda' : official, 'Open official agenda')});
   }
   if (webcasts.length && !sections.some(({title}) => title === 'Webcast')) {
     items.push({name:'Webcast', html:'<h2>Webcast</h2>' + webcasts.join(' · ')});
@@ -2375,7 +2407,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
   const {team, events = [], skill, matches = []} = data;
   solarScouting.markChances(matches, season, () => fillOdds(ui.detail, matches));
   // The videos are matched to VEX events only.
-  teamTabs = allTeamTabs.filter(([key]) => key !== 'watch' || !isRecf(season));
+  teamTabs = allTeamTabs.filter(([key]) => key !== 'watch' || isVex(season));
   teamTab = sectionFromAddress(teamTabs.map(([key]) => key)) || (teamTabs.some(([key]) => key === teamTab) ? teamTab : 'stats');
   const stat = metric;
   document.title = [team.number, team.teamName, 'solarscout.'].filter(Boolean).join(' · ');
@@ -2420,9 +2452,9 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     '<div class="detail-actions"><button type="button" class="quiet-button" data-share>Share</button><button type="button" class="favorite-button" aria-pressed="false" data-favorite-team="' + escape(team.number.toUpperCase()) + '">☆ Favorite</button></div></div>' +
     '<p class="team-tools"><a href="/#insights/compare/' + encodeURIComponent(team.number) + '">Compare with another team</a><a href="/#insights/predict/' + encodeURIComponent(team.number) + '">Predict a match</a></p>' +
     '<section class="panel" id="officialStats"><div class="detail-toolbar"><h2>Season</h2><select id="teamSeason" aria-label="Season"></select></div>' +
-    '<div class="stats season-stats">' + slot('solar', 'Solar rank') + slot('skills', isRecf(season) ? 'Solo rank' : 'Skills rank') + headline + '</div>' +
+    '<div class="stats season-stats">' + slot('solar', 'Solar rank') + (isFtc(season) ? '' : slot('skills', isRecf(season) ? 'Solo rank' : 'Skills rank')) + headline + '</div>' +
     '<details class="more-stats"><summary>More stats</summary><div class="stats">' + ratings +
-    '<span data-season-awp' + (isRecf(season) ? ' hidden' : '') + ' title="Autonomous Win Points"><small><abbr title="Autonomous Win Points">AWP</abbr></small><b>—</b></span>' +
+    '<span data-season-awp' + (isVex(season) ? '' : ' hidden') + ' title="Autonomous Win Points"><small><abbr title="Autonomous Win Points">AWP</abbr></small><b>—</b></span>' +
     '</div></details></section>' +
     (partial && matches.length && !isNewestSeason(season) ? '<p class="stat-note late-note">Some events are missing from this season.</p>' : '') +
     '<section class="panel upcoming-panel"' + (isNewestSeason(season) ? '' : ' hidden') + '><div class="detail-toolbar"><h2>Upcoming events</h2></div>' +

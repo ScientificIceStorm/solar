@@ -32,8 +32,8 @@ function snapshotPath(url) {
   const grade = snapshotGrades.get(url.searchParams.get('gradeLevel') ?? 'High School');
   if (!grade || !['/api/openskill', '/api/ratings', '/api/skills'].includes(url.pathname) ||
       (url.pathname === '/api/skills' && grade === 'all')) return null;
-  // The RECF has one list of teams, not one for each grade.
-  if (RECF_SEASON.test(season) && url.pathname !== '/api/skills') return url.pathname.slice(5) + '/' + season + '/all.json';
+  // The RECF and FTC have one list of teams, not one for each grade.
+  if (leagueOf(season) && url.pathname !== '/api/skills') return url.pathname.slice(5) + '/' + season + '/all.json';
   return url.pathname.slice(5) + '/' + season + '/' + grade + '.json';
 }
 
@@ -56,51 +56,57 @@ async function readPublicSnapshot(path) {
 }
 
 // ---------------------------------------------------------------------------------------
-// RECF seasons. Everything comes from the files the scheduled job makes out of the RECF's public
-// event pages (scripts/find-recf.mjs), in the shapes the VEX answers have.
+// RECF and FTC seasons. Everything comes from the files the scheduled job makes out of the RECF's public
+// event pages (scripts/find-recf.mjs) and FTCScout's API (scripts/find-ftc.mjs), in the shapes the VEX
+// answers have.
 // ---------------------------------------------------------------------------------------
-const RECF_SEASON = /^90\d{4}$/, RECF_CODE = /^ACH(20\d\d)\d{4,6}$/;
-// An event's code names the year its season began.
-const recfSeason = (sku) => { const year = RECF_CODE.exec(sku)?.[1]; return year && String(902000 + Number(year) % 100); };
-async function recfFile(path, url, env) {
+const LEAGUES = [
+  {name: 'recf', season: /^90\d{4}$/, code: /^ACH(20\d\d)\d{4,6}$/, first: 902000, source: (page) => 'https://recfevents.org/Events/Details/' + page.event.id},
+  {name: 'ftc', season: /^70\d{4}$/, code: /^FTC(20\d\d)[A-Z0-9-]{2,30}$/, first: 702000, source: (page) => 'https://ftc-events.firstinspires.org/' + page.event.sku.slice(3, 7) + '/' + encodeURIComponent(page.code)},
+];
+const leagueOf = (season) => LEAGUES.find((league) => league.season.test(season || ''));
+const codeLeague = (sku) => LEAGUES.find((league) => league.code.test((sku || '').toUpperCase()));
+async function leagueFile(path, url, env) {
   const found = await readPublicSnapshot(path) || await env.ASSETS?.fetch(new URL('/data/' + path, url)).catch(() => null);
   return found?.ok && found.headers.get('Content-Type')?.includes('json') ? found.json().catch(() => null) : null;
 }
-const recfAnswer = (body, seconds = 120) => Response.json(body, {headers: {'Cache-Control': 'public, max-age=' + seconds}});
+const leagueAnswer = (body, seconds = 120) => Response.json(body, {headers: {'Cache-Control': 'public, max-age=' + seconds}});
 
-async function recfEvent(url, env) {
+async function leagueEvent(url, env) {
   const ask = (key) => url.searchParams.get(key) === '1', sku = url.searchParams.get('sku').toUpperCase();
-  const page = await recfFile('recf/' + recfSeason(sku) + '/' + sku + '.json', url, env);
+  // An event's code names the year its season began.
+  const league = codeLeague(sku), season = league.first + Number(league.code.exec(sku)[1]) % 100;
+  const page = await leagueFile(league.name + '/' + season + '/' + sku + '.json', url, env);
   if (!page) return error('Event not found.', 404);
-  const source = 'https://recfevents.org/Events/Details/' + page.event.id;
-  if (ask('information')) return recfAnswer({source, sections: page.sections, webcasts: page.webcasts || []});
-  if (ask('roster')) return recfAnswer(page.roster);
-  if (ask('scouting')) return recfAnswer({skills: page.skills, awards: page.awards});
-  // Odds come with the season's own file; no RECF event links its livestream yet.
-  if (ask('streams') || ask('history')) return recfAnswer({});
+  const source = league.source(page);
+  if (ask('information')) return leagueAnswer({source, sections: page.sections, webcasts: page.webcasts || []});
+  if (ask('roster')) return leagueAnswer(page.roster);
+  if (ask('scouting')) return leagueAnswer({skills: page.skills, awards: page.awards});
+  // Odds come with the season's own file; neither links a match to a video.
+  if (ask('streams') || ask('history')) return leagueAnswer({});
   const division = page.divisions.find((item) => String(item.id) === url.searchParams.get('division')) || page.divisions[0];
   const now = Date.now(), start = Date.parse(page.event.start) - 17 * 36e5, end = Date.parse(page.event.end) + 31 * 36e5;
-  return recfAnswer({event: page.event, division: division ? {id: division.id, name: division.name} : page.event.divisions[0], active: now > start && now < end,
+  return leagueAnswer({event: page.event, division: division ? {id: division.id, name: division.name} : page.event.divisions[0], active: now > start && now < end,
     standings: division?.standings || [], matches: division?.matches || [], matchesUpdatedAt: page.readAt, source, sourceStatus: page.status});
 }
 
-async function recfTeam(url, env) {
-  const ask = (key) => url.searchParams.get(key) === '1', season = url.searchParams.get('seasonId'), number = (url.searchParams.get('number') || '').toUpperCase();
-  // Autonomous wins and past ratings are not part of what the RECF posts.
-  if (ask('awp')) return recfAnswer({awp: null, countedDivisions: 0, missingDivisions: 0});
-  if (ask('history')) return recfAnswer({events: []});
-  const teams = (await recfFile('recf/' + season + '/teams.json', url, env))?.teams;
+async function leagueTeam(url, env) {
+  const ask = (key) => url.searchParams.get(key) === '1', season = url.searchParams.get('seasonId'), number = (url.searchParams.get('number') || '').toUpperCase(), {name} = leagueOf(season);
+  // Autonomous wins and past ratings are not part of what either posts.
+  if (ask('awp')) return leagueAnswer({awp: null, countedDivisions: 0, missingDivisions: 0});
+  if (ask('history')) return leagueAnswer({events: []});
+  const teams = (await leagueFile(name + '/' + season + '/teams.json', url, env))?.teams;
   if (!teams) return error('Solar’s data service is temporarily unavailable.', 503);
   const row = Object.hasOwn(teams, number) ? teams[number] : null;
-  if (!row) return recfAnswer(ask('upcoming') ? {events: []} : ask('summary') ? {team: null} : {team: {number}, events: [], matches: [], partial: true});
+  if (!row) return leagueAnswer(ask('upcoming') ? {events: []} : ask('summary') ? {team: null} : {team: {number}, events: [], matches: [], partial: true});
   const [teamName, organization, region, country, codes] = row;
-  const pages = (await Promise.all(codes.slice(-40).map((sku) => recfFile('recf/' + season + '/' + sku + '.json', url, env)))).filter(Boolean);
+  const pages = (await Promise.all(codes.slice(-40).map((sku) => leagueFile(name + '/' + season + '/' + sku + '.json', url, env)))).filter(Boolean);
   const id = pages.map((page) => page.roster.find((team) => team.number === number)?.id).find(Boolean) ?? 0;
   const team = {id, number, teamName, organization, robotName: '', location: {venue: '', address1: '', city: '', region, postcode: '', country, latitude: 0, longitude: 0}, grade: '', registered: true};
-  if (ask('summary')) return recfAnswer({team});
-  if (ask('upcoming')) return recfAnswer({events: pages.map((page) => page.event).filter((event) => Date.parse(event.start) > Date.now())});
+  if (ask('summary')) return leagueAnswer({team});
+  if (ask('upcoming')) return leagueAnswer({events: pages.map((page) => page.event).filter((event) => Date.parse(event.start) > Date.now())});
   const matches = pages.flatMap((page) => page.divisions.flatMap((division) => division.matches)).filter((match) => match.alliances.some((side) => side.teams.some((member) => member.number === number)));
-  return recfAnswer({team, events: pages.map((page) => page.event), matches});
+  return leagueAnswer({team, events: pages.map((page) => page.event), matches});
 }
 
 function error(message, status) {
@@ -675,7 +681,7 @@ export default {
 async function route(request, env, ctx) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/')) {
-    if (/^\/(team\/[a-z0-9]+|event\/(?:(?:RE|VE)-[a-z0-9-]+|ACH\d+))\/?$/i.test(url.pathname)) {
+    if (/^\/(team\/[a-z0-9]+|event\/(?:(?:RE|VE)-[a-z0-9-]+|ACH\d+|FTC\d{4}[a-z0-9-]+))\/?$/i.test(url.pathname)) {
       return env.ASSETS.fetch(new URL('/', url));
     }
     return env.ASSETS.fetch(request);
@@ -709,11 +715,12 @@ async function route(request, env, ctx) {
   const keys = routes[url.pathname];
   if (!keys) return error('Unknown API route.', 404);
   if (url.search.length > 300) return error('Invalid filters.', 400);
-  const recf = RECF_SEASON.test(url.searchParams.get('seasonId') || '');
-  if (url.pathname === '/api/event' && RECF_CODE.test((url.searchParams.get('sku') || '').toUpperCase())) return recfEvent(url, env);
-  if (url.pathname === '/api/team' && recf) return recfTeam(url, env);
-  if (recf && url.pathname === '/api/webcasts') return recfAnswer({});
-  if (recf && url.pathname === '/api/skills' && url.searchParams.get('gradeLevel') !== 'High School') return recfAnswer([]);
+  const league = leagueOf(url.searchParams.get('seasonId'));
+  if (url.pathname === '/api/event' && codeLeague(url.searchParams.get('sku'))) return leagueEvent(url, env);
+  if (url.pathname === '/api/team' && league) return leagueTeam(url, env);
+  if (league && url.pathname === '/api/webcasts') return leagueAnswer(await leagueFile(league.name + '/' + url.searchParams.get('seasonId') + '/webcasts.json', url, env) || {});
+  if (league?.name === 'ftc' && url.pathname === '/api/skills') return leagueAnswer([]);
+  if (league && url.pathname === '/api/skills' && url.searchParams.get('gradeLevel') !== 'High School') return leagueAnswer([]);
   const dataPath = snapshotPath(url);
   if (dataPath) {
     const snapshot = await readPublicSnapshot(dataPath);
@@ -728,7 +735,7 @@ async function route(request, env, ctx) {
       'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=120',
     }}) : error('Season stats are not available for this season.', 404);
   }
-  if (recf) return error('Not available for this season.', 404);
+  if (league) return error('Not available for this season.', 404);
   let origin;
   try { origin = new URL(env.SOLAR_API_ORIGIN); } catch {}
   const local = ['localhost', '127.0.0.1'].includes(url.hostname) &&

@@ -52,7 +52,8 @@ Future<void> _publishSolarData(
     'gradeLevels': _gradeLevels,
     'seasons': seasons.map((season) => season.toJson()).toList(),
     // Apart from the list above, whose newest season is the one Solar opens with.
-    'recf': await _publishRecf(api, output),
+    'recf': await _publishLeague(api, output, 'recf', _recfSeasons),
+    'ftc': await _publishLeague(api, output, 'ftc', _ftcSeasons),
   });
   await write(
     'events/$season.json',
