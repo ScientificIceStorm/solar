@@ -161,6 +161,7 @@ small.inline{display:inline;margin:0}
 .team-list{margin:0;padding:0;list-style:none}
 .team-list li{display:grid;grid-template-columns:minmax(66px,auto) minmax(0,1fr) auto;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--s-line)}
 .team-list li:last-child{border:0}
+.team-list li[hidden]{display:none}
 .team-list small{overflow:hidden;color:var(--s-muted);font-size:13.5px;white-space:nowrap;text-overflow:ellipsis}
 .team-list b{font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
 .team-list.events li{grid-template-columns:minmax(0,1fr) auto;gap:1px 14px}
@@ -665,13 +666,15 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 .live-matches li{display:grid;grid-template-columns:44px minmax(0,1fr) 78px minmax(0,1fr);align-items:baseline;gap:10px;padding:7px 0;font-size:14.5px}
 .live-matches.next li{grid-template-columns:44px minmax(0,1fr) 44px minmax(0,1fr) 68px}
 .live-matches li>span:nth-child(2){text-align:right}
+@media(max-width:459px){.live-matches li>span{width:min-content}.live-matches li>span:nth-child(2){justify-self:end}}
+@media(min-width:460px){.live-matches li>span{white-space:nowrap}.live-event .live-matches.next li{grid-template-columns:40px minmax(max-content,1fr) 40px minmax(max-content,1fr) 60px;gap:8px}}
 .live-matches b{font-weight:600;text-align:center}
 .live-matches .lost{color:var(--s-muted)}
 .live-matches small{margin:0;color:var(--s-muted);font-size:13px;text-align:right;white-space:nowrap}
 .live-matches .fresh{animation:live-fresh 2.4s var(--s-ease,ease-out)}
 @keyframes live-fresh{from{background:var(--s-soft)}30%{background:var(--s-soft)}}
-@media(max-width:1000px){.live-event{grid-template-columns:repeat(2,minmax(0,1fr))}.live-event>div{grid-column:1/-1}}
-@media(max-width:700px){.live-event{grid-template-columns:minmax(0,1fr);gap:10px}}
+@media(max-width:1350px){.live-event{grid-template-columns:repeat(2,minmax(0,1fr))}.live-event>div{grid-column:1/-1}}
+@media(max-width:920px){.live-event{grid-template-columns:minmax(0,1fr);gap:10px}}
 @media(prefers-reduced-motion:reduce){.live-matches .fresh{animation:none}}
 
 /* Insights, Playoffs: how far each alliance number gets. */

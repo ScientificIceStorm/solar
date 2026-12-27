@@ -52,6 +52,9 @@ async function open(root, season, calendar) {
   const watch = await globalThis.solarWatch?.load(season).catch(() => null);
   const draw = () => {
     const rows = list.filter((event) => playing.has(event.sku)).slice(0, SHOWN), html = rows.length ? '<h2>On now</h2>' + rows.map((event) => row({event, now: playing.get(event.sku), video: watch?.get?.(event.sku)?.some((video) => video.live)}, season)).join('') : '';
+    // What is shown here is not also coming up.
+    const shown = new Set(rows.map((event) => event.sku));
+    root.parentElement?.querySelectorAll('[data-coming]').forEach((item) => { item.hidden = shown.has(item.dataset.coming); });
     if (root.drawn === html) return;
     const first = !root.childElementCount, before = new Map([...root.querySelectorAll('[data-live]')].map((node) => [node.dataset.live, node.querySelector('.live-matches')?.textContent]));
     root.innerHTML = root.drawn = html;
