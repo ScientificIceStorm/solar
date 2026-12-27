@@ -122,12 +122,13 @@ Map<String, Map<String, Object?>> solarTrends({
           : 1 - match.redChance!;
       final opponents = [for (final team in other) ?standing[team]?.rating];
       final facedTop = other.any((team) => (standing[team]?.rank ?? 101) <= 100);
-      if (own.length == 2) {
+      if (own.length == 2 && !own.contains('MISSING')) {
         duos
             .putIfAbsent(([...own]..sort()).join(' '), _Duo.new)
             .add(isRed ? match.redScore : match.blueScore, isRed ? match.blueScore : match.redScore);
       }
       for (final team in own) {
+        if (team == 'MISSING') continue;
         teams
             .putIfAbsent(team, _TeamSeason.new)
             .add(

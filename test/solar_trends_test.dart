@@ -97,6 +97,20 @@ void main() {
     expect(team('3A')['autoPoints'], isNull);
   });
 
+  test('a team RobotEvents no longer knows is not a team of its own', () {
+    final odd = solarTrends(
+      season: 204,
+      events: [event],
+      rows: [
+        _row(1, ['1A', 'Missing'], 60, 40, ['3A', '4A']),
+      ],
+      board: const [],
+      autoPoints: const {},
+      now: _start.add(const Duration(days: 9)),
+    );
+    expect((odd['teams']!['teams'] as Map).keys, unorderedEquals(['1A', '3A', '4A']));
+  });
+
   test('a final without team numbers names no champion', () {
     final rows = [
       _row(1, ['1A', '2A'], 60, 40, ['3A', '4A']),
