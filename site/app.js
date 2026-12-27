@@ -2009,7 +2009,7 @@ function renderEvent(data, loadExtras) {
     const named = upcoming && ui.detail.querySelector('[data-section="stats"]'), name = html ? 'Stats' : 'Preview';
     if (named && named.textContent !== name) named.textContent = name;
     if (html) return html;
-    if (upcoming || !over() && !data.partial) return solarScouting.preview({event, roster, board, teams: seasonTeams, trends});
+    if (upcoming || !over() && !data.partial) return solarScouting.preview({event, matches, roster, board, teams: seasonTeams, trends});
     return data.partial ? skeletonTable(['', '', '', '', ''], 8) : '<p class="status">' + (Date.parse(event.end || '') + 864e5 < Date.now() ? 'No scored matches were posted for this event.' : 'Stats appear once the first match is scored.') + '</p>';
   };
   const markDisqualified = () => { if (!league && !data.partial) markDqs(matches, solarStats.disqualifications(matches, standings)); };

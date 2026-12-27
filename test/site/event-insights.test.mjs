@@ -45,3 +45,10 @@ test('teams like one team are the ones with the closest numbers', () => {
   for (let at = 0; at < 40; at++) { board.set('T' + at, {rank: at + 1, averagePoints: at, averageConceded: 50, skill: {matches: 10, wins: at / 5, draws: 0}}); teams.set('T' + at, {adds: at, spread: 5 + at / 10}); }
   assert.deepEqual([...X.alike('T20', board, teams, 2).map((row) => row.number)].sort(), ['T19', 'T21']);
 });
+test('matches worth seeing are strong and open, and still to come', () => {
+  const board = new Map([['A', 90], ['B', 88], ['C', 86], ['D', 84], ['E', 40], ['F', 42]].map(([number, score]) => [number, {score}])), now = Date.parse('2026-12-28T12:00:00Z');
+  const match = (id, red, blue, redChance, more = {}) => ({id, round: 'qualification', redChance, scheduled: '2026-12-28T14:00:00Z', alliances: [['red', red], ['blue', blue]].map(([color, teams]) => ({color, teams: teams.map((number) => ({number}))})), ...more});
+  const rows = C.worthSeeing([match(1, ['A', 'B'], ['E', 'F'], .95), match(2, ['A', 'D'], ['B', 'C'], .5), match(3, ['A', 'B'], ['C', 'D'], .9), match(4, ['A', 'C'], ['B', 'D'], .55, {completed: true}), match(5, ['A', 'C'], ['B', 'D'], .5, {scheduled: '2026-12-27T14:00:00Z'}), match(6, ['E', 'F'], ['C', 'X'], .5), match(7, ['E', 'F'], ['C', 'D'], .3)], board, 8, now);
+  assert.deepEqual(Array.from(rows, (row) => row.match.id), [2, 7]);
+  assert.equal(C.worthSeeing([], board).length, 0);
+});

@@ -117,6 +117,25 @@ function matchLine(game, season, note = '') {
     (note ? '<small>' + escape(note) + '</small>' : '') + replayButton(match) + '</li>';
 }
 
+// The matches still to come that are worth seeing: strong teams on both sides and an open result, best first.
+function worthSeeing(matches, board, most = 8, now = Date.now()) {
+  // One that was due half a day ago is not coming any more.
+  const next = (matches || []).filter((match) => !match.completed && !(Date.parse(match.scheduled || '') < now - 432e5) && match.round !== 'practice' && match.alliances?.length === 2 && match.alliances.every((side) => side.teams.length > 1));
+  if (!board?.size || next.length < 4) return [];
+  return next.map((match) => {
+    const scores = match.alliances.flatMap((side) => side.teams.map((team) => board.get(team.number)?.score)).filter(Number.isFinite), chance = S.redChance(match);
+    return {match, chance, strength: scores.length === match.alliances.flatMap((side) => side.teams).length ? S.mean(scores) : null, worth: S.mean(scores) * (Number.isFinite(chance) ? 1 - Math.abs(chance - .5) : .5)};
+  }).filter((row) => row.strength !== null && !(Math.abs(row.chance - .5) > .35)).sort((a, b) => b.worth - a.worth).slice(0, most);
+}
+function worthBlock(matches, board, season) {
+  const rows = worthSeeing(matches, board), at = (match) => Date.parse(match.scheduled || '');
+  if (!rows.length) return '';
+  const line = ({match, chance, strength}) => '<li data-open-match="' + rememberMatch(match, season) + '">' + matchLabel(match) + ['red', 'blue'].map((color) => '<span class="' + color + '">' + S.side(match, color).teams.map((team) => teamLink(team.number, season)).join(' ') + '</span>')
+    .join(Number.isFinite(chance) ? '<b title="Chance to win"><span class="red">' + Math.round(100 * chance) + '</span>–<span class="blue">' + (100 - Math.round(100 * chance)) + '%</span></b>' : '<b>vs</b>') +
+    '<small title="Average Solar score of the four teams: ' + one(strength) + '">' + (Number.isFinite(at(match)) ? new Date(at(match)).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '') + '</small></li>', half = Math.ceil(rows.length / 2);
+  return block('Matches to watch', '', '<div class="standout-grid worth-grid">' + [rows.slice(0, half), rows.slice(half)].filter((list) => list.length).map((list) => '<ul class="match-lines">' + list.map(line).join('') + '</ul>').join('') + '</div>');
+}
+
 // ---- Event ----
 function leaders(lines, season, skills) {
   const typical = S.median(lines.map((row) => row.average));
@@ -213,7 +232,7 @@ function event({event, standings, matches, skills, board, trends, breakdowns}) {
     tile('Close matches', share(total.close, total.matches), total.close + ' matches decided by 10 points or fewer') +
     (strength ? tile('Field strength', one(strength.value), 'Average Solar score of the teams here' +
       (strength.better === null ? '' : '. Stronger than ' + Math.round(100 * strength.better) + '% of this season’s events'),
-    strength.better === null ? '' : 'top ' + Math.max(1, Math.ceil(100 * (1 - strength.better))) + '%') : '') +
+    !(strength.better >= .5) ? '' : 'top ' + Math.max(1, Math.ceil(100 * (1 - strength.better))) + '%') : '') +
     (top ? tile('Top 100 teams', top, 'Teams here that are in the season’s top 100 by Solar score') : '') +
     (awps.length ? tile('AWPs earned', S.sum(awps), 'Autonomous Win Points earned by all teams') : '') +
     (total.forecast >= 10 ? tile('Favorite won', share(total.favorites, total.forecast), total.favorites + ' of ' + total.forecast + ' matches went the way Solar predicted beforehand') : '') +
@@ -230,7 +249,7 @@ function event({event, standings, matches, skills, board, trends, breakdowns}) {
   ].filter(([, rows]) => rows.length);
 
   return tiles +
-    solarTools.forecastTable(event, matches, standings) +
+    solarTools.forecastTable(event, matches, standings) + worthBlock(matches, board, season) +
     (games.length >= 8 ? block('Every score', '', S.plots.scoreTimeline(games, shortMatch)) + '<div class="stat-pair">' +
       block('Score distribution', '', S.plots.scoreDistribution(won, lost, step, {mean: total.average, median: total.median, deviation: S.deviation(scores)})) +
       block('Chance of winning by score', '', S.plots.winCurve(won, lost, step)) + '</div>' : '') +
@@ -252,7 +271,7 @@ function event({event, standings, matches, skills, board, trends, breakdowns}) {
 }
 
 // Before an event: who is coming and how strong they are.
-function preview({event, roster, board, teams, trends}) {
+function preview({event, matches, roster, board, teams, trends}) {
   if (!roster?.length) return '<p class="status">' + (roster ? 'No registered teams have been posted yet.' : 'Loading registered teams…') + '</p>';
   if (!board) return '<p class="status">Loading season results for these teams…</p>';
   const season = event.seasonId;
@@ -266,12 +285,12 @@ function preview({event, roster, board, teams, trends}) {
   const value = (key, from = 'row') => (team) => team[from]?.[key] ?? null;
   return '<div class="stats stat-tiles">' + tile('Teams registered', rows.length) + tile('Played this season', rated.length) +
     (strength ? tile('Field strength', one(strength.value), 'Average Solar score of the registered teams',
-      strength.better === null ? '' : 'top ' + Math.max(1, Math.ceil(100 * (1 - strength.better))) + '%') : '') +
+      !(strength.better >= .5) ? '' : 'top ' + Math.max(1, Math.ceil(100 * (1 - strength.better))) + '%') : '') +
     tile('Top 100 teams', rated.filter((team) => team.row.rank <= 100).length, 'In the season’s top 100 by Solar score') +
     tile('Won an event', rated.filter((team) => team.extra?.titles > 0).length, 'Teams that have already won a tournament this season') +
     (best ? tile('Best Skills', best.row.combinedScore, 'Best Skills score of any registered team', best.number) : '') +
     (Number.isFinite(average) ? tile('Expected score', Math.round(average), 'Average alliance score') + tile('Expected high', Math.round(2.98 * average - 29) + '–' + Math.round(2.98 * average + 50), 'Best score of the event') : '') + '</div>' +
-    (outlook ? M.ownOutlook(event, outlook, board, mine, null) + M.favoritesBlock(event, chance, board, mine) + M.outlookBlock(event, outlook, board, mine) : '') +
+    (outlook ? M.ownOutlook(event, outlook, board, mine, null) + M.favoritesBlock(event, chance, board, mine) + M.outlookBlock(event, outlook, board, mine) : '') + worthBlock(matches, board, season) +
     block('Registered teams', '', S.table(rows, [
       {key: 'solar', label: 'Solar rank', low: true, sort: value('rank'), format: (team) => team.row ? '#' + team.row.rank.toLocaleString('en-US') : '—'},
       {...teamColumn(season), format: (team) => teamLink(team.number, season) + '<small>' + escape(team.name) + '</small>'},
@@ -564,6 +583,6 @@ function teamPeople({team, season, matches, board}) {
     block('Opponents', '', S.table(own.rivalList, columns(['Met', 'Record']), {id: 'rivals-' + team.number, sort: 'rating', down: true, limit: 12}));
 }
 
-globalThis.solarScouting = {rosterTable, scheduleLuck, growth, lateness, teamAtEvent, ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
+globalThis.solarScouting = {worthSeeing, rosterTable, scheduleLuck, growth, lateness, teamAtEvent, ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
   matchLine, skillsTotals, eventLines, ratingsOf, record, one, whole, share, signed, tile, block, autoText, teamColumn, monthDay, place};
 })();
