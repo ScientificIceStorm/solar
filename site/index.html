@@ -10,7 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/styles.css?v=d60cd0869e">
-  <link rel="stylesheet" href="/stats.css?v=8161cb99d6">
+  <link rel="stylesheet" href="/stats.css?v=97935a5464">
   <link rel="stylesheet" href="/toolbox.css?v=8cdbd058cf">
   <link rel="stylesheet" href="/scout.css?v=c90ce9a643">
   <link rel="stylesheet" href="/chrome.css?v=8b6bf62fc3">
@@ -32,7 +32,8 @@
   <script src="/lists.js?v=540ff79809" defer></script>
   <script src="/ask.js?v=f0d120bb79" defer></script>
   <script src="/watch.js?v=f7ed7372eb" defer></script>
-  <script src="/app.js?v=fea3227885" defer></script>
+  <script src="/months.js?v=eed2b47935" defer></script>
+  <script src="/app.js?v=cecaa126e8" defer></script>
   <script src="/profile.js?v=7a53ba9ae7" defer></script>
   <script src="/account.js?v=96390b8cb0" defer></script>
 </head>
@@ -110,6 +111,7 @@
         <select id="teamQuick" aria-label="Which teams" hidden></select>
         <select id="teamView" aria-label="Columns" hidden></select>
         <button type="button" id="lookup" hidden>Find team</button>
+        <button type="button" id="monthToggle" aria-pressed="false" hidden>Calendar</button>
         <span id="count" class="count"></span>
       </div>
       <div class="browse-body">

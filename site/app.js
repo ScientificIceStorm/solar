@@ -659,6 +659,14 @@ function renderFound(events) {
   ui.results.querySelectorAll('[data-webcast-sku]').forEach(updateWebcastBadge);
 }
 
+// Events as a list or as a month calendar, remembered for this visit.
+let monthly = false;
+try { monthly = sessionStorage.getItem('solar-months') === '1'; } catch {}
+$('monthToggle').addEventListener('click', () => {
+  monthly = !monthly;
+  try { sessionStorage.setItem('solar-months', monthly ? '1' : '0'); } catch {}
+  render();
+});
 let biggestOpen = true;
 function renderCalendar(events) {
   const {now, current, ongoing, upcoming, archived} = groupEvents(events);
@@ -717,6 +725,8 @@ function render() {
   if (isTeams) filtered = solarLists.chooseTeams(filtered, teamExtras);
   $('downloadList').onclick = () => solarStats.download('solarscout ' + (isTeams ? 'teams' : 'skills') + ' ' + ui.season.selectedOptions[0]?.textContent, solarLists.listFile(view, filtered, teamExtras));
   const indexing = isTeams && ratingIndexUpdating && !rows.length;
+  $('monthToggle').hidden = !isEvents;
+  $('monthToggle').setAttribute('aria-pressed', String(monthly));
   ui.count.textContent = loading || listError || indexing ? '' : filtered.length.toLocaleString() + (isEvents ? ' event' : ' team') + (filtered.length === 1 ? '' : 's');
   const pageSize = pageSizeFor();
   const start = page * pageSize;
@@ -739,6 +749,14 @@ function render() {
     month: 'short', day: 'numeric', year: 'numeric',
   }) + '.' : '');
   if (isEvents) {
+    if (monthly) {
+      ui.results.innerHTML = '<div class="months"></div>';
+      const holder = ui.results.firstElementChild, badges = () => holder.querySelectorAll('[data-webcast-sku]').forEach(updateWebcastBadge);
+      holder.addEventListener('drawn', badges);
+      solarMonths.open(holder, filtered, {table: eventTable, season: ui.season.value, starred: (globalThis.solarProfile?.favorites.events || []).map((event) => event.sku || event)});
+      badges();
+      return;
+    }
     if (query || region || ui.grade.value !== 'All' || solarLists.eventFilter.level) renderFound(filtered);
     else renderCalendar(filtered);
     return;
