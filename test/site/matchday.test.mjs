@@ -84,3 +84,17 @@ test('the expected ranking puts every team in once, and stays empty when there i
   assert.equal(found.length, 16);
   assert.equal(page.solarMatchday.guessedRanking({seasonId: 204, name: 'A Tournament', start: '2027-01-09'}, roster.slice(0, 6), board).length, 0);
 });
+test('the teams already played: with and against, and the last match', () => {
+  const found = page.solarMatchday.met([...played, ...left], '1A', ['1A', '2B', '3C', '5E']);
+  assert.deepEqual(Array.from(found.keys()), ['2B', '3C', '5E']);
+  assert.deepEqual(Array.from(found.get('3C').with), [0, 1]);
+  assert.deepEqual(Array.from(found.get('3C').against), [1, 0]);
+  assert.equal(found.get('3C').last, played[2]);
+  assert.deepEqual([found.get('3C').own, found.get('3C').other], [50, 90]);
+});
+test('the odds do not depend on the order of the team list', () => {
+  const list = Array.from({length: 16}, (_, at) => at + 1 + 'A'), board = new Map(list.map((number) => [number, {teamNumber: number, skill: {matches: 10}}]));
+  board.form = {teams: new Map(list.map((number, at) => [number, {value: 40 - at, doubt: 9, matches: 10, last: 0}]))};
+  const event = {seasonId: 204, name: 'A Tournament', start: '2027-01-09'}, [one, two] = [list, [...list].reverse()].map((numbers) => page.solarMatchday.outlook(event, numbers, board));
+  for (const number of list) assert.equal(one.get(number).title, two.get(number).title);
+});

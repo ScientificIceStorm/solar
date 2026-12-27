@@ -1990,7 +1990,8 @@ function renderEvent(data, loadExtras) {
         content.innerHTML = '<div class="stats-page matchday event-section-enter"></div>';
         holder = content.firstChild;
       }
-      if (board && (standings.length || matches.length || roster || rosterError)) solarMatchday.open(holder, {event, matches, standings, skills, awards, roster, board: board.size ? board : null, teams: seasonTeams});
+      if (board && (standings.length || matches.length || roster || rosterError)) solarMatchday.open(holder, {event, matches, standings, skills, awards, roster, board: board.size ? board : null, teams: seasonTeams,
+        agenda: matches.length ? '' : solarAgenda.schedule(event, information?.sections?.find(({title}) => title === 'Agenda')?.text)});
       else holder.innerHTML = skeletonTable(['', '', '', '', ''], 8);
       return;
     }
@@ -2125,13 +2126,13 @@ function renderEvent(data, loadExtras) {
     }
     if (['awards', 'skills', 'stats', 'picklist', 'advance', 'myteam'].includes(section)) loadAwards();
     if (['matches', 'watch', 'bracket', 'stats', 'myteam', 'scout'].includes(section)) loadExtras?.();
-    if (['information', 'matches', 'watch', ...(matches.length ? [] : ['standings'])].includes(section) && !information && !informationPending) {
+    if (['information', 'matches', 'watch', ...(matches.length ? [] : ['standings', 'myteam'])].includes(section) && !information && !informationPending) {
       informationPending = true;
       api('event', {sku: event.sku, information: 1}).then((result) => {
         information = result;
       }).catch(() => {}).finally(() => {
         informationPending = false;
-        if (['information', 'matches', 'watch', 'standings'].includes(section) && content.isConnected) renderSoon();
+        if (['information', 'matches', 'watch', 'standings', 'myteam'].includes(section) && content.isConnected) renderSoon();
       });
     }
   }

@@ -271,7 +271,7 @@ function preview({event, roster, board, teams, trends}) {
     tile('Won an event', rated.filter((team) => team.extra?.titles > 0).length, 'Teams that have already won a tournament this season') +
     (best ? tile('Best Skills', best.row.combinedScore, 'Best Skills score of any registered team', best.number) : '') +
     (Number.isFinite(average) ? tile('Expected score', Math.round(average), 'Average alliance score') + tile('Expected high', Math.round(2.98 * average - 29) + '–' + Math.round(2.98 * average + 50), 'Best score of the event') : '') + '</div>' +
-    (outlook ? M.ownOutlook(event, outlook, board, mine, own === mine ? globalThis.solarMine?.matches : null) + M.favoritesBlock(event, chance, board, mine) + M.outlookBlock(event, outlook, board, mine) : '') +
+    (outlook ? M.ownOutlook(event, outlook, board, mine, null) + M.favoritesBlock(event, chance, board, mine) + M.outlookBlock(event, outlook, board, mine) : '') +
     block('Registered teams', '', S.table(rows, [
       {key: 'solar', label: 'Solar rank', low: true, sort: value('rank'), format: (team) => team.row ? '#' + team.row.rank.toLocaleString('en-US') : '—'},
       {...teamColumn(season), format: (team) => teamLink(team.number, season) + '<small>' + escape(team.name) + '</small>'},

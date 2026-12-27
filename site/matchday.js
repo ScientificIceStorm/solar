@@ -143,8 +143,8 @@ function open(holder, data) {
     const finish = projection ? projection.best === projection.worst ? '#' + projection.best : '#' + projection.best + ' to ' + projection.worst : '';
     // Where the season's ratings put this team among everyone here, shown until it has played.
     const ratings = numbers.map((number) => board?.get(number)?.score).filter(Number.isFinite), strength = board?.get(mine)?.score, ownSeason = board?.get(mine);
-    const title = !matches.length && !over ? favorites(event, numbers, board)?.get(mine) : undefined;
-    const before = !done.length && Number.isFinite(strength) ? (title === undefined ? '' : tile('To win it', likely(title), 'Chance to win the event')) + tile('Strength here', '#' + (ratings.filter((value) => value > strength).length + 1), 'By season Solar score', 'of ' + ratings.length) + (ownSeason.rank > 0 ? tile('Solar rank', '#' + ownSeason.rank.toLocaleString('en-US'), '') : '') +
+    const odds = !matches.length && !over ? outlook(event, numbers, board) : null;
+    const before = !done.length && Number.isFinite(strength) ? (odds?.has(mine) ? tile('Favorite', '#' + ([...odds.values()].filter((entry) => entry.title > odds.get(mine).title).length + 1), 'Place by chance to win', 'of ' + odds.size) : tile('Strength here', '#' + (ratings.filter((value) => value > strength).length + 1), 'By season Solar score', 'of ' + ratings.length)) + (ownSeason.rank > 0 ? tile('Solar rank', '#' + ownSeason.rank.toLocaleString('en-US'), '') : '') +
       tile('Season average', one(ownSeason.averagePoints), 'Average alliance score') + tile('Season high', whole(teams?.get(mine)?.high), '') + (teams?.get(mine) ? tile('Last ' + (teams.get(mine).recentWins + teams.get(mine).recentLosses), teams.get(mine).recentWins + '–' + teams.get(mine).recentLosses, 'Wins and losses') : '') : '';
     const facts = before + (row ? tile('Rank', shown(row.rank), 'of ' + standings.length) + tile('Record', record(row), 'Qualifications') + tile(isVex(season) ? 'WP' : 'RP', shown(row.wp), played ? one(row.wp / played) + ' per match' : '') : '') +
         (projection ? tile('Likely finish', finish, Math.round(100 * projection.eight) + '% chance of top 8') : '') +
@@ -164,9 +164,21 @@ function open(holder, data) {
         {key: 'chance', label: 'Chance', title: 'Chance to win before the match', format: (entry) => entry.chance === null ? '—' : percent(entry.chance)},
         ...(stake.size ? [{key: 'ifs', label: 'Win / lose', title: 'Your likely finish if you win this match, and if you lose it', low: true, sort: ifs, format: ifText}] : []),
         {key: 'score', label: 'Score', sort: (entry) => entry.done ? entry.own - entry.other : null, format: (entry) => entry.done ? '<b>' + entry.own + '</b>–' + entry.other + ' <i class="result ' + results(entry) + '">' + results(entry) + '</i>' : '—'},
-      ], {id: 'matchday-' + event.sku + mine, sort: 'index'})) : '<p class="status">The match schedule has not been posted yet.</p>') + rooting(others) + upcoming();
+      ], {id: 'matchday-' + event.sku + mine, sort: 'index'})) : !matches.length && !over ? homework() : '<p class="status">The match schedule has not been posted yet.</p>') + rooting(others) + upcoming();
     const files = holder.querySelector('.matchday-files'), timed = toPlay.filter((entry) => entry.time > Date.now() - 6e5);
     if (files) files.innerHTML = (timed.length ? '<button type="button" class="quiet-button" data-own-calendar>Add to calendar</button>' : '') + (toPlay.length ? '<button type="button" class="quiet-button" data-sheets>Print match sheets</button>' : '') + (done.length ? '<button type="button" class="quiet-button" data-event-paper title="Every match, a graph and room to write, for your notebook">Print event report</button>' : '');
+    // Before the schedule is out: your chances, the day, and the teams here you already know.
+    function homework() {
+      const past = pastOf(season, mine), known = [...met(past || [], mine, numbers).values()], total = (pair) => pair[0] + pair[1];
+      if (!past) pastMatches(season).then((found) => { if (found && holder.isConnected && holder.dataset.team === mine && !matches.length) open(holder, data); });
+      return (odds ? ownOutlook(event, odds, board, mine, past, 'Your chances') : '') + (known.length ? block('Teams here you have played', '', S.table(known, [
+        {...C.teamColumn(season), format: (entry) => teamLink(entry.number, season) + '<small>' + escape(name(entry.number)) + '</small>'},
+        {key: 'rank', label: 'Solar rank', low: true, sort: (entry) => board?.get(entry.number)?.rank || null, format: (entry) => board?.get(entry.number)?.rank ? '#' + board.get(entry.number).rank.toLocaleString('en-US') : '—'},
+        {key: 'with', label: 'With you', sort: (entry) => total(entry.with) || null, format: (entry) => total(entry.with) ? entry.with.join('–') : '—'},
+        {key: 'against', label: 'You against them', sort: (entry) => total(entry.against) || null, format: (entry) => total(entry.against) ? entry.against.join('–') : '—'},
+        {key: 'last', label: 'Last match', text: true, className: 'hide-small', sort: (entry) => startOf(entry.last) || null, format: (entry) => '<button type="button" class="match-label match-name" data-open-match="' + rememberMatch(entry.last, season) + '">' + (entry.own === entry.other ? 'T' : entry.own > entry.other ? 'W' : 'L') + ' ' + entry.own + '–' + entry.other + '</button> <span class="muted">' + escape(shortEvent(entry.last.event.name)) + '</span>'},
+      ], {id: 'known-' + event.sku + mine, sort: 'rank', limit: 12})) : '') + (data.agenda || '') || '<p class="status">The match schedule has not been posted yet.</p>';
+    }
     // Matches between other teams that move your own rank.
     function rooting(list) {
       if (!list.length) return '';
@@ -426,7 +438,8 @@ function outlook(event, numbers, board) {
   if (ftc && !/^(qualifier|league tournament|championship|super qualifier|premier)/i.test(event.kind || '')) return null;
   if (!board?.size || !board.form || numbers.length < 12 || known < numbers.length / 2 || event.divisions?.length > 1 || ['League', 'Skills only', 'Worlds'].includes(S.eventLevel(event.name))) return null;
   const strengths = [...board.form.teams.values()].some((team) => Number.isFinite(team.strength));
-  return playOut(numbers.map((number) => { const team = S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now()); return {number, doubt: team.doubt, value: strengths ? S.powerOf(team) : team.value}; }), 2000, ftc ? RULES.ftc : RULES.vex);
+  // Always in the same order, so that every page gives the same odds.
+  return playOut([...numbers].sort(byNumber).map((number) => { const team = S.formOf(board.form.teams, String(number).toUpperCase(), Date.parse(event.start || '') || Date.now()); return {number, doubt: team.doubt, value: strengths ? S.powerOf(team) : team.value}; }), 2000, ftc ? RULES.ftc : RULES.vex);
 }
 const favorites = (event, numbers, board) => { const rows = outlook(event, numbers, board); return rows && new Map([...rows].map(([number, row]) => [number, row.title])); };
 // The average alliance score to expect. On 143 past events it was 5 points off on average.
@@ -441,9 +454,20 @@ function met(matches, mine, numbers) {
   for (const entry of teamMatches(matches || [], mine, null)) if (entry.done) for (const [list, side] of [[entry.partners, 'with'], [entry.rivals, 'against']]) for (const number of list) {
     if (!here.has(number) || number === mine) continue;
     if (!found.has(number)) found.set(number, {number, with: [0, 0], against: [0, 0]});
+    Object.assign(found.get(number), {last: entry.match, own: entry.own, other: entry.other});
     if (entry.own !== entry.other) found.get(number)[side][entry.own > entry.other ? 0 : 1]++;
   }
   return found;
+}
+// A team's matches of this season so far: null until the season's match list is here.
+const pastSeasons = new Map();
+const pastMatches = (season) => Promise.all([globalThis.solarResearch?.games(season), recentApi('events', {seasonId: season}, 10).catch(() => [])]).then(([found, calendar]) => {
+  if (found) pastSeasons.set(Number(season), {...found, names: new Map((calendar || []).map((event) => [event.sku, event.name]))});
+  return found;
+}).catch(() => null);
+function pastOf(season, team) {
+  const found = pastSeasons.get(Number(season));
+  return found ? (found.byTeam.get(team) || []).map((game) => globalThis.solarResearch.asMatch(game, {name: found.names.get(game.sku) || ''})) : null;
 }
 // Before the first match: how far each team is likely to get.
 function outlookBlock(event, rows, board, mine) {
@@ -459,19 +483,28 @@ function outlookBlock(event, rows, board, mine) {
     {key: 'title', label: 'Wins it', format: (row) => '<b>' + likely(row.title) + '</b>'},
   ], {id: 'outlook-' + event.sku, sort: 'title', down: true, limit: 16, rowAttributes: (row) => row.number === mine ? 'class="own"' : ''}));
 }
+const pastWords = (row) => row ? [row.with[0] + row.with[1] ? row.with.join('–') + ' with you' : '', row.against[0] + row.against[1] ? row.against.join('–') + ' against' : ''].filter(Boolean).join(', ') : '';
+// The season's matches came after the page: say it on what is shown already.
+function fillPast(rows, season, mine) {
+  const known = met(pastOf(season, mine), mine, [...rows.keys()]);
+  document.querySelectorAll('.own-outlook').forEach((block) => { if (block.dataset.outlookOf === mine) block.querySelectorAll('small[data-past]').forEach((small) => { const words = pastWords(known.get(small.dataset.past)); if (words) small.textContent = words; }); });
+}
 // The same for one team: its own chances, who it may play with, and who stands in the way.
 function ownOutlook(event, rows, board, mine, matches, title) {
   const own = rows?.get(mine);
   if (!own) return '';
-  const season = event.seasonId || '', known = met(matches, mine, [...rows.keys()]);
+  const season = event.seasonId || '';
+  matches ||= pastOf(season, mine);
+  if (!matches) pastMatches(season).then((found) => { if (found) fillPast(rows, season, mine); });
+  const known = met(matches, mine, [...rows.keys()]);
   const steps = [['Playoffs', own.picked], [isFtc(season) ? 'Top 4' : 'Semifinals', own.semis], ['Final', own.final], ['Wins it', own.title]];
   const rivals = [...rows].filter(([number]) => number !== mine).sort((a, b) => b[1].title - a[1].title).slice(0, 5);
-  const past = (number) => { const row = known.get(number); return row ? [row.with[0] + row.with[1] ? row.with.join('–') + ' with you' : '', row.against[0] + row.against[1] ? row.against.join('–') + ' against' : ''].filter(Boolean).join(', ') : ''; };
+  const past = (number) => pastWords(known.get(number));
   const list = (title, items) => '<div><h3>' + title + '</h3><ol class="team-list">' + items.join('') + '</ol></div>';
-  return '<section class="stat-block own-outlook"><h2>' + (title || escape(mine) + ' here') + '</h2><div class="outlook-steps"><div><b>' + span(own) + '</b><small>Likely seed</small></div>' +
+  return '<section class="stat-block own-outlook" data-outlook-of="' + escape(mine) + '"><h2>' + (title || escape(mine) + ' here') + '</h2><div class="outlook-steps"><div><b>' + span(own) + '</b><small>Likely seed</small></div>' +
     steps.map(([label, value]) => '<div><b>' + likely(value) + '</b><i><u style="width:' + (100 * value).toFixed(1) + '%"></u></i><small>' + label + '</small></div>').join('') + '</div>' +
-    '<div class="outlook-lists">' + list('Likely partners', own.partners().slice(0, 5).map((row) => '<li>' + teamLink(row.number, season) + '<small>' + escape(past(row.number) || board.get(row.number)?.teamName || '') + '</small><b>' + likely(row.share) + '</b></li>')) +
-    list('Teams to beat', rivals.map(([number, row]) => '<li>' + teamLink(number, season) + '<small>' + escape(past(number) || board.get(number)?.teamName || '') + '</small><b>' + likely(row.title) + '</b></li>')) + '</div></section>';
+    '<div class="outlook-lists">' + list('Likely partners', own.partners().slice(0, 5).map((row) => '<li>' + teamLink(row.number, season) + '<small data-past="' + escape(row.number) + '">' + escape(past(row.number) || board.get(row.number)?.teamName || '') + '</small><b>' + likely(row.share) + '</b></li>')) +
+    list('Teams to beat', rivals.map(([number, row]) => '<li>' + teamLink(number, season) + '<small data-past="' + escape(number) + '">' + escape(past(number) || board.get(number)?.teamName || '') + '</small><b>' + likely(row.title) + '</b></li>')) + '</div></section>';
 }
 const likely = (value) => value < .01 ? '<1%' : value > .99 ? '>99%' : Math.round(100 * value) + '%';
 function favoritesBlock(event, chance, board, mine) {
