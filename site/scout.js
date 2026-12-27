@@ -223,7 +223,8 @@ function build(holder, first) {
     where.innerHTML = '<div class="scout-match"><button type="button" class="round-button" data-pit="-1" aria-label="Team before"' + (index ? '' : ' disabled') + '>‹</button><label><span class="visually-hidden">Team</span><select data-team>' + list.map((number) => '<option data-note="' + escape(book.robots[number] ? '✓' : nameOf(number)) + '"' + (number === pit ? ' selected' : '') + '>' + escape(number) + '</option>').join('') + '</select></label><button type="button" class="round-button" data-pit="1" aria-label="Next team"' + (index < list.length - 1 ? '' : ' disabled') + '>›</button></div>' +
       '<p class="scout-who">' + teamLink(pit, event.seasonId) + '<span>' + escape(nameOf(pit)) + '</span></p><p class="tool-note">' + done + ' of ' + list.length + ' noted</p>';
     form.innerHTML = '<h2>What it can do</h2><div class="scout-trouble picks" role="group" aria-label="What it can do">' + ABLE[league].map((name, index) => '<button type="button" data-able="' + index + '" aria-pressed="' + entry.can.includes(index) + '">' + name + '</button>').join('') + '</div>' +
-      '<textarea class="scout-note" data-pit-note rows="4" maxlength="600" placeholder="Drive, mechanism, how good the auto is, what they want in a partner" aria-label="Notes about ' + escape(pit) + '">' + escape(entry.n) + '</textarea><button type="button" class="solid-button" data-pit="1"' + (index < list.length - 1 ? '' : ' disabled') + '>Next team</button>';
+      '<textarea class="scout-note" data-pit-note rows="4" maxlength="600" placeholder="Drive, mechanism, how good the auto is, what they want in a partner" aria-label="Notes about ' + escape(pit) + '">' + escape(entry.n) + '</textarea><div data-pictures></div><button type="button" class="solid-button" data-pit="1"' + (index < list.length - 1 ? '' : ' disabled') + '>Next team</button>';
+    globalThis.solarPhotos?.strip(form.querySelector('[data-pictures]'), {number: pit, event});
   }
   function total() {
     const rows = [...summary(book, league).values()];
@@ -250,7 +251,7 @@ function build(holder, first) {
   const flip = (list, value) => list.includes(value) ? list.filter((other) => other !== value) : [...list, value].sort((a, b) => a - b);
   holder.addEventListener('click', (click) => {
     const button = click.target.closest('button');
-    if (!button || !holder.contains(button) || button.closest('.stat-table, .select-wrap, .scout-shifts')) return;
+    if (!button || !holder.contains(button) || button.closest('.stat-table, .select-wrap, .scout-shifts, [data-pictures]')) return;
     const data = button.dataset, {list, match} = current();
     told = '';
     if (data.mode) mode = data.mode;
@@ -289,7 +290,7 @@ function build(holder, first) {
   });
   return (fresh) => {
     state = fresh;
-    if (holder.contains(document.activeElement) && document.activeElement.matches('textarea, input') || holder.querySelector('.select-wrap.open')) return;
+    if (document.querySelector('.photo-dialog') || holder.contains(document.activeElement) && document.activeElement.matches('textarea, input') || holder.querySelector('.select-wrap.open')) return;
     draw();
   };
 }

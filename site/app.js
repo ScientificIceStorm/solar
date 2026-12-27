@@ -2367,6 +2367,8 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
     const shared = {team, season, matches, board, teams};
     place(teamTab).innerHTML = teamTab === 'stats' ? solarScouting.teamStats({...shared, history, awp, progress, files: (match) => breakdowns?.[codes.get(match.event?.id)]}) :
       teamTab === 'events' ? solarScouting.teamEvents({...shared, events, details: details.found, history}) : solarScouting.teamPeople(shared);
+    const album = place(teamTab).querySelector('[data-team-photos]');
+    if (album) solarPhotos.team(album, team.number, season);
   };
   // Every match of the season that has a video, asked for once the tab is open: newest event first,
   // three events at a time.

@@ -262,3 +262,31 @@
   .film-steps{order:3;flex-basis:100%;margin:0}
   .replay-dialog header .film-steps button{flex:1}
 }
+
+/* Pictures of robots (photos.js). */
+.robot-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;margin:0 0 14px}
+.robot-photo,.robot-photo-add{position:relative;box-sizing:border-box;display:grid;place-items:center;overflow:hidden;width:100%;aspect-ratio:1;padding:0;border:0;border-radius:20px;background:var(--s-chip);cursor:pointer;transition:background .16s var(--s-ease),transform .16s var(--s-ease)}
+.robot-photo img{width:100%;height:100%;object-fit:cover;transition:transform .3s var(--s-ease)}
+.robot-photo:hover img{transform:scale(1.05)}
+.robot-photo-add{align-content:center;gap:8px;color:var(--s-muted);font-size:13.5px;font-weight:600}
+.robot-photo-add:hover{background:var(--s-chip-hover);color:var(--s-ink)}
+.robot-photo-add:active{transform:scale(.97)}
+.robot-photo-add input{position:absolute;width:1px;height:1px;opacity:0}
+.robot-photo-add:focus-within{outline:2px solid var(--s-blue);outline-offset:2px}
+.robot-photo-add svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.team-photos[hidden]{display:none}
+.team-photos.team-photos>h2{padding:0 0 16px}
+.team-photos .robot-photos{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.photo-dialog{box-sizing:border-box;width:fit-content;max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);padding:20px 22px 16px;overflow:hidden}
+.photo-dialog::backdrop{background:#0f1217cc}
+.photo-dialog[open]{animation:page-in .3s var(--s-ease)}
+.photo-dialog header,.photo-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.photo-dialog h2{margin:0;font-size:21px;font-weight:600;letter-spacing:-.03em}
+.photo-dialog header p{margin:2px 0 0;color:var(--s-muted);font-size:14px}
+.photo-dialog header svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.photo-dialog .round-button{padding:0}
+.photo-dialog>img{display:block;min-width:min(300px,100%);max-width:100%;max-height:calc(100dvh - 190px);margin:14px auto;border-radius:18px;object-fit:contain}
+.photo-dialog footer span{display:flex;align-items:center;gap:8px}
+.photo-dialog footer small{min-width:44px;color:var(--s-muted);font-size:14px;text-align:center}
+.photo-dialog a.quiet-button{text-decoration:none}
+[data-pictures] .tool-note{margin:-4px 0 14px}

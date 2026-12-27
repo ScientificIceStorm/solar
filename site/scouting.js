@@ -363,7 +363,7 @@ function teamStats({team, season, matches, board, teams, history, awp, progress,
     (luck !== null ? tile('Wins vs predicted', signed(luck), 'Won ' + own.actual + ' of ' + own.forecast + ' predicted matches; the predictions expected ' + one(own.expected)) : '') +
     (own.opponents !== null ? tile('Opponents', one(own.opponents), 'Average OpenSkill rating of the teams it faced') : '') +
     (own.partners !== null ? tile('Partners', one(own.partners), 'Average OpenSkill rating of its alliance partners') : '') + '</div>' +
-    (globalThis.solarScout?.teamBlock(team.number, season) || '') +
+    (globalThis.solarScout?.teamBlock(team.number, season) || '') + '<section class="team-photos" data-team-photos hidden></section>' +
     block('Every match', '', S.plots.teamTimeline(own.games, shortMatch, (match) => shortEvent(match.event?.name))) +
     (globalThis.solarResearch?.facedBlock(team.number, season, matches, board) || '') +
     (parts.length ? block('Compared with every team', 'Yellow is ' + escape(team.number) + '.',
