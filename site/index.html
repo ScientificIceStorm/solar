@@ -11,7 +11,8 @@
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/styles.css?v=d60cd0869e">
   <link rel="stylesheet" href="/stats.css?v=489eb3a48d">
-  <link rel="stylesheet" href="/chrome.css?v=52d2b322e0">
+  <link rel="stylesheet" href="/toolbox.css?v=a2fa92554a">
+  <link rel="stylesheet" href="/chrome.css?v=a1d60da097">
   <link rel="stylesheet" href="/footer.css?v=5bca02a642">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('solarTheme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
   <script src="/theme.js?v=7f84f9cb27" defer></script>
@@ -20,13 +21,15 @@
   <script src="/plots.js?v=7c5dd95726" defer></script>
   <script src="/scouting.js?v=bbf45f4117" defer></script>
   <script src="/tools.js?v=5c08791f8e" defer></script>
+  <script src="/scoring.js?v=50107a57e1" defer></script>
+  <script src="/toolbox.js?v=2eb36ec8ae" defer></script>
   <script src="/matchday.js?v=ee604416a1" defer></script>
   <script src="/explore.js?v=bc7f495c07" defer></script>
   <script src="/insights.js?v=79a44ee851" defer></script>
   <script src="/lists.js?v=ba8d57c538" defer></script>
   <script src="/ask.js?v=f0d120bb79" defer></script>
   <script src="/watch.js?v=3ffe8ef475" defer></script>
-  <script src="/app.js?v=ef514719a5" defer></script>
+  <script src="/app.js?v=1a230d81d1" defer></script>
   <script src="/profile.js?v=7a53ba9ae7" defer></script>
   <script src="/account.js?v=96390b8cb0" defer></script>
 </head>
@@ -43,6 +46,7 @@
       <a href="/#insights">Insights</a>
       <a href="/#events">Events</a>
       <a href="/#map">Map</a>
+      <a href="/#tools">Tools</a>
       <button type="button" class="platforms-toggle" aria-expanded="false" aria-controls="platformsMenu">Platforms<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
     </nav>
     <div class="platforms-menu" id="platformsMenu" hidden>
@@ -123,6 +127,10 @@
     <section id="watchView" aria-labelledby="watchTitle" hidden>
       <div class="intro insights-intro"><h1 id="watchTitle">Watch</h1><div class="detail-toolbar"><select id="watchSeason" aria-label="Season"></select></div></div>
       <div id="watchRoot"></div>
+    </section>
+    <section id="toolsView" aria-labelledby="toolsTitle" hidden>
+      <div class="intro insights-intro"><h1 id="toolsTitle">Tools</h1></div>
+      <div id="toolsRoot"></div>
     </section>
     <section id="mapView" hidden aria-labelledby="mapTitle">
       <div class="intro map-intro"><h1 id="mapTitle">Event map</h1></div>

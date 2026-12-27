@@ -211,7 +211,9 @@ function switchView() {
   $('insightsView').hidden = !insights;
   const watching = !detail && route === 'watch';
   $('watchView').hidden = !watching;
-  ui.home.hidden = Boolean(detail) || map || account || insights || watching || Object.hasOwn(views, route);
+  const tools = !detail && route === 'tools';
+  $('toolsView').hidden = !tools;
+  ui.home.hidden = Boolean(detail) || map || account || insights || watching || tools || Object.hasOwn(views, route);
   ui.browse.hidden = Boolean(detail) || !Object.hasOwn(views, route);
   ui.detail.hidden = !detail;
   // The ranking tables hold the header still and scroll only their data (see styles.css); Events is
@@ -255,6 +257,13 @@ function switchView() {
     if (!seasonsReady) return;
     populateTeamSeasons($('insightSeason'), ui.season.value);
     solarInsights.open($('insightsRoot'), {season: ui.season.value, tab: routeParts[0], args: routeParts.slice(1)});
+    return;
+  }
+  if (tools) {
+    document.title = 'Tools · solarscout.';
+    document.querySelector('.top-nav a[href="/#tools"]').setAttribute('aria-current', 'page');
+    syncNav();
+    if (seasonsReady) solarToolbox.open($('toolsRoot'), {season: ui.season.value, tab: routeParts[0], args: routeParts.slice(1)});
     return;
   }
   if (watching) {
