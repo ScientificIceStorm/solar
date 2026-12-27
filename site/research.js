@@ -624,7 +624,7 @@ function take(data) {
   return changed.size;
 }
 
-const tabs = [['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['grid', 'Head to head'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['events', 'Event finder'], ['notebook', 'Notebook'], ['data', 'Downloads']];
-const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, grid: (...all) => globalThis.solarGrid.open(...all), teams: teamList, ranking, events: chooser, notebook, data: (...all) => globalThis.solarDownloads.open(...all)})[tab](body, season, args);
+const tabs = [['matches', 'Match finder'], ['pairs', 'Alliance pairs'], ['grid', 'Head to head'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['numbers', 'Numbers'], ['events', 'Event finder'], ['notebook', 'Notebook'], ['data', 'Downloads']];
+const open = (body, tab, season, args = []) => ({matches: finder, pairs: pairFinder, grid: (...all) => globalThis.solarGrid.open(...all), teams: teamList, ranking, numbers: (...all) => globalThis.solarNumbers.open(...all), events: chooser, notebook, data: (...all) => globalThis.solarDownloads.open(...all)})[tab](body, season, args);
 return {tabs, open, asMatch, games, unfold, search, pairs, numbersIn, seenBy, faced, facedBlock, pastBlock, pastSummary, shared, sharedBlock, weigh, readWeights, packWeights, written, take, copy, STATS, PRESETS};
 })();
