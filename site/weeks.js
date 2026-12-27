@@ -39,8 +39,21 @@ function named(key) {
   return short(from) + ' – ' + (new Date(from).getUTCMonth() === new Date(to).getUTCMonth() ? new Date(to).getUTCDate() : short(to));
 }
 const kept = new Map();
-async function tab(body, state, {eventRows, recordList, teamList}) {
-  const {season} = state;
+const kinds = (kind) => '<span class="picks week-kind" role="group" aria-label="View">' + [['', 'One week'], ['race', 'The race']].map(([key, name]) => '<button type="button" data-week-kind="' + key + '" aria-pressed="' + (key === kind) + '">' + name + '</button>').join('') + '</span>';
+async function tab(body, state, helpers) {
+  const {eventRows, recordList, teamList} = helpers, {season} = state;
+  const turn = (event) => {
+    const button = event.target.closest('[data-week-kind]');
+    if (!button || button.getAttribute('aria-pressed') === 'true') return Boolean(button);
+    state.args = button.dataset.weekKind ? [button.dataset.weekKind] : [];
+    history.replaceState(history.state, '', '/#insights/weeks' + (state.args[0] ? '/race' : ''));
+    routed = location.href;
+    body.innerHTML = '';
+    body.onchange = body.onclick = null;
+    tab(body, state, helpers);
+    return true;
+  };
+  if (state.args[0] === 'race') { body.onclick = turn; return globalThis.solarRace.tab(body, state, (kind, picks = '') => '<div class="week-head race-head">' + picks + kinds(kind) + '</div>'); }
   if (state.trends === undefined || state.calendar === undefined || !kept.has(season)) {
     body.innerHTML = '<div class="stats">' + '<span><i class="sk"></i><i class="sk sk-big"></i></span>'.repeat(6) + '</div>' + skeletonTable(['', '', '', ''], 6);
     if (state.trends === undefined || state.calendar === undefined) return;
@@ -64,7 +77,7 @@ async function tab(body, state, {eventRows, recordList, teamList}) {
     const high = [...games].sort((a, b) => Math.max(...b.scores) - Math.max(...a.scores) || (a.at ?? 0) - (b.at ?? 0)).slice(0, 15).map(entry), shocks = upsets(games).slice(0, 15).map(entry), finals = games.filter((game) => /^Final/.test(game.name) && Math.abs(game.scores[0] - game.scores[1]) <= 10).sort((a, b) => Math.abs(a.scores[0] - a.scores[1]) - Math.abs(b.scores[0] - b.scores[1]) || Math.max(...b.scores) - Math.max(...a.scores)).slice(0, 15).map(entry);
     const change = before ? now.average - before.average : null;
     body.innerHTML = '<div class="week-head"><button type="button" class="round-button" data-week="' + (keys[at - 1] || '') + '" aria-label="Week before"' + (at ? '' : ' disabled') + '>‹</button><label><span class="visually-hidden">Week</span><select data-week-pick>' + [...keys].reverse().map((week) => '<option value="' + week + '"' + (week === key ? ' selected' : '') + '>' + named(week) + '</option>').join('') +
-      '</select></label><button type="button" class="round-button" data-week="' + (keys[at + 1] || '') + '" aria-label="Week after"' + (at < keys.length - 1 ? '' : ' disabled') + '>›</button></div><div class="week-body stats-page' + (moved ? ' event-section-enter' : '') + '"><div class="stats stat-tiles">' +
+      '</select></label><button type="button" class="round-button" data-week="' + (keys[at + 1] || '') + '" aria-label="Week after"' + (at < keys.length - 1 ? '' : ' disabled') + '>›</button>' + kinds('') + '</div><div class="week-body stats-page' + (moved ? ' event-section-enter' : '') + '"><div class="stats stat-tiles">' +
       C.tile('Events', count(now.events.size)) + C.tile('Matches', count(games.length)) + C.tile('Teams', count(now.teams.size)) + C.tile('Average score', C.one(now.average), change === null ? '' : 'Next to it: the change from the week before', change === null ? '' : C.signed(change)) + C.tile('Highest score', C.whole(now.high)) + C.tile('Usual margin', C.whole(now.margin)) + (now.favorites === null ? '' : C.tile('Favorite won', Math.round(100 * now.favorites) + '%')) + '</div>' +
       '<div class="insight-columns">' + (won.length ? C.block('Champions', '', '<ol class="team-list events">' + winners(won.slice(0, 10)) + '</ol>' + (won.length > 10 ? '<details class="record-more"><summary>Show ' + (won.length - 10) + ' more</summary><ol class="team-list events">' + winners(won.slice(10)) + '</ol></details>' : '')) : '') +
       (best.length ? C.block('Best weeks', 'Wins more than expected', teamList(best.map((row) => ({...row, name: nameOf(row.number)})), season, (row) => C.signed(row.above), (row) => C.record(row) + (row.name ? ' · ' + escape(row.name) : ''))) : '') +
@@ -75,6 +88,7 @@ async function tab(body, state, {eventRows, recordList, teamList}) {
   const go = (week) => { state.args = [week]; history.replaceState(history.state, '', '/#insights/weeks/' + week); routed = location.href; draw(true); };
   body.onchange = (event) => { if (event.target.matches('[data-week-pick]')) go(event.target.value); };
   body.onclick = (event) => {
+    if (turn(event)) return;
     const button = event.target.closest('[data-week]');
     if (!button?.dataset.week) return;
     const label = button.getAttribute('aria-label');

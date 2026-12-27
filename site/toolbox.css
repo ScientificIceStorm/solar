@@ -497,3 +497,33 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 .team-grid td.down{color:var(--s-muted)}
 .team-grid tr.own th a{color:var(--s-sun)}
 @media(max-width:760px){.team-grid tbody th small{display:none}}
+
+/* The race (race.js). */
+.week-kind{margin-left:auto}
+.race-head select{min-width:0;font-size:15px;font-weight:500}
+.race-head{flex-wrap:wrap}
+.race{position:relative;margin-top:18px;touch-action:pan-y}
+.race svg{display:block;overflow:visible}
+.race .grid{stroke:var(--s-line)}
+.race text{fill:var(--s-muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.runner path{fill:none;stroke:var(--s-muted);stroke-width:1.6;stroke-linecap:round;opacity:.55;transition:opacity .2s,stroke .2s;stroke-dasharray:1;animation:race-in 1.1s var(--s-ease) both}
+.runner circle{fill:var(--s-muted);opacity:.75;transition:opacity .2s,fill .2s;animation:page-in .5s .5s both}
+.runner.first path{stroke:var(--s-ink);stroke-width:2.2;opacity:1}
+.runner.first circle{fill:var(--s-ink);opacity:1}
+.runner.own path{stroke:#f5b52e;stroke-width:2.8;opacity:1}
+.runner.own circle{fill:#f5b52e;opacity:1}
+.race.lit .runner:not(.on) :is(path,circle){opacity:.14}
+.race.lit .runner.on path{stroke-width:3;opacity:1}
+.race.lit .runner.on:not(.own) path{stroke:var(--s-ink)}
+.race.lit .runner.on:not(.own) circle{fill:var(--s-ink)}
+.runner-name{position:absolute;display:flex;align-items:baseline;gap:8px;translate:0 -50%;color:var(--s-ink);font-size:15px;font-weight:600;text-decoration:none;white-space:nowrap;transition:opacity .2s}
+.runner-name small{color:var(--s-muted);font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
+.runner-name.own{color:var(--s-sun)}
+.race.lit .runner-name:not(.on){opacity:.3}
+.race-tip{position:absolute;top:0;left:0;z-index:2;padding:9px 13px;border-radius:12px;background:var(--s-ink);color:var(--s-bg);font-size:14px;line-height:1.4;white-space:nowrap;pointer-events:none;transition:transform .16s cubic-bezier(.2,.7,.2,1)}
+.race-tip small{display:block;opacity:.75;font-size:12.5px}
+.race-lists{margin-top:44px}
+.race-lists h3{margin:0 0 8px;font-size:20px;font-weight:500}
+@keyframes race-in{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@media(max-width:760px){.runner-name{font-size:13px}.runner-name small{display:none}.week-kind{margin-left:0}.week-head{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.runner :is(path,circle){animation:none}}
