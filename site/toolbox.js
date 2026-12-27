@@ -10,7 +10,7 @@ const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 // The tools in four groups; each keeps its own address, so a link opens the group it is in.
 const groupsOf = (league) => [
   ['Calculators', [['score', 'Match calculator'], league === 'ftc' ? ['advance', 'Advancement points'] : ['skills', league === 'recf' ? 'Solo calculator' : 'Skills calculator'], ['points', 'Points and times'], ['gears', 'Gear ratios']]],
-  ['Event day', [['timer', 'Timer'], ['board', 'Field notes'], ['checklist', 'Checklists'], ['batteries', 'Batteries']]],
+  ['Event day', [['timer', 'Timer'], ['board', 'Match plans'], ['checklist', 'Checklists'], ['batteries', 'Batteries']]],
   ['Practice', [['path', 'Autonomous planner'], ['practice', 'Practice log'], ['cycles', 'Cycle timer'], ['scrimmage', 'Scrimmage'], ['interview', 'Interview'], ['count', 'Quick score'], ['calls', 'Who wins?']]],
   ['Research', globalThis.solarResearch?.tabs || []],
 ];
@@ -461,109 +461,6 @@ function runChart(scores, wide) {
     '<path d="M' + trail.map((value, at) => x(at).toFixed(1) + ' ' + y(value).toFixed(1)).join('L') + '"/>' + shown.map((value, at) => '<circle cx="' + x(at).toFixed(1) + '" cy="' + y(value).toFixed(1) + '" r="4"><title>' + value + '</title></circle>').join('') + '</svg>';
 }
 
-// ---- Field notes ----
-// A field from above to draw on, with four robots to move. One sheet for each part of the match.
-const SHEETS = [['auto', 'Autonomous'], ['driver', 'Driver control'], ['end', 'Endgame']];
-const PENS = [['red', '#e5484d', 'Red'], ['blue', '#3b82f6', 'Blue'], ['yellow', '#f5c400', 'Yellow'], ['white', '#ffffff', 'White']];
-const ROBOTS = [['red', 1, .14, .38], ['red', 2, .14, .62], ['blue', 1, .86, .38], ['blue', 2, .86, .62]];
-const PLANS = {vex: ['/field/top.jpg', 'Override'], recf: ['/field/pinnacle/top.jpg', 'Pinnacle'], ftc: ['/field/biobuzz/top.jpg', 'BIOBUZZ']};
-// Pinnacle robots start at their loaders.
-const STARTS = {ftc: [[.075, .28], [.075, .84], [.925, .16], [.925, .72]], recf: [[.1, .256], [.1, .744], [.9, .256], [.9, .744]]};
-const emptySheet = (league) => ({lines: [], robots: ROBOTS.map(([, , x, y], at) => [...STARTS[league]?.[at] || [x, y], 0]), notes: ''});
-function board(body, league) {
-  const key = 'solar-board-' + league, saved = kept(key) || {};
-  const state = {sheet: saved.sheet || 'auto', pen: saved.pen || 'red', sheets: Object.fromEntries(SHEETS.map(([name]) => [name, {...emptySheet(league), ...saved.sheets?.[name]}]))};
-  const sheet = () => state.sheets[state.sheet];
-  let storing;
-  const store = () => { clearTimeout(storing); storing = setTimeout(() => keep(key, state), 250); };
-  body.onkeydown = body.onsubmit = null;
-  body.innerHTML = '<div class="tool-bar">' + choices('Part of the match', SHEETS, state.sheet).replace(/data-pick/g, 'data-sheet') + '<span class="tool-actions"><button type="button" class="quiet-button" data-undo>Undo</button><button type="button" class="quiet-button" data-clear>Clear</button><button type="button" class="quiet-button" data-picture>Save picture</button></span></div>' +
-    '<div class="tool-play drawing"><div class="draw-field ' + league + '"><img src="' + PLANS[league][0] + '" alt="' + PLANS[league][1] + ' field from above" draggable="false"><canvas aria-label="Draw on the field"></canvas>' +
-    ROBOTS.map(([side, number], at) => '<button type="button" class="draw-robot ' + side + '" data-robot="' + at + '" aria-label="' + TITLE[side] + ' robot ' + number + '. Drag to move, tap to turn"><i></i>' + number + '</button>').join('') + '</div>' +
-    '<div class="tool-column"><h2>Pen</h2><div class="pens">' + PENS.map(([name, color, label]) => '<button type="button" data-pen="' + name + '" aria-label="' + label + ' pen" aria-pressed="' + (name === state.pen) + '"><i style="background:' + color + '"></i></button>').join('') + '</div><label class="draw-notes"><span>Notes</span><textarea rows="8" placeholder="Auton plan, who plays defense, what to watch for"></textarea></label></div></div>';
-  const field = body.querySelector('.draw-field'), canvas = field.querySelector('canvas'), notes = body.querySelector('textarea'), tokens = [...field.querySelectorAll('.draw-robot')];
-  const trace = (paint, size, lines) => {
-    paint.lineCap = paint.lineJoin = 'round';
-    paint.lineWidth = Math.max(3, size / 150);
-    for (const [pen, ...points] of lines) {
-      paint.strokeStyle = paint.fillStyle = PENS.find(([name]) => name === pen)[1];
-      paint.beginPath();
-      if (points.length === 2) { paint.arc(points[0] * size, points[1] * size, paint.lineWidth / 2, 0, 7); paint.fill(); continue; }
-      paint.moveTo(points[0] * size, points[1] * size);
-      for (let at = 2; at < points.length; at += 2) paint.lineTo(points[at] * size, points[at + 1] * size);
-      paint.stroke();
-    }
-  };
-  const draw = () => {
-    const size = field.clientWidth, ratio = devicePixelRatio || 1;
-    if (!size) return;
-    if (canvas.width !== Math.round(size * ratio)) canvas.width = canvas.height = Math.round(size * ratio);
-    const paint = canvas.getContext('2d');
-    paint.setTransform(ratio, 0, 0, ratio, 0, 0);
-    paint.clearRect(0, 0, size, size);
-    trace(paint, size, sheet().lines);
-    tokens.forEach((token, at) => { const [x, y, turn] = sheet().robots[at]; token.style.left = 100 * x + '%'; token.style.top = 100 * y + '%'; token.style.setProperty('--turn', turn + 'deg'); });
-    body.querySelector('[data-undo]').disabled = !sheet().lines.length;
-  };
-  const open = () => { body.querySelectorAll('[data-sheet]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.sheet === state.sheet))); notes.value = sheet().notes; draw(); };
-  const at = (event) => { const place = field.getBoundingClientRect(); return [(event.clientX - place.left) / place.width, (event.clientY - place.top) / place.height].map((value) => Math.round(1000 * Math.max(0, Math.min(1, value))) / 1000); };
-  let line;
-  canvas.onpointerdown = (event) => { if (event.button) return; canvas.setPointerCapture(event.pointerId); line = [state.pen, ...at(event)]; sheet().lines.push(line); draw(); };
-  canvas.onpointermove = (event) => { if (!line) return; const [x, y] = at(event); if (Math.hypot(x - line.at(-2), y - line.at(-1)) < .004) return; line.push(x, y); draw(); };
-  canvas.onpointerup = canvas.onpointercancel = () => { if (line) { line = undefined; store(); } };
-  tokens.forEach((token, robot) => {
-    let from;
-    token.onpointerdown = (event) => { if (event.button) return; token.setPointerCapture(event.pointerId); from = [event.clientX, event.clientY, false]; };
-    token.onpointermove = (event) => { if (!from) return; if (!from[2] && Math.hypot(event.clientX - from[0], event.clientY - from[1]) < 5) return; from[2] = true; const [x, y] = at(event); sheet().robots[robot][0] = Math.max(.06, Math.min(.94, x)); sheet().robots[robot][1] = Math.max(.06, Math.min(.94, y)); draw(); };
-    token.onpointerup = () => { if (from && !from[2]) sheet().robots[robot][2] = (sheet().robots[robot][2] + 45) % 360; from = undefined; draw(); store(); };
-    token.onpointercancel = () => { from = undefined; };
-    token.onkeydown = (event) => {
-      const move = {ArrowLeft: [-.02, 0], ArrowRight: [.02, 0], ArrowUp: [0, -.02], ArrowDown: [0, .02]}[event.key], own = sheet().robots[robot];
-      if (move) { event.preventDefault(); own[0] = Math.max(.06, Math.min(.94, own[0] + move[0])); own[1] = Math.max(.06, Math.min(.94, own[1] + move[1])); }
-      else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); own[2] = (own[2] + 45) % 360; } else return;
-      draw(); store();
-    };
-  });
-  notes.oninput = () => { sheet().notes = notes.value; store(); };
-  body.onclick = async (event) => {
-    const button = event.target.closest('button');
-    if (!button || button.dataset.robot) return;
-    if (button.dataset.sheet) { state.sheet = button.dataset.sheet; store(); open(); }
-    else if (button.dataset.pen) { state.pen = button.dataset.pen; body.querySelectorAll('[data-pen]').forEach((item) => item.setAttribute('aria-pressed', String(item === button))); store(); }
-    else if (button.matches('[data-undo]')) { sheet().lines.pop(); store(); draw(); }
-    else if (button.matches('[data-clear]')) { const {notes: words} = sheet(); state.sheets[state.sheet] = {...emptySheet(league), notes: words}; store(); draw(); }
-    else if (button.matches('[data-picture]')) savePicture();
-  };
-  function savePicture() {
-    const size = 1200, sheetNow = sheet(), picture = document.createElement('canvas'), paint = picture.getContext('2d'), photo = field.querySelector('img');
-    picture.width = picture.height = size;
-    paint.drawImage(photo, 0, 0, size, size);
-    trace(paint, size, sheetNow.lines);
-    sheetNow.robots.forEach(([x, y, turn], robot) => {
-      const [side, number] = ROBOTS[robot], half = size * .055;
-      paint.save();
-      paint.translate(x * size, y * size);
-      paint.rotate(turn * Math.PI / 180);
-      paint.fillStyle = side === 'red' ? '#c8364a' : '#2f5fd8';
-      paint.fillRect(-half, -half, 2 * half, 2 * half);
-      paint.fillStyle = '#fff';
-      paint.fillRect(-half * .5, -half, half, half * .16);
-      paint.rotate(-turn * Math.PI / 180);
-      paint.font = '600 ' + half + 'px Manrope, sans-serif';
-      paint.textAlign = 'center';
-      paint.textBaseline = 'middle';
-      paint.fillText(number, 0, 2);
-      paint.restore();
-    });
-    picture.toBlob((blob) => { const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'field-' + state.sheet + '.png'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 4000); });
-  }
-  watcher?.disconnect();
-  watcher = new ResizeObserver(draw);
-  watcher.observe(field);
-  open();
-}
-let watcher;
-
 // ---- The page ----
 const place = (tab) => { history.replaceState(history.state, '', '/#tools/' + tab); routed = location.href; };
 let page;
@@ -587,7 +484,7 @@ function open(root, {season, tab, args = []}) {
   running = undefined;
   old.replaceWith(body);
   if (known === 'timer') timer(body, league);
-  else if (known === 'board') board(body, league);
+  else if (known === 'board') globalThis.solarPlans.open(body, season, args);
   else if (known === 'checklist') globalThis.solarPit.open(body, league);
   else if (known === 'points') globalThis.solarPoints.open(body, league);
   else if (known === 'count') globalThis.solarQuickScore.open(body, league);

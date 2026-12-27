@@ -90,13 +90,30 @@
 .run-chart text{fill:var(--s-muted);font-size:12px;text-anchor:end}
 .practice .team-list{max-width:620px}
 
-/* Field notes */
+/* Match plans */
+.plan-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;margin-bottom:18px}
+.plan-which{display:flex;flex:1 1 420px;flex-wrap:wrap;gap:8px;min-width:0}
+.plan-which .select-wrap{max-width:min(100%,360px)}
+.plan-which.single .select-wrap,.plan-which.single>select{display:none}
+.plan-which input{width:220px;padding:10px 18px;border:0;border-radius:999px;background:var(--s-chip);color:var(--s-ink);font:500 15px var(--s-font)}
+.plan-which input:focus{outline:2px solid var(--s-blue)}
+.plan-teams{display:grid;grid-template-columns:1fr 1fr;gap:0 clamp(16px,3vw,48px);margin-bottom:10px}
+.plan-teams>div{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;min-width:0}
+.plan-teams .red .team-field>input{color:var(--s-red)}
+.plan-teams .blue .team-field>input{color:var(--s-blue)}
+.plan-pens{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
+.plan-pens .pens{margin:0 0 0 -8px}
+.plan-odds .chance{margin-bottom:4px}
+.plan-odds>.stat-note{margin:0 0 18px}
+.plan-odds:not(:empty){margin-bottom:30px}
 .tool-play.drawing{grid-template-columns:minmax(0,max(480px,min(100vh - 318px,900px))) minmax(260px,1fr)}
 .draw-field{position:relative;overflow:hidden;aspect-ratio:1;border-radius:20px;background:#6b7079;container-type:inline-size;user-select:none;-webkit-user-select:none}
 .draw-field img,.draw-field canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .draw-field canvas{cursor:crosshair;touch-action:none}
 .draw-robot{position:absolute;display:grid;place-items:center;width:11%;height:11%;margin:-5.5% 0 0 -5.5%;padding:0;border:0;background:none;color:#fff;font:600 4.6cqw/1 var(--s-font);cursor:grab;touch-action:none}
 .draw-robot:active{cursor:grabbing}
+.draw-robot b{overflow:hidden;max-width:100%;font-weight:600}
+.draw-robot.named{font-size:2.5cqw;letter-spacing:-.03em}
 .draw-robot i{position:absolute;z-index:-1;inset:0;border-top:4px solid #fff;border-radius:12%;background:#c8364a;transform:rotate(var(--turn));transition:transform .2s var(--s-ease)}
 .draw-robot.blue i{background:#2f5fd8}
 .draw-field{isolation:isolate}
@@ -617,3 +634,4 @@ a.solid-button{display:inline-flex;align-items:center;justify-content:center;min
 .number-share u{display:block;height:100%;border-radius:3px;background:var(--s-ink)}
 @media(max-width:640px){.number-table tbody th{min-width:190px;padding-right:14px}}
 @media(max-width:640px){.tool-actions .quiet-button{padding-inline:10px}.tool-actions{margin-inline:-10px}}
+@media(max-width:700px){.plan-pens{flex-wrap:wrap;gap:4px}.plan-pens .tool-actions{flex-basis:100%}.plan-teams{grid-template-columns:minmax(0,1fr)}.plan-which{flex-basis:100%}.plan-which input{flex:1;width:auto;min-width:130px}.plan-which .select-wrap{max-width:100%}}
