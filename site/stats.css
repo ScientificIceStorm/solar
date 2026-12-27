@@ -693,3 +693,8 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 .agenda li.on{font-weight:600}
 .agenda li.on time{color:var(--s-sun)}
 .agenda .stat-note{margin:14px 0 0}
+
+/* One week of the season (weeks.js). */
+.week-head{display:flex;align-items:center;gap:10px}
+.week-head select{min-width:190px;height:44px;font-size:17px;font-weight:600}
+.week-body .team-list b i{color:var(--s-muted);font-style:normal;font-weight:500}

@@ -9,7 +9,7 @@ const day = (value) => new Date(value).toLocaleDateString('en-US', {month: 'shor
 const roundNames = {qualification: 'Qualifications', round32: 'Round of 32', round16: 'Round of 16', quarterfinals: 'Quarterfinals', semifinals: 'Semifinals', finals: 'Finals'};
 const none = (text) => '<p class="status">' + text + '</p>';
 
-const tabs = [['overview', 'Overview'], ['scoring', 'Scoring'], ['events', 'Events'], ['playoffs', 'Playoffs'], ['skills', 'Skills'], ['awards', 'Awards'], ['clubs', 'Clubs'], ['regions', 'Regions'],
+const tabs = [['overview', 'Overview'], ['weeks', 'Weeks'], ['scoring', 'Scoring'], ['events', 'Events'], ['playoffs', 'Playoffs'], ['skills', 'Skills'], ['awards', 'Awards'], ['clubs', 'Clubs'], ['regions', 'Regions'],
   ['records', 'Records'], ['explore', 'Explore'], ['compare', 'Compare teams'], ['predict', 'Match predictor']];
 
 // ---- Shared pieces ----
@@ -325,6 +325,7 @@ function draw(animate = false) {
   const {tab, trends} = state;
   body.onclick = null;
   if (tab === 'playoffs') { if (animate || !body.querySelector('.seed-columns')) { globalThis.solarPlayoffs.tab(body, state); if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); } } return; }
+  if (tab === 'weeks') { if (animate || !body.contains(document.activeElement)) globalThis.solarWeeks.tab(body, state, {eventRows, recordList, teamList}); if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); } return; }
   if (tab === 'awards') { globalThis.solarAwards.tab(body, state); if (animate) { body.classList.remove('event-section-enter'); void body.offsetWidth; body.classList.add('event-section-enter'); } return; }
   if (tab === 'clubs' || tab === 'regions' && state.args[0]) {
     // Typing in the search is not interrupted by data that arrives late.
