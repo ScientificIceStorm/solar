@@ -60,6 +60,8 @@ const chosen = {title: '', region: '', season: 0};
 function tab(root, state) {
   const {season, board, calendar} = state, C = globalThis.solarScouting;
   if (chosen.season !== season) Object.assign(chosen, {title: '', region: '', season});
+  // The address can name a region: /#insights/awards/Southern California
+  if (state.args?.[0] && state.args !== chosen.from) Object.assign(chosen, {from: state.args, region: state.args[0], title: ''});
   if (state.awards === undefined) state.awards = null, seasonOf(season).then((data) => { state.awards = data || false; if (root.isConnected && state.tab === 'awards') tab(root, state); });
   if (!state.awards || board === undefined || calendar === undefined) {
     root.innerHTML = state.awards === false ? '<p class="status">No awards have been collected for this season.</p>' : skeletonTable(['', '', '', ''], 8);
@@ -98,7 +100,7 @@ function tab(root, state) {
       {key: 'combinedScore', label: word, format: (entry) => '<b>' + entry.combinedScore + '</b>'}, {key: 'driverScore', label: 'Driver', format: (entry) => count(entry.driverScore)}, {key: 'programmingScore', label: 'Autonomous', format: (entry) => count(entry.programmingScore)},
       {key: 'rank', label: 'World rank', low: true, format: (entry) => '#' + count(entry.rank)}, rank], {id: 'line-' + season + region + at, sort: 'line', limit: 15})) : ''; }).join('');
   });
-  root.onchange = (change) => { const key = change.target.dataset.award; if (!key) return; chosen[key] = change.target.value; tab(root, state); };
+  root.onchange = (change) => { const key = change.target.dataset.award; if (!key) return; chosen[key] = change.target.value; if (key === 'region') { history.replaceState(history.state, '', '/#insights/awards' + (chosen.region ? '/' + encodeURIComponent(chosen.region) : '')); routed = location.href; } tab(root, state); };
 }
 return {tab, inLine, season: seasonOf, teamBlock, open, byTeam, spotRows, kindOf};
 })();

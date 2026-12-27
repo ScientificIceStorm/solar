@@ -677,3 +677,5 @@ button.month-day:hover,button.month-day.chosen{background:var(--s-soft)}
 .seed-bar i{display:block;height:100%;background:var(--s-mark);transform-origin:left;animation:grow-in .5s var(--s-ease)}
 @media(prefers-reduced-motion:reduce){.seed-bar i{animation:none}}
 .seed-table tr:last-child>*{border-bottom:0}
+
+.region-links{margin:18px 0 0}
