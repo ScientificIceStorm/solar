@@ -12,7 +12,7 @@ const groupsOf = (league) => [
   ['All', [['all', 'All tools']]],
   ['Calculators', [['score', 'Match calculator'], league === 'ftc' ? ['advance', 'Advancement points'] : ['skills', league === 'recf' ? 'Solo calculator' : 'Skills calculator'], ['points', 'Points and times'], ['gears', 'Gear ratios']]],
   ['Event day', [['timer', 'Timer'], ['board', 'Match plans'], ['checklist', 'Checklists'], ['batteries', 'Batteries'], ['ports', 'Port map']]],
-  ['Practice', [['path', 'Autonomous planner'], ['practice', 'Practice log'], ['cycles', 'Cycle timer'], ['run', 'Run planner'], ['scrimmage', 'Scrimmage'], ['interview', 'Interview'], ['count', 'Quick score'], ['calls', 'Who wins?'], ['draft', 'Alliance picks']]],
+  ['Practice', [['path', 'Autonomous planner'], ['practice', 'Practice log'], ['cycles', 'Cycle timer'], ['run', 'Run planner'], ['scrimmage', 'Scrimmage'], ['interview', 'Interview'], ['judging', league === 'ftc' ? 'Awards check' : 'Notebook check'], ['count', 'Quick score'], ['calls', 'Who wins?'], ['draft', 'Alliance picks']]],
   // Only VEX has seasons before this one.
   ['Research', (globalThis.solarResearch?.tabs || []).filter(([key]) => key !== 'seasons' || league === 'vex')],
 ];
@@ -465,7 +465,7 @@ function runChart(scores, wide) {
 
 // ---- Every tool on one page ----
 const ABOUT = {score: 'Count a match', advance: 'Points toward a championship', skills: 'Count a run', points: 'What scores what', gears: 'Speed and torque', timer: 'Match clock with sounds', board: 'Draw and write each match', checklist: 'Pit and match', batteries: 'Which one is next', ports: 'What is plugged in where',
-  path: 'Draw it, get the code', practice: 'Every run and driver', cycles: 'Time each part', run: 'What fits in the time', scrimmage: 'Teams, schedule, ranking', interview: 'Judges’ questions', count: 'How fast can you score it?', calls: 'Call real matches', draft: 'Pick at real events',
+  path: 'Draw it, get the code', practice: 'Every run and driver', cycles: 'Time each part', run: 'What fits in the time', scrimmage: 'Teams, schedule, ranking', interview: 'Judges’ questions', judging: 'Score it as judges do', count: 'How fast can you score it?', calls: 'Call real matches', draft: 'Pick at real events',
   find: 'Teams that fit your rules', matches: 'Any match this season', pairs: 'Who plays with and against whom', grid: 'Who beats whom', chain: 'From one team to any other', teams: 'Your list, compared', ranking: 'Weigh what matters to you', numbers: 'What counts as good', seasons: 'Who rose, who fell', events: 'By place, date and field', versus: 'Which one to enter', notebook: 'All your notes', data: 'Tables for a spreadsheet'};
 const RECENT = 'solar-tools-recent';
 function recent(tabs, used) {
@@ -521,6 +521,7 @@ function open(root, {season, tab, args = []}) {
   else if (known === 'run') globalThis.solarRunPlan.open(body, league);
   else if (known === 'gears') globalThis.solarGears.open(body, league);
   else if (known === 'interview') globalThis.solarInterview.open(body, season);
+  else if (known === 'judging') globalThis.solarJudging.open(body, league);
   else if (known === 'scrimmage') globalThis.solarScrimmage.open(body);
   else if (globalThis.solarResearch?.tabs.some(([key]) => key === known)) globalThis.solarResearch.open(body, known, season, args);
   else if (known === 'advance') globalThis.solarAdvance.calculator(body, season);
