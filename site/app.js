@@ -1939,7 +1939,7 @@ function renderEvent(data, loadExtras) {
     ? '<p class="status" role="status">Showing the last posted standings while the event’s site updates them.</p>' : '') + solarStats.table(
     standings.map((row) => ({...row, played: row.wins + row.losses + row.ties, rating: row.skill?.matches ? row.skill.rating : null,
       extra: solarStats.autoWinPoints(row, league, event.seasonId), autos: solarStats.autoShare(row.ap, row.wins + row.losses + row.ties, event.seasonId)})), [
-      {key: 'rank', label: '#', low: true, text: true, className: 'rank', sort: (row) => row.rank > 0 ? row.rank : null, format: (row) => shown(row.rank)},
+      {key: 'rank', label: '#', ...(recf && !standings.some((row) => row.wp > 0) ? {title: 'The RECF’s own order. It did not post this event’s Ranking Points'} : {}), low: true, text: true, className: 'rank', sort: (row) => row.rank > 0 ? row.rank : null, format: (row) => shown(row.rank)},
       {key: 'team', label: 'Team', text: true, className: 'stat-team', sort: (row) => row.team.number, format: (row) =>
         '<button type="button" class="scout-report-link" data-report-team="' + escape(row.team.id) + '">' + escape(row.team.number) + '</button>'},
       {key: 'record', label: 'W–L–T', text: true, sort: (row) => -(row.wins + row.ties / 2) / Math.max(1, row.played), format: (row) => [row.wins, row.losses, row.ties].map(shown).join('–')},
