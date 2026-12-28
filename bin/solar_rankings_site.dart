@@ -13,6 +13,7 @@ import 'solar_event_information.dart';
 import 'solar_division_metrics.dart';
 import 'solar_streams.dart';
 import 'solar_strength.dart';
+import 'solar_teams.dart';
 import 'solar_trends.dart';
 
 part 'solar_season_index.dart';

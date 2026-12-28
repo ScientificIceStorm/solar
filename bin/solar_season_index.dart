@@ -662,6 +662,8 @@ Future<Map<String, Object>> _openSkillLeaderboard(
   final metadata = {
     for (final team in lists.expand((list) => list)) team['teamId']: team,
   };
+  // Teams without a Skills run.
+  final people = _teamFacts[season] ?? const <int, Map<String, dynamic>>{};
   final numbers = {
     for (final match in index.values)
       for (final alliance in match.alliances)
@@ -729,10 +731,10 @@ Future<Map<String, Object>> _openSkillLeaderboard(
           if (entry.value.matches > 0 &&
               // RobotEvents calls a team it no longer knows "Missing".
               numbers[entry.key]?.toLowerCase() != 'missing' &&
-              (grade == 'All' || metadata.containsKey(entry.key)))
+              (grade == 'All' || metadata.containsKey(entry.key) || people[entry.key]?['grade'] == grade))
             {
               'teamNumber': numbers[entry.key],
-              ...?metadata[entry.key],
+              ...?(metadata[entry.key] ?? people[entry.key]),
               'skill': {
                 ...entry.value.toJson(),
                 if (results[entry.key] case (final wins, final losses, final draws)) ...{

@@ -69,6 +69,85 @@ Future<void> _publishSolarData(
   );
 }
 
+/// Name, school, place and grade of the teams a season's Skills lists leave out, by team id.
+final _teamFacts = <int, Map<int, Map<String, dynamic>>>{};
+
+/// Fills [_teamFacts] from teams/<season>.json in [output] and asks VEX for the teams not in there yet. Those are
+/// asked for once: a team VEX does not know is kept as an empty entry.
+Future<void> _collectTeamFacts(
+  SolarApi api,
+  Directory output,
+  int season,
+  _MatchIndex index,
+  Map<String, List<Map<String, dynamic>>> skills,
+) async {
+  final file = File('${output.path}/teams/$season.json');
+  final kept = <int, Map<String, dynamic>>{};
+  try {
+    for (final entry in (jsonDecode(await file.readAsString()) as Map).entries) {
+      kept[int.parse('${entry.key}')] = Map<String, dynamic>.from(entry.value as Map);
+    }
+  } on Exception {
+    // None kept yet.
+  }
+  final listed = {for (final row in skills.values.expand((rows) => rows)) row['teamId'] as int?: row};
+  final unlisted = {
+    for (final match in index.values)
+      for (final side in match.alliances)
+        for (final team in side.teams)
+          if (!listed.containsKey(team.id)) team.id: team.number.toUpperCase(),
+  };
+  final asked = unlisted.keys.where((id) => !kept.containsKey(id)).toList();
+  try {
+    for (var at = 0; at < asked.length; at += 100) {
+      final ids = asked.sublist(at, math.min(at + 100, asked.length));
+      final found = {for (final team in await api.robotEvents.fetchTeams(ids)) team.id: team};
+      for (final id in ids) {
+        final team = found[id];
+        kept[id] = {
+          if (team != null) ...{
+            'teamName': team.teamName,
+            'organization': team.organization,
+            'city': team.location.city,
+            'region': team.location.region,
+            'country': team.location.country,
+            'grade': team.grade,
+          },
+        };
+      }
+    }
+  } on Exception catch (error) {
+    stderr.writeln('Not every team could be looked up: $error');
+  }
+  if (asked.isNotEmpty) {
+    await _writePublic(output, 'teams/$season.json', {for (final entry in kept.entries) '${entry.key}': entry.value});
+  }
+
+  SolarPlace place(String number, Map row) => (
+    number: number,
+    city: '${row['city'] ?? ''}',
+    state: '${row['region'] ?? ''}',
+    country: '${row['country'] ?? ''}',
+    region: '${row['eventRegion'] ?? ''}',
+  );
+  final facts = {
+    for (final MapEntry(key: id, value: number) in unlisted.entries)
+      if (kept[id] case final Map<String, dynamic> team when team.isNotEmpty) id: (number, team),
+  };
+  final regions = solarTeamRegions(
+    known: {
+      for (final MapEntry(key: id, value: row) in listed.entries)
+        if (id != null) id: place('${row['teamNumber']}'.toUpperCase(), row),
+    },
+    unknown: {for (final MapEntry(key: id, value: (number, team)) in facts.entries) id: place(number, team)},
+    matches: index.values.map((match) => [for (final side in match.alliances) for (final team in side.teams) team.id]),
+  );
+  _teamFacts[season] = {
+    for (final MapEntry(key: id, value: (_, team)) in facts.entries)
+      id: {'teamId': id, ...team, 'eventRegion': regions[id] ?? ''},
+  };
+}
+
 Future<void> _writePublic(Directory output, String name, Object data) async {
   final file = File('${output.path}/$name');
   await file.parent.create(recursive: true);
@@ -106,6 +185,7 @@ Future<(int, DateTime, int)> _publishSeasonNumbers(
   if (latestMatch == null)
     throw StateError('There are no verified scored matches');
 
+  await _collectTeamFacts(api, output, season, index, skills);
   final all = await _openSkillLeaderboard(api, season, 'All');
   final rows = all['rows'] as List;
   if (rows.isEmpty) throw StateError('Calculated no Solar Scores');

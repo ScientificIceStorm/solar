@@ -45,6 +45,15 @@ class RobotEventsClient {
     return data.map(TeamSummary.fromJson).toList(growable: false);
   }
 
+  /// The teams with these [ids], a hundred to a request.
+  Future<List<TeamSummary>> fetchTeams(List<int> ids) async => [
+    for (var at = 0; at < ids.length; at += 100)
+      ...(await _pagedGet(
+        '/teams',
+        query: <String, Object?>{'id': ids.sublist(at, at + 100 > ids.length ? ids.length : at + 100)},
+      )).map(TeamSummary.fromJson),
+  ];
+
   Future<List<EventSummary>> fetchEvents({
     int? id,
     String? sku,
