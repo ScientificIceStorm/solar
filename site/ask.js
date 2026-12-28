@@ -159,6 +159,7 @@ const MEANINGS = [
   [['ap', 'autonomous points'], 'AP', 'Autonomous points: earned by winning the autonomous period. They break ties in win points.', '/#tools/points'],
   [['sp', 'strength points', 'strength of schedule', 'strength of schedule points'], 'SP', 'Strength of schedule points: the losing alliance’s score in each of a team’s matches, added up. They come after win points and autonomous points.', '/#tools/points'],
 ];
+const QUALIFYING = /\bqualif|\b(?:going|go|get|getting|make|made|making|got|spot)\b.*\b(?:worlds|championships?|states?|nationals)\b/;
 // Questions a plain look-up gets wrong: what a word means, a place in the ranking, who is at an event, when and
 // where it is, one team's losses … [known]: what read() has found so far. Null when it is none of these.
 function readMore({text, words, teams, used, place, board, calendar, leading}) {
@@ -177,7 +178,8 @@ function readMore({text, words, teams, used, place, board, calendar, leading}) {
     if (/^(?:the )?(?:whats? )?(?:is )?(?:the )?(?:average|typical|usual|normal|median) score(?: this (?:season|year))?$|^how many (?:teams|matches|events)(?: (?:are|have|were) (?:there|been played|played))?(?: this (?:season|year)| so far)?$|^season (?:stats|totals|facts)$/.test(text)) return {kind: 'season'};
   }
   if (team) {
-    if (unknown(['similar', 'like', 'alike', 'comparable', 'pick', 'choose', 'beat', 'beaten', 'beats', 'worst', 'games', 'many', 'last', ...WINNING]).length) return null;
+    if (unknown(['qualify', 'qualified', 'qualifies', 'qualifying', 'make', 'made', 'spot', 'worlds', 'state', 'states', 'nationals', 'similar', 'like', 'alike', 'comparable', 'pick', 'choose', 'beat', 'beaten', 'beats', 'worst', 'games', 'many', 'last', ...WINNING]).length) return null;
+    if (QUALIFYING.test(text)) return {kind: 'path', team};
     if (/\b(?:similar|alike|comparable)\b|\bteams like\b/.test(text)) return {kind: 'similar', team};
     if (/\bwho should\b|\b(?:pick|choose)\b/.test(text)) return {kind: 'team', team, topic: 'partners'};
     if (/\b(?:worst|biggest) loss(?:es)?\b/.test(text)) return {kind: 'games', team, want: 'worst'};
@@ -522,6 +524,13 @@ function reply(asked, data) {
   if (asked.kind === 'similar') {
     const near = globalThis.solarExplore?.alike(asked.team, board, extras) || [], link = page(asked.team);
     return {link, html: card('Teams like ' + teamLink(asked.team, season), near.length ? '<ol class="team-list">' + near.map((entry) => '<li>' + teamLink(entry.number, season) + '<small>' + teamName(board, entry.number) + '</small><b>#' + count(entry.row.rank) + '</b></li>').join('') + '</ol><p class="answer-note">By how much they score, how steady they are and what they win.</p>' : '<p>Not enough matches to tell yet.</p>', link, 'Team page')};
+  }
+  if (asked.kind === 'path') {
+    const link = page(asked.team);
+    return {link, html: card(teamLink(asked.team, season) + ' <small>' + teamName(board, asked.team) + '</small>', '<div data-later><p class="answer-note">Looking it up…</p></div>', link, 'Team page'), more: async (show) => {
+      const found = await globalThis.solarAwards.ownPath({team: asked.team, season, info: {grade: data.grades['Middle School'].has(asked.team) ? 'Middle School' : 'High School'}, calendar: Promise.resolve(calendar)}).catch(() => '');
+      show(found ? found.replace(/<h2[^>]*>.*?<\/h2>/, '<p>Championship spot</p>') : '<p>No championship spot earned yet.</p>');
+    }};
   }
   if (asked.kind === 'games') {
     const {team, want} = asked, link = page(team), title = {lost: 'Matches ' + escape(team) + ' lost', worst: 'Biggest losses of ' + escape(team), best: 'Best wins of ' + escape(team), biggest: 'Biggest wins of ' + escape(team)}[want];

@@ -90,7 +90,7 @@ test('what a word means, a place in the ranking and one team’s losses', () => 
   for (const [query, wanted] of [['what is opr', 'meaning OPR'], ['what does CCWM mean?', 'meaning CCWM'], ['what is a solar score', 'meaning Solar score'], ['who is number 1', 'seat 1'], ['who is ranked 5th', null], ['number 3 in texas', 'seat 3 Texas'], ['5th place', 'seat 5'],
     ['when is sunshine showdown', 'info RE-1'], ['where is the lone star open', 'info RE-2'], ['best teams at sunshine showdown', 'field RE-1'], ['who is going to lone star open', 'field RE-2'], ['what rank is 1698z in california', 'placed 1698Z rank California'], ['our rank in our region', 'placed 1698Z rank California'],
     ['when did 1698z last lose', 'games 1698Z lost'], ['who has beaten 1698z', 'games 1698Z lost'], ['1698z biggest win', 'games 1698Z biggest'], ['best wins of 1698z', 'games 1698Z best'], ['teams like 1698z', 'similar 1698Z'], ['who should 1698z pick', 'team 1698Z partners'], ['how many events has 1698z won', 'team 1698Z titles'],
-    ['undefeated teams in texas', 'unbeaten Texas'], ['teams that have not lost', 'unbeaten'], ['average score', 'season'], ['how long is autonomous', 'points'], ['what is on now', 'events']]) if (wanted) assert.equal(kinds(query), wanted, query);
+    ['undefeated teams in texas', 'unbeaten Texas'], ['teams that have not lost', 'unbeaten'], ['average score', 'season'], ['is 1698z going to worlds', 'path 1698Z'], ['has 1698z qualified', 'path 1698Z'], ['how long is autonomous', 'points'], ['what is on now', 'events']]) if (wanted) assert.equal(kinds(query), wanted, query);
   assert.equal(ask('who will win sunshine showdown').kind, 'winner');
   assert.equal(ask('best teams in texas').kind, 'ranking');
 });
