@@ -48,11 +48,19 @@ const scoutTitle = 'From matches ScoutVision has analyzed. 50 is an average team
 const isRatingView = () => view === 'teams';
 
 const fullDates = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
+// Some teams register their number as their name, which would then stand twice everywhere.
+function dropEchoes(data) {
+  for (const team of [...(Array.isArray(data?.rows) ? data.rows : []), data?.team]) {
+    const number = team?.teamNumber || team?.number;
+    if (number && typeof team.teamName === 'string' && team.teamName.trim().toUpperCase() === number.toUpperCase()) team.teamName = '';
+  }
+  return data;
+}
 function api(path, params, {quick = false} = {}) {
   const query = params ? '?' + new URLSearchParams(params) : '';
   const key = path + query;
   if (!pendingApi.has(key)) {
-    const answer = path === 'openskill' ? ratings(query, quick) : fetchApi(path, query, quick);
+    const answer = (path === 'openskill' ? ratings(query, quick) : fetchApi(path, query, quick)).then(dropEchoes);
     pendingApi.set(key, answer);
     // Several parts of a page use the ratings, one after another; they share one download.
     answer.then((data) => { setTimeout(() => pendingApi.delete(key), path === 'openskill' && !data.updating ? 6e5 : 0); }, () => pendingApi.delete(key));
