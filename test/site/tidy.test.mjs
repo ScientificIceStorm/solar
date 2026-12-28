@@ -13,6 +13,12 @@ test('playoffs posted without a time count as played, after the last match that 
   assert.equal(tidy({event: {id: 1}, matches: [match('finals', [1, 2])]}).matches[0].after, '2026-11-28');
 });
 
+test('a result posted twice is shown once, as the newer copy', () => {
+  const copy = (id, red, more) => ({...match('qualification', [], {started: '2026-11-05T23:30:00Z', completed: true}), id, alliances: [{color: 'red', score: red, teams: [{number: '1A'}, {number: '2A'}]}, {color: 'blue', score: 46, teams: [{number: '3A'}]}], ...more});
+  const {matches} = tidy({event: {id: 1}, matches: [copy(4, 81), copy(9, 81), copy(5, 80), copy(3, 81, {started: '2026-12-03T23:30:00Z'}), copy(1, 0, {completed: false}), copy(2, 0, {completed: false})]});
+  assert.deepEqual(matches.map((row) => row.id), [9, 5, 3, 1, 2]);
+});
+
 test('a name that only repeats the number is left out', () => {
   assert.deepEqual(tidy({rows: [{teamNumber: '2052A', teamName: ' 2052a'}, {teamNumber: '1698Z', teamName: 'No Way'}]}).rows.map((row) => row.teamName), ['', 'No Way']);
   assert.equal(tidy({team: {number: '10B', teamName: '10B'}}).team.teamName, '');

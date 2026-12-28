@@ -67,10 +67,25 @@ const _roundOrder = [
   MatchRound.finals,
 ];
 
+/// [matches] without the older copy of a result that was posted twice. An organizer who enters results again
+/// leaves both copies up for a while: the same match, time, teams and score under a new id.
+List<MatchSummary> solarWithoutRepeats(Iterable<MatchSummary> matches) {
+  final newest = <String, MatchSummary>{}, all = matches.toList();
+  String key(MatchSummary match) => [
+    match.event.id, match.division.id, match.round, match.instance, match.matchNumber, match.started ?? match.scheduled,
+    for (final side in match.alliances) ...[side.color, side.score, ...side.teams.map((team) => team.number).toList()..sort()],
+  ].join(' ');
+  bool counts(MatchSummary match) => match.hasPostedResult && match.alliances.every((side) => side.teams.isNotEmpty);
+  for (final match in all.where(counts)) {
+    newest.update(key(match), (other) => other.id > match.id ? other : match, ifAbsent: () => match);
+  }
+  return [for (final match in all) if (!counts(match) || newest[key(match)]!.id == match.id) match];
+}
+
 /// One division's [matches] with a time for every result. Playoffs are often posted without one, and were played
 /// after everything that has one. [day] is used when nothing has a time.
 List<MatchSummary> solarTimedMatches(List<MatchSummary> matches, [DateTime? day]) {
-  final ordered = [...matches]..sort((a, b) {
+  final ordered = solarWithoutRepeats(matches)..sort((a, b) {
     final round = _roundOrder.indexOf(a.round).compareTo(_roundOrder.indexOf(b.round));
     if (round != 0) return round;
     final instance = a.instance.compareTo(b.instance);

@@ -671,6 +671,8 @@ Future<Map<String, Object>> _openSkillLeaderboard(
   final metadata = {
     for (final team in lists.expand((list) => list)) team['teamId']: team,
   };
+  final counted = {for (final match in solarWithoutRepeats(index.values)) (match.event.id, match.division.id, match.id)};
+  index.removeWhere((key, _) => !counted.contains(key));
   // Teams without a Skills run.
   final people = _teamFacts[season] ?? const <int, Map<String, dynamic>>{};
   final numbers = {

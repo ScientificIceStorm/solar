@@ -24,6 +24,21 @@ void main() {
     expect(solarTimedMatches([_match(5)]).single.started, isNull);
   });
 
+  test('a result posted twice counts once, as the newer copy', () {
+    MatchSummary copy(int id, int red, {String at = '2026-11-05T23:30:00Z', bool turned = false}) => MatchSummary.fromJson({
+      ..._match(2).toJson(), 'id': id, 'started': at,
+      'alliances': [
+        {'color': 'red', 'score': red, 'teams': [for (final (id, name) in turned ? [(2, '2A'), (1, '1A')] : [(1, '1A'), (2, '2A')]) {'team': {'id': id, 'name': name}}]},
+        {'color': 'blue', 'score': 46, 'teams': [{'team': {'id': 3, 'name': '3A'}}]},
+      ],
+    });
+    expect(solarWithoutRepeats([copy(9, 81), copy(4, 81, turned: true)]).map((match) => match.id), [9]);
+    // A replay has another score, and another week another time.
+    expect(solarWithoutRepeats([copy(1, 81), copy(2, 80), copy(3, 81, at: '2026-12-03T23:30:00Z')]), hasLength(3));
+    expect(solarTimedMatches([copy(1, 81), copy(2, 81)]).single.id, 2);
+    expect(solarWithoutRepeats([_match(5), _match(5)]), hasLength(2));
+  });
+
   test('results are complete once every qualification and a final have a score', () {
     final qualification = _match(2), last = _match(5);
     expect(qualification.round, MatchRound.qualification);

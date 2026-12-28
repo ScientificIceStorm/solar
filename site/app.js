@@ -55,6 +55,12 @@ function tidy(data) {
     const number = team?.teamNumber || team?.number;
     if (number && typeof team.teamName === 'string' && team.teamName.trim().toUpperCase() === number.toUpperCase()) team.teamName = '';
   }
+  // Results an organizer enters again stay up twice for a while, the newer copy with the higher id.
+  if ((data?.team || data?.event) && Array.isArray(data.matches)) {
+    const kept = new Map(), keyOf = (match) => match.completed && match.alliances?.every((side) => side.teams?.length) ? JSON.stringify([match.event?.id, match.division?.id, match.round, match.instance, match.matchNumber, match.started || match.scheduled, match.alliances.map((side) => [side.color, side.score, side.teams.map((team) => team.number).sort()])]) : null;
+    for (const match of data.matches) { const key = keyOf(match); if (key && !(kept.get(key) > match.id)) kept.set(key, match.id); }
+    data.matches = data.matches.filter((match) => { const key = keyOf(match); return !key || kept.get(key) === match.id; });
+  }
   // Playoffs are often posted without a time, and then not marked as played either.
   for (const match of data?.team || data?.event ? data.matches || [] : []) {
     if (match.completed || match.started || match.scheduled || match.alliances?.length !== 2 || !/^(round|quarter|semi|final)/.test(match.round || '') || !match.alliances.every((side) => side.score >= 0) || !match.alliances.some((side) => side.score > 0)) continue;
