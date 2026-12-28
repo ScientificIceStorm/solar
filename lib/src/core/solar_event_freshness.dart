@@ -48,3 +48,9 @@ bool solarEventResultsMayChange(EventSummary event, DateTime now) {
   return now.isAfter(start.subtract(const Duration(days: 1))) &&
       now.isBefore(end.add(const Duration(days: 3)));
 }
+
+/// Whether [matches] are all of a division's results as far as one can tell: every qualification has a score and
+/// a final was played. Some organizers post their playoffs days after the event.
+bool solarResultsLookComplete(Iterable<MatchSummary> matches) =>
+    matches.any((match) => match.round == MatchRound.finals && match.hasPostedResult) &&
+    matches.every((match) => match.round != MatchRound.qualification || match.hasPostedResult);

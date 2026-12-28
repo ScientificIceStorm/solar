@@ -355,8 +355,8 @@ Duration _divisionMatchAge(EventSummary event, DateTime now) {
       : const Duration(hours: 12);
 }
 
-/// Whether a finished event's saved matches are empty or were saved while it was still being played.
-/// Results posted after that would otherwise stay missing for weeks.
+/// Whether a finished event's saved matches are empty, were saved while it was still being played, or have no
+/// final yet. Results posted after that would otherwise stay missing for weeks.
 Future<bool> _savedBeforeResults(EventSummary event, DivisionSummary division, DateTime now) async {
   final end = event.end ?? event.start;
   if (end == null || end.isAfter(now)) return false;
@@ -364,7 +364,12 @@ Future<bool> _savedBeforeResults(EventSummary event, DivisionSummary division, D
   final at = DateTime.tryParse(saved?['_cachedAt'] as String? ?? '');
   return at == null ||
       at.isBefore(end.add(const Duration(days: 1))) ||
-      (saved?['matches'] as List?)?.isNotEmpty != true;
+      (saved?['matches'] as List?)?.isNotEmpty != true ||
+      // An event that never posts its final is not asked about forever.
+      end.isAfter(now.subtract(const Duration(days: 45))) &&
+          !solarResultsLookComplete(
+            (saved!['matches'] as List).whereType<Map<String, dynamic>>().map(MatchSummary.fromJson),
+          );
 }
 
 String _divisionMatchesKey(int event, int? division) =>
