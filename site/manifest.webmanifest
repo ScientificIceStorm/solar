@@ -1,7 +1,7 @@
 {
   "name": "SolarScout",
   "short_name": "Solar",
-  "description": "VEX V5 teams, events, statistics and rankings.",
+  "description": "Teams, events, predictions and scouting tools for VEX V5, RECF Achieve and FTC.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
@@ -14,8 +14,9 @@
     {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ],
   "shortcuts": [
+    {"name": "My team", "url": "/#account"},
     {"name": "Events", "url": "/#events"},
-    {"name": "Teams", "url": "/#teams"},
-    {"name": "Match predictor", "url": "/#insights/predict"}
+    {"name": "Match calculator", "url": "/#tools/score"},
+    {"name": "Match timer", "url": "/#tools/timer"}
   ]
 }

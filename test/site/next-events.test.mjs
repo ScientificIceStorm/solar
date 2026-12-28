@@ -3,7 +3,8 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import vm from 'node:vm';
 
-const day = (away) => new Date(Date.now() + away * 864e5).toISOString().slice(0, 10) + 'T05:00:00.000Z';
+// Days are counted where the visitor is, which may be a day behind UTC.
+const day = (away) => { const now = new Date(); return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + away, 5)).toISOString(); };
 const event = (sku, from, to = from) => ({sku, name: sku, start: day(from), end: day(to)});
 async function next(coming, all) {
   const quiet = () => {}, page = {escape: String, addEventListener: quiet, document: {addEventListener: quiet, documentElement: {addEventListener: quiet}}, solarStats: {}, solarScouting: {}, solarTools: {}, solarMatchday: {},

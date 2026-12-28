@@ -92,16 +92,22 @@ const PLACES = {usa: 'united states', us: 'united states', america: 'united stat
 const STATES = {al: 'alabama', az: 'arizona', ar: 'arkansas', ca: 'california', co: 'colorado', ct: 'connecticut', de: 'delaware', fl: 'florida', ga: 'georgia', hi: 'hawaii', ia: 'iowa', id: 'idaho', il: 'illinois', in: 'indiana', ks: 'kansas', ky: 'kentucky', la: 'louisiana', ma: 'massachusetts', md: 'maryland', me: 'maine', mi: 'michigan', mn: 'minnesota', mo: 'missouri', nc: 'north carolina', nd: 'north dakota', ne: 'nebraska', nh: 'new hampshire', nj: 'new jersey', nm: 'new mexico', nv: 'nevada', ny: 'new york', oh: 'ohio', ok: 'oklahoma', or: 'oregon', pa: 'pennsylvania', ri: 'rhode island', sc: 'south carolina', sd: 'south dakota', tn: 'tennessee', tx: 'texas', ut: 'utah', va: 'virginia', vt: 'vermont', wa: 'washington', wi: 'wisconsin', wv: 'west virginia', wy: 'wyoming'};
 const has = (text, phrase) => (' ' + text + ' ').includes(' ' + phrase + ' ');
 const hasAny = (text, words) => words.find((word) => has(text, word));
-const VOCABULARY = [...new Set([...METRICS.map(([word]) => word), ...TOPICS.flatMap(([, ...words]) => words), ...LEADING, ...PLAYING, ...WINNING, ...WATCHING, ...MONTHS, 'compare', 'versus', 'against', 'between', 'together', 'weekend', 'week', 'month', 'today', 'tomorrow', 'middle', 'school', 'near', 'nearby', 'region', 'stats', 'info', 'about']
+const LOSING = ['lose', 'loses', 'losing', 'lost', 'loss', 'losses'];
+const VOCABULARY = [...new Set([...LOSING, ...METRICS.map(([word]) => word), ...TOPICS.flatMap(([, ...words]) => words), ...LEADING, ...PLAYING, ...WINNING, ...WATCHING, ...MONTHS, 'compare', 'versus', 'against', 'between', 'together', 'weekend', 'week', 'month', 'today', 'tomorrow', 'middle', 'school', 'near', 'nearby', 'region', 'stats', 'info', 'about']
   .flatMap((phrase) => phrase.split(' ')).filter((word) => word.length >= 4))];
 
 // The first and last day meant by "this weekend", "next week", "in January" …, as days since 1970.
 function period(text, now = Date.now()) {
   const local = new Date(now), today = Math.round(Date.UTC(local.getFullYear(), local.getMonth(), local.getDate()) / DAY), weekday = local.getDay();
-  const saturday = weekday === 0 ? today - 1 : today + 6 - weekday, later = has(text, 'next') ? 7 : 0;
+  const saturday = weekday === 0 ? today - 1 : today + 6 - weekday, later = has(text, 'next') ? 7 : 0, gone = hasAny(text, ['last', 'past', 'previous']);
   const monthOf = (year, month) => [Date.UTC(year, month, 1) / DAY, Date.UTC(year, month + 1, 0) / DAY];
   if (has(text, 'today') || has(text, 'tonight')) return {from: today, to: today, name: 'today'};
   if (has(text, 'tomorrow')) return {from: today + 1, to: today + 1, name: 'tomorrow'};
+  if (has(text, 'yesterday')) return {from: today - 1, to: today - 1, name: 'yesterday'};
+  // On a Saturday or Sunday "last weekend" is the one before; on other days it is the one just over.
+  if (gone && has(text, 'weekend')) return {from: saturday - 8, to: saturday - 6, name: 'last weekend'};
+  if (gone && has(text, 'week')) return {from: today - (weekday + 6) % 7 - 7, to: today - (weekday + 6) % 7 - 1, name: 'last week'};
+  if (gone && has(text, 'month')) { const [from, to] = monthOf(local.getFullYear(), local.getMonth() - 1); return {from, to, name: 'last month'}; }
   if (has(text, 'weekend')) return {from: saturday - 1 + later, to: saturday + 1 + later, name: later ? 'next weekend' : 'this weekend'};
   if (has(text, 'week')) return {from: later ? today - (weekday + 6) % 7 + 7 : today, to: today - (weekday + 6) % 7 + 6 + later, name: later ? 'next week' : 'this week'};
   if (has(text, 'month')) { const [from, to] = monthOf(local.getFullYear(), local.getMonth() + (later ? 1 : 0)); return {from: later ? from : today, to, name: later ? 'next month' : 'this month'}; }
@@ -140,6 +146,56 @@ function placeNamed(words, board, calendar) {
 }
 const inPlace = (row, place) => !place || [row.region, row.country, row.eventRegion, row.location?.region, row.location?.country].some((name) => plain(name) === place.key);
 
+// ---- What a word means ----
+const MEANINGS = [
+  [['opr'], 'OPR', 'About how many points a team adds to its alliance, worked out from every score of the event or season.', '/#tools/numbers'],
+  [['dpr'], 'DPR', 'About how many points the other alliance scores against a team. Lower is better.', '/#tools/numbers'],
+  [['ccwm'], 'CCWM', 'OPR minus DPR: how much a team moves the margin of a match.', '/#tools/numbers'],
+  [['solar score', 'solar rank', 'solar rating', 'solar ranking'], 'Solar score', 'How strong a team is overall, up to 100. It is made from its results, who they were against, its scores and its skills runs. The Solar rank is its place by that score.', '/#teams'],
+  [['openskill', 'open skill'], 'OpenSkill', 'A rating that goes up with every win and down with every loss, more so when the result was a surprise.', '/#teams'],
+  [['points added', 'adds'], 'Points added', 'How many points a team is likely to add to its alliance’s next score. New matches count most.', '/#tools/numbers'],
+  [['awp', 'autonomous win point', 'auton win point'], 'AWP', 'Autonomous Win Point: an extra win point an alliance earns by finishing a set of tasks in autonomous, whoever wins the match.', '/#tools/points'],
+  [['wp', 'win points', 'win point'], 'WP', 'Win points: 2 for a win, 1 for a tie. Teams are ranked by them first.', '/#tools/points'],
+  [['ap', 'autonomous points'], 'AP', 'Autonomous points: earned by winning the autonomous period. They break ties in win points.', '/#tools/points'],
+  [['sp', 'strength points', 'strength of schedule', 'strength of schedule points'], 'SP', 'Strength of schedule points: the losing alliance’s score in each of a team’s matches, added up. They come after win points and autonomous points.', '/#tools/points'],
+];
+// Questions a plain look-up gets wrong: what a word means, a place in the ranking, who is at an event, when and
+// where it is, one team's losses … [known]: what read() has found so far. Null when it is none of these.
+function readMore({text, words, teams, used, place, board, calendar, leading}) {
+  const team = new Set(teams.map((one) => one.number)).size === 1 ? teams[0].number : null, rest = words.filter((word, at) => !used.has(at) && !FILLER.has(word) && !(place && has(place.said, word)));
+  const unknown = (own = []) => rest.filter((word) => !own.includes(word) && !VOCABULARY.includes(word) && !LEADING.includes(word));
+  const seat = /^(?:(?:who|what team|which team) (?:is )?|(?:the )?team )?(?:the )?(?:(?:number|no|rank|ranked|ranking|place|seed) (\d{1,5})|(\d{1,5})(?:st|nd|rd|th)(?: place| ranked| best)?)(?: team)?(?: in .+| overall)?$/.exec(text);
+  if (seat && Number(seat[1] || seat[2]) > 0 && !(teams.length && /number|no /.test(text) && Number(seat[1]) > board.size) && !unknown(['number', 'st', 'nd', 'rd', 'th', seat[0]]).filter((word) => !/^\d+(st|nd|rd|th)?$/.test(word) && !['no', 'seed'].includes(word)).length) return {kind: 'seat', seat: Number(seat[1] || seat[2]), place};
+  if (!teams.length) {
+    const today = period('today');
+    if (/^(?:whats? (?:is )?|who is )?(?:on|live|playing|happening)(?: right)? now$|^live(?: matches| events| games| now)?$|^(?:events|matches|games) (?:on |live |right )?now$/.test(text)) return {kind: 'events', level: '', place, when: {...today, name: 'today'}, near: false};
+    if (/^(?:the )?(?:latest|recent|newest|last) (?:results|winners|champions|events)$|^results$/.test(text)) return {kind: 'events', level: '', place, when: {from: today.from - 10, to: today.from - 1, name: 'in the last ten days'}, near: false};
+    const asks = /^(?:what|whats|define|explain|meaning)\b|\b(?:mean|means|meaning)\b/.test(text), term = asks && MEANINGS.find(([names]) => names.some((name) => has(text, name)));
+    if (term && !rest.some((word) => !term[0].some((name) => has(name, word)) && !['mean', 'means', 'meaning', 'define', 'explain', 'whats', 'what'].includes(word))) return {kind: 'meaning', term};
+    if (/\b(?:undefeated|unbeaten|perfect record|(?:not|never) lost|no losses|without a loss)\b/.test(text)) return {kind: 'unbeaten', place};
+    if (/\bhow (?:long|many (?:seconds|minutes))\b.*\b(?:match|auto|auton|autonomous|driver|endgame|skills|run)\b|\b(?:worth|points for|point values?|scoring rules)\b/.test(text)) return {kind: 'points'};
+    if (/^(?:the )?(?:whats? )?(?:is )?(?:the )?(?:average|typical|usual|normal|median) score(?: this (?:season|year))?$|^how many (?:teams|matches|events)(?: (?:are|have|were) (?:there|been played|played))?(?: this (?:season|year)| so far)?$|^season (?:stats|totals|facts)$/.test(text)) return {kind: 'season'};
+  }
+  if (team) {
+    if (unknown(['similar', 'like', 'alike', 'comparable', 'pick', 'choose', 'beat', 'beaten', 'beats', 'worst', 'games', 'many', 'last', ...WINNING]).length) return null;
+    if (/\b(?:similar|alike|comparable)\b|\bteams like\b/.test(text)) return {kind: 'similar', team};
+    if (/\bwho should\b|\b(?:pick|choose)\b/.test(text)) return {kind: 'team', team, topic: 'partners'};
+    if (/\b(?:worst|biggest) loss(?:es)?\b/.test(text)) return {kind: 'games', team, want: 'worst'};
+    if (hasAny(text, LOSING) || /\bwho (?:has |have |had )?(?:beat|beaten|beats)\b/.test(text)) return {kind: 'games', team, want: 'lost'};
+    if (/\b(?:biggest|best|greatest) (?:win|wins|victory)\b|\bupsets?\b/.test(text)) return {kind: 'games', team, want: /\b(?:biggest|greatest) win/.test(text) ? 'biggest' : 'best'};
+    if (/\bhow many (?:events|tournaments|competitions)\b.*\bwon?\b/.test(text)) return {kind: 'team', team, metric: 'titles'};
+    if (/\bhow many (?:matches|games)\b/.test(text)) return {kind: 'team', team};
+    const home = /\b(?:its|our|my|their|the) (?:own )?(?:region|state|country)\b/.test(text) && board.get(team), name = home && (has(text, 'country') ? home.country : home.region), where = place || (name ? {key: plain(name), name} : null);
+    if (where && !hasAny(text, TOPICS.flatMap(([, ...own]) => own).filter((word) => !['where'].includes(word)))) return {kind: 'placed', team, place: where, metric: METRICS.find(([word]) => has(text, word))?.[1] || 'rank'};
+    return null;
+  }
+  if (teams.length || hasAny(text, WATCHING)) return null;
+  const about = rest.filter((word) => !VOCABULARY.includes(word) && !['going', 'attending', 'registered', 'strongest', 'date', 'location', 'address', 'venue', 'coming'].includes(word) && !LEADING.includes(word));
+  if (!about.length || hasAny(text, WINNING)) return null;
+  const event = /^(?:when|where|what day|what time)\b|\b(?:date|location|address|venue)\b/.test(text) || /\b(?:at|going|attending|registered|coming)\b/.test(text) || !leading && /\bteams$/.test(text) ? eventIn(about, calendar, text) : null;
+  return !event ? null : /^(?:when|where|what day|what time)\b|\b(?:date|location|address|venue)\b/.test(text) ? {kind: 'info', event} : /\bteams?\b|\bwho\b/.test(text) || leading ? {kind: 'field', event} : null;
+}
+
 // ---- Reading the question ----
 // Returns {kind, …} or null when the words are just a name to look up.
 const EARLIER = /\b(?:last|past|previous|prior|earlier) (?:years?|seasons?|winners?|champions?)\b|\bhistory\b|\bin the past\b/;
@@ -150,7 +206,7 @@ function read(query, {board, calendar, own, videos}) {
     if (['winner', 'past'].includes(about?.kind)) return {...about, kind: 'past', text: plain(query)};
   }
   const book = directory(board), fixed = [];
-  let words = plain(query).split(' ').filter(Boolean);
+  let words = plain(query).replace(/ in the (?:whole )?world$/, '').split(' ').filter(Boolean);
   // "98601 y" → "98601y".
   for (let at = 0; at < words.length - 1; at++) if (/^\d{2,6}$/.test(words[at]) && /^[a-z]$/.test(words[at + 1]) && board?.has((words[at] + words[at + 1]).toUpperCase())) words.splice(at, 2, words[at] + words[at + 1]);
   // Ordinary words with a slip in them, unless a team or event really is called that.
@@ -187,6 +243,8 @@ function read(query, {board, calendar, own, videos}) {
   }
   const joined = hasAny(text, ['vs', 'versus', 'v', 'against', 'beat', 'beats', 'compare', 'comparison', 'between', 'together']) || /^compare/.test(text);
   const place = placeIn(text, board, calendar), when = period(text), metric = METRICS.find(([word]) => has(text, word)), leading = hasAny(text, LEADING);
+  const more = board && readMore({text, words, teams, used, place, board, calendar, leading});
+  if (more) return {fixed, text, ...more};
   // Names of teams count once the sentence is clearly about teams.
   const named = (exact) => {
     for (let size = Math.min(4, words.length); size > 0; size--) for (let at = 0; at + size <= words.length; at++) {
@@ -244,7 +302,7 @@ function read(query, {board, calendar, own, videos}) {
     const level = has(text, 'signature') || has(text, 'signatures') ? 'Signature' : hasAny(text, ['championship', 'championships']) ? 'Championship' : hasAny(text, ['league', 'leagues']) ? 'League' : has(text, 'scrimmage') ? 'Scrimmage' : has(text, 'worlds') ? 'Worlds' : '';
     return {...base, kind: 'events', level, place, when, near: Boolean(near)};
   }
-  if (when && !event && words.every((word) => FILLER.has(word) || VOCABULARY.includes(word) || MONTHS.includes(word))) return {...base, kind: 'events', level: '', place, when, near: false};
+  if (when && !event && words.every((word) => FILLER.has(word) || VOCABULARY.includes(word) || MONTHS.includes(word) || WINNING.includes(word))) return {...base, kind: 'events', level: '', place, when, near: false};
   const unknown = words.filter((word) => !FILLER.has(word) && !VOCABULARY.includes(word) && !/^\d+$/.test(word) && !(place && has(place.said, word)) && !LEADING.includes(word) && !METRICS.some(([phrase]) => has(phrase, word)));
   if ((leading || metric && place || place && hasAny(text, ['teams', 'team'])) && !unknown.length && (metric || leading !== 'who' && leading !== 'which')) {
     const least = Number(/\b(?:top|best) (\d{1,3})\b/.exec(text)?.[1]) || 10;
@@ -422,12 +480,66 @@ function reply(asked, data) {
   if (asked.kind === 'events') {
     const {when, place, level} = asked, title = (level === 'Tournament' || !level ? 'Events' : level === 'Championship' ? 'Championships' : level + ' events') + (place ? ' in ' + escape(place.name) : '') + (when ? ' ' + when.name : '');
     const kept = calendar.filter((event) => (when ? startDay(event) <= when.to && endDay(event) >= when.from : !over(event)) && inPlace(event, place) && (!level || S.eventLevel(event.name) === level) && !/cancell?ed/i.test(event.name)).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    const today = period('today').from, held = when && when.to < today ? C.seasonEvents(trends) : null;
+    if (held && !asked.near) {
+      const rows = kept.filter((event) => endDay(event) <= when.to && held.get(event.sku)?.champions).sort((a, b) => held.get(b.sku).teams - held.get(a.sku).teams);
+      return {link: '/#insights/weeks', html: card('Winners ' + when.name + (place ? ' in ' + escape(place.name) : ''), rows.length ? '<ol class="team-list events">' + rows.slice(0, 10).map((event) => '<li><span>' + eventLink(event.sku, shortEvent(event.name), season) + '</span><small>' + count(held.get(event.sku).teams) + ' teams</small><b>' + held.get(event.sku).champions.split(' ').map((number) => teamLink(number, season)).join(' ') + '</b></li>').join('') + '</ol>' + (rows.length > 10 ? '<p class="answer-note">The 10 biggest of ' + count(rows.length) + '.</p>' : '') : '<p>No results.</p>', '/#insights/weeks', 'Week by week')};
+    }
     const list = (events, note = '') => (events.length ? eventRows(events.slice(0, 10), season) : '<p>None found.</p>') + '<p class="answer-note">' + (events.length > 10 ? 'The first 10 of ' + count(events.length) + '. ' : '') + note + '</p>';
     if (!asked.near) return {link: '/#events', html: card(title, list(kept), '/#events', 'All events')};
     if (!data.own) return {link: '/#map', html: card(title + ' near you', '<p>Sign in and choose your team first.</p>', '/#map', 'Open the map')};
     return {link: '/#map', html: card(title + ' near ' + escape(data.own), '<div data-later><p class="answer-note">Looking it up…</p></div>', '/#map', 'Open the map'), more: async (show) => {
       const home = (await recentApi('team', {seasonId: season, number: data.own}).catch(() => null))?.team;
       show(list(nearby(kept, home?.location, {grade: home?.grade}), 'Distances are from ' + escape(home?.location?.city || 'your team’s town') + ' in a straight line.'));
+    }};
+  }
+  if (asked.kind === 'meaning') {
+    const [names, name, words, link] = asked.term, own = data.own && board.get(data.own), read = {opr: 'opr', dpr: 'dpr', ccwm: 'ccwm', 'solar score': 'rank', openskill: 'rating', 'points added': 'adds'}[names[0]];
+    // The other two rank by points of their own.
+    if (!isVex(season) && ['awp', 'wp', 'ap', 'sp'].includes(names[0])) return null;
+    return {link, html: card(name, '<p>' + words + '</p>' + (own && read ? facts([[escape(data.own), said(read, own, extras?.get(data.own))]]) : ''), link, names[0] === 'wp' || names[0] === 'ap' || names[0] === 'sp' || names[0] === 'awp' ? 'Points and times' : names[0] === 'solar score' || names[0] === 'openskill' ? 'Team rankings' : 'What is a good number')};
+  }
+  if (asked.kind === 'points') return {link: '/#tools/points', html: card('Points and times', '<p>What everything is worth, and how long each part of a match lasts.</p>', '/#tools/points', 'Open the list')};
+  if (asked.kind === 'season') {
+    const totals = trends?.totals;
+    return !totals ? null : {link: '/#insights', html: card('This season', facts([['Teams', count(totals.teams)], ['Events', count(totals.events)], ['Matches', count(totals.matches)], ['Average score', C.one(totals.average)], ['Highest score', Math.max(0, ...(trends.records?.high?.[0]?.score || [])) || null]]), '/#insights', 'Season insights')};
+  }
+  if (asked.kind === 'seat' || asked.kind === 'placed') {
+    const key = asked.metric || 'rank', all = ranked(key, data, (row) => inPlace(row, asked.place)), where = asked.place ? ' in ' + escape(asked.place.name) : '', link = '/#teams';
+    if (asked.kind === 'seat') {
+      if (!all.length) return null;
+      const from = Math.max(0, Math.min(asked.seat, all.length) - 3), row = (entry, at) => '<li' + (from + at + 1 === asked.seat ? ' class="own"' : '') + '>' + teamLink(entry.number, season) + '<small>' + teamName(board, entry.number) + '</small><b>#' + count(from + at + 1) + '</b></li>', chosen = all[asked.seat - 1];
+      return {link: chosen ? page(chosen.number) : link, html: card(chosen ? teamLink(chosen.number, season) + ' <small>' + teamName(board, chosen.number) + '</small>' : 'Only ' + count(all.length) + ' teams are ranked' + where, (chosen ? '<p class="answer-big"><b>#' + count(asked.seat) + '</b><span>Solar rank' + where + '<br>Record ' + said('record', chosen.row, chosen.x) + '</span></p>' : '') + '<ol class="team-list">' + all.slice(from, from + 5).map(row).join('') + '</ol>', link, 'All teams')};
+    }
+    const at = all.findIndex((entry) => entry.number === asked.team), title = teamLink(asked.team, season) + ' <small>' + teamName(board, asked.team) + '</small>';
+    if (at < 0) return {link: page(asked.team), html: card(title, '<p>' + (inPlace(board.get(asked.team), asked.place) ? 'Not enough matches yet.' : 'This team is not from ' + escape(asked.place.name) + '.') + '</p>', page(asked.team), 'Team page')};
+    return {link: page(asked.team), html: card(title, '<p class="answer-big"><b>#' + count(at + 1) + '</b><span>' + NAMES[key] + (key === 'rank' ? '' : ' (' + said(key, all[at].row, all[at].x) + ')') + '<br>of ' + count(all.length) + ' teams' + where + '</span></p>' + '<ol class="team-list">' + all.slice(Math.max(0, at - 2), at + 3).map((entry) => '<li' + (entry.number === asked.team ? ' class="own"' : '') + '>' + teamLink(entry.number, season) + '<small>' + teamName(board, entry.number) + '</small><b>#' + count(all.indexOf(entry) + 1) + '</b></li>').join('') + '</ol>', page(asked.team), 'Team page')};
+  }
+  if (asked.kind === 'unbeaten') {
+    const rows = [...board.values()].filter((row) => inPlace(row, asked.place) && row.skill?.matches >= 5 && !row.skill.losses && !row.skill.draws).sort((a, b) => b.skill.wins - a.skill.wins || a.rank - b.rank);
+    return {link: '/#teams', html: card('Unbeaten teams' + (asked.place ? ' in ' + escape(asked.place.name) : ''), rows.length ? '<ol class="team-list">' + rows.slice(0, 12).map((row) => '<li>' + teamLink(row.teamNumber, season) + '<small>' + teamName(board, row.teamNumber) + '</small><b>' + row.skill.wins + '–0</b></li>').join('') + '</ol><p class="answer-note">' + (rows.length > 12 ? 'The first 12 of ' + count(rows.length) + '. ' : '') + 'Teams with 5 or more matches.</p>' : '<p>Every team with 5 or more matches has lost one.</p>', '/#teams', 'All teams')};
+  }
+  if (asked.kind === 'similar') {
+    const near = globalThis.solarExplore?.alike(asked.team, board, extras) || [], link = page(asked.team);
+    return {link, html: card('Teams like ' + teamLink(asked.team, season), near.length ? '<ol class="team-list">' + near.map((entry) => '<li>' + teamLink(entry.number, season) + '<small>' + teamName(board, entry.number) + '</small><b>#' + count(entry.row.rank) + '</b></li>').join('') + '</ol><p class="answer-note">By how much they score, how steady they are and what they win.</p>' : '<p>Not enough matches to tell yet.</p>', link, 'Team page')};
+  }
+  if (asked.kind === 'games') {
+    const {team, want} = asked, link = page(team), title = {lost: 'Matches ' + escape(team) + ' lost', worst: 'Biggest losses of ' + escape(team), best: 'Best wins of ' + escape(team), biggest: 'Biggest wins of ' + escape(team)}[want];
+    return {link, html: card(title, '<div data-later><p class="answer-note">Looking it up…</p></div>', link, 'Team page'), more: async (show) => {
+      const matches = await matchesOf(team);
+      if (!matches) return show('<p>Its matches could not load. Try again in a moment.</p>');
+      C.markChances(matches, season);
+      const own = S.teamSeason(matches, team, {ratings: C.ratingsOf(board)}), gap = (game) => game.own.score - game.other.score, games = own.games.filter((game) => game.result === (['best', 'biggest'].includes(want) ? 'W' : 'L'));
+      const list = want === 'lost' ? games.reverse() : games.sort(want !== 'best' ? (a, b) => Math.abs(gap(b)) - Math.abs(gap(a)) : (a, b) => (a.chance ?? 1) - (b.chance ?? 1) || gap(b) - gap(a));
+      show(list.length ? '<ul class="match-lines">' + list.slice(0, 6).map((game) => C.matchLine(game, season, want === 'best' && game.chance !== null ? percent(game.chance) + ' chance before' : 'By ' + Math.abs(gap(game)))).join('') + '</ul>' + (list.length > 6 ? '<p class="answer-note">6 of ' + count(list.length) + '.</p>' : '') : '<p>None this season.</p>');
+    }};
+  }
+  if (asked.kind === 'info' || asked.kind === 'field') {
+    const {event} = asked, link = eventPage(event), days = L.whenSaid({seasonId: season, ...event});
+    const where = '<p><b>' + escape(dateRange(event)) + '</b>' + (over(event) ? '' : ', ' + days) + '</p><p>' + escape((asked.kind === 'info' ? [event.location?.venue, event.location?.address1, locationText(event.location)] : [locationText(event.location)]).filter(Boolean).join(', ')) + '</p>';
+    return {link, html: card(eventLink(event.sku, event.name, season), where + '<div data-later><p class="answer-note">Loading the teams…</p></div>', link, 'Event page'), more: async (show) => {
+      const numbers = await rosterOf(event.sku), known = numbers.filter((number) => board.get(number)?.rank).sort((a, b) => board.get(a).rank - board.get(b).rank);
+      show(!numbers.length ? '<p>The teams have not been posted yet.</p>' : '<p>' + count(numbers.length) + (numbers.length === 1 ? ' team.' : ' teams.') + (known.length ? ' The strongest:' : '') + '</p><ol class="team-list">' + known.slice(0, asked.kind === 'field' ? 10 : 5).map((number) => '<li>' + teamLink(number, season) + '<small>' + teamName(board, number) + '</small><b>#' + count(board.get(number).rank) + '</b></li>').join('') + '</ol>');
     }};
   }
   return null;

@@ -187,11 +187,11 @@ function showListSkeleton() {
   ui.results.innerHTML = skeletonTable(skeletonColumns[view] || skeletonColumns.skills);
 }
 
-function status(message, retry) {
+function status(message, retry, label = 'Retry') {
   ui.status.textContent = message;
   if (retry) {
     const button = document.createElement('button');
-    button.textContent = 'Retry';
+    button.textContent = label;
     button.type = 'button';
     button.addEventListener('click', retry);
     ui.status.append(' ', button);
@@ -745,9 +745,10 @@ function render() {
     ui.results.replaceChildren();
     if (loading && !listError) { showListSkeleton(); return; }
     if (listError) status(listError, loadRows);
+    else if (query && !loading && !indexing) status('Nothing in this list matches.', () => { const words = ui.search.value; openSearch(ui.search.closest('form') || ui.search); anything.value = words; anything.dispatchEvent(new Event('input')); }, 'Search everything');
     else status(loading ? 'Loading ' + (isEvents ? 'events' : isTeams ? 'OpenSkill rankings' : 'Skills results') + '…' :
       indexing ? 'Loading team rankings…' :
-      query ? 'Nothing matches your search.' : rows.length ? 'Nothing matches these filters.' : isEvents ? 'No events for this season.' : 'No Skills results for these filters.');
+      rows.length ? 'Nothing matches these filters.' : isEvents ? 'No events for this season.' : 'No Skills results for these filters.');
     return;
   }
   status(isTeams && ratingDataThrough ? 'Includes results through ' + ratingDataThrough.toLocaleDateString(undefined, {
