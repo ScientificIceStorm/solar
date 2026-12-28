@@ -1994,7 +1994,22 @@ function renderEvent(data, loadExtras) {
         '<span class="award-winners">' + (award.recipients || []).map(winner).join(', ') + '</span></td>' + (qualifies ? '<td class="muted">' +
         escape((award.qualifications || []).join(', ') || '—') + '</td>' : '') + '</tr>'));
   };
+  // Skills runs and awards keep coming in while the event is on. The first answer may be a saved one that is
+  // being replaced right then, so it is soon asked again.
+  const AWARDS_IN = ['awards', 'skills', 'stats', 'picklist', 'advance', 'myteam'];
+  let followed = false;
+  async function followAwards() {
+    if (!content.isConnected || !(data.active || data.monitorResults)) { followed = false; return; }
+    if (!document.hidden && AWARDS_IN.includes(section)) {
+      const latest = await api('event', {sku: event.sku, scouting: 1}, {quick: true}).catch(() => null), before = JSON.stringify([awards, skills]);
+      if (latest?.awards) awards = latest.awards;
+      if (latest?.skills) skills = latest.skills;
+      if (JSON.stringify([awards, skills]) !== before && content.isConnected && AWARDS_IN.includes(section)) renderSoon();
+    }
+    setTimeout(followAwards, 60000);
+  }
   const loadAwards = () => {
+    if (!followed && (data.active || data.monitorResults)) { followed = true; setTimeout(followAwards, 15000); }
     if (awardsLoading || (awards && skills)) return;
     awardsLoading = true;
     awardsError = false;
@@ -2004,7 +2019,7 @@ function renderEvent(data, loadExtras) {
       awardsError = !awards || !skills;
     }).catch(() => { awardsError = true; }).finally(() => {
         awardsLoading = false;
-        if (content.isConnected && ['awards', 'skills', 'stats', 'picklist', 'advance', 'myteam'].includes(section)) renderSoon();
+        if (content.isConnected && AWARDS_IN.includes(section)) renderSoon();
       });
   };
   // One row per team: driver and autonomous runs side by side, ranked as RobotEvents ranks them.
@@ -2213,7 +2228,7 @@ function renderEvent(data, loadExtras) {
       loadComparison();
       if (upcoming || !matches.length) loadRoster();
     }
-    if (['awards', 'skills', 'stats', 'picklist', 'advance', 'myteam'].includes(section)) loadAwards();
+    if (AWARDS_IN.includes(section)) loadAwards();
     if (['matches', 'watch', 'bracket', 'stats', 'myteam', 'scout'].includes(section)) loadExtras?.();
     if (['information', 'matches', 'watch', ...(matches.length ? [] : ['standings', 'myteam'])].includes(section) && !information && !informationPending) {
       informationPending = true;
