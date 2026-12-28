@@ -31,40 +31,6 @@ Future<List<Map<String, Object?>>> _publishLeague(
   return shown;
 }
 
-const _roundOrder = [
-  MatchRound.practice,
-  MatchRound.qualification,
-  MatchRound.round32,
-  MatchRound.round16,
-  MatchRound.quarterfinals,
-  MatchRound.semifinals,
-  MatchRound.finals,
-];
-
-/// Eliminations are often posted without a time. They were played after everything that has one.
-List<MatchSummary> _recfTimed(List<MatchSummary> matches, DateTime day) {
-  final ordered = [...matches]..sort((a, b) {
-    final round = _roundOrder.indexOf(a.round).compareTo(_roundOrder.indexOf(b.round));
-    if (round != 0) return round;
-    final instance = a.instance.compareTo(b.instance);
-    return instance != 0 ? instance : a.matchNumber.compareTo(b.matchNumber);
-  });
-  var last = ordered.map((match) => match.started ?? match.scheduled).whereType<DateTime>().fold(
-    day.add(const Duration(hours: 10)),
-    (latest, at) => at.isAfter(latest) ? at : latest,
-  );
-  return [
-    for (final match in ordered)
-      if (match.started != null || match.scheduled != null || !match.hasPostedResult)
-        match
-      else
-        MatchSummary.fromJson({
-          ...match.toJson(),
-          'started': (last = last.add(const Duration(minutes: 5))).toIso8601String(),
-        }),
-  ];
-}
-
 Future<bool> _publishLeagueSeason(
   SolarApi api,
   Directory output,
@@ -116,7 +82,7 @@ Future<bool> _publishLeagueSeason(
       }
     }
     for (final division in (page['divisions'] as List).cast<Map<String, dynamic>>()) {
-      final matches = _recfTimed([
+      final matches = solarTimedMatches([
         for (final match in (division['matches'] as List).cast<Map<String, dynamic>>()) MatchSummary.fromJson(match),
       ], event.end ?? event.start!);
       for (final match in matches) {

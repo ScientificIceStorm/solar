@@ -48,11 +48,18 @@ const scoutTitle = 'From matches ScoutVision has analyzed. 50 is an average team
 const isRatingView = () => view === 'teams';
 
 const fullDates = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
-// Some teams register their number as their name, which would then stand twice everywhere.
-function dropEchoes(data) {
+// Puts right what the sources get wrong. Some teams register their number as their name, which would then stand
+// twice everywhere.
+function tidy(data) {
   for (const team of [...(Array.isArray(data?.rows) ? data.rows : []), data?.team]) {
     const number = team?.teamNumber || team?.number;
     if (number && typeof team.teamName === 'string' && team.teamName.trim().toUpperCase() === number.toUpperCase()) team.teamName = '';
+  }
+  // Playoffs are often posted without a time, and then not marked as played either.
+  for (const match of data?.team || data?.event ? data.matches || [] : []) {
+    if (match.completed || match.started || match.scheduled || match.alliances?.length !== 2 || !/^(round|quarter|semi|final)/.test(match.round || '') || !match.alliances.every((side) => side.score >= 0) || !match.alliances.some((side) => side.score > 0)) continue;
+    match.completed = true;
+    match.after ||= data.matches.reduce((last, other) => { const at = other.event?.id === match.event?.id && (other.started || other.scheduled) || ''; return at > last ? at : last; }, '') || match.event?.start || null;
   }
   return data;
 }
@@ -60,7 +67,7 @@ function api(path, params, {quick = false} = {}) {
   const query = params ? '?' + new URLSearchParams(params) : '';
   const key = path + query;
   if (!pendingApi.has(key)) {
-    const answer = (path === 'openskill' ? ratings(query, quick) : fetchApi(path, query, quick)).then(dropEchoes);
+    const answer = (path === 'openskill' ? ratings(query, quick) : fetchApi(path, query, quick)).then(tidy);
     pendingApi.set(key, answer);
     // Several parts of a page use the ratings, one after another; they share one download.
     answer.then((data) => { setTimeout(() => pendingApi.delete(key), path === 'openskill' && !data.updating ? 6e5 : 0); }, () => pendingApi.delete(key));

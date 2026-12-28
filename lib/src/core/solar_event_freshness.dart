@@ -54,3 +54,40 @@ bool solarEventResultsMayChange(EventSummary event, DateTime now) {
 bool solarResultsLookComplete(Iterable<MatchSummary> matches) =>
     matches.any((match) => match.round == MatchRound.finals && match.hasPostedResult) &&
     matches.every((match) => match.round != MatchRound.qualification || match.hasPostedResult);
+
+const _roundOrder = [
+  MatchRound.practice,
+  MatchRound.qualification,
+  MatchRound.round128,
+  MatchRound.round64,
+  MatchRound.round32,
+  MatchRound.round16,
+  MatchRound.quarterfinals,
+  MatchRound.semifinals,
+  MatchRound.finals,
+];
+
+/// One division's [matches] with a time for every result. Playoffs are often posted without one, and were played
+/// after everything that has one. [day] is used when nothing has a time.
+List<MatchSummary> solarTimedMatches(List<MatchSummary> matches, [DateTime? day]) {
+  final ordered = [...matches]..sort((a, b) {
+    final round = _roundOrder.indexOf(a.round).compareTo(_roundOrder.indexOf(b.round));
+    if (round != 0) return round;
+    final instance = a.instance.compareTo(b.instance);
+    return instance != 0 ? instance : a.matchNumber.compareTo(b.matchNumber);
+  });
+  var last = day?.add(const Duration(hours: 10));
+  for (final match in ordered) {
+    if (match.started ?? match.scheduled case final DateTime at when last == null || at.isAfter(last)) last = at;
+  }
+  return [
+    for (final match in ordered)
+      if (last == null || match.started != null || match.scheduled != null || !match.hasPostedResult)
+        match
+      else
+        MatchSummary.fromJson({
+          ...match.toJson(),
+          'started': (last = last.add(const Duration(minutes: 5))).toIso8601String(),
+        }),
+  ];
+}

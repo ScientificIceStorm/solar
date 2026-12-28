@@ -332,8 +332,12 @@ Map<int, Map<String, Object>> _combinedRatings(
 
 void _rememberMatches(_MatchIndex index, Object? rows) {
   if (rows is! List) return;
+  final divisions = <(int, int), List<MatchSummary>>{};
   for (final json in rows.whereType<Map<String, dynamic>>()) {
     final match = MatchSummary.fromJson(json);
+    divisions.putIfAbsent((match.event.id, match.division.id), () => []).add(match);
+  }
+  for (final match in divisions.values.expand(solarTimedMatches)) {
     index[(match.event.id, match.division.id, match.id)] = match;
   }
 }
@@ -420,7 +424,7 @@ Future<Map<String, dynamic>> _officialDivisionMatches(
     // Replace the division as a unit. VEX can publish a revised schedule with new match IDs.
     final index = _openSkillSeasonMatches.putIfAbsent(event.seasonId, () => {});
     index.removeWhere((key, _) => key.$1 == event.id && key.$2 == division.id);
-    for (final match in matches) {
+    for (final match in solarTimedMatches(matches, event.start)) {
       index[(event.id, division.id, match.id)] = match;
     }
     return {'matches': matches.map((match) => match.toJson()).toList()};

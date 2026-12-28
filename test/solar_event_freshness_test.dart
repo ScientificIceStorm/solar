@@ -12,6 +12,18 @@ MatchSummary _match(int round, {bool played = true}) => MatchSummary.fromJson({
 });
 
 void main() {
+  test('playoffs posted without a time come after the last match that has one, in the order of their rounds', () {
+    final at = DateTime.utc(2026, 11, 28, 20);
+    final timed = MatchSummary.fromJson({..._match(2).toJson(), 'started': at.toIso8601String()});
+    final list = solarTimedMatches([_match(5), _match(3), _match(4, played: false), timed]);
+    expect(list.map((match) => match.round), [MatchRound.qualification, MatchRound.quarterfinals, MatchRound.semifinals, MatchRound.finals]);
+    expect(list.first.started, at);
+    expect(list[1].started, at.add(const Duration(minutes: 5)));
+    expect(list[2].started, isNull);
+    expect(list.last.started, at.add(const Duration(minutes: 10)));
+    expect(solarTimedMatches([_match(5)]).single.started, isNull);
+  });
+
   test('results are complete once every qualification and a final have a score', () {
     final qualification = _match(2), last = _match(5);
     expect(qualification.round, MatchRound.qualification);

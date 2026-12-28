@@ -23,9 +23,9 @@ Future<void> _publishArchive(SolarApi api, Directory output, int season, Directo
   DateTime? last;
   for (final event in events) {
     for (final division in event.divisions) {
-      final matches = [
+      final matches = solarTimedMatches([
         for (final row in await read('matches-${event.id}-${division.id}')) MatchSummary.fromJson(row),
-      ];
+      ], event.start);
       if (matches.isEmpty) continue;
       for (final match in matches) {
         index[(event.id, division.id, match.id)] = match;
