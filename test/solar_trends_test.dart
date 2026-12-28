@@ -13,12 +13,13 @@ Map<String, Object?> _row(
   int blueScore,
   List<String> blue, {
   int round = 2,
+  int division = 1,
   double? forecast,
 }) => {
   ...MatchSummary.fromJson({
     'id': id,
     'event': {'id': 7},
-    'division': {'id': 1},
+    'division': {'id': division},
     'round': round,
     'instance': 1,
     'matchnum': id,
@@ -109,6 +110,25 @@ void main() {
       now: _start.add(const Duration(days: 9)),
     );
     expect((odd['teams']!['teams'] as Map).keys, unorderedEquals(['1A', '3A', '4A']));
+  });
+
+  test('when division winners meet in several finals, the last one names the champion', () {
+    final trends = solarTrends(
+      season: 204,
+      events: [event],
+      rows: [
+        _row(1, ['1A', '2A'], 60, 40, ['3A', '4A'], round: 5),
+        _row(2, ['5A', '6A'], 60, 40, ['7A', '8A'], round: 5, division: 2),
+        _row(3, ['1A', '2A'], 44, 20, ['9A', '9B'], round: 5, division: 100),
+        _row(4, ['5A', '6A'], 55, 46, ['9C', '9D'], round: 5, division: 101),
+        _row(5, ['1A', '2A'], 18, 61, ['5A', '6A'], round: 5, division: 102),
+      ],
+      board: const [],
+      autoPoints: const {},
+      now: _start.add(const Duration(days: 10)),
+    )['trends']!;
+    final at = (trends['eventColumns'] as List).indexOf('champions');
+    expect(((trends['events'] as Map)[event.sku] as List)[at], '5A 6A');
   });
 
   test('a final without team numbers names no champion', () {

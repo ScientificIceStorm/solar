@@ -576,12 +576,14 @@ class _TeamSeason {
   }
 }
 
-/// The alliance that won the finals: those of the event's FINAL division (100) when it has one.
+/// The alliance that won the finals: those of the event's FINAL division (100) when it has one. Division winners
+/// may meet in several (100 and 101, then 102); the last one decides.
 /// An event whose divisions each ran their own finals has no single champion.
 List<String> _champions(List<_Played> played) {
   final finals = played.where((match) => match.round == 'finals').toList();
   final divisions = finals.map((match) => match.division).toSet();
-  final division = divisions.contains(100) ? 100 : divisions.singleOrNull;
+  final last = divisions.fold(0, math.max);
+  final division = last >= 100 ? last : divisions.singleOrNull;
   if (division == null) return const [];
   final wins = <String, int>{};
   String key(List<String> teams) => ([...teams]..sort()).join(' ');

@@ -181,9 +181,9 @@ function autoWinPoints(row, league = false, season = 0) {
   return !league && [row.wins, row.losses, row.ties, row.wp].every((value) => value >= 0) && count > 0 &&
     extra >= 0 && extra <= count ? extra : null;
 }
-// Override pays 12 Autonomous Points for winning the autonomous period and 6 for a tie, so the
+// Override pays 12 Autonomous Points for winning the autonomous period and 6 for a tie (Push Back: 10 and 5), so the
 // share of points on offer is the share of autonomous periods won.
-const AUTO_POINTS = {204: 12};
+const AUTO_POINTS = {204: 12, 197: 10};
 function autoShare(points, matches, season) {
   const most = AUTO_POINTS[season];
   return most && matches > 0 && Number.isFinite(points) && points >= 0 && points <= most * matches ? points / (most * matches) : null;

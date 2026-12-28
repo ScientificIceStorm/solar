@@ -659,7 +659,7 @@ function take(data) {
   return changed.size;
 }
 
-const tabs = [['find', 'Team finder'], ['matches', 'Match finder'], ['pairs', 'Pairs and rivals'], ['grid', 'Head to head'], ['chain', 'Win chain'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['numbers', 'Numbers'], ['events', 'Event finder'], ['versus', 'Compare events'], ['notebook', 'Notebook'], ['data', 'Downloads']];
+const tabs = [['find', 'Team finder'], ['matches', 'Match finder'], ['pairs', 'Pairs and rivals'], ['grid', 'Head to head'], ['chain', 'Win chain'], ['teams', 'Team list'], ['ranking', 'Your ranking'], ['numbers', 'Numbers'], ['seasons', 'Season to season'], ['events', 'Event finder'], ['versus', 'Compare events'], ['notebook', 'Notebook'], ['data', 'Downloads']];
 const open = (body, tab, season, args = []) => ({find: (...all) => globalThis.solarTeamFind.open(...all), matches: finder, pairs: pairFinder, grid: (...all) => globalThis.solarGrid.open(...all), versus: (...all) => globalThis.solarEventCompare.open(...all), seasons: (...all) => globalThis.solarSeasons.open(...all), chain: (...all) => globalThis.solarChain.open(...all), teams: teamList, ranking, numbers: (...all) => globalThis.solarNumbers.open(...all), events: chooser, notebook, data: (...all) => globalThis.solarDownloads.open(...all)})[tab](body, season, args);
 // The newest event of a team: its record there and how far it got ('' when no playoffs were played).
 function lastEvent(found, number) {

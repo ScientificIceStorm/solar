@@ -1731,7 +1731,7 @@ async function loadTeamDetail(code, season, id) {
     drawn = data;
     // Drawing again keeps the place on the page.
     if (saved && data !== saved) { ui.detail.style.minHeight = ui.detail.offsetHeight + 'px'; setTimeout(() => { ui.detail.style.minHeight = ''; }, 2500); }
-    renderTeam(data, season, {partial, failed});
+    renderTeam(data, season, {partial, failed, whole: data === saved});
     const schedule = $('teamUpcomingList');
     Promise.all([upcomingRequest, initialize()]).then(([events]) => {
       if (id !== detailId || !schedule.isConnected) return;
@@ -1767,7 +1767,7 @@ async function loadTeamDetail(code, season, id) {
       if (!row) {
         // In nobody's results this season: registered, but still to play.
         const waiting = ui.detail.querySelector('.awaiting-matches');
-        if (waiting && leaderboard?.rows.length) waiting.innerHTML = '<p class="status" role="status">' + escape(data.team.number) + ' has not played a match this season.</p>';
+        if (waiting && leaderboard?.rows.length) waiting.innerHTML = '<p class="status" role="status">' + escape(data.team.number) + (isNewestSeason(season) ? ' has not played a match this season.' : ' did not play in this season.') + '</p>';
         return;
       }
       const ranks = row.componentRanks || {};
@@ -1780,8 +1780,10 @@ async function loadTeamDetail(code, season, id) {
         ...(isFtc(season) ? [] : [[isRecf(season) ? 'Overall Solo rank' : 'Overall Skills rank', ranks.skills]]), ['Awards rank', ranks.awards],
       ].filter(([, rank]) => rank).map(([label, rank]) => metric(label, '#' + rank)).join(''));
     });
-    const grade = data.team.grade?.toLowerCase().includes('middle') ? 'Middle School' : 'High School';
-    skillsRequest ||= recentApi('skills', {seasonId: season, gradeLevel: grade}, 10).catch(() => []);
+    // A team that moved up to High School is still in the Middle School list of the season before.
+    const lists = ['High School', 'Middle School'], skillsOf = (gradeLevel) => recentApi('skills', {seasonId: season, gradeLevel}, 10).catch(() => []);
+    if (data.team.grade?.toLowerCase().includes('middle')) lists.reverse();
+    skillsRequest ||= skillsOf(lists[0]).then(async (rows) => isNewestSeason(season) && data.team.grade || rows.some((row) => row.teamId === data.team.id) ? rows : skillsOf(lists[1]));
     skillsRequest.then((rankings) => {
       if (id !== detailId || !stats.isConnected) return;
       const skills = rankings.find((row) => row.teamId === data.team.id);
@@ -2577,7 +2579,7 @@ function wireTeamTabs({team, season, matches, events, byEvent, partial}) {
 // Seasons are listed newest first.
 // Until the seasons are here, the one asked for counts as the newest.
 const isNewestSeason = (season) => !seasonsReady || String(season) === ui.season.options[0]?.value;
-function renderTeam(data, season, {partial = false, failed = false} = {}) {
+function renderTeam(data, season, {partial = false, failed = false, whole = false} = {}) {
   teamReplayObserver?.disconnect();
   const {team, events = [], skill, matches = []} = data;
   solarScouting.markChances(matches, season, () => fillOdds(ui.detail, matches));
@@ -2632,7 +2634,7 @@ function renderTeam(data, season, {partial = false, failed = false} = {}) {
     '<span data-season-awp' + (isVex(season) ? '' : ' hidden') + ' title="Autonomous Win Points"><small><abbr title="Autonomous Win Points">AWP</abbr></small><b>—</b></span>' +
     '</div></details></section>' +
     '<div id="teamClub"></div><div class="stats-page" id="teamAwards"></div>' +
-    (partial && matches.length && !isNewestSeason(season) ? '<p class="stat-note late-note">Some events are missing from this season.</p>' : '') +
+    (partial && !whole && matches.length && !isNewestSeason(season) ? '<p class="stat-note late-note">Some events are missing from this season.</p>' : '') +
     '<section class="panel upcoming-panel"' + (isNewestSeason(season) ? '' : ' hidden') + '><div class="detail-toolbar"><h2>Upcoming events</h2>' + teamCalendars(team.number, season) + '</div>' +
     '<div id="teamUpcomingList" aria-live="polite"></div></section>' +
     (eventCards.length ? '<div class="detail-toolbar"><div class="detail-tabs" id="teamTabs" role="group" aria-label="Team sections">' +
