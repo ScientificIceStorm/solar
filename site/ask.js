@@ -192,7 +192,7 @@ function readMore({text, words, teams, used, place, board, calendar, leading}) {
   if (teams.length || hasAny(text, WATCHING)) return null;
   const about = rest.filter((word) => !VOCABULARY.includes(word) && !['going', 'attending', 'registered', 'strongest', 'date', 'location', 'address', 'venue', 'coming'].includes(word) && !LEADING.includes(word));
   if (!about.length || hasAny(text, WINNING)) return null;
-  const event = /^(?:when|where|what day|what time)\b|\b(?:date|location|address|venue)\b/.test(text) || /\b(?:at|going|attending|registered|coming)\b/.test(text) || !leading && /\bteams$/.test(text) ? eventIn(about, calendar, text) : null;
+  const event = /^(?:when|where|what day|what time)\b|\b(?:date|location|address|venue)\b/.test(text) || /\b(?:at|going|attending|registered|coming)\b/.test(text) || !leading && about.length > 1 && /\bteams$/.test(text) ? eventIn(about, calendar, text) : null;
   return !event ? null : /^(?:when|where|what day|what time)\b|\b(?:date|location|address|venue)\b/.test(text) ? {kind: 'info', event} : /\bteams?\b|\bwho\b/.test(text) || leading ? {kind: 'field', event} : null;
 }
 
@@ -210,10 +210,10 @@ function read(query, {board, calendar, own, videos}) {
   // "98601 y" → "98601y".
   for (let at = 0; at < words.length - 1; at++) if (/^\d{2,6}$/.test(words[at]) && /^[a-z]$/.test(words[at + 1]) && board?.has((words[at] + words[at + 1]).toUpperCase())) words.splice(at, 2, words[at] + words[at + 1]);
   // Ordinary words with a slip in them, unless a team or event really is called that.
-  if (words.length > 1) words = words.map((word, at) => {
+  if (words.length > 1 && !book.names.has(words.join(' '))) words = words.map((word, at) => {
     if (/\d/.test(word) || word.length < 4 || FILLER.has(word) || VOCABULARY.includes(word) || book.names.has(word) || (calendar || []).some((event) => has(plain(event.name), word))) return word;
     if (placesOf(board, calendar).some(([key]) => has(key, word))) return word;
-    const meant = VOCABULARY.filter((other) => other[0] === word[0] && Math.abs(other.length - word.length) < 3).find((other) => distance(word, other, word.slice(0, 3) === other.slice(0, 3) && word.length > 6 ? 2 : allowed(word)) <= (word.slice(0, 3) === other.slice(0, 3) && word.length > 6 ? 2 : allowed(word)));
+    const meant = VOCABULARY.filter((other) => !LOSING.includes(other) && other[0] === word[0] && Math.abs(other.length - word.length) < 3).find((other) => distance(word, other, word.slice(0, 3) === other.slice(0, 3) && word.length > 6 ? 2 : allowed(word)) <= (word.slice(0, 3) === other.slice(0, 3) && word.length > 6 ? 2 : allowed(word)));
     if (meant) fixed.push([word, meant]);
     return meant || word;
   });
