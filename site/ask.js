@@ -44,7 +44,7 @@ const byRank = (board) => (a, b) => (board.get(a)?.rank || 1e9) - (board.get(b)?
 // Team numbers close to one that does not exist: "1698q" → 1698V, 1698Z; "9860iy" → 98601Y.
 function nearNumbers(text, board, most = 4) {
   const word = String(text).toUpperCase().replace(/\s+/g, '');
-  if (!/^[A-Z0-9]{2,9}$/.test(word) || !/\d/.test(word) || !board?.size) return [];
+  if (!/^[A-Z0-9]{2,9}$/.test(word) || !/\d/.test(word) || !board?.size || board.others?.has(word)) return [];
   const alike = word.replace(/[OQ](?=.*\d|[A-Z]?$)/g, '0').replace(/[IL](?=.*\d|[A-Z]$)/g, '1');
   if (board.has(alike)) return [alike];
   const root = /^\d+/.exec(word)?.[0], found = [];
@@ -233,13 +233,13 @@ function read(query, {board, calendar, own, videos}) {
     if (used.has(at)) continue;
     const word = words[at], upper = word.toUpperCase();
     if (/^\d{1,6}[a-z]{1,2}$/.test(word)) {
-      if (board?.has(upper)) { add(upper, at, 1); continue; }
+      if (board?.has(upper) || board?.others?.has(upper)) { add(upper, at, 1); continue; }
       const near = /^\d{1,3}(st|nd|rd|th)$/.test(word) ? [] : nearNumbers(word, board);
       if (near.length) { add(near[0], at, 1, false, upper); fixed.push([upper, near[0], near.slice(1)]); }
       else if (/^\d{2,6}[a-z]$/.test(word)) add(upper, at, 1);
       continue;
     }
-    if (/^\d{3,6}$/.test(word) && board?.has(word) && !['top', 'best'].includes(words[at - 1])) { add(word, at, 1); continue; }
+    if (/^\d{3,6}$/.test(word) && (board?.has(word) || board?.others?.has(word)) && !['top', 'best'].includes(words[at - 1])) { add(word, at, 1); continue; }
     if (/^[a-z]*\d[a-z\d]*$/.test(word) && word.length > 3 && nearNumbers(word, board).length === 1) { const number = nearNumbers(word, board)[0]; add(number, at, 1, false, upper); fixed.push([upper, number]); continue; }
     if (own && (word === 'we' || word === 'us' || word === 'our' || word === 'me' && !['show', 'tell', 'give', 'near'].includes(words[at - 1]) || word === 'my' && (words[at + 1] === 'team' || words.length > 1))) { add(own, at, word === 'my' && words[at + 1] === 'team' ? 2 : 1); }
   }
@@ -558,7 +558,7 @@ function reply(asked, data) {
 async function ask(query, season) {
   const own = globalThis.solarProfile?.team || '';
   const [board, extras, calendar, trends, high, middle] = await Promise.all([C.seasonBoard(season), C.seasonTeams(season), recentApi('events', {seasonId: season}, 10).catch(() => null), C.seasonFile('trends', season),
-    ...['High School', 'Middle School'].map((gradeLevel) => recentApi('skills', {seasonId: season, gradeLevel}, 10).catch(() => []))]);
+    ...['High School', 'Middle School'].map((gradeLevel) => recentApi('skills', {seasonId: season, gradeLevel}, 10).catch(() => [])), C.signedUp(season)]);
   if (!board?.size) return null;
   const grades = {'High School': new Set(high.map((row) => row.teamNumber)), 'Middle School': new Set(middle.map((row) => row.teamNumber))};
   const videos = hasAny(plain(query), WATCHING) ? await globalThis.solarWatch?.load(season).catch(() => null) : null;

@@ -15,7 +15,7 @@ const at = process.argv.indexOf('--asks'), again = process.argv.includes('--agai
 let left = at < 0 ? 1500 : Number(process.argv[at + 1]), found = 0, asked = 0;
 const places = JSON.parse(await readFile(FILE, 'utf8').catch(() => '{}'));
 const save = async () => { await mkdir(new URL('../deploy/ftc/', import.meta.url), {recursive: true}); await writeFile(FILE, JSON.stringify(Object.fromEntries(Object.entries(places).sort(([a], [b]) => a < b ? -1 : 1)), null, 0).replace(/\],/g, '],\n') + '\n'); };
-const wants = new Map((await listEvents()).filter((event) => wanted(event, Date.now())).map((event) => [placeKey(event.location), event.location]).filter(([key]) => key && !(key in places) || again && !places[key]));
+const wants = new Map((await listEvents()).filter((event) => wanted(event)).map((event) => [placeKey(event.location), event.location]).filter(([key]) => key && !(key in places) || again && !places[key]));
 console.log(wants.size + ' new cities');
 for (const [key, location] of wants) {
   if (left-- <= 0) break;

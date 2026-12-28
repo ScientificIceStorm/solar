@@ -12,6 +12,7 @@ const routes = {
   '/api/streams': ['seasonId'],
   '/api/parts': ['seasonId'],
   '/api/awards': ['seasonId'],
+  '/api/signed': ['seasonId'],
   '/api/openskill': ['seasonId', 'gradeLevel'],
   '/api/ratings': ['seasonId', 'gradeLevel'],
   '/api/team': ['seasonId', 'number', 'summary', 'upcoming', 'history', 'awp'],
@@ -20,7 +21,7 @@ const routes = {
 
 const SCORE_WAIT_MS = 4000;
 // Worked out from the whole season by the scheduled job; the data service has no copy.
-const seasonTotals = new Set(['/api/trends', '/api/team-stats', '/api/form', '/api/odds', '/api/matches', '/api/progress', '/api/streams', '/api/parts', '/api/awards']);
+const seasonTotals = new Set(['/api/trends', '/api/team-stats', '/api/form', '/api/odds', '/api/matches', '/api/progress', '/api/streams', '/api/parts', '/api/awards', '/api/signed']);
 
 const snapshotOrigin = 'https://raw.githubusercontent.com/ScientificIceStorm/solar/solar-score-data/';
 const snapshotGrades = new Map([['All', 'all'], ['High School', 'high-school'],
@@ -118,6 +119,15 @@ async function leagueTeam(url, env) {
   const teams = (await leagueFile(name + '/' + season + '/teams.json', url, env))?.teams;
   if (!teams) return error('Solar’s data service is temporarily unavailable.', 503);
   const row = Object.hasOwn(teams, number) ? teams[number] : null;
+  if (!row) {
+    // A team that is only signed up for an event Solar does not keep.
+    const signed = await leagueFile('signed/' + season + '.json', url, env), at = signed?.columns ? (name) => signed.columns.indexOf(name) : null;
+    const known = at && signed.rows.find((one) => one[at('teamNumber')] === number);
+    if (known) {
+      const team = {id: known[at('teamId')] ?? 0, number, teamName: known[at('teamName')] || '', organization: known[at('organization')] || '', robotName: '', location: {venue: '', address1: '', city: '', region: known[at('region')] || '', postcode: '', country: known[at('country')] || '', latitude: 0, longitude: 0}, grade: '', registered: true};
+      return leagueAnswer(ask('upcoming') ? {events: []} : ask('summary') ? {team} : {team, events: [], matches: []});
+    }
+  }
   if (!row) return leagueAnswer(ask('upcoming') ? {events: []} : ask('summary') ? {team: null} : {team: {number}, events: [], matches: [], partial: true});
   const [teamName, organization, region, country, codes] = row;
   const pages = (await Promise.all(codes.slice(-40).map((sku) => leagueFile(name + '/' + season + '/' + sku + '.json', url, env)))).filter(Boolean);

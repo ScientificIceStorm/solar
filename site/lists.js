@@ -48,6 +48,7 @@ const VIEWS = {
 const QUICK = {
   '': ['Every team', () => true], top: ['Top 100', (row) => row.rank > 0 && row.rank <= 100], champions: ['Tournament winners', (row, x) => x?.titles > 0],
   form: ['In form', (row, x) => x?.recentEdge >= 1.5], streak: ['On a winning streak', (row, x) => x?.streak >= 5], unbeaten: ['Won 80% or more', (row) => row.skill?.matches >= 10 && row.skill.wins / row.skill.matches >= .8],
+  waiting: ['Not played yet', (row) => !row.skill?.matches],
   proven: ['10 or more matches', (row) => row.skill?.matches >= 10], both: ['Strong at Skills too', (row) => row.rank > 0 && row.rank <= 500 && row.componentRanks?.skills <= 500],
 };
 const choice = {view: 'overview', quick: '', sort: 'rank', down: false};
@@ -322,13 +323,13 @@ const PAGES = [['World Skills rankings', '/#skills'], ['Team rankings', '/#teams
 const ownPage = (name, season) => isFtc(season) ? !/skills|clubs|solo/i.test(name) : isRecf(season) ? !/^(skills calculator|advancement)/i.test(name) : !/^(solo|advancement)/i.test(name);
 async function find(query, season, {teams: mostTeams = 6, events: mostEvents = 5} = {}) {
   const text = query.trim().toLowerCase().replace(/^club (?=\S*\d)/, '');
-  const [board, high, middle, calendar] = await Promise.all([C.seasonBoard(season), ...['High School', 'Middle School'].map((gradeLevel) => recentApi('skills', {seasonId: season, gradeLevel}, 10).catch(() => [])), recentApi('events', {seasonId: season}, 10).catch(() => null)]);
-  const teams = new Map([...high, ...middle].map((row) => [row.teamNumber, row]));
+  const [board, high, middle, calendar, others] = await Promise.all([C.seasonBoard(season), ...['High School', 'Middle School'].map((gradeLevel) => recentApi('skills', {seasonId: season, gradeLevel}, 10).catch(() => [])), recentApi('events', {seasonId: season}, 10).catch(() => null), C.signedUp(season)]);
+  const teams = new Map([...others, ...[...high, ...middle].map((row) => [row.teamNumber, row])]);
   for (const [number, row] of board || []) teams.set(number, row);
   const place = (row) => { const number = row.teamNumber.toLowerCase(), name = (row.teamName || '').toLowerCase(); return number === text ? 0 : number.startsWith(text) ? 1 : name === text ? 2 : name.startsWith(text) ? 3 : 4; };
   const found = [...teams.values()].filter((row) => [row.teamNumber, row.teamName, row.organization].join(' ').toLowerCase().includes(text))
     .sort((a, b) => place(a) - place(b) || (board?.get(a.teamNumber)?.rank || 1e9) - (board?.get(b.teamNumber)?.rank || 1e9)).slice(0, mostTeams)
-    .map((row) => ({href: teamPath(row.teamNumber, season), label: row.teamNumber, name: row.teamName || row.organization || '', kind: 'team'}));
+    .map((row) => ({href: teamPath(row.teamNumber, season), label: row.teamNumber, name: row.teamName || row.organization || '', note: others.has(row.teamNumber) ? 'No matches yet' : '', kind: 'team'}));
   const places = globalThis.solarClubs?.find(text, board, season) || [], club = places.some((row) => row.href === '/#insights/clubs/' + text);
   if (/^[a-z0-9]{1,12}$/.test(text) && /\d/.test(text) && !teams.has(text.toUpperCase()) && !club) found.push({href: teamPath(text.toUpperCase(), season), label: text.toUpperCase(), name: 'Look up this team number', kind: 'team'});
   // Nothing by that name: the closest teams, in case of a slip.

@@ -41,6 +41,10 @@ test('an FTC event becomes the shapes Solar uses', () => {
 test('a match that was never played goes away after the event', () => {
   assert.equal(readEvent(listed, detail, Date.UTC(2026, 11, 20)).divisions[0].matches.length, 4);
 });
+test('playoffs count when nobody was marked as on the field', () => {
+  const absent = {...detail, matches: detail.matches.map((match) => ({...match, teams: match.teams.map((team) => ({...team, onField: match.tournamentLevel === 'Quals'}))}))};
+  assert.equal(readEvent(listed, absent, Date.UTC(2026, 11, 20)).divisions[0].matches.length, 4);
+});
 test('the final of a double elimination follows from the number of alliances', () => {
   for (const [alliances, final] of [[2, 2], [4, 6], [6, 10], [8, 14]]) {
     assert.equal(playoffRound('DoubleElim', final - 1, 1, alliances).round, 'semifinals');
@@ -74,8 +78,11 @@ test('events that are on are read first, finished ones seldom', () => {
   assert.equal(urgency(saved(2), listed, now), 0);
   assert.equal(urgency(saved(.5), listed, now), null);
   assert.equal(urgency(saved(30), {...listed, start: '2026-10-01', end: '2026-10-01'}, now), null);
-  assert.equal(wanted({...listed, type: 'Kickoff'}, now), false);
-  assert.equal(wanted({...listed, hasMatches: false, end: '2026-11-01'}, now), false);
+  assert.equal(wanted({...listed, type: 'Kickoff'}), false);
+  assert.equal(wanted({...listed, hasMatches: false, end: '2026-11-01'}), true);
+  const old = {...listed, start: '2026-10-01', end: '2026-10-01'}, won = {...saved(30), awards: [{title: 'Winning Alliance'}], divisions: [{matches: [{roundCode: 2}]}]};
+  assert.equal(urgency(won, old, now), 2);
+  assert.equal(urgency({...won, divisions: [{matches: [{roundCode: 2}, {roundCode: 5}]}]}, old, now), null);
 });
 
 const asked = async (path, files) => {

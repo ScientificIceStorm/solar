@@ -82,7 +82,9 @@ export function readEvent(listed, detail, now = Date.now(), places = {}) {
     // Days later, a match without a score is one that was never played.
     if (!played && over) return [];
     const alliances = ['Blue', 'Red'].map((color) => {
-      const teams = match.teams.filter((team) => team.alliance === color && (team.onField || match.tournamentLevel === 'Quals')).sort((a, b) => (a.station === 'Two') - (b.station === 'Two')), side = played && match.scores[color.toLowerCase()];
+      // Some organizers mark nobody of an alliance as on the field; then all of it played.
+      const all = match.teams.filter((team) => team.alliance === color), there = all.filter((team) => team.onField || match.tournamentLevel === 'Quals');
+      const teams = (there.length ? there : all).sort((a, b) => (a.station === 'Two') - (b.station === 'Two')), side = played && match.scores[color.toLowerCase()];
       const out = teams.filter((team) => team.dq).map((team) => teamRef(team.teamNumber).id);
       return {color: color.toLowerCase(), score: side ? side.totalPoints : -1, teams: teams.map((team) => teamRef(team.teamNumber)), ...(out.length ? {disqualifiedTeamIds: out} : {}),
         ...(side ? {parts: total(side), ...howScored(side, teams), bonuses: BONUSES.filter(([key]) => side[key]).map(([, name]) => name)} : {})};
@@ -123,13 +125,15 @@ export function urgency(saved, listed, now) {
   const age = now - Date.parse(saved.readAt);
   if (now > start && now < end) return age > HOUR ? 0 : null;
   if (listed.hasMatches && !saved.divisions[0].matches.length) return 0;
+  // It has a winner, so its playoffs were played.
+  if (age > 5 * HOUR && saved.awards?.some((award) => award.title === 'Winning Alliance') && saved.divisions[0].matches.length && !saved.divisions[0].matches.some((match) => match.roundCode > 2)) return 2;
   // Read before Solar kept how the points were made.
   if (now >= end && saved.divisions[0].matches.some((match) => match.completed) && !saved.divisions[0].matches.some((match) => match.alliances[0].detail)) return 2;
   if (now >= end) return age > (now - end < 7 * DAY ? DAY : now - end < 30 * DAY ? 7 * DAY : 60 * DAY) ? 2 : null;
   return age > (start - now < 7 * DAY ? DAY : 14 * DAY) ? 4 : null;
 }
-// Events of the season that have matches, or still will.
-export const wanted = (event, now) => Boolean(KINDS[event.type]) && !event.remote && (event.hasMatches || Date.parse(event.end) + 3 * DAY > now);
+// Events of the season where teams meet, also the ones that never posted a match.
+export const wanted = (event) => Boolean(KINDS[event.type]) && !event.remote;
 
 const LIST = `{eventsSearch(season:${SEASON.year},type:All){code name type remote hasMatches start end updatedAt timezone address liveStreamURL webcasts location{venue city state country}}}`;
 const ROSTER = 'teams{teamNumber team{name schoolName location{city state country}} stats{... on TeamEventStats2026{rank rp wins losses ties qualMatchesPlayed avg{totalPoints autoPoints} max{totalPoints}}}}';
@@ -158,7 +162,7 @@ async function main() {
   await mkdir(home, {recursive: true});
   const saved = new Map();
   for (const name of await readdir(home)) if (/^FTC\d{4}[A-Z0-9_-]+\.json$/.test(name)) { const event = await load(join(home, name)); if (event?.event) saved.set(event.event.sku, event); }
-  const listed = (await listEvents()).filter((event) => wanted(event, now)), places = await load(new URL('../deploy/ftc/places.json', import.meta.url)) || {};
+  const listed = (await listEvents()).filter((event) => wanted(event)), places = await load(new URL('../deploy/ftc/places.json', import.meta.url)) || {};
   if (!listed.length) return;
   // Cities that were looked up since an event was read.
   for (const event of listed) {

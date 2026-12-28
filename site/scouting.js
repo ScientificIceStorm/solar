@@ -33,6 +33,24 @@ function seasonBoard(season) {
   }
   return boards.get(season);
 }
+// Teams signed up for the season without a posted match yet: number → row. The board gets them as [others], so
+// a number that exists is never taken for a slip.
+const signedLists = new Map();
+function signedUp(season) {
+  if (!signedLists.has(season)) {
+    signedLists.set(season, Promise.all([seasonFile('signed', season), seasonBoard(season)]).then(([file, board]) => {
+      const others = new Map();
+      for (const values of file?.rows || []) {
+        const row = Object.fromEntries(file.columns.map((name, at) => [name, values[at] ?? undefined]));
+        if (!board?.has(row.teamNumber)) others.set(row.teamNumber, row);
+      }
+      if (board) board.others = others;
+      if (!file) signedLists.delete(season);
+      return others;
+    }).catch(() => { signedLists.delete(season); return new Map(); }));
+  }
+  return signedLists.get(season);
+}
 // Every match's chance beforehand and what each team adds to a score; null for older seasons.
 const chances = new Map(), knownChances = new Map();
 function seasonChances(season) {
@@ -597,6 +615,6 @@ function teamPeople({team, season, matches, board}) {
     block('Opponents', '', S.table(own.rivalList, columns(['Met', 'Record']), {id: 'rivals-' + team.number, sort: 'rating', down: true, limit: 12}));
 }
 
-globalThis.solarScouting = {worthSeeing, winLoss, rosterTable, scheduleLuck, growth, lateness, teamAtEvent, ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
+globalThis.solarScouting = {signedUp, worthSeeing, winLoss, rosterTable, scheduleLuck, growth, lateness, teamAtEvent, ratedParts, event, preview, teamStats, teamEvents, teamEventDetail, teamPeople, seasonFile, seasonBoard, seasonChances, markChances, seasonTeams, seasonProgress, seasonEvents,
   matchLine, skillsTotals, eventLines, ratingsOf, record, one, whole, share, signed, tile, block, autoText, teamColumn, monthDay, place};
 })();

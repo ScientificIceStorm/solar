@@ -109,6 +109,13 @@ jobs:
           node scripts/find-awards.mjs 702026 "$public/ftc/702026" - "$public/awards/702026.json"
           node scripts/find-awards.mjs 902026 "$public/recf/902026" - "$public/awards/902026.json"
           node scripts/find-awards.mjs 204 https://skyloft.tech "$public/events/204.json" "$public/awards/204.json" --asks 60
+      # Teams that have signed up but not played yet. VEX and FTCScout are asked once a day.
+      - name: List the teams that have not played yet
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          ROBOEVENTS_API_KEY: ${{ secrets.SOLAR_SCORE_VEX_KEY }}
+        run: node scripts/find-teams.mjs "$RUNNER_TEMP/solar-public" 204 902026 702026
       - uses: actions/cache/save@v4
         if: always() && steps.calculate.outcome != 'skipped'
         with:
@@ -117,8 +124,8 @@ jobs:
       - name: Publish the verified data
         working-directory: ${{ runner.temp }}/solar-public
         run: |
-          mkdir -p streams recf ftc parts awards matches teams && touch streams/.keep recf/.keep ftc/.keep parts/.keep awards/.keep matches/.keep teams/.keep
-          git add -- recf ftc streams parts awards seasons.json events openskill ratings skills trends team-stats form odds matches progress teams
+          mkdir -p streams recf ftc parts awards matches teams signed && touch signed/.keep streams/.keep recf/.keep ftc/.keep parts/.keep awards/.keep matches/.keep teams/.keep
+          git add -- recf ftc streams parts awards seasons.json events openskill ratings skills trends team-stats form odds matches progress teams signed
           if git diff --cached --quiet; then
             exit 0
           fi

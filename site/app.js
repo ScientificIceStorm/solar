@@ -467,9 +467,9 @@ async function loadRows() {
         render();
       }).catch(() => {});
     }
-    const result = await recentApi(source, params, 10);
+    const [result, others] = await Promise.all([recentApi(source, params, 10), isRatingView() ? solarScouting.signedUp(params.seasonId) : null]);
     if (id !== loadId) return;
-    rows = isRatingView() ? result.rows : view === 'skills' ?
+    rows = isRatingView() ? [...result.rows, ...[...others.values()].filter((row) => !params.gradeLevel || params.gradeLevel === 'All' || row.gradeLevel === params.gradeLevel)] : view === 'skills' ?
       result.sort((a, b) => a.rank - b.rank) : result;
     ratingIndexUpdating = isRatingView() && result.updating;
     if (isRatingView()) {
@@ -749,6 +749,9 @@ function render() {
     return fields.join(' ').toLowerCase().includes(query);
   });
   if (isTeams) filtered = solarLists.chooseTeams(filtered, teamExtras);
+  // The very number that was typed comes first.
+  const typed = query && !isEvents ? filtered.findIndex((row) => row.teamNumber.toLowerCase() === query) : -1;
+  if (typed > 0) filtered.unshift(...filtered.splice(typed, 1));
   $('downloadList').onclick = () => solarStats.download('solarscout ' + (isTeams ? 'teams' : 'skills') + ' ' + ui.season.selectedOptions[0]?.textContent, solarLists.listFile(view, filtered, teamExtras));
   const indexing = isTeams && ratingIndexUpdating && !rows.length;
   $('monthToggle').hidden = !isEvents;
@@ -1573,7 +1576,7 @@ function detailError(message, retry) {
     ui.detail.innerHTML = '<div class="detail-intro"><a class="back-link" href="/#' + (event ? 'events' : 'teams') + '">← ' + (event ? 'Events' : 'Teams') + '</a><h1>' + escape(title.replace(/\.$/, '')) + '</h1><p role="status">' +
       escape(rest.join(' ') || 'Check the ' + (event ? 'event code' : 'number') + ' and try again.') + '</p></div>';
     const typed = decodeURIComponent(/^\/team\/([^/]+)/.exec(location.pathname)?.[1] || ''), about = ui.detail.querySelector('[role=status]'), season = new URLSearchParams(location.search).get('season') || ui.season.value;
-    if (typed) solarScouting.seasonBoard(season).then((board) => {
+    if (typed) solarScouting.signedUp(season).then(() => solarScouting.seasonBoard(season)).then((board) => {
       const near = about.isConnected ? solarAsk.nearTeams(typed, board) : [];
       if (near.length) about.innerHTML = 'Did you mean ' + near.map((number) => teamLink(number, season)).join(', ') + '?';
     }).catch(() => {});

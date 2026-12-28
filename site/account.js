@@ -353,14 +353,14 @@
     const search = () => {
       const text = input.value.trim().toLowerCase();
       if (text.length < 2 || !pickerBoard) { list.replaceChildren(); return; }
-      const fits = [...pickerBoard.values()].filter((row) => [row.teamNumber, row.teamName, row.organization].join(' ').toLowerCase().includes(text)).sort((a, b) => b.teamNumber.toLowerCase().startsWith(text) - a.teamNumber.toLowerCase().startsWith(text) || (a.rank || 1e9) - (b.rank || 1e9)).slice(0, 7);
+      const fits = [...pickerBoard.values(), ...(pickerBoard.others?.values() || [])].filter((row) => [row.teamNumber, row.teamName, row.organization].join(' ').toLowerCase().includes(text)).sort((a, b) => b.teamNumber.toLowerCase().startsWith(text) - a.teamNumber.toLowerCase().startsWith(text) || (a.rank || 1e9) - (b.rank || 1e9)).slice(0, 7);
       const rows = fits.length ? fits : A.nearTeams(text, pickerBoard).map((number) => pickerBoard.get(number));
       list.innerHTML = rows.map((row) => '<button type="button" data-team="' + escape(row.teamNumber) + '"><strong>' + escape(row.teamNumber) + '</strong><span>' + escape([row.teamName, row.organization].filter(Boolean).join(' · ')) + '</span><small>' + (row.rank ? '#' + count(row.rank) : '') + '</small></button>').join('');
       note.textContent = fits.length || !rows.length ? '' : 'Did you mean one of these?';
     };
     input.oninput = search;
     try {
-      pickerBoard ||= await C.seasonBoard(currentSeason((await api('seasons')).seasons));
+      if (!pickerBoard) { const season = currentSeason((await api('seasons')).seasons); await C.signedUp(season); pickerBoard = await C.seasonBoard(season); }
       if (id === request) search();
     } catch { if (id === request) note.textContent = 'Team search is not available right now. Type the full team number and press Enter.'; }
   }
